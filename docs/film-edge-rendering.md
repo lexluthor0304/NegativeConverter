@@ -73,7 +73,7 @@ or the baseline end flat there (feet of A, V, K), not round.
 ### Settings and compatibility
 
 `sprocketEdge.style` is one of `auto`, `kodakColor`, `kodakBw`, `kodakSlide`,
-`ilford`, `ilfordDelta`, `kentmere`, `agfaApx`, `agfaVista`, `rolleiRpx`, `fomapan`, `fujiColor`, `fujifilmUs`, `fujiSlide`, `kodakVision3`,
+`ilford`, `ilfordDelta`, `kentmere`, `agfaApx`, `agfaVista`, `rolleiRpx`, `fomapan`, `fujiColor`, `fujifilmUs`, `fujiSlide`, `fujiAcros`, `kodakVision3`,
 `cineStill`, `plain`, `custom`. A setting without it (a project, photo snapshot, history
 step or interrupted batch job saved before styles) and any unknown id are
 `custom`: the border drawn before, byte for byte (`sprocketFrame.test.mjs`
@@ -386,6 +386,26 @@ HP5 Plus prints in 2021 and 2026 (number phase, wedge, "nA", the emulsion code
   The emulsion number "043" is copied from the reference; the
   roll-end marks ("E", "264PF5") are not drawn; Velvia's and Astia's own edge
   prints were not seen (they get this style with their trade name).
+
+**Fujifilm Acros II (`fujiAcros`)** — Neopan 100 Acros II (since 2019)
+
+- References (Flickr; kept locally): [53132476801](https://www.flickr.com/photo.gne?id=53132476801)
+  (Tony Webster, 2023) and [54759628564](https://www.flickr.com/photo.gne?id=54759628564)
+  (Tony Webster, another roll, 2025), [54361429008](https://www.flickr.com/photo.gne?id=54361429008)
+  (Johan, 2024).
+- Measured: Harman's layout, as on Kentmere 400 (Acros II is made by Harman
+  for Fujifilm; the print bears it out). Top edge: "FUJI 100 ACROS Ⅱ" every
+  frame, starting 0.02 of a pitch past a hole's left edge (Kentmere 400:
+  0.03), ending 0.14–0.24 past the hole 4.2 perforations on; letters 1.06 mm
+  wide at a 1.39 mm pitch, word gaps 1.1–1.4 mm, the plain I, a roman Ⅱ (two
+  stems between bars). Bottom edge (2024 roll): the number 0.41 of a pitch
+  past a hole, a wedge at +3.77, "nA" at about +4.17; no DX bars. Print white.
+- Approximate: every scan cuts both film edges, so the heights of the text,
+  numbers, wedge and "nA" are Kentmere's (inferred there too); the numbers
+  are faint on the 2024 scan and not legible on the 2023 and 2025 ones. No
+  emulsion code was seen. The older Neopan 100 Acros (to 2018) is not mapped.
+  Comparisons: `fujiAcros_vs_AcrosII_TonyWebster2023.png`,
+  `fujiAcros_vs_AcrosII_Johan2024.png`.
 
 **AgfaPhoto APX (`agfaApx`)** — APX 100 and APX 400 as made today
 
