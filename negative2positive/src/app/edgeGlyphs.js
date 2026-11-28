@@ -15,6 +15,7 @@
 //   35 mm edge print (round O/C/G/D, flat terminals).
 // - `grid`: the monoline, chamfered letters of Fujifilm's edge print
 //   ("FUJI RDPⅢ", the frame numbers are the same letters with a thick stroke).
+// - `gridSerif`: the grid letters with a serifed I (Rollei RPX).
 //
 // BITMAP_FONT in sprocketFrame.js stays as it is: the edge-text reader uses it
 // as its template and the custom style's output is pinned by hashes.
@@ -163,7 +164,14 @@ const GRID = {
   ' ': [0.6, () => []]
 };
 
-export const EDGE_GLYPH_SETS = Object.freeze({ grotesk: GROTESK, grid: GRID });
+// Harman's print for Rollei RPX: the grid letters with a serifed I (bars at
+// the cap line and the baseline, as wide as the other letters).
+const GRID_SERIF = {
+  ...GRID,
+  I: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); const m = (r - l) * 0.22; return [line(w / 2, T, w / 2, B), line(l + m, T, r - m, T), line(l + m, B, r - m, B)]; }]
+};
+
+export const EDGE_GLYPH_SETS = Object.freeze({ grotesk: GROTESK, grid: GRID, gridSerif: GRID_SERIF });
 
 // The glyph set's own spelling of a text: Fujichrome writes the "III" of
 // RDPIII as one roman numeral.

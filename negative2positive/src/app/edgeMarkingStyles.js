@@ -324,6 +324,39 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     ])
   }),
   Object.freeze({
+    id: 'rolleiRpx',
+    labelKey: 'filmEdgeStyleRolleiRpx',
+    brand: 'ROLLEI',
+    filmKind: 'bw',
+    // Rollei RPX 100 and 400 as Harman prints them (the layout of Kentmere
+    // and Ilford's current print, "-11" emulsion codes): "ROLLEI RPX 400"
+    // every frame on one edge, an emulsion code after 8 and 32 (not after
+    // 9, 20, 21, 33: drawn after multiples of eight); the
+    // number, a wedge with a needle and "nA" on the other; no DX code.
+    // RPX 400: Flickr 28505674914 (Johan, 2016), 53779819185 (Neil Seager,
+    // 2023); RPX 100: 20054800440 (Johan, 2015), 16979155837 (Lars Holte, 2015).
+    text: 'ROLLEI RPX 400',
+    stocks: ['ROLLEI RPX 100', 'ROLLEI RPX 400'],
+    alternates: {},
+    codes: { 'ROLLEI RPX 400': '3205-11', 'ROLLEI RPX 100': '2700-11' },
+    letteringColor: '#ffffff',
+    inkDensity: 1,
+    dx: [0, 0],
+    dxEnabled: false,
+    // The numbers 0.38, 0.46 and 0.56 of a pitch past a hole on three rolls;
+    // the text and the code keep their place to the holes (1.0 before one,
+    // 4.05 after one), so they move with the drawn phase.
+    anchorPerf: 1.47,
+    dxGeometry: { moduleMm: 0.405, rowMm: 1.08 },
+    elements: Object.freeze([
+      { kind: 'text', edge: 'top', at: -1.47, from: [0.21, 1.64], glyphs: 'gridSerif', stroke: 0.16, letterWidth: 0.81, digitWidth: 0.73, tracking: 0.23, wordSpace: 0.95 },
+      { kind: 'code', edge: 'top', at: 3.58, every: 8, onNumber: 0, from: [0.52, 1.5], glyphs: 'gridSerif', stroke: 0.17, digitWidth: 0.86, tracking: 0.2 },
+      { kind: 'number', edge: 'bottom', at: 0, from: [0.03, 1.78], glyphs: 'gridSerif', stroke: 0.2, digitWidth: 0.75, tracking: 0.16 },
+      { kind: 'triangle', edge: 'bottom', at: 3.81, from: [0.38, 1.29], lengthMm: 1.0, needleMm: 0.55, needleWidthMm: 0.1 },
+      { kind: 'halfNumber', edge: 'bottom', at: 4.2, from: [0.38, 1.4], glyphs: 'gridSerif', stroke: 0.2, digitWidth: 0.8, tracking: 0.16 }
+    ])
+  }),
+  Object.freeze({
     id: 'agfaVista',
     labelKey: 'filmEdgeStyleAgfaVista',
     brand: 'AGFA',
@@ -576,7 +609,7 @@ const STYLE_BY_ID = new Map(EDGE_MARKING_STYLES.map((style) => [style.id, style]
 // Every id a setting may hold.
 export const EDGE_STYLE_IDS = Object.freeze([EDGE_STYLE_AUTO, ...EDGE_MARKING_STYLES.map((style) => style.id), EDGE_STYLE_CUSTOM]);
 // The ids the dropdown lists, in order.
-export const EDGE_STYLE_MENU = Object.freeze([EDGE_STYLE_AUTO, 'kodakColor', 'kodakBw', 'kodakSlide', 'ilford', 'ilfordDelta', 'kentmere', 'agfaApx', 'agfaVista', 'fomapan', 'fujiColor', 'fujifilmUs', 'fujiSlide', 'kodakVision3', 'cineStill', EDGE_STYLE_PLAIN, EDGE_STYLE_CUSTOM]);
+export const EDGE_STYLE_MENU = Object.freeze([EDGE_STYLE_AUTO, 'kodakColor', 'kodakBw', 'kodakSlide', 'ilford', 'ilfordDelta', 'kentmere', 'agfaApx', 'agfaVista', 'rolleiRpx', 'fomapan', 'fujiColor', 'fujifilmUs', 'fujiSlide', 'kodakVision3', 'cineStill', EDGE_STYLE_PLAIN, EDGE_STYLE_CUSTOM]);
 export const EDGE_STYLE_LABEL_KEYS = Object.freeze({
   [EDGE_STYLE_AUTO]: 'filmEdgeStyleAuto',
   [EDGE_STYLE_CUSTOM]: 'filmEdgeStyleCustom',
@@ -628,6 +661,8 @@ const KNOWN_EDGE_PRINTS = [
   { words: ['FUJIFILM 200', 'FUJI 200'], text: 'FUJI 200' },
   { words: ['FUJIFILM 400', 'FUJI 400'], text: 'FUJI 400' },
   { words: ['VISTA 200', 'VISTA PLUS 200', 'VISTAPLUS 200', 'VISTA+ 200'], text: '200N' },
+  { words: ['RPX 100', 'RPX100'], text: 'ROLLEI RPX 100' },
+  { words: ['RPX 400', 'RPX400'], text: 'ROLLEI RPX 400' },
   { words: ['APX 100', 'APX100'], text: 'AGFAPHOTO APX 100' },
   { words: ['APX 400', 'APX400'], text: 'AGFAPHOTO APX 400' },
   { words: ['CINESTILL 800T', 'CINESTILL 800 T'], text: 'CINESTILL 800T' },
@@ -654,6 +689,7 @@ const STYLE_RULES = [
   { id: 'kodakVision3', words: ['VISION3', 'VISION 3', '5219', '5207', '5203', '5213'], not: ['CINESTILL'] },
   { id: 'agfaApx', words: ['APX 100', 'APX 400', 'APX100', 'APX400', 'AGFAPHOTO APX', 'AGFA APX'], not: ['PROFESSIONAL'] },
   { id: 'agfaVista', words: ['VISTA 200', 'VISTA PLUS 200', 'VISTAPLUS 200', 'VISTA+ 200'], not: [] },
+  { id: 'rolleiRpx', words: ['RPX 100', 'RPX 400', 'RPX100', 'RPX400'], not: [] },
   { id: 'fomapan', words: ['FOMAPAN', 'FOMA '], not: ['RETROPAN', 'ORTHO'] },
   { id: 'fujifilmUs', words: ['FUJIFILM 200', 'FUJIFILM 400', 'FUJI 200', 'FUJI 400'], not: ['400H', 'PRO 400', 'SUPERIA', 'X-TRA', 'XTRA', 'NATURA', 'PRESS'] },
   { id: 'fujiSlide', words: ['FUJICHROME', 'VELVIA', 'PROVIA', 'ASTIA', 'SENSIA', 'RDP', 'RVP', 'RXP'], not: [] }
