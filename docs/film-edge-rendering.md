@@ -73,7 +73,7 @@ or the baseline end flat there (feet of A, V, K), not round.
 ### Settings and compatibility
 
 `sprocketEdge.style` is one of `auto`, `kodakColor`, `kodakBw`, `kodakSlide`,
-`ilford`, `kentmere`, `agfaApx`, `fomapan`, `fujiColor`, `fujifilmUs`, `fujiSlide`, `kodakVision3`,
+`ilford`, `ilfordDelta`, `kentmere`, `agfaApx`, `agfaVista`, `fomapan`, `fujiColor`, `fujifilmUs`, `fujiSlide`, `kodakVision3`,
 `cineStill`, `plain`, `custom`. A setting without it (a project, photo snapshot, history
 step or interrupted batch job saved before styles) and any unknown id are
 `custom`: the border drawn before, byte for byte (`sprocketFrame.test.mjs`
@@ -171,9 +171,63 @@ contact sheet of 2004 (Kyppi archive, V.-P. Suhonen) shows the same DX code and 
   the letters are the chamfered `grid` set, the film's are stepped.
 - The earlier look of this style (heavy round letters, no DX code, from a
   2008 strip and a 2018 scan) is the older print (also seen on a 1998-expiry
-  roll) and is no longer drawn. Delta's own print is not offered (see
-  "Left out"); Delta films get this layout with their trade name, which is
-  not what the film prints. Kentmere 400 has a style of its own, below.
+  roll) and is no longer drawn. Delta films have a style of their own
+  (below), as does Kentmere 400.
+
+**Ilford Delta (`ilfordDelta`)** — Delta 100, 400 and 3200 Professional
+
+References (Flickr; kept locally, not in the repository; year taken):
+Delta 400 [15799451301](https://www.flickr.com/photos/aprilpo/15799451301/)
+(aprilpo, 2012), [23233360083](https://www.flickr.com/photos/36386822@N07/23233360083/)
+and [23833076616](https://www.flickr.com/photos/36386822@N07/23833076616/) (Joel Sax,
+one roll, 2015), [23613347933](https://www.flickr.com/photo.gne?id=23613347933) and
+[24144546001](https://www.flickr.com/photo.gne?id=24144546001) (Elliot Alder, one
+roll, 2016), [34502854126](https://www.flickr.com/photo.gne?id=34502854126) (Mr Holga,
+2017); Delta 100 [4338298822](https://www.flickr.com/photos/my-other-mamiya-is-a-mamiya/4338298822/)
+(Brian Murphy, 2010) and [46918848415](https://www.flickr.com/photo.gne?id=46918848415)
+(Bill DuPree, 2019); Delta 3200 [5503136490](https://www.flickr.com/photos/dawsean/5503136490/)
+(Sean Dawson, 2011) and [8090087169](https://www.flickr.com/photos/ext237/8090087169/)
+(Joe, 2012). No Delta roll later than 2019 showed its rebate (a 2026 Delta 400
+roll on Flickr is cropped inside the perforations); the 2017 layout is the one
+HP5 Plus prints in 2021 and 2026 (number phase, wedge, "nA", the emulsion code
+3.6 perforations on), so it is taken as current.
+
+- Measured (perforations from the number on the DX edge, mm from the film
+  edge, which the 2012 and 2015 scans show): the DX edge is HP5 Plus's — the
+  number 0.37–0.42 of a pitch past a hole (drawn 0.38), a DX code from +0.84,
+  a wedge at +3.77–3.83 with a needle on to "nA" at +4.17–4.21, the half-frame
+  code — but bigger: numbers 0.04–1.75 mm (cap 1.7 mm; 0.02–1.81 and 0.05–1.69
+  on the two scans), "nA" 0.5–1.57, the wedge 1.15 mm long, 0.52–1.48. The DX
+  code reads 109-8 on the 2015 roll (decoded on 12, 12A and 13A, frame number,
+  A flag and parity agreeing) and draws the same bars as the 2017 roll; the
+  bars run together into solid blocks. The text edge repeats every **three
+  frames** (24 perforations), locked to the numbers: after a number divisible
+  by three, "DELTA 400" from +0.84 (0.84 and 0.92 on two rolls) and
+  "PROFESSIONAL" from +4.42 to +7.58 (4.26–4.47 and 7.53–7.62 on all five
+  rolls that show it, Delta 100 and 3200 included); before the number two
+  further on, "ILFORD" at −1.2 (−1.18, −1.20, −1.22), and after it the emulsion
+  code at +3.6 (3.62 and 3.63; 3.33 and 3.44 on two lower-resolution scans);
+  nothing beside the number in between. Seen after 3, 9, 12, 24, 30 and 45
+  (the line) and at 14, 20, 26 (ILFORD and code) on seven rolls. Text cap
+  1.41 mm, 0.26–1.67 mm (0.32–1.69 and 0.2–1.64); square, thin, monoline
+  capitals (the `grid` set at 0.82 of its width, stroke 0.15). Print white.
+- Stocks: "DELTA 100 PROFESSIONAL", "DELTA 400 PROFESSIONAL", "DELTA 3200
+  PROFESSIONAL" (3200's four digits push its speed about 0.1–0.2 of a
+  perforation later on the film than drawn; "PROFESSIONAL" sits at the same
+  place). Codes: Delta 400 "3446-11" (2017), Delta 100 "4029-11" (2019); no
+  Delta 3200 code was readable, none is drawn.
+- Approximate: the code's "-11" is smaller on the film; the DX number drawn
+  for every Delta stock is Delta 400's (Delta 100's bars read 109-15 on the
+  2010 roll, a low-contrast scan, one roll only; Delta 3200's were not
+  decoded), and the style holds one DX number; the digits are a little
+  heavier on the film. One Delta 100 roll (Flickr 32838139025, Johan, 2016,
+  a stitched Sprocket Rocket scan) puts "PROFESSIONAL" 3.9 perforations after
+  29 and "ILFORD" 1.8 before 31, out of step with the other seven rolls; not
+  followed. An older print ("ILFORD 400 DELTA", no DX code, 1996: Flickr
+  52124655832) is not drawn. Comparisons: `ilfordDelta_vs_Delta400_JoelSax2015.png`,
+  `ilfordDelta_vs_Delta400_MrHolga2017.png`, `ilfordDelta_vs_Delta400_aprilpo2012.png`,
+  `ilfordDelta_vs_Delta3200_SeanDawson2011.png`, `ilfordDelta_vs_Delta100_BrianMurphy2010.png`
+  (each with a `_rebates` crop that stacks the two rebates).
 
 **Kentmere 400 (`kentmere`)**
 
@@ -365,6 +419,45 @@ contact sheet of 2004 (Kyppi archive, V.-P. Suhonen) shows the same DX code and 
   print ("U D 0 7 1") are a different layout and are not drawn; films named
   "AGFA APX … Professional" are not mapped to this style.
 
+**Agfa Vista 200 (`agfaVista`)** — Agfa Vista plus 200, the last print (to 2019)
+
+- References (Flickr; kept locally): [22446606043](https://www.flickr.com/photo.gne?id=22446606043)
+  (Tony Kemplen, 2015, five consecutive frames 1–4, sharp, both film edges)
+  and [51624059302](https://www.flickr.com/photo.gne?id=51624059302),
+  [51629554985](https://www.flickr.com/photo.gne?id=51629554985),
+  [51616237359](https://www.flickr.com/photo.gne?id=51616237359) (Ulla M., one
+  roll marked "exp. 10/2019", shot 2021, frames 18–29). Vista was coated by
+  Fujifilm in these years; the rolls bear it out: the DX edge is Fujicolor's
+  and the stripes are Fujicolor C200's, but the other edge is not
+  Fujicolor's, so Vista has a style of its own.
+- Measured (2015 roll, 31 px/mm; mm from the film edge, which it shows):
+  DX edge: the number, cap 1.61 mm (0.26–1.87), digits 0.86 of the cap wide,
+  0.56 of a pitch past a hole (0.39 on the 2019 roll; 0.47 drawn); a DX code
+  from +0.57, decoded 39-1 (frames 2, 2A, 3, 3A, with frame number, A flag
+  and parity agreeing); "→nA" at +3.77 (+3.86 on the 2019 roll), the arrow
+  1.38 mm long, 0.61–1.48 mm, shaft 0.3 mm, "nA" at +4.08, 0.52–1.71; the half-frame
+  code from +4.71. Text edge: no frame numbers and no "nA"; "200N" every frame
+  from +1.74 (+1.94–2.00 on the 2019 roll: 2.30 and 2.35 perforations past a
+  hole on both, so it is set by the holes, not the numbers; +1.85 drawn), cap
+  0.93 mm (0.74–1.68), letters 0.92 of the cap wide, pitch 1.07; near the next
+  frame (+5.85 to +6.07) a code after even numbers ("C63" after 2, "C80" after
+  18 and 26, "CA24" after 28) and the roll length in small digits (0.55 mm,
+  1.16–1.71) after 3, 19 and 27 ("24", "36"), nothing after 1 and 29.
+  Stripes along both perforation rows: a red line 0.37 mm wide through the
+  middle, continuous; two green lines 0.3 mm wide 0.69 mm either side, on for
+  four perforations of eight, from about +0.6 to +4.6 after the number on
+  the 2015 roll (both frames). Print yellow (251, 251, 82 in the 2015
+  positive), stripes red (241, 57, 30) and green (124, 235, 43).
+- Approximate: the code is drawn as "C80" after every even number (the film
+  changes it from frame to frame); the roll length is drawn "36"; the green
+  lines' phase is the 2015 roll's (the 2019 roll's is unclear on its scans);
+  letters are the `grid` set.
+- Left out: Vista plus 400 (one roll seen, Flickr 9648652404, 2013, "400N"
+  with stripes: one image), Vista 100 and 800, and the earlier Agfa prints
+  ("AGFA VISTA 400-C", green triangles between the holes, 2010–2014; "N A 0 3
+  4 4" with red crosses, Flickr 4746476621). Comparisons:
+  `agfaVista_vs_Vista200_TonyKemplen2015.png`, `agfaVista_vs_Vista200_UllaM2021.png`.
+
 **Fomapan (`fomapan`)** — current print (from 2021), Fomapan 100 and 400
 
 - References (kept locally, not in the repository): Fomapan 100 negatives on
@@ -501,22 +594,7 @@ was gathered on 2026-11-28; from it Ilford current production, Kodak B&W,
 Kodak E100 and the Kodak colour negative wordings were measured. Still not
 drawn:
 
-- Agfa Vista (discontinued; its last print, "200N"/"400N" with red and
-  green stripes, Flickr 51616237359 and 48835939438, both 2019): both scans
-  cut the top edge, and the stripes, under light that the camera let onto
-  the rebate, do not show their on/off period; an earlier print ("AGFA VISTA
-  400-C", green triangles between the holes, 2010-2014) differs. Not drawn.
-  A search on 2026-11-28 found many Vista sprocket scans, but those with
-  the later stripes cut the top edge as well; not drawn.
-- Ilford Delta 400 (current print): two independent scans now (Flickr
-  15799451301, aprilpo, 2014; 23233360083, Joel Sax) agree on the wording
-  ("DELTA 400 PROFESSIONAL", then "ILFORD" about 14 perforations after
-  "DELTA") and on the DX edge (Ilford's numbering with DX code and wedge),
-  but not on where the wording falls against the numbers: 0.7 perforations
-  after 24 on one, 0.9 after 12 and after 3 on the other, so the period is
-  not one or two frames, and no scan shows two of the groups. Not drawn
-  until a longer strip shows the period. Delta 100 and 3200: one readable
-  scan each.
+- Agfa Vista plus 400 and the earlier Vista prints: see Agfa Vista 200 above.
 
 ### Adding a style
 
@@ -552,6 +630,9 @@ contact sheet lays the roll out as a lab cuts it: strips of six frames
   to a half-frame, whatever the later pictures' own numbers; its name, speed
   and batch number fall every 24 numbers, so about every other strip of a
   roll carries them.
+  Ilford Delta's three-frame cycle goes by each frame's own number, as the
+  film's does (the line after numbers divisible by three); so do Agfa Vista
+  200's code (even numbers) and roll length (numbers that leave 3 over 4).
   Kodak Vision3's 64-perforation cycle runs on unbroken from the first
   picture's place on the film (its frame number, eight perforations a
   frame): a six-frame strip shows most of one cycle, the key number, bar
