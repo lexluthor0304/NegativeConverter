@@ -15,7 +15,8 @@
 //   35 mm edge print (round O/C/G/D, flat terminals).
 // - `grid`: the monoline, chamfered letters of Fujifilm's edge print
 //   ("FUJI RDPⅢ", the frame numbers are the same letters with a thick stroke).
-// - `gridSerif`: the grid letters with a serifed I (Rollei RPX).
+// - `harman`: the grid letters with Harman's footed 1; `harmanSerif` adds a
+//   serifed I (Rollei RPX).
 //
 // BITMAP_FONT in sprocketFrame.js stays as it is: the edge-text reader uses it
 // as its template and the custom style's output is pinned by hashes.
@@ -108,10 +109,22 @@ const GROTESK = {
   ' ': [0.42, () => []]
 };
 
-// Fujifilm's monoline letters: straight strokes on a grid, corners cut at 45°.
+// Fujifilm's monoline letters: straight strokes on a grid, corners cut at 45°
+// (the 0 and O with small corners, as on Pro 400H, X-TRA 400 and Vista 2015).
 // Measured on the Provia 100F strips: letters 0.9 of the cap height wide, the
 // pitch 1.1, the I a single stroke; the thin weight is 0.13 of the cap height,
 // the frame numbers about 0.24.
+// The 3 of the grid sets: full top and bottom bars whose left ends drop and
+// rise as short arms, a straight right side and a middle bar from `from` of
+// the width, `middle` times the stroke (Fujifilm prints it thinner than the
+// other strokes, Harman as thick).
+function three(w, t, middle, from, arm = 0.33) {
+  const { l, r, T, B, M, c } = chamfered(w, t, 0.12);
+  const armTop = Math.max(T + c, arm - t), armBottom = Math.min(B - c, 1 - arm + t);
+  return [...path([l, armTop], [l, T + c], [l + c, T], [r - c, T], [r, T + c], [r, B - c], [r - c, B], [l + c, B], [l, B - c], [l, armBottom]),
+    middle === 1 ? line(l + (r - l) * from, M, r, M) : thinLine(l + (r - l) * from, M, r, M, middle)];
+}
+
 function chamfered(w, t, c = 0.2) {
   const l = t, r = w - t, T = t, B = 1 - t;
   return { l, r, T, B, M: 0.5, c: Math.min(c, (r - l) / 2) };
@@ -131,7 +144,7 @@ const GRID = {
   L: [0.84, (w, t) => { const { l, r, T, B } = chamfered(w, t); return path([l, T], [l, B], [r, B]); }],
   M: [1.0, (w, t) => { const { l, r, T, B } = chamfered(w, t); return [...path([l, B], [l, T], [w / 2, 0.62], [r, T], [r, B])]; }],
   N: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); return path([l, B], [l, T], [r, B], [r, T]); }],
-  O: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t, 0.24); return path([l + c, T], [r - c, T], [r, T + c], [r, B - c], [r - c, B], [l + c, B], [l, B - c], [l, T + c], [l + c, T]); }],
+  O: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t, 0.16); return path([l + c, T], [r - c, T], [r, T + c], [r, B - c], [r - c, B], [l + c, B], [l, B - c], [l, T + c], [l + c, T]); }],
   P: [0.9, (w, t) => { const { l, r, T, B, M, c } = chamfered(w, t, 0.16); return path([l, B], [l, T], [r - c, T], [r, T + c], [r, M - c + 0.04], [r - c, M + 0.04], [l, M + 0.04]); }],
   Q: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t, 0.24); return [...path([l + c, T], [r - c, T], [r, T + c], [r, B - c], [r - c, B], [l + c, B], [l, B - c], [l, T + c], [l + c, T]), line(w * 0.6, 0.7, r, B)]; }],
   R: [0.9, (w, t) => { const { l, r, T, B, M, c } = chamfered(w, t, 0.16); return [...path([l, B], [l, T], [r - c, T], [r, T + c], [r, M - c + 0.04], [r - c, M + 0.04], [l, M + 0.04]), line(r - c - 0.04, M + 0.04, r, B)]; }],
@@ -143,19 +156,14 @@ const GRID = {
   X: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); return [line(l, T, r, B), line(r, T, l, B)]; }],
   Y: [0.9, (w, t) => { const { l, r, T, B, M } = chamfered(w, t); return [...path([l, T], [w / 2, M], [r, T]), line(w / 2, M, w / 2, B)]; }],
   Z: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); return path([l, T], [r, T], [l, B], [r, B]); }],
-  0: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t, 0.24); return path([l + c, T], [r - c, T], [r, T + c], [r, B - c], [r - c, B], [l + c, B], [l, B - c], [l, T + c], [l + c, T]); }],
+  0: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t, 0.16); return path([l + c, T], [r - c, T], [r, T + c], [r, B - c], [r - c, B], [l + c, B], [l, B - c], [l, T + c], [l + c, T]); }],
   1: [0.62, (w, t) => { const x = w - t - 0.06; return [line(x, t, x, 1 - t), line(x, t, t, 0.3)]; }],
   2: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t); return path([l, T + c], [l + c, T], [r - c, T], [r, T + c], [r, 0.42], [l, B], [r, B]); }],
   // The 3 of Fujifilm's and Harman's print (Agfa Vista 2015, Delta 400 2015):
   // full top and bottom bars whose left ends drop and rise as short arms (to
   // a third of the height), a straight right side, and a thinner middle bar
   // from a third of the width, so the left side stays open at any size.
-  3: [0.9, (w, t) => {
-    const { l, r, T, B, M, c } = chamfered(w, t, 0.12);
-    const armTop = Math.max(T + c, 0.33 - t), armBottom = Math.min(B - c, 0.67 + t);
-    return [...path([l, armTop], [l, T + c], [l + c, T], [r - c, T], [r, T + c], [r, B - c], [r - c, B], [l + c, B], [l, B - c], [l, armBottom]),
-      thinLine(l + (r - l) * 0.36, M, r, M, 0.65)];
-  }],
+  3: [0.9, (w, t) => three(w, t, 0.65, 0.36)],
   4: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); const x = w * 0.68; return [line(x, T, x, B), ...path([x, T], [l, 0.68], [r, 0.68])]; }],
   // The 5's left side stays open below its middle bar (a 6 is closed there).
   5: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t, 0.18); return path([r, T], [l, T], [l, 0.42], [r - c, 0.42], [r, 0.42 + c], [r, B - c], [r - c, B], [l + c * 0.4, B]); }],
@@ -177,20 +185,35 @@ const GRID = {
   ' ': [0.6, () => []]
 };
 
-// Harman's print for Rollei RPX: the grid letters with a serifed I (bars at
-// the cap line and the baseline, as wide as the other letters).
-const GRID_SERIF = {
+// Harman's printer (Ilford, Kentmere, AgfaPhoto, CineStill, Rollei RPX,
+// Acros II): the grid letters, but a 1 as wide as the other digits with a
+// flag down to near the middle and a foot across its whole width (Delta 400
+// 2015 and 2017, CineStill 400D 2025, Acros II 2024). Fujifilm's own print
+// keeps the narrow 1 without a foot (Superia X-TRA 2012, Vista 2019).
+const HARMAN = {
   ...GRID,
+  1: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); const x = l + (r - l) * 0.55; return [line(x, T, x, B), line(x, T, l, 0.42), line(l, B, r, B)]; }],
+  // Harman's 3: the middle bar as thick as the others, from a third of the
+  // width, short arms (Rollei RPX 2016, Delta 400 2015).
+  3: [0.9, (w, t) => three(w, t, 1, 0.36, 0.27)],
+  // Harman's 0 and O: rounded rectangles with small corners (Delta 400's "400").
+  0: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t, 0.13); return path([l + c, T], [r - c, T], [r, T + c], [r, B - c], [r - c, B], [l + c, B], [l, B - c], [l, T + c], [l + c, T]); }],
+  O: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t, 0.13); return path([l + c, T], [r - c, T], [r, T + c], [r, B - c], [r - c, B], [l + c, B], [l, B - c], [l, T + c], [l + c, T]); }]
+};
+// Rollei RPX: Harman's letters with a serifed I (bars at the cap line and the
+// baseline, as wide as the other letters).
+const HARMAN_SERIF = {
+  ...HARMAN,
   I: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); const m = (r - l) * 0.22; return [line(w / 2, T, w / 2, B), line(l + m, T, r - m, T), line(l + m, B, r - m, B)]; }]
 };
 
-export const EDGE_GLYPH_SETS = Object.freeze({ grotesk: GROTESK, grid: GRID, gridSerif: GRID_SERIF });
+export const EDGE_GLYPH_SETS = Object.freeze({ grotesk: GROTESK, grid: GRID, harman: HARMAN, harmanSerif: HARMAN_SERIF });
 
 // The glyph set's own spelling of a text: Fujichrome writes the "III" of
 // RDPIII as one roman numeral.
 export function edgeGlyphText(set, text) {
   const upper = String(text || '').toUpperCase();
-  return set === 'grid' ? upper.replace(/III(?=$|[^A-Z])/g, 'Ⅲ').replace(/(^|\s)II(?=$|[^A-Z])/g, '$1Ⅱ') : upper;
+  return set === 'grid' || set === 'harman' || set === 'harmanSerif' ? upper.replace(/III(?=$|[^A-Z])/g, 'Ⅲ').replace(/(^|\s)II(?=$|[^A-Z])/g, '$1Ⅱ') : upper;
 }
 
 export function hasEdgeGlyphs(set, text) {

@@ -42,6 +42,12 @@ const KODAK_NUMBERING = Object.freeze([
   { kind: 'dx', edge: 'bottom', at: 4.6, half: true }
 ]);
 
+// Harman's half-frame wedge, on every film it prints (Ilford, Kentmere,
+// AgfaPhoto, CineStill, Rollei RPX, Acros II): five blocks of 0.32 mm along
+// the film, falling in height, the last a short needle into the "nA"
+// (measured on Delta 400, Joel Sax 2015, and Rollei RPX 400, Johan 2016).
+const HARMAN_WEDGE = Object.freeze([1, 0.8, 0.56, 0.34, 0.1]);
+
 export const EDGE_MARKING_STYLES = Object.freeze([
   Object.freeze({
     id: 'kodakColor',
@@ -102,12 +108,14 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     // HP5's bars stand apart (thin bars with gaps), unlike Kodak's solid blocks.
     dxGeometry: { moduleMm: 0.405, rowMm: 1.15, barFill: 0.9 },
     elements: Object.freeze([
-      { kind: 'text', edge: 'top', at: -1.27, from: [0.66, 1.91], glyphs: 'grid', stroke: 0.17, tracking: 0.22, wordSpace: 1.0 },
-      { kind: 'code', edge: 'top', at: 3.66, from: [0.95, 1.91], glyphs: 'grid', stroke: 0.17, tracking: 0.18 },
-      { kind: 'number', edge: 'bottom', at: 0, from: [0.46, 1.91], glyphs: 'grid', stroke: 0.22, tracking: 0.14, digitWidth: 0.95 },
+      { kind: 'text', edge: 'top', at: -1.27, from: [0.66, 1.91], glyphs: 'harman', stroke: 0.17, tracking: 0.22, wordSpace: 1.0 },
+      { kind: 'code', edge: 'top', at: 3.66, from: [0.95, 1.91], glyphs: 'harman', stroke: 0.17, tracking: 0.18, suffixScale: 0.72 },
+      // Harman's DX-edge number is 1.7 mm tall (Delta 400 and Rollei RPX scans that show
+      // the film edge: 0.04-1.75, 0.03-1.78); its top measured here at 1.91.
+      { kind: 'number', edge: 'bottom', at: 0, from: [0.2, 1.91], glyphs: 'harman', stroke: 0.22, tracking: 0.14, digitWidth: 0.82 },
       { kind: 'dx', edge: 'bottom', at: 0.84, half: false },
-      { kind: 'triangle', edge: 'bottom', at: 3.83, from: [0.72, 1.6], lengthMm: 0.65 },
-      { kind: 'halfNumber', edge: 'bottom', at: 4.21, from: [0.68, 1.68], glyphs: 'grid', stroke: 0.2, tracking: 0.14, digitWidth: 0.95 },
+      { kind: 'triangle', edge: 'bottom', at: 3.83, from: [0.72, 1.6], lengthMm: 1.6, steps: HARMAN_WEDGE },
+      { kind: 'halfNumber', edge: 'bottom', at: 4.21, from: [0.68, 1.68], glyphs: 'harman', stroke: 0.2, tracking: 0.14, digitWidth: 0.95 },
       { kind: 'dx', edge: 'bottom', at: 4.94, half: true }
     ])
   }),
@@ -134,8 +142,12 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     codes: { 'DELTA 400 PROFESSIONAL': '3446-11', 'DELTA 100 PROFESSIONAL': '4029-11' },
     letteringColor: '#ffffff',
     inkDensity: 1,
-    // Decoded from the bars of the 2015 Delta 400 roll (frames 12, 12A, 13A).
+    // Decoded from the bars (frame number, A flag and parity agreeing):
+    // Delta 400 109-8 (2015 roll, frames 12, 12A, 13A); Delta 100 109-15
+    // (2010 roll, frame 25; 2016 roll, frame 29); Delta 3200 108-10 (2011
+    // roll, frame 30A; the only Delta 3200 roll whose second track shows).
     dx: [109, 8],
+    dxByStock: { 'DELTA 400 PROFESSIONAL': [109, 8], 'DELTA 100 PROFESSIONAL': [109, 15], 'DELTA 3200 PROFESSIONAL': [108, 10] },
     dxEnabled: true,
     // The number sits 0.37-0.39 of a pitch past a hole's left edge.
     anchorPerf: 1.38,
@@ -143,16 +155,17 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     dxGeometry: { moduleMm: 0.405, rowMm: 1.15 },
     elements: Object.freeze([
       // After a number divisible by three: "DELTA 400" at +0.84, "PROFESSIONAL" from +4.42 to +7.58.
-      { kind: 'text', edge: 'top', at: 0.84, every: 3, onNumber: 0, words: [0, 2], from: [0.26, 1.67], glyphs: 'grid', stroke: 0.15, letterWidth: 0.82, digitWidth: 0.75, tracking: 0.23, wordSpace: 0.93 },
-      { kind: 'text', edge: 'top', at: 4.42, every: 3, onNumber: 0, words: [2], from: [0.26, 1.67], glyphs: 'grid', stroke: 0.15, letterWidth: 0.82, digitWidth: 0.75, tracking: 0.23, wordSpace: 0.93 },
+      { kind: 'text', edge: 'top', at: 0.84, every: 3, onNumber: 0, words: [0, 2], from: [0.26, 1.67], glyphs: 'harman', stroke: 0.15, letterWidth: 0.82, digitWidth: 0.75, tracking: 0.23, wordSpace: 0.93 },
+      { kind: 'text', edge: 'top', at: 4.42, every: 3, onNumber: 0, words: [2], from: [0.26, 1.67], glyphs: 'harman', stroke: 0.15, letterWidth: 0.82, digitWidth: 0.75, tracking: 0.23, wordSpace: 0.93 },
       // Two numbers on: "ILFORD" 1.2 perforations before it, the emulsion code 3.6 after it.
-      { kind: 'label', edge: 'top', at: -1.2, every: 3, onNumber: 2, always: true, value: 'ILFORD', from: [0.26, 1.67], glyphs: 'grid', stroke: 0.15, letterWidth: 0.82, tracking: 0.23 },
-      { kind: 'code', edge: 'top', at: 3.6, every: 3, onNumber: 2, from: [0.6, 1.5], glyphs: 'grid', stroke: 0.16, digitWidth: 0.81, tracking: 0.2 },
-      { kind: 'number', edge: 'bottom', at: 0, from: [0.04, 1.75], glyphs: 'grid', stroke: 0.25, tracking: 0.14, digitWidth: 0.95 },
+      { kind: 'label', edge: 'top', at: -1.2, every: 3, onNumber: 2, always: true, value: 'ILFORD', from: [0.26, 1.67], glyphs: 'harman', stroke: 0.15, letterWidth: 0.82, tracking: 0.23 },
+      { kind: 'code', edge: 'top', at: 3.6, every: 3, onNumber: 2, from: [0.6, 1.5], glyphs: 'harman', stroke: 0.16, digitWidth: 0.81, tracking: 0.2, suffixScale: 0.72 },
+      // Digits 1.35 mm wide ("13" on the 2015 roll: 1.42 and 1.27 mm, 0.28 apart).
+      { kind: 'number', edge: 'bottom', at: 0, from: [0.04, 1.75], glyphs: 'harman', stroke: 0.25, tracking: 0.16, digitWidth: 0.8 },
       { kind: 'dx', edge: 'bottom', at: 0.84, half: false },
       // A wedge 1.2 mm long with a needle on to the "nA" (Joel Sax's and Mr Holga's rolls).
-      { kind: 'triangle', edge: 'bottom', at: 3.83, from: [0.52, 1.48], lengthMm: 1.15, needleMm: 0.5, needleWidthMm: 0.1 },
-      { kind: 'halfNumber', edge: 'bottom', at: 4.21, from: [0.5, 1.57], glyphs: 'grid', stroke: 0.25, tracking: 0.14, digitWidth: 0.95 },
+      { kind: 'triangle', edge: 'bottom', at: 3.83, from: [0.52, 1.48], lengthMm: 1.6, steps: HARMAN_WEDGE },
+      { kind: 'halfNumber', edge: 'bottom', at: 4.21, from: [0.5, 1.57], glyphs: 'harman', stroke: 0.25, tracking: 0.14, digitWidth: 0.95 },
       { kind: 'dx', edge: 'bottom', at: 4.94, half: true }
     ])
   }),
@@ -175,8 +188,10 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     anchorPerf: 2.0,
     dxGeometry: { moduleMm: 0.405, rowMm: 1.08 },
     elements: Object.freeze([
-      ...KODAK_NUMBERING.filter((element) => element.kind !== 'dx'),
-      { kind: 'text', edge: 'top', at: 1.76, from: [0.42, 1.58], glyphs: 'grotesk', stroke: 0.24, tracking: 0.21, wordSpace: 0.65, brandGap: 1.1, digitWidth: 0.72 }
+      // The text edge is a little smaller than colour negative's: cap 1.04-1.07
+      // mm on both Tri-X rolls (2017, 2020), "KODAK" 6.1 mm long.
+      ...KODAK_NUMBERING.filter((element) => element.kind !== 'dx').map((element) => (element.edge === 'top' ? { ...element, from: [0.4, 1.47] } : element)),
+      { kind: 'text', edge: 'top', at: 1.76, from: [0.4, 1.47], glyphs: 'grotesk', stroke: 0.24, tracking: 0.21, wordSpace: 0.65, brandGap: 1.1, digitWidth: 0.72 }
     ])
   }),
   Object.freeze({
@@ -312,14 +327,19 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     },
     elements: Object.freeze([
       { kind: 'stripes' },
-      { kind: 'number', edge: 'top', at: 0, from: [0.65, 1.68], glyphs: 'grid', stroke: 0.26, tracking: 0.12, digitWidth: 0.95 },
-      { kind: 'text', edge: 'top', at: 1.75, from: [0.92, 1.68], glyphs: 'grid', stroke: 0.15, tracking: 0.16, wordSpace: 0.8 },
-      { kind: 'halfNumber', edge: 'top', at: 4.06, from: [0.65, 1.68], glyphs: 'grid', stroke: 0.26, tracking: 0.12, digitWidth: 0.95 },
-      { kind: 'label', edge: 'top', at: 6.0, from: [0.92, 1.68], glyphs: 'grid', stroke: 0.15, value: 'FUJI', tracking: 0.16, always: true },
-      { kind: 'number', edge: 'bottom', at: 0, from: [0.5, 1.6], glyphs: 'grid', stroke: 0.26, tracking: 0.12, digitWidth: 0.95 },
+      // Sizes measured on C200 (Ruud Welten; Sara Joelsson 2015) and Pro 400H (2013;
+      // the film edge visible): the bold number 0.31-1.75 mm (Pro 400H) and from the cut edge
+      // to 1.90 (C200), "nA" 0.35-1.54 and 0.54-1.75, the stock code 0.73-1.68
+      // and 0.94-1.85.
+      { kind: 'number', edge: 'top', at: 0, from: [0.3, 1.78], glyphs: 'grid', stroke: 0.24, tracking: 0.1, digitWidth: 0.83 },
+      { kind: 'text', edge: 'top', at: 1.75, from: [0.85, 1.78], glyphs: 'grid', stroke: 0.15, tracking: 0.16, wordSpace: 0.8 },
+      { kind: 'halfNumber', edge: 'top', at: 4.06, from: [0.52, 1.72], glyphs: 'grid', stroke: 0.25, tracking: 0.12, digitWidth: 0.95 },
+      { kind: 'label', edge: 'top', at: 6.0, from: [0.85, 1.78], glyphs: 'grid', stroke: 0.15, value: 'FUJI', tracking: 0.16, always: true },
+      // The DX edge's number 0.18-1.68 mm, "nA" 0.26-1.40 with the arrow at its middle.
+      { kind: 'number', edge: 'bottom', at: 0, from: [0.18, 1.68], glyphs: 'grid', stroke: 0.24, tracking: 0.1, digitWidth: 0.8 },
       { kind: 'dx', edge: 'bottom', at: 0.59, half: false },
-      { kind: 'arrow', edge: 'bottom', at: 3.68, from: [0.85, 1.25], lengthMm: 1.0, shaftMm: 0.12, headMm: 0.4 },
-      { kind: 'halfNumber', edge: 'bottom', at: 3.92, from: [0.6, 1.5], glyphs: 'grid', stroke: 0.24, tracking: 0.12, digitWidth: 0.95 },
+      { kind: 'arrow', edge: 'bottom', at: 3.68, from: [0.6, 1.06], lengthMm: 1.1, shaftMm: 0.14, headMm: 0.45 },
+      { kind: 'halfNumber', edge: 'bottom', at: 3.92, from: [0.26, 1.4], glyphs: 'grid', stroke: 0.24, tracking: 0.12, digitWidth: 0.95 },
       { kind: 'dx', edge: 'bottom', at: 4.7, half: true }
     ])
   }),
@@ -330,8 +350,9 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     filmKind: 'bw',
     // Rollei RPX 100 and 400 as Harman prints them (the layout of Kentmere
     // and Ilford's current print, "-11" emulsion codes): "ROLLEI RPX 400"
-    // every frame on one edge, an emulsion code after 8 and 32 (not after
-    // 9, 20, 21, 33: drawn after multiples of eight); the
+    // every frame on one edge, an emulsion code after 8 and 32 (2015 and 2016
+    // rolls) but not after 24 (another 2015 roll) nor after 9, 12, 20, 21
+    // and 33: drawn after the numbers that leave 8 over 24; the
     // number, a wedge with a needle and "nA" on the other; no DX code.
     // RPX 400: Flickr 28505674914 (Johan, 2016), 53779819185 (Neil Seager,
     // 2023); RPX 100: 20054800440 (Johan, 2015), 16979155837 (Lars Holte, 2015).
@@ -349,11 +370,11 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     anchorPerf: 1.47,
     dxGeometry: { moduleMm: 0.405, rowMm: 1.08 },
     elements: Object.freeze([
-      { kind: 'text', edge: 'top', at: -1.47, from: [0.21, 1.64], glyphs: 'gridSerif', stroke: 0.16, letterWidth: 0.81, digitWidth: 0.73, tracking: 0.23, wordSpace: 0.95 },
-      { kind: 'code', edge: 'top', at: 3.58, every: 8, onNumber: 0, from: [0.52, 1.5], glyphs: 'gridSerif', stroke: 0.17, digitWidth: 0.86, tracking: 0.2 },
-      { kind: 'number', edge: 'bottom', at: 0, from: [0.03, 1.78], glyphs: 'gridSerif', stroke: 0.2, digitWidth: 0.75, tracking: 0.16 },
-      { kind: 'triangle', edge: 'bottom', at: 3.81, from: [0.38, 1.29], lengthMm: 1.0, needleMm: 0.55, needleWidthMm: 0.1 },
-      { kind: 'halfNumber', edge: 'bottom', at: 4.2, from: [0.38, 1.4], glyphs: 'gridSerif', stroke: 0.2, digitWidth: 0.8, tracking: 0.16 }
+      { kind: 'text', edge: 'top', at: -1.47, from: [0.21, 1.64], glyphs: 'harmanSerif', stroke: 0.16, letterWidth: 0.81, digitWidth: 0.73, tracking: 0.23, wordSpace: 0.95 },
+      { kind: 'code', edge: 'top', at: 3.58, every: 24, onNumber: 8, from: [0.52, 1.5], glyphs: 'harmanSerif', stroke: 0.17, digitWidth: 0.86, tracking: 0.2, suffixScale: 0.72 },
+      { kind: 'number', edge: 'bottom', at: 0, from: [0.03, 1.78], glyphs: 'harmanSerif', stroke: 0.2, digitWidth: 0.75, tracking: 0.16 },
+      { kind: 'triangle', edge: 'bottom', at: 3.81, from: [0.38, 1.29], lengthMm: 1.6, steps: HARMAN_WEDGE },
+      { kind: 'halfNumber', edge: 'bottom', at: 4.2, from: [0.38, 1.4], glyphs: 'harmanSerif', stroke: 0.2, digitWidth: 0.8, tracking: 0.16 }
     ])
   }),
   Object.freeze({
@@ -364,15 +385,17 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     // Agfa Vista plus 200 as sold until 2019 (coated by Fujifilm): Fujicolor's
     // DX edge (number, DX code, "→nA", half-frame code) and C200's stripes,
     // but the other edge prints only "200N" every frame and, near the next
-    // frame, a code after even numbers ("C63", "C80", "CA24") and the roll
-    // length ("24", "36") after 3, 19, 27 (numbers that leave 3 over 4;
-    // nothing after 1 and 29); no frame numbers on that edge.
+    // frame, by the number's remainder over four: a roll code after 2, 6, 10
+    // ... ("C63" on the 2015 roll; "C80" after 14, 18, 26, 30 on the 2019
+    // one), "CA24" after 0, 4, 8 ... (24 and 28, 2019), the roll length
+    // ("24", "36") after 3, 7, 11 ... (3; 15, 19, 27, 31) and nothing after
+    // 1, 5, 9 ... (1; 29); no frame numbers on that edge.
     // Flickr 22446606043 (Tony Kemplen, 2015) and 51624059302, 51629554985,
     // 51616237359 (Ulla M., a roll that expired 10/2019, shot 2021).
     text: '200N',
     stocks: ['200N'],
     alternates: {},
-    // The code of the 2019 roll's even frames (26 and 18 read "C80").
+    // The roll code of the newest roll (2019: "C80"; 2015: "C63").
     codes: { '200N': 'C80' },
     // The yellow of the print in the 2015 roll's positive.
     letteringColor: '#fbf352',
@@ -396,7 +419,8 @@ export const EDGE_MARKING_STYLES = Object.freeze([
       { kind: 'stripes' },
       // 2.30 and 2.35 perforations past a hole on the two rolls.
       { kind: 'text', edge: 'top', at: 1.85, from: [0.74, 1.68], glyphs: 'grid', stroke: 0.16, tracking: 0.15, digitWidth: 0.92, letterWidth: 1.0 },
-      { kind: 'code', edge: 'top', at: 5.9, parity: 'even', from: [0.76, 1.68], glyphs: 'grid', stroke: 0.16, tracking: 0.15, digitWidth: 0.92 },
+      { kind: 'code', edge: 'top', at: 5.9, every: 4, onNumber: 2, from: [0.76, 1.68], glyphs: 'grid', stroke: 0.16, tracking: 0.15, digitWidth: 0.92 },
+      { kind: 'label', edge: 'top', at: 5.9, every: 4, onNumber: 0, always: true, value: 'CA24', from: [0.76, 1.68], glyphs: 'grid', stroke: 0.16, tracking: 0.15, digitWidth: 0.92 },
       { kind: 'label', edge: 'top', at: 6.0, every: 4, onNumber: 3, always: true, value: '36', from: [1.16, 1.71], glyphs: 'grid', stroke: 0.2, tracking: 0.15, digitWidth: 0.92 },
       { kind: 'number', edge: 'bottom', at: 0, from: [0.26, 1.87], glyphs: 'grid', stroke: 0.23, tracking: 0.12, digitWidth: 0.86 },
       { kind: 'dx', edge: 'bottom', at: 0.57, half: false },
@@ -426,11 +450,13 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     anchorPerf: 1.38,
     dxGeometry: { moduleMm: 0.405, rowMm: 1.15, barFill: 0.9 },
     elements: Object.freeze([
-      { kind: 'text', edge: 'top', at: -1.35, from: [0.66, 1.91], glyphs: 'grid', stroke: 0.17, tracking: 0.35, wordSpace: 0.56 },
-      { kind: 'number', edge: 'bottom', at: 0, from: [0.46, 1.91], glyphs: 'grid', stroke: 0.22, tracking: 0.14, digitWidth: 0.95 },
+      { kind: 'text', edge: 'top', at: -1.35, from: [0.66, 1.91], glyphs: 'harman', stroke: 0.17, tracking: 0.35, wordSpace: 0.56 },
+      // Harman's DX-edge number is 1.7 mm tall (Delta 400 and Rollei RPX scans that show
+      // the film edge: 0.04-1.75, 0.03-1.78); its top measured here at 1.91.
+      { kind: 'number', edge: 'bottom', at: 0, from: [0.2, 1.91], glyphs: 'harman', stroke: 0.22, tracking: 0.14, digitWidth: 0.82 },
       // Harman's longer wedge with a needle, as on AgfaPhoto APX.
-      { kind: 'triangle', edge: 'bottom', at: 3.83, from: [0.72, 1.6], lengthMm: 1.0, needleMm: 0.45, needleWidthMm: 0.1 },
-      { kind: 'halfNumber', edge: 'bottom', at: 4.21, from: [0.68, 1.68], glyphs: 'grid', stroke: 0.2, tracking: 0.14, digitWidth: 0.95 }
+      { kind: 'triangle', edge: 'bottom', at: 3.83, from: [0.72, 1.6], lengthMm: 1.6, steps: HARMAN_WEDGE },
+      { kind: 'halfNumber', edge: 'bottom', at: 4.21, from: [0.68, 1.68], glyphs: 'harman', stroke: 0.2, tracking: 0.14, digitWidth: 0.95 }
     ])
   }),
   Object.freeze({
@@ -446,6 +472,11 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     text: 'FUJI 100 ACROS II',
     stocks: ['FUJI 100 ACROS II'],
     alternates: {},
+    // An emulsion code 3.0 perforations before the name, as on Rollei RPX:
+    // after 8 on a 2022 roll ("4486-12", Flickr 51973902654), "4030-11" on a
+    // 2023 roll (Flickr 53164905623, its number not in the picture). Drawn
+    // with RPX's rhythm (after the numbers that leave 8 over 24) and the 2023 code.
+    codes: { 'FUJI 100 ACROS II': '4030-11' },
     letteringColor: '#ffffff',
     inkDensity: 1,
     dx: [0, 0],
@@ -455,10 +486,13 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     dxGeometry: { moduleMm: 0.405, rowMm: 1.08 },
     elements: Object.freeze([
       // Letters 1.06 mm wide at a 1.39 mm pitch, word gaps about 1.4 mm.
-      { kind: 'text', edge: 'top', at: -1.39, from: [0.66, 1.91], glyphs: 'grid', stroke: 0.16, letterWidth: 0.94, digitWidth: 0.85, tracking: 0.26, wordSpace: 1.05 },
-      { kind: 'number', edge: 'bottom', at: 0, from: [0.46, 1.91], glyphs: 'grid', stroke: 0.22, tracking: 0.14, digitWidth: 0.95 },
-      { kind: 'triangle', edge: 'bottom', at: 3.77, from: [0.72, 1.6], lengthMm: 1.0, needleMm: 0.45, needleWidthMm: 0.1 },
-      { kind: 'halfNumber', edge: 'bottom', at: 4.17, from: [0.68, 1.68], glyphs: 'grid', stroke: 0.2, tracking: 0.14, digitWidth: 0.95 }
+      { kind: 'text', edge: 'top', at: -1.39, from: [0.66, 1.91], glyphs: 'harman', stroke: 0.16, letterWidth: 0.94, digitWidth: 0.85, tracking: 0.26, wordSpace: 1.05 },
+      { kind: 'code', edge: 'top', at: 3.6, every: 24, onNumber: 8, from: [0.95, 1.91], glyphs: 'harman', stroke: 0.17, digitWidth: 0.8, tracking: 0.2, suffixScale: 0.72 },
+      // Harman's DX-edge number is 1.7 mm tall (Delta 400 and Rollei RPX scans that show
+      // the film edge: 0.04-1.75, 0.03-1.78); its top measured here at 1.91.
+      { kind: 'number', edge: 'bottom', at: 0, from: [0.2, 1.91], glyphs: 'harman', stroke: 0.22, tracking: 0.14, digitWidth: 0.82 },
+      { kind: 'triangle', edge: 'bottom', at: 3.77, from: [0.72, 1.6], lengthMm: 1.6, steps: HARMAN_WEDGE },
+      { kind: 'halfNumber', edge: 'bottom', at: 4.17, from: [0.68, 1.68], glyphs: 'harman', stroke: 0.2, tracking: 0.14, digitWidth: 0.95 }
     ])
   }),
   Object.freeze({
@@ -486,15 +520,16 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     anchorPerf: 1.43,
     dxGeometry: { moduleMm: 0.405, rowMm: 1.08 },
     elements: Object.freeze([
-      { kind: 'number', edge: 'top', at: 0, from: [0.40, 1.86], glyphs: 'grid', stroke: 0.16, tracking: 0.14, digitWidth: 0.93 },
+      { kind: 'number', edge: 'top', at: 0, from: [0.1, 1.75], glyphs: 'harman', stroke: 0.16, tracking: 0.14, digitWidth: 0.84 },
       // The name and the emulsion code take turns: the name after odd
       // numbers, the code after even ones (27 and 26 on the 2025 roll, 27 on
       // the 2023 one; the 2021 roll has them the other way round).
-      { kind: 'text', edge: 'top', at: 1.80, parity: 'odd', from: [0.53, 1.78], glyphs: 'grid', stroke: 0.14, letterWidth: 0.89, tracking: 0.34, wordSpace: 0.8, brandGap: 1.9, digitWidth: 0.8 },
-      { kind: 'code', edge: 'top', at: 3.65, parity: 'even', from: [0.82, 1.78], glyphs: 'grid', stroke: 0.15, tracking: 0.18, digitWidth: 0.8 },
-      { kind: 'number', edge: 'bottom', at: 0, from: [0.40, 1.86], glyphs: 'grid', stroke: 0.16, tracking: 0.14, digitWidth: 0.93 },
-      { kind: 'triangle', edge: 'bottom', at: 3.83, from: [0.42, 1.41], lengthMm: 1.0, needleMm: 0.35, needleWidthMm: 0.1 },
-      { kind: 'halfNumber', edge: 'bottom', at: 4.20, from: [0.42, 1.41], glyphs: 'grid', stroke: 0.18, tracking: 0.12, digitWidth: 0.79 }
+      { kind: 'text', edge: 'top', at: 1.80, parity: 'odd', from: [0.53, 1.78], glyphs: 'harman', stroke: 0.14, letterWidth: 0.89, tracking: 0.34, wordSpace: 0.8, brandGap: 1.9, digitWidth: 0.8 },
+      { kind: 'code', edge: 'top', at: 3.65, parity: 'even', from: [0.82, 1.78], glyphs: 'harman', stroke: 0.15, tracking: 0.18, digitWidth: 0.8, suffixScale: 0.72 },
+      // Measured on the 2025 roll: 0.09 (cut by the scan) to 1.75 mm, "27" 3.08 mm long.
+      { kind: 'number', edge: 'bottom', at: 0, from: [0.1, 1.75], glyphs: 'harman', stroke: 0.16, tracking: 0.14, digitWidth: 0.84 },
+      { kind: 'triangle', edge: 'bottom', at: 3.83, from: [0.3, 1.22], lengthMm: 1.6, steps: HARMAN_WEDGE },
+      { kind: 'halfNumber', edge: 'bottom', at: 4.20, from: [0.42, 1.41], glyphs: 'harman', stroke: 0.18, tracking: 0.12, digitWidth: 0.79 }
     ])
   }),
   Object.freeze({
@@ -599,11 +634,12 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     anchorPerf: 1.58,
     dxGeometry: { moduleMm: 0.405, rowMm: 1.08 },
     elements: Object.freeze([
-      { kind: 'text', edge: 'top', at: -1.56, from: [0.31, 1.71], glyphs: 'grid', stroke: 0.16, letterWidth: 0.83, digitWidth: 0.83, tracking: 0.3, wordSpace: 1.0 },
-      { kind: 'code', edge: 'top', at: 3.47, from: [0.47, 1.47], glyphs: 'grid', stroke: 0.16, digitWidth: 0.83, tracking: 0.25 },
-      { kind: 'number', edge: 'bottom', at: 0, from: [0.09, 1.75], glyphs: 'grid', stroke: 0.24, tracking: 0.14, digitWidth: 0.92 },
-      { kind: 'triangle', edge: 'bottom', at: 3.76, from: [0.31, 1.12], lengthMm: 1.1, needleMm: 0.55, needleWidthMm: 0.1 },
-      { kind: 'halfNumber', edge: 'bottom', at: 4.14, from: [0.31, 1.12], glyphs: 'grid', stroke: 0.2, tracking: 0.12, digitWidth: 0.79 }
+      { kind: 'text', edge: 'top', at: -1.56, from: [0.31, 1.71], glyphs: 'harman', stroke: 0.16, letterWidth: 0.83, digitWidth: 0.83, tracking: 0.3, wordSpace: 1.0 },
+      { kind: 'code', edge: 'top', at: 3.47, from: [0.47, 1.47], glyphs: 'harman', stroke: 0.16, digitWidth: 0.83, tracking: 0.25, suffixScale: 0.72 },
+      { kind: 'number', edge: 'bottom', at: 0, from: [0.09, 1.75], glyphs: 'harman', stroke: 0.24, tracking: 0.14, digitWidth: 0.92 },
+      // The wedge and "nA" centred on the number (800T 2025: 0.53-1.57 mm).
+      { kind: 'triangle', edge: 'bottom', at: 3.76, from: [0.56, 1.48], lengthMm: 1.6, steps: HARMAN_WEDGE },
+      { kind: 'halfNumber', edge: 'bottom', at: 4.14, from: [0.52, 1.52], glyphs: 'harman', stroke: 0.2, tracking: 0.12, digitWidth: 0.79 }
     ])
   }),
   Object.freeze({
@@ -749,6 +785,12 @@ export function edgeTextForFilmName(name, styleId = edgeStyleForFilmName(name)) 
     .trim();
   if (!style?.brand || words.startsWith(style.brand)) return words.slice(0, 48);
   return `${style.brand} ${words.replace(/^(KODAK|ILFORD|FUJIFILM|FUJI)\s+/, '')}`.slice(0, 48);
+}
+
+/** The DX number a style draws for one of its stocks (Delta 100, 400 and 3200 differ). */
+export function edgeStyleDx(style, text) {
+  if (!style) return [0, 0];
+  return style.dxByStock?.[String(text || '').trim().toUpperCase()] || style.dx;
 }
 
 /**

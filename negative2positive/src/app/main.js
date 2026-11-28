@@ -168,6 +168,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       EDGE_STYLE_LABEL_KEYS,
       applyEdgeMarkingStyle,
       edgeMarkingStyle,
+      edgeStyleDx,
       resolveAutoEdgeStyle
     } from './edgeMarkingStyles.js';
     import { renderFileList, setFileListRowDirty } from './fileListView.js';
@@ -4545,7 +4546,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (textUntouched) next.text = resolved.text;
       if (colorUntouched) next.letteringColor = resolved.letteringColor;
       if (resolved.dx) [next.dx1, next.dx2] = resolved.dx;
-      else if (dxUntouched) [next.dx1, next.dx2] = style.dx;
+      else if (dxUntouched) [next.dx1, next.dx2] = edgeStyleDx(style, next.text ?? edge.text);
       if (Number.isInteger(resolved.frameNumber) && edge.frameNumber === DEFAULT_SPROCKET_EDGE_MARKINGS.frameNumber) next.frameNumber = resolved.frameNumber;
       return next;
     }
@@ -4672,7 +4673,19 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         state.sprocketEdge = createSprocketEdgeSettings(next);
         syncSprocketEdgeSettingsUI();
       } else {
+        const previous = state.sprocketEdge;
         state.sprocketEdge = readSprocketEdgeSettingsFromUI();
+        // A stock typed or picked in the text field brings its own DX number
+        // (Delta 100, 400 and 3200 differ) while the DX fields still hold the
+        // previous stock's.
+        const style = edgeMarkingStyle(state.sprocketEdge.style);
+        if (style?.dxByStock && event?.target?.id === SPROCKET_EDGE_CONTROL_IDS.text && previous) {
+          const before = edgeStyleDx(style, previous.text), after = edgeStyleDx(style, state.sprocketEdge.text);
+          if (state.sprocketEdge.dx1 === before[0] && state.sprocketEdge.dx2 === before[1] && (after[0] !== before[0] || after[1] !== before[1])) {
+            state.sprocketEdge = createSprocketEdgeSettings({ ...state.sprocketEdge, dx1: after[0], dx2: after[1] });
+            syncSprocketEdgeSettingsUI();
+          }
+        }
       }
       // 枠の設定を触ったら、その結果をすぐ見せる。書き出し指定は変更しない。
       if (canPreviewSprocketFrame() && !state.sprocketPreviewEnabled) {
