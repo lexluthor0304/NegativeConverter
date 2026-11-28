@@ -457,6 +457,7 @@ assert.equal(
     kodakSlide: '1269x1167:03dc8ccb',
     fujiColor: '1269x1167:7b6dcda6',
     fujiSlide: '1269x1167:a84686b5',
+    fujiAcros: '1269x1167:b3404055',
     fomapan: '1269x1167:49ad92ee',
     agfaApx: '1269x1167:3be2e54d',
     rolleiRpx: '1269x1167:e083c257',

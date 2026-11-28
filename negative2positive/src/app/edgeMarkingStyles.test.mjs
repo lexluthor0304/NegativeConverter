@@ -139,6 +139,12 @@ assert.equal(edgeStyleForFilmName('Rollei RPX 400'), 'rolleiRpx');
 assert.equal(edgeTextForFilmName('Rollei RPX 100'), 'ROLLEI RPX 100');
 assert.equal(edgeStyleForFilmName('Rollei RPX 25'), null, 'RPX 25 not seen');
 assert.ok(hasEdgeGlyphs('gridSerif', 'ROLLEI RPX 400 3205-11'));
+// Fujifilm Acros II: Harman's layout, "FUJI 100 ACROS Ⅱ" with a roman two.
+assert.equal(edgeStyleForFilmName('Fujifilm Neopan 100 Acros II'), 'fujiAcros');
+assert.equal(edgeTextForFilmName('Fujifilm Neopan 100 Acros II'), 'FUJI 100 ACROS II');
+assert.equal(edgeGlyphText('grid', 'FUJI 100 ACROS II'), 'FUJI 100 ACROS Ⅱ');
+assert.equal(edgeGlyphText('grid', 'FUJI RDPIII'), 'FUJI RDPⅢ');
+assert.ok(hasEdgeGlyphs('grid', 'FUJI 100 ACROS II'));
 // Delta prints its own line on a cycle of three frames (ilfordDelta).
 assert.equal(edgeStyleForFilmName('Ilford Delta 400 Pro D400'), 'ilfordDelta');
 assert.equal(edgeStyleForFilmName('ILFORD DELTA 3200 PROFESSIONAL'), 'ilfordDelta');
