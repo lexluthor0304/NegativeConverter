@@ -653,6 +653,16 @@ drawn:
   legible. Not drawn; comparisons `leftout_kentmere200_vs_*.png`.
 - Kentmere 100: the scans found (Flickr 53823248777, 2024; 54421037829 and
   54936143077, 2025) are cropped through the perforations.
+- Kodak Elite Chrome Extra Color ("KODAK EBX") and Elite Chrome 200
+  ("KODAK ED-3"): two images each now (EBX: Flickr 51773958401 and
+  51648845970; ED-3: 2121131989 and 2286456008), but each pair is one
+  photographer's, probably one roll; EBX's text sits 1.81 perforations after
+  the number, as the style draws. They keep this layout with their trade name.
+- Lomography Color Negative: the rolls found do not agree on a print. Three
+  2024–2025 Sprocket Rocket frames captioned Color Negative 400 (Flickr
+  54653426700, 54574027321, 54701015860, Fulvio Casiraghi) read "100-2"
+  after each number, a Kodak-like line; a 2019 roll (48835939438) reads
+  "400N" with stripes, Agfa Vista 400's print. Not drawn.
 - Harman Phoenix II: one roll seen ("HARMAN PHOENIX II 200" with "4116-11", a DX code and wedges on the other edge,
   yellow print; Flickr 55025927357, 55026822436, 55027003863, Ray Duffill,
   2026); Phoenix 200 (2023): no rebate seen. Not drawn until a second roll.
