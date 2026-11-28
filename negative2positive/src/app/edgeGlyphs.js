@@ -154,6 +154,8 @@ const GRID = {
   9: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t, 0.18); return path([l + c * 0.4, B], [r - c, B], [r, B - c], [r, T + c], [r - c, T], [l + c, T], [l, T + c], [l, 0.52 - c], [l + c, 0.52], [r, 0.52]); }],
   // Ⅲ is Fujichrome's roman three in RDPⅢ: three stems between two bars.
   'Ⅲ': [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); return [line(l, T, r, T), line(l, B, r, B), line(l, T, l, B), line(w / 2, T, w / 2, B), line(r, T, r, B)]; }],
+  // Ⅱ is Acros II's roman two: two stems between two bars.
+  'Ⅱ': [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); const a = l + (r - l) * 0.22, b = r - (r - l) * 0.22; return [line(l, T, r, T), line(l, B, r, B), line(a, T, a, B), line(b, T, b, B)]; }],
   '-': [0.6, (w, t) => [line(t, 0.55, w - t, 0.55)]],
   '.': [0.3, (w, t) => [line(w / 2, 1 - t, w / 2, 1 - t)]],
   // Kodak's key-number dot (the zero-frame reference mark): a filled disc.
@@ -177,7 +179,7 @@ export const EDGE_GLYPH_SETS = Object.freeze({ grotesk: GROTESK, grid: GRID, gri
 // RDPIII as one roman numeral.
 export function edgeGlyphText(set, text) {
   const upper = String(text || '').toUpperCase();
-  return set === 'grid' ? upper.replace(/III(?=$|[^A-Z])/g, 'Ⅲ') : upper;
+  return set === 'grid' ? upper.replace(/III(?=$|[^A-Z])/g, 'Ⅲ').replace(/(^|\s)II(?=$|[^A-Z])/g, '$1Ⅱ') : upper;
 }
 
 export function hasEdgeGlyphs(set, text) {

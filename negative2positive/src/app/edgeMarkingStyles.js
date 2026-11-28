@@ -434,6 +434,34 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     ])
   }),
   Object.freeze({
+    id: 'fujiAcros',
+    labelKey: 'filmEdgeStyleFujiAcros',
+    brand: 'FUJI',
+    filmKind: 'bw',
+    // Fujifilm Neopan 100 Acros II (since 2019, made by Harman): Harman's
+    // layout as on Kentmere 400 — "FUJI 100 ACROS Ⅱ" every frame starting
+    // just past a hole's left edge, the number, a wedge and "nA" on the
+    // other edge, no DX code. Flickr 53132476801 and 54759628564 (Tony
+    // Webster, two rolls, 2023 and 2025), 54361429008 (Johan, 2024).
+    text: 'FUJI 100 ACROS II',
+    stocks: ['FUJI 100 ACROS II'],
+    alternates: {},
+    letteringColor: '#ffffff',
+    inkDensity: 1,
+    dx: [0, 0],
+    dxEnabled: false,
+    // 0.41 of a pitch past a hole (Johan's roll).
+    anchorPerf: 1.41,
+    dxGeometry: { moduleMm: 0.405, rowMm: 1.08 },
+    elements: Object.freeze([
+      // Letters 1.06 mm wide at a 1.39 mm pitch, word gaps about 1.4 mm.
+      { kind: 'text', edge: 'top', at: -1.39, from: [0.66, 1.91], glyphs: 'grid', stroke: 0.16, letterWidth: 0.94, digitWidth: 0.85, tracking: 0.26, wordSpace: 1.05 },
+      { kind: 'number', edge: 'bottom', at: 0, from: [0.46, 1.91], glyphs: 'grid', stroke: 0.22, tracking: 0.14, digitWidth: 0.95 },
+      { kind: 'triangle', edge: 'bottom', at: 3.77, from: [0.72, 1.6], lengthMm: 1.0, needleMm: 0.45, needleWidthMm: 0.1 },
+      { kind: 'halfNumber', edge: 'bottom', at: 4.17, from: [0.68, 1.68], glyphs: 'grid', stroke: 0.2, tracking: 0.14, digitWidth: 0.95 }
+    ])
+  }),
+  Object.freeze({
     id: 'agfaApx',
     labelKey: 'filmEdgeStyleAgfaApx',
     brand: 'AGFAPHOTO',
@@ -609,7 +637,7 @@ const STYLE_BY_ID = new Map(EDGE_MARKING_STYLES.map((style) => [style.id, style]
 // Every id a setting may hold.
 export const EDGE_STYLE_IDS = Object.freeze([EDGE_STYLE_AUTO, ...EDGE_MARKING_STYLES.map((style) => style.id), EDGE_STYLE_CUSTOM]);
 // The ids the dropdown lists, in order.
-export const EDGE_STYLE_MENU = Object.freeze([EDGE_STYLE_AUTO, 'kodakColor', 'kodakBw', 'kodakSlide', 'ilford', 'ilfordDelta', 'kentmere', 'agfaApx', 'agfaVista', 'rolleiRpx', 'fomapan', 'fujiColor', 'fujifilmUs', 'fujiSlide', 'kodakVision3', 'cineStill', EDGE_STYLE_PLAIN, EDGE_STYLE_CUSTOM]);
+export const EDGE_STYLE_MENU = Object.freeze([EDGE_STYLE_AUTO, 'kodakColor', 'kodakBw', 'kodakSlide', 'ilford', 'ilfordDelta', 'kentmere', 'agfaApx', 'agfaVista', 'rolleiRpx', 'fomapan', 'fujiColor', 'fujifilmUs', 'fujiSlide', 'fujiAcros', 'kodakVision3', 'cineStill', EDGE_STYLE_PLAIN, EDGE_STYLE_CUSTOM]);
 export const EDGE_STYLE_LABEL_KEYS = Object.freeze({
   [EDGE_STYLE_AUTO]: 'filmEdgeStyleAuto',
   [EDGE_STYLE_CUSTOM]: 'filmEdgeStyleCustom',
@@ -657,6 +685,7 @@ const KNOWN_EDGE_PRINTS = [
   { words: ['X-TRA 400', 'XTRA 400', 'X-TRA400', 'XTRA400'], text: 'S-400' },
   { words: ['HP5'], text: 'ILFORD HP5 PLUS' },
   { words: ['PROVIA 100F', 'RDP III', 'RDPIII'], text: 'FUJI RDPIII' },
+  { words: ['ACROS II', 'ACROS 2', 'ACROSII'], text: 'FUJI 100 ACROS II' },
   { words: ['KENTMERE 400', 'KENTMERE PAN 400'], text: 'K 400' },
   { words: ['FUJIFILM 200', 'FUJI 200'], text: 'FUJI 200' },
   { words: ['FUJIFILM 400', 'FUJI 400'], text: 'FUJI 400' },
@@ -692,6 +721,7 @@ const STYLE_RULES = [
   { id: 'rolleiRpx', words: ['RPX 100', 'RPX 400', 'RPX100', 'RPX400'], not: [] },
   { id: 'fomapan', words: ['FOMAPAN', 'FOMA '], not: ['RETROPAN', 'ORTHO'] },
   { id: 'fujifilmUs', words: ['FUJIFILM 200', 'FUJIFILM 400', 'FUJI 200', 'FUJI 400'], not: ['400H', 'PRO 400', 'SUPERIA', 'X-TRA', 'XTRA', 'NATURA', 'PRESS'] },
+  { id: 'fujiAcros', words: ['ACROS II', 'ACROS 2', 'ACROSII'], not: [] },
   { id: 'fujiSlide', words: ['FUJICHROME', 'VELVIA', 'PROVIA', 'ASTIA', 'SENSIA', 'RDP', 'RVP', 'RXP'], not: [] }
 ];
 
