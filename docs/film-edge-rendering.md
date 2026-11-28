@@ -145,19 +145,19 @@ sizes re-measured where a scan shows the film edge (mm from the edge, which is
 | harman | digit 1 | flag down to near the middle, a foot across the width (Delta, CineStill, Acros II, RPX) | narrow, no foot | footed, as wide as the other digits; Fujifilm's own 1 has no foot and stays narrow (X-TRA 400 2012, Vista 2019) |
 | harman | 0 / O | rounded rectangles with small corners (Delta "400") | chamfer 0.24 | 0.13 |
 
-Checked and left (within about 0.1 perforation and 10 % in height):
-kodakColor (Ultra Max, Ektar), kodakSlide (E100, Elite Chrome), fujifilmUs,
-fujiSlide, fomapan, kodakVision3, kentmere's "K 400". Along the film the
-positions of all styles agree with their references to 0.1 perforation except
-where the docs already give the spread between rolls (the numbers' phase to the
-holes). Left because no image shows it: the heights of Kodak's and Fujifilm's
+Checked by eye on the new `_rebates` crops and left: kodakColor (Ultra Max,
+Ektar), kodakSlide (E100, Elite Chrome), fujifilmUs, fujiSlide, fomapan,
+kodakVision3, kentmere's "K 400". Positions along the film were compared by
+eye on the same crops, not re-measured mark by mark; the differences seen are
+the numbers' phase to the holes already given per style (0.1-0.45
+perforation between rolls). Not measured this pass: stroke weights other than
+the 3 and the Delta digits. Left because no image shows it: the heights of Kodak's and Fujifilm's
 outermost print where every scan cuts the edge (Tri-X's bottom rebate, E100's
 top), HP5 Plus's and Kentmere's own number heights (drawn as Harman's printer
 prints them on Delta and RPX, where the edge shows), Acros II's heights (no
 scan of the 14 Acros II frames found shows either film edge: Tony Webster's
 2023 and 2025 rolls, Zheng's 2022 roll and Johan's 2024 roll all cut through or
-just outside the text), stroke weights beyond the 3 and the Delta digits (the
-other scans are too soft to measure a stroke to 10 %).
+just outside the text).
 
 ### What each style rests on
 
