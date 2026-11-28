@@ -70,6 +70,17 @@ stem and the end of its bowl, where the 6 is closed; `edgeMarkingStyles.test.mjs
 checks it on the rasterised glyphs. Diagonal strokes that reach the cap line
 or the baseline end flat there (feet of A, V, K), not round.
 
+The `grid` 3 (2026-11-29) is drawn after the film's (Agfa Vista 200, Tony
+Kemplen 2015; Delta 400, Joel Sax 2015; Fujicolor C200, Sara Joelsson 2015):
+full top and bottom bars whose left ends drop and rise as short arms to a
+third of the height, a straight right side, and a middle bar 0.65 as thick
+from a third of the width. The earlier 3, with diagonal left terminals and a
+middle bar as thick as the others, closed its counters at preview size and
+read as a mirrored E. The test checks the middle bar and the upper counter at
+13, 20 and 40 px, and that an 8 and a 9 stay closed on the left. Zoomed
+comparisons: `glyph3_vs_*_x6.png`, at preview size
+`glyph3_preview_size_Vista2015_Delta2015.png`.
+
 ### Settings and compatibility
 
 `sprocketEdge.style` is one of `auto`, `kodakColor`, `kodakBw`, `kodakSlide`,
