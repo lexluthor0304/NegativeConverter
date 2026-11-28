@@ -452,12 +452,14 @@ assert.equal(
   const pinnedStyles = {
     kodakColor: '1269x1167:eced2f14',
     ilford: '1269x1167:53220b65',
+    ilfordDelta: '1269x1167:c508cb3f',
     kodakBw: '1269x1167:1fa8557e',
     kodakSlide: '1269x1167:03dc8ccb',
     fujiColor: '1269x1167:7b6dcda6',
     fujiSlide: '1269x1167:a84686b5',
     fomapan: '1269x1167:49ad92ee',
     agfaApx: '1269x1167:3be2e54d',
+    agfaVista: '1269x1167:b6a64bd7',
     kodakVision3: '1269x1167:41960e7f',
     cineStill: '1269x1167:e24d24f0',
     fujifilmUs: '1269x1167:5287127b',
@@ -508,6 +510,19 @@ assert.equal(
   assert.notEqual(topRail(fomaFrame(51)), topRail(fomaFrame(51, { textEnabled: false })), 'the name is printed after 51');
   assert.equal(topRail(fomaFrame(63)), topRail(fomaFrame(63, { textEnabled: false })), 'nothing of the group is near 63');
   assert.notEqual(topRail(fomaFrame(53)), topRail(fomaFrame(53, { textEnabled: false })), 'the speed is printed after 54');
+
+  // Ilford Delta: the text edge repeats every three frames, locked to the
+  // numbers: "DELTA 400 PROFESSIONAL" after 30, nothing after 31, "ILFORD"
+  // before and the emulsion code after 32.
+  const deltaFrame = (number, extra = {}) => composeSprocketFrame(image, styled('ilfordDelta', { frameNumber: number, ...extra }));
+  const dm = getSprocketFrameMetrics(1203, 801, styled('ilfordDelta'));
+  const deltaTop = (frame) => fnv(frame.data.subarray(0, dm.topY * frame.width * 4));
+  assert.equal(deltaTop(deltaFrame(33)), deltaTop(deltaFrame(30)), 'three frames on, the same text edge');
+  assert.equal(deltaTop(deltaFrame(36)), deltaTop(deltaFrame(30)));
+  assert.notEqual(deltaTop(deltaFrame(31)), deltaTop(deltaFrame(30)), 'the next frame shows another part of the cycle');
+  assert.notEqual(deltaTop(deltaFrame(32)), deltaTop(deltaFrame(31)));
+  assert.notEqual(deltaTop(deltaFrame(30)), deltaTop(deltaFrame(30, { textEnabled: false })), 'the line is printed after 30');
+  assert.notEqual(deltaTop(deltaFrame(32, { text: 'DELTA 400 PROFESSIONAL' })), deltaTop(deltaFrame(32, { text: 'DELTA 3200 PROFESSIONAL' })), 'the code follows the stock (none known for 3200)');
 
   // Fujicolor's stripes follow the stock: C200 and Superia X-TRA 400 draw their own.
   const fujiStock = (text) => fnv(composeSprocketFrame(image, styled('fujiColor', { text })).data);
@@ -618,6 +633,22 @@ assert.equal(
   const apxStrip = composeFilmStrip(pictures, apx);
   assert.notEqual(fnv(composeFilmStrip(pictures.map((p) => ({ ...p, number: p.number + 1 })), apx).data), fnv(apxStrip.data), 'name and code change places with the numbers');
   assert.equal(fnv(apxStrip.data), '5068ea7e', 'APX strip pinned');
+  // Ilford Delta's text edge repeats every three frames with the numbers:
+  // along a strip each frame by its own number, so the line falls after
+  // every number divisible by three.
+  const delta = { edgeMarkings: { ...applyEdgeMarkingStyle(E, 'ilfordDelta') }, windowHeight };
+  const deltaStrip = composeFilmStrip(pictures, delta);
+  assert.notEqual(fnv(composeFilmStrip(pictures.map((p) => ({ ...p, number: p.number + 1 })), delta).data), fnv(deltaStrip.data), 'the cycle moves with the numbers');
+  const deltaRail = (strip) => fnv(strip.data.subarray(0, Math.round(geometry.pxPerMm * 2) * strip.width * 4));
+  assert.equal(deltaRail(composeFilmStrip(pictures.map((p) => ({ ...p, number: p.number + 3 })), delta)), deltaRail(deltaStrip), 'three numbers on, the same text edge');
+  assert.equal(fnv(deltaStrip.data), '75d91326', 'Delta strip pinned');
+  // Agfa Vista 200 prints its code after even numbers and the roll length
+  // after the numbers that leave 3 over 4: along a strip by each frame's number.
+  const vista = { edgeMarkings: { ...applyEdgeMarkingStyle(E, 'agfaVista') }, windowHeight };
+  const vistaStrip = composeFilmStrip(pictures, vista);
+  assert.notEqual(deltaRail(composeFilmStrip(pictures.map((p) => ({ ...p, number: p.number + 2 })), vista)), deltaRail(vistaStrip), 'two numbers on, the roll length moves');
+  assert.equal(deltaRail(composeFilmStrip(pictures.map((p) => ({ ...p, number: p.number + 4 })), vista)), deltaRail(vistaStrip), 'four numbers on, the same text edge');
+  assert.equal(fnv(vistaStrip.data), 'ed438960', 'Vista strip pinned');
   // Kodak Vision3's cycle is 64 perforations: along a strip it runs on
   // unbroken from the first picture's place on the film (its frame number,
   // eight perforations a frame), whatever the later pictures' numbers.

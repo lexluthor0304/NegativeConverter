@@ -123,10 +123,38 @@ assert.equal(edgeTextForFilmName('Kodak ULTRA MAX 400 Film GC400'), 'KODAK GC 40
 assert.equal(edgeTextForFilmName('Kodak EKTAR 100'), 'KODAK EKTAR 100');
 assert.equal(edgeTextForFilmName('FUJICHROME PROVIA 100F RDP III Professional RDPIII'), 'FUJI RDPIII');
 assert.equal(edgeTextForFilmName('Ilford HP5 PLUS 400 HP5+ (white box)'), 'ILFORD HP5 PLUS');
-// Delta 400 Pro's own layout rests on one image: not a verified edge print,
-// so a Delta film gets the HP5 Plus layout with its trade name.
-assert.equal(edgeTextForFilmName('Ilford Delta 400 Pro D400'), 'ILFORD DELTA 400 PRO D400');
+// Agfa Vista 200's last print (coated by Fujifilm): its own style; Vista 400 is not confirmed.
+assert.equal(edgeStyleForFilmName('Agfa Vista plus 200'), 'agfaVista');
+assert.equal(edgeTextForFilmName('AGFA VISTA 200'), '200N');
+assert.equal(edgeStyleForFilmName('Agfa Vista plus 400'), null);
+{
+  const vista = edgeMarkingStyle('agfaVista');
+  assert.deepEqual(vista.dx, [39, 1], 'DX decoded from a Vista 200 roll');
+  assert.ok(!vista.elements.some((e) => e.edge === 'top' && e.kind === 'number'), 'no frame numbers on the text edge');
+  assert.equal(vista.elements.find((e) => e.kind === 'label').every, 4);
+  assert.equal(vista.stripes['200N'].length, 3);
+}
+// Delta prints its own line on a cycle of three frames (ilfordDelta).
+assert.equal(edgeStyleForFilmName('Ilford Delta 400 Pro D400'), 'ilfordDelta');
+assert.equal(edgeStyleForFilmName('ILFORD DELTA 3200 PROFESSIONAL'), 'ilfordDelta');
+assert.equal(edgeStyleForFilmName('DELTA'), 'ilfordDelta');
+assert.equal(edgeTextForFilmName('Ilford Delta 400 Pro D400'), 'DELTA 400 PROFESSIONAL');
+assert.equal(edgeTextForFilmName('Ilford Delta 100 Professional'), 'DELTA 100 PROFESSIONAL');
+assert.equal(edgeTextForFilmName('Ilford Delta 3200'), 'DELTA 3200 PROFESSIONAL');
 assert.ok(!edgeMarkingStyle('ilford').stocks.some((stock) => stock.includes('DELTA')));
+{
+  const delta = edgeMarkingStyle('ilfordDelta');
+  const hp5 = edgeMarkingStyle('ilford');
+  // The DX edge is HP5 Plus's: the same marks at the same places.
+  for (const kind of ['dx', 'triangle', 'halfNumber', 'number']) {
+    assert.deepEqual(delta.elements.filter((e) => e.kind === kind).map((e) => e.at), hp5.elements.filter((e) => e.kind === kind).map((e) => e.at), kind);
+  }
+  // The text edge: the line after numbers divisible by three, "ILFORD" and the code two numbers on.
+  assert.ok(delta.elements.filter((e) => e.kind === 'text').every((e) => e.every === 3 && e.onNumber === 0));
+  assert.ok(delta.elements.filter((e) => e.kind === 'label' || e.kind === 'code').every((e) => e.every === 3 && e.onNumber === 2));
+  assert.deepEqual(delta.dx, [109, 8], 'DX decoded from a Delta 400 roll');
+  assert.equal(delta.codes['DELTA 400 PROFESSIONAL'], '3446-11');
+}
 // Ilford current production: DX code, a wedge before "nA", the emulsion code after the text.
 const ilford = edgeMarkingStyle('ilford');
 assert.equal(ilford.dxEnabled, true);
