@@ -134,6 +134,11 @@ assert.equal(edgeStyleForFilmName('Agfa Vista plus 400'), null);
   assert.equal(vista.elements.find((e) => e.kind === 'label').every, 4);
   assert.equal(vista.stripes['200N'].length, 3);
 }
+// Rollei RPX: Harman's layout with its own wording and a serifed I.
+assert.equal(edgeStyleForFilmName('Rollei RPX 400'), 'rolleiRpx');
+assert.equal(edgeTextForFilmName('Rollei RPX 100'), 'ROLLEI RPX 100');
+assert.equal(edgeStyleForFilmName('Rollei RPX 25'), null, 'RPX 25 not seen');
+assert.ok(hasEdgeGlyphs('gridSerif', 'ROLLEI RPX 400 3205-11'));
 // Delta prints its own line on a cycle of three frames (ilfordDelta).
 assert.equal(edgeStyleForFilmName('Ilford Delta 400 Pro D400'), 'ilfordDelta');
 assert.equal(edgeStyleForFilmName('ILFORD DELTA 3200 PROFESSIONAL'), 'ilfordDelta');

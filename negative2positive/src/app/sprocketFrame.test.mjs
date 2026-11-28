@@ -459,6 +459,7 @@ assert.equal(
     fujiSlide: '1269x1167:a84686b5',
     fomapan: '1269x1167:49ad92ee',
     agfaApx: '1269x1167:3be2e54d',
+    rolleiRpx: '1269x1167:e083c257',
     agfaVista: '1269x1167:b6a64bd7',
     kodakVision3: '1269x1167:41960e7f',
     cineStill: '1269x1167:e24d24f0',
@@ -649,6 +650,14 @@ assert.equal(
   assert.notEqual(deltaRail(composeFilmStrip(pictures.map((p) => ({ ...p, number: p.number + 2 })), vista)), deltaRail(vistaStrip), 'two numbers on, the roll length moves');
   assert.equal(deltaRail(composeFilmStrip(pictures.map((p) => ({ ...p, number: p.number + 4 })), vista)), deltaRail(vistaStrip), 'four numbers on, the same text edge');
   assert.equal(fnv(vistaStrip.data), 'ed438960', 'Vista strip pinned');
+  // Rollei RPX prints its emulsion code after multiples of eight: a strip
+  // of 7-12 carries it after 8, the same strip numbered 8 on carries it again.
+  const rpx = { edgeMarkings: { ...applyEdgeMarkingStyle(E, 'rolleiRpx') }, windowHeight };
+  const rpxPictures = pictures.map((p) => ({ ...p, number: p.number - 3 }));
+  const rpxStrip = composeFilmStrip(rpxPictures, rpx);
+  assert.notEqual(deltaRail(composeFilmStrip(rpxPictures.map((p) => ({ ...p, number: p.number + 4 })), rpx)), deltaRail(rpxStrip), 'four numbers on, the code is elsewhere');
+  assert.equal(deltaRail(composeFilmStrip(rpxPictures.map((p) => ({ ...p, number: p.number + 8 })), rpx)), deltaRail(rpxStrip), 'eight numbers on, the same text edge');
+  assert.equal(fnv(rpxStrip.data), '3ecf575b', 'RPX strip pinned');
   // Kodak Vision3's cycle is 64 perforations: along a strip it runs on
   // unbroken from the first picture's place on the film (its frame number,
   // eight perforations a frame), whatever the later pictures' numbers.
