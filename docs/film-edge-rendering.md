@@ -624,6 +624,18 @@ Kodak E100 and the Kodak colour negative wordings were measured. Still not
 drawn:
 
 - Agfa Vista plus 400 and the earlier Vista prints: see Agfa Vista 200 above.
+- Kentmere 200 (sold since 2024): two rolls (Flickr 54654134262, David M
+  Jones, 2025; 55206260686, Matt Howard, 2026) read "KENTMERE PAN 200" every
+  frame, starting just past a hole's left edge as Kentmere 400's "K 400" does,
+  and the 2025 roll shows Kentmere 400's wedge and "nA" places; but the text
+  is 4.43 perforations long on one and 3.65 on the other, so the two are not
+  the same print (or one scan misleads), and the 2026 roll's numbers are not
+  legible. Not drawn; comparisons `leftout_kentmere200_vs_*.png`.
+- Kentmere 100: the scans found (Flickr 53823248777, 2024; 54421037829 and
+  54936143077, 2025) are cropped through the perforations.
+- Harman Phoenix II: one roll seen ("HARMAN PHOENIX II 200" with "4116-11", a DX code and wedges on the other edge,
+  yellow print; Flickr 55025927357, 55026822436, 55027003863, Ray Duffill,
+  2026); Phoenix 200 (2023): no rebate seen. Not drawn until a second roll.
 
 ### Adding a style
 
