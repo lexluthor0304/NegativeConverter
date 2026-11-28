@@ -81,6 +81,18 @@ read as a mirrored E. The test checks the middle bar and the upper counter at
 comparisons: `glyph3_vs_*_x6.png`, at preview size
 `glyph3_preview_size_Vista2015_Delta2015.png`.
 
+Three sets since 2026-11-29: `grid` (Fujifilm's own print: Fujicolor,
+Fujichrome, Vista, Vision3), `harman` (the printer Harman uses for Ilford,
+Kentmere, AgfaPhoto, CineStill, Acros II; `harmanSerif` adds Rollei RPX's
+serifed I) and `grotesk` (Kodak, Fomapan, Fujifilm 200/400). `harman` differs
+from `grid` where the film does: a footed 1 as wide as the other digits, a 3
+with a full-weight middle bar and short arms, a 0 and O with small corners.
+Harman's half-frame wedge is drawn stepped (five blocks falling in height, the
+last a needle), its codes' "-11" at 0.72 of the digits' height. Contact
+sheets, film above, ours below, six times: `glyphs_harman_x6.png`,
+`glyphs_grid_fujifilm_x6.png`, `glyphs_grotesk_kodak_x6.png` (cropped by
+word; where the film's row is empty or cut, that scan cuts the edge).
+
 ### Settings and compatibility
 
 `sprocketEdge.style` is one of `auto`, `kodakColor`, `kodakBw`, `kodakSlide`,
@@ -105,6 +117,47 @@ photo when the reader saw it. Text, colour, DX and number typed by the user
 win. A film whose brand has no style, or no film at all, draws the border as
 before (custom), so the panel says "Auto · no film recognised". Film presets
 are not used: they name looks ("Portra Classic"), not films.
+
+### Second pass against the film (2026-11-29)
+
+Every shipped style was rendered again beside its references (the
+`compare/` images, now with a `_rebates` crop that cuts each rebate from the
+film edge to just past the holes, reference above, rendering below) and the
+sizes re-measured where a scan shows the film edge (mm from the edge, which is
+2.0 mm beyond the hole row's outer edge). Changed:
+
+| Style | Quantity | Film | Before | After |
+|---|---|---|---|---|
+| fujiColor | top number band (cap) | 0.31-1.75 (1.44) Pro 400H 2013; to 1.90 (≥1.41) C200 | 0.65-1.68 (1.03) | 0.30-1.78 (1.48) |
+| fujiColor | top "nA" | 0.35-1.54, 0.54-1.75 | 0.65-1.68 | 0.52-1.72 |
+| fujiColor | stock code | 0.73-1.68, 0.94-1.85 | 0.92-1.68 | 0.85-1.78 |
+| fujiColor | DX-edge number (cap) | 0.24-1.82 (1.58), 0.14-1.65 (1.51) | 0.50-1.60 (1.10) | 0.18-1.68 (1.50) |
+| fujiColor | DX-edge "nA" / arrow | 0.24-1.40 (C200) | 0.60-1.50 / 0.85-1.25 | 0.26-1.40 / 0.60-1.06 |
+| kodakBw | top text and number (cap) | 1.04, 1.07 (Tri-X 2017, 2020), 0.34-1.55 | 0.42-1.58 (1.16) | 0.40-1.47 (1.07) |
+| ilford, kentmere, fujiAcros | DX-edge number (cap) | 1.71, 1.75 (Delta 400 2015, RPX 2016, same printer) | 0.46-1.91 (1.45) | 0.20-1.91 (1.71), digits as wide as before (0.82 of the cap) |
+| agfaApx | numbers | 0.09(cut)-1.75 (2025) | 0.40-1.86 | 0.10-1.75 |
+| agfaApx | wedge / "nA" | 0.30-1.19 / 0.34-1.33 | 0.42-1.41 | 0.30-1.22 |
+| cineStill | wedge / "nA" | 0.53-1.57 (800T 2025) | 0.31-1.12 | 0.56-1.48 / 0.52-1.52 |
+| ilfordDelta | DX-edge digits | 1.42 and 1.27 mm wide, 0.28 apart | 0.95 of the cap | 0.80, tracking 0.16 |
+| all Harman styles | wedge | stepped: five blocks of 0.32 mm falling in height, the last a needle | triangle (+ thin needle) | stepped |
+| all Harman styles | "-11" of the code | 0.72 of the digits' height, same baseline (RPX "3205-11" 1.0 mm / 0.72 mm; Delta "3446-11") | full size | 0.72 |
+| grid, harman | digit 3 | short arms, straight right side, open left | mirrored E at preview size | redrawn (Fujifilm's middle bar thinner, Harman's full) |
+| harman | digit 1 | flag down to near the middle, a foot across the width (Delta, CineStill, Acros II, RPX) | narrow, no foot | footed, as wide as the other digits; Fujifilm's own 1 has no foot and stays narrow (X-TRA 400 2012, Vista 2019) |
+| harman | 0 / O | rounded rectangles with small corners (Delta "400") | chamfer 0.24 | 0.13 |
+
+Checked and left (within about 0.1 perforation and 10 % in height):
+kodakColor (Ultra Max, Ektar), kodakSlide (E100, Elite Chrome), fujifilmUs,
+fujiSlide, fomapan, kodakVision3, kentmere's "K 400". Along the film the
+positions of all styles agree with their references to 0.1 perforation except
+where the docs already give the spread between rolls (the numbers' phase to the
+holes). Left because no image shows it: the heights of Kodak's and Fujifilm's
+outermost print where every scan cuts the edge (Tri-X's bottom rebate, E100's
+top), HP5 Plus's and Kentmere's own number heights (drawn as Harman's printer
+prints them on Delta and RPX, where the edge shows), Acros II's heights (no
+scan of the 14 Acros II frames found shows either film edge: Tony Webster's
+2023 and 2025 rolls, Zheng's 2022 roll and Johan's 2024 roll all cut through or
+just outside the text), stroke weights beyond the 3 and the Delta digits (the
+other scans are too soft to measure a stroke to 10 %).
 
 ### What each style rests on
 
@@ -227,11 +280,19 @@ HP5 Plus prints in 2021 and 2026 (number phase, wedge, "nA", the emulsion code
   perforation later on the film than drawn; "PROFESSIONAL" sits at the same
   place). Codes: Delta 400 "3446-11" (2017), Delta 100 "4029-11" (2019); no
   Delta 3200 code was readable, none is drawn.
-- Approximate: the code's "-11" is smaller on the film; the DX number drawn
-  for every Delta stock is Delta 400's (Delta 100's bars read 109-15 on the
-  2010 roll, a low-contrast scan, one roll only; Delta 3200's were not
-  decoded), and the style holds one DX number; the digits are a little
-  heavier on the film. One Delta 100 roll (Flickr 32838139025, Johan, 2016,
+- DX numbers per stock (2026-11-29; the style holds one per stock, `dxByStock`):
+  Delta 400 109-8 (2015 roll); Delta 100 109-15, decoded on two rolls (the
+  2010 roll's frame 25 and Johan's 2016 roll's frame 29, frame number and
+  parity agreeing on both); Delta 3200 108-10, decoded on the 2011 roll's
+  frame 30A (A flag and parity agreeing). The 2012 Delta 3200 scan (Joe)
+  shows the bars too small to read, so 108-10 rests on one roll. Picking
+  another Delta stock in the text field changes the DX number with it while
+  the DX fields still hold the previous stock's. The "-11" of the code is
+  drawn at 0.72 of the digits' height on their baseline (Holga 2017: 1.6 mm
+  digits, 1.13 mm suffix), as on every Harman-made print.
+- Approximate: "3200"'s four digits put "PROFESSIONAL" where Delta 400's
+  is, as on the film, but the film sets the speed's digits about 0.1 of a
+  perforation tighter than drawn. One Delta 100 roll (Flickr 32838139025, Johan, 2016,
   a stitched Sprocket Rocket scan) puts "PROFESSIONAL" 3.9 perforations after
   29 and "ILFORD" 1.8 before 31, out of step with the other seven rolls; not
   followed. An older print ("ILFORD 400 DELTA", no DX code, 1996: Flickr
@@ -411,10 +472,18 @@ HP5 Plus prints in 2021 and 2026 (number phase, wedge, "nA", the emulsion code
   wide at a 1.39 mm pitch, word gaps 1.1–1.4 mm, the plain I, a roman Ⅱ (two
   stems between bars). Bottom edge (2024 roll): the number 0.41 of a pitch
   past a hole, a wedge at +3.77, "nA" at about +4.17; no DX bars. Print white.
-- Approximate: every scan cuts both film edges, so the heights of the text,
-  numbers, wedge and "nA" are Kentmere's (inferred there too); the numbers
-  are faint on the 2024 scan and not legible on the 2023 and 2025 ones. No
-  emulsion code was seen. The older Neopan 100 Acros (to 2018) is not mapped.
+- Emulsion code (2026-11-29): "4486-12" 3.0 perforations before the name and
+  just after 8 on a 2022 roll (Zheng, Flickr 51973902654 and 51974179820), and
+  "4030-11" in the same place on a 2023 roll (Tony Webster, 53164905623, the
+  number not in the picture), as Rollei RPX prints its own. Drawn with RPX's
+  rhythm (after the numbers that leave 8 over 24) and the 2023 code; the
+  rhythm itself is not confirmed on Acros II.
+- Approximate: none of the 16 Acros II frames found (four rolls, 2022–2025)
+  shows either film edge: every scan cuts through or just outside the text, so
+  the heights of the text, numbers, wedge and "nA" are not measured (drawn as
+  Harman's printer prints them on Delta and RPX, where the edge shows); the
+  numbers are faint on the 2024 scan and not legible on the others. The older
+  Neopan 100 Acros (to 2018) is not mapped.
   Comparisons: `fujiAcros_vs_AcrosII_TonyWebster2023.png`,
   `fujiAcros_vs_AcrosII_Johan2024.png`.
 
@@ -465,16 +534,20 @@ HP5 Plus prints in 2021 and 2026 (number phase, wedge, "nA", the emulsion code
   0.46 and 0.56): the text keeps its place to the holes; drawn at −1.47 with
   the number at 0.47. Cap 1.43 mm, 0.21–1.64 mm from the film edge (the 2016
   roll shows it); square stepped capitals 0.73 of the cap wide, pitch 0.96, a
-  word gap of one cap height, the I with serifs (the `gridSerif` set). The
+  word gap of one cap height, the I with serifs (the `harmanSerif` set). The
   emulsion code ("3205-11" on RPX 400, "2700-11" on RPX 100), cap 0.98 mm,
   0.52–1.5 mm, 4.05 perforations past a hole (+3.67 and +3.50 after the
   number). Bottom edge: the number, cap 1.75 mm (0.03–1.78), digits 0.75 of
   the cap wide; a wedge with a needle at +3.86 and +3.76 (1.54 mm long with
   the needle, 0.38–1.29 mm); "nA" at +4.24 and +4.15, 0.38–1.4 mm. No DX
   code, no stripes. Print white.
-- Approximate: the code is seen after 8 and 32 and not after 9, 20, 21 and
-  33, so it is drawn after multiples of eight; that rhythm rests on two
-  sightings. "-11" is smaller on the film. The 2023 scan cuts the film's
+- The code's rhythm (2026-11-29): seen after 8 (RPX 100, Johan 2015) and 32
+  (RPX 400, Johan 2016); not after 12 and 24 (two more RPX 400 rolls of
+  Johan's, 2015, Flickr 17140492275 and 17017418320), nor after 9, 20, 21, 33.
+  Eight is ruled out by 24; drawn after the numbers that leave 8 over 24
+  (8 and 32), the only rule that fits all six rolls. Four more rolls checked
+  (Lars Holte 2014–2015, Mark 2025) show no code where their frames are
+  visible. "-11" at 0.72 of the digits' height (1.0 / 0.72 mm on the 2016 roll). The 2023 scan cuts the film's
   edges; the band heights are the 2016 roll's. Rollei RPX 25 was not seen and
   is not mapped. Comparisons: `rolleiRpx_vs_RPX400_Johan2016.png`,
   `rolleiRpx_vs_RPX400_NeilSeager2023.png`, `rolleiRpx_vs_RPX100_Johan2015.png`.
@@ -508,10 +581,18 @@ HP5 Plus prints in 2021 and 2026 (number phase, wedge, "nA", the emulsion code
   four perforations of eight, from about +0.6 to +4.6 after the number on
   the 2015 roll (both frames). Print yellow (251, 251, 82 in the 2015
   positive), stripes red (241, 57, 30) and green (124, 235, 43).
-- Approximate: the code is drawn as "C80" after every even number (the film
-  changes it from frame to frame); the roll length is drawn "36"; the green
-  lines' phase is the 2015 roll's (the 2019 roll's is unclear on its scans);
-  letters are the `grid` set.
+- The text edge's four-frame cycle (2026-11-29, six frames of the 2019 roll
+  and the 2015 roll): a roll code after numbers that leave 2 over 4 ("C80"
+  after 14, 18, 26, 30 in 2019; "C63" after 2 in 2015), "CA24" after numbers
+  divisible by four (24, 28), the roll length after those that leave 3 (15,
+  19, 27, 31; 3), nothing after those that leave 1 (29; 1). Drawn so, with the
+  2019 roll's "C80"; "CA24" is the same on both C200 and Vista rolls of these
+  years but "CA23" on another C200 roll, so it is a roll code as well.
+- Approximate: the roll code differs from roll to roll ("C80", "C63"): the
+  newest is drawn for every roll; the roll length is drawn "36"; the green
+  lines' phase is the 2015 roll's (the 2019 roll shows a green run 3.5
+  perforations long on one frame only, not enough to place it); letters are
+  the `grid` set.
 - Left out: Vista plus 400 (one roll seen, Flickr 9648652404, 2013, "400N"
   with stripes: one image), Vista 100 and 800, and the earlier Agfa prints
   ("AGFA VISTA 400-C", green triangles between the holes, 2010–2014; "N A 0 3
