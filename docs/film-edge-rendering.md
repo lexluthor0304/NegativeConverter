@@ -73,7 +73,7 @@ or the baseline end flat there (feet of A, V, K), not round.
 ### Settings and compatibility
 
 `sprocketEdge.style` is one of `auto`, `kodakColor`, `kodakBw`, `kodakSlide`,
-`ilford`, `ilfordDelta`, `kentmere`, `agfaApx`, `agfaVista`, `fomapan`, `fujiColor`, `fujifilmUs`, `fujiSlide`, `kodakVision3`,
+`ilford`, `ilfordDelta`, `kentmere`, `agfaApx`, `agfaVista`, `rolleiRpx`, `fomapan`, `fujiColor`, `fujifilmUs`, `fujiSlide`, `kodakVision3`,
 `cineStill`, `plain`, `custom`. A setting without it (a project, photo snapshot, history
 step or interrupted batch job saved before styles) and any unknown id are
 `custom`: the border drawn before, byte for byte (`sprocketFrame.test.mjs`
@@ -419,6 +419,35 @@ HP5 Plus prints in 2021 and 2026 (number phase, wedge, "nA", the emulsion code
   print ("U D 0 7 1") are a different layout and are not drawn; films named
   "AGFA APX … Professional" are not mapped to this style.
 
+**Rollei RPX (`rolleiRpx`)** — RPX 100 and RPX 400
+
+- References (Flickr; kept locally): RPX 400 [28505674914](https://www.flickr.com/photo.gne?id=28505674914)
+  and [26776447594](https://www.flickr.com/photo.gne?id=26776447594) (Johan, one
+  roll, 2016) and [53779819185](https://www.flickr.com/photo.gne?id=53779819185)
+  (Neil Seager, 2023); RPX 100 [20054800440](https://www.flickr.com/photo.gne?id=20054800440)
+  (Johan, 2015) and [16979155837](https://www.flickr.com/photo.gne?id=16979155837)
+  (Lars Holte, 2015, "RPX 100" and "▶4A" legible).
+- Measured: Harman's layout (Kentmere 400's and Ilford's current print, with
+  "-11" emulsion codes). Top edge: "ROLLEI RPX 400" every frame, 1.37, 1.46
+  and 1.54 perforations before the number on three rolls, but 0.98–1.0 before
+  a hole's left edge on all three (the numbers' phase to the holes is 0.38,
+  0.46 and 0.56): the text keeps its place to the holes; drawn at −1.47 with
+  the number at 0.47. Cap 1.43 mm, 0.21–1.64 mm from the film edge (the 2016
+  roll shows it); square stepped capitals 0.73 of the cap wide, pitch 0.96, a
+  word gap of one cap height, the I with serifs (the `gridSerif` set). The
+  emulsion code ("3205-11" on RPX 400, "2700-11" on RPX 100), cap 0.98 mm,
+  0.52–1.5 mm, 4.05 perforations past a hole (+3.67 and +3.50 after the
+  number). Bottom edge: the number, cap 1.75 mm (0.03–1.78), digits 0.75 of
+  the cap wide; a wedge with a needle at +3.86 and +3.76 (1.54 mm long with
+  the needle, 0.38–1.29 mm); "nA" at +4.24 and +4.15, 0.38–1.4 mm. No DX
+  code, no stripes. Print white.
+- Approximate: the code is seen after 8 and 32 and not after 9, 20, 21 and
+  33, so it is drawn after multiples of eight; that rhythm rests on two
+  sightings. "-11" is smaller on the film. The 2023 scan cuts the film's
+  edges; the band heights are the 2016 roll's. Rollei RPX 25 was not seen and
+  is not mapped. Comparisons: `rolleiRpx_vs_RPX400_Johan2016.png`,
+  `rolleiRpx_vs_RPX400_NeilSeager2023.png`, `rolleiRpx_vs_RPX100_Johan2015.png`.
+
 **Agfa Vista 200 (`agfaVista`)** — Agfa Vista plus 200, the last print (to 2019)
 
 - References (Flickr; kept locally): [22446606043](https://www.flickr.com/photo.gne?id=22446606043)
@@ -632,7 +661,8 @@ contact sheet lays the roll out as a lab cuts it: strips of six frames
   roll carries them.
   Ilford Delta's three-frame cycle goes by each frame's own number, as the
   film's does (the line after numbers divisible by three); so do Agfa Vista
-  200's code (even numbers) and roll length (numbers that leave 3 over 4).
+  200's code (even numbers) and roll length (numbers that leave 3 over 4),
+  and Rollei RPX's emulsion code (multiples of eight).
   Kodak Vision3's 64-perforation cycle runs on unbroken from the first
   picture's place on the film (its frame number, eight perforations a
   frame): a six-frame strip shows most of one cycle, the key number, bar
