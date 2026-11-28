@@ -187,6 +187,28 @@ for (const set of ['grotesk', 'grid']) {
   };
   assert.ok(leftColumnMin('6') > 0.5 && leftColumnMin('5') < 0.2, `${set}: 5 and 6 differ on the left (${leftColumnMin('5')} vs ${leftColumnMin('6')})`);
 }
+// The grid 3 (Fujicolor, Harman, Delta, Vista numbers), as on the film: a
+// middle bar thinner than the top and bottom bars and counters tall enough
+// to stay open at a preview's dozen pixels, so it reads as a 3, not a
+// mirrored E; an 8 and a 9 stay closed on the left above the middle.
+for (const capPx of [13, 20, 40]) {
+  const g = rasterizeEdgeGlyph('grid', '3', { capPx, stroke: 0.25 });
+  const column = (fx) => Array.from({ length: capPx }, (_, y) => g.mask[(g.originY + y) * g.width + g.originX + Math.round(g.advance * fx)]);
+  const runs = (values) => { const out = []; let run = 0; for (const v of values) { if (v >= 0.5) run++; else if (run) { out.push(run); run = 0; } } if (run) out.push(run); return out; };
+  const [top, middle, bottom] = runs(column(0.6));
+  assert.ok(capPx < 20 ? middle <= top && middle <= bottom : middle < top && middle < bottom, `grid 3 middle bar thinner than its top and bottom at ${capPx} px (${top}/${middle}/${bottom})`);
+  const counter = column(0.6).slice(Math.round(capPx * 0.15), Math.round(capPx * 0.5)).filter((v) => v < 0.3).length;
+  assert.ok(counter >= Math.max(2, capPx * 0.13), `grid 3 upper counter open at ${capPx} px (${counter} rows)`);
+  const leftOpen = (char, from, to) => {
+    const r = rasterizeEdgeGlyph('grid', char, { capPx, stroke: 0.25 });
+    const x = r.originX + Math.max(1, Math.round(r.advance * 0.12));
+    let min = 1;
+    for (let y = Math.round(capPx * from); y <= Math.round(capPx * to); y++) min = Math.min(min, r.mask[(r.originY + y) * r.width + x]);
+    return min;
+  };
+  assert.ok(leftOpen('3', 0.5, 0.5) < 0.3, `grid 3 open on the left at ${capPx} px`);
+  assert.ok(leftOpen('8', 0.3, 0.7) > 0.5 && leftOpen('9', 0.25, 0.4) > 0.5, `grid 8 and 9 closed on the left at ${capPx} px`);
+}
 assert.equal(edgeTextForFilmName('Kodak Portra 400'), 'KODAK PORTRA 400');
 assert.equal(edgeTextForFilmName('Ilford FP4 Plus'), 'ILFORD FP4 PLUS');
 assert.equal(edgeTextForFilmName('Kodak Gold Ultra 400 Film, GC135-36C-5'), 'KODAK GOLD ULTRA 400');
