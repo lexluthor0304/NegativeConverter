@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
   EDGE_MARKING_STYLES, EDGE_STYLE_IDS, EDGE_STYLE_MENU, EDGE_STYLE_LABEL_KEYS, LEFT_OUT_BRANDS,
-  applyEdgeMarkingStyle, edgeMarkingStyle, edgeStyleForFilmName, edgeTextForFilmName, edgeTextForFrame,
+  applyEdgeMarkingStyle, edgeMarkingStyle, edgeStyleDx, edgeStyleForFilmName, edgeTextForFilmName, edgeTextForFrame,
   normalizeEdgeStyleId, resolveAutoEdgeStyle
 } from './edgeMarkingStyles.js';
 import { EDGE_GLYPH_SETS, hasEdgeGlyphs, rasterizeEdgeGlyph, edgeGlyphText } from './edgeGlyphs.js';
@@ -138,13 +138,46 @@ assert.equal(edgeStyleForFilmName('Agfa Vista plus 400'), null);
 assert.equal(edgeStyleForFilmName('Rollei RPX 400'), 'rolleiRpx');
 assert.equal(edgeTextForFilmName('Rollei RPX 100'), 'ROLLEI RPX 100');
 assert.equal(edgeStyleForFilmName('Rollei RPX 25'), null, 'RPX 25 not seen');
-assert.ok(hasEdgeGlyphs('gridSerif', 'ROLLEI RPX 400 3205-11'));
+assert.ok(hasEdgeGlyphs('harmanSerif', 'ROLLEI RPX 400 3205-11'));
 // Fujifilm Acros II: Harman's layout, "FUJI 100 ACROS Ⅱ" with a roman two.
 assert.equal(edgeStyleForFilmName('Fujifilm Neopan 100 Acros II'), 'fujiAcros');
 assert.equal(edgeTextForFilmName('Fujifilm Neopan 100 Acros II'), 'FUJI 100 ACROS II');
 assert.equal(edgeGlyphText('grid', 'FUJI 100 ACROS II'), 'FUJI 100 ACROS Ⅱ');
 assert.equal(edgeGlyphText('grid', 'FUJI RDPIII'), 'FUJI RDPⅢ');
 assert.ok(hasEdgeGlyphs('grid', 'FUJI 100 ACROS II'));
+// Each Delta stock draws its own DX number (decoded from the bars).
+{
+  const delta = edgeMarkingStyle('ilfordDelta');
+  assert.deepEqual(edgeStyleDx(delta, 'DELTA 100 PROFESSIONAL'), [109, 15]);
+  assert.deepEqual(edgeStyleDx(delta, 'delta 3200 professional'), [108, 10]);
+  assert.deepEqual(edgeStyleDx(delta, 'DELTA 400 PROFESSIONAL'), [109, 8]);
+  assert.deepEqual(edgeStyleDx(delta, 'MY ROLL'), delta.dx, 'other text: the style default');
+  assert.deepEqual(edgeStyleDx(edgeMarkingStyle('ilford'), 'ILFORD FP4 PLUS'), [109, 9], 'a style without per-stock numbers');
+}
+// Harman's printer: the stepped wedge with a needle on every film it prints,
+// and the emulsion code's "-11" printed smaller.
+for (const id of ['ilford', 'ilfordDelta', 'kentmere', 'agfaApx', 'cineStill', 'rolleiRpx', 'fujiAcros']) {
+  const wedge = edgeMarkingStyle(id).elements.find((e) => e.kind === 'triangle');
+  assert.ok(wedge.steps.length === 5 && wedge.steps[0] === 1 && wedge.steps.at(-1) < 0.2, id);
+  const code = edgeMarkingStyle(id).elements.find((e) => e.kind === 'code');
+  if (code) assert.ok(code.suffixScale > 0.6 && code.suffixScale < 0.8, id);
+}
+// Fujicolor's numbers are the big ones the film prints (cap about 1.45 mm on
+// the text edge, 1.5 mm on the DX edge).
+{
+  const fc = edgeMarkingStyle('fujiColor');
+  const [top, bottom] = ['top', 'bottom'].map((edge) => fc.elements.find((e) => e.kind === 'number' && e.edge === edge));
+  assert.ok(top.from[1] - top.from[0] > 1.4 && bottom.from[1] - bottom.from[0] > 1.4);
+}
+// Agfa Vista 200's text edge repeats every four numbers: the roll code after
+// 2, 6, ..., "CA24" after 0, 4, ..., the roll length after 3, 7, ....
+{
+  const vista = edgeMarkingStyle('agfaVista');
+  const on = (kind, value) => vista.elements.filter((e) => e.kind === kind && (value === undefined || e.value === value)).map((e) => [e.every, e.onNumber]);
+  assert.deepEqual(on('code'), [[4, 2]]);
+  assert.deepEqual(on('label', 'CA24'), [[4, 0]]);
+  assert.deepEqual(on('label', '36'), [[4, 3]]);
+}
 // Delta prints its own line on a cycle of three frames (ilfordDelta).
 assert.equal(edgeStyleForFilmName('Ilford Delta 400 Pro D400'), 'ilfordDelta');
 assert.equal(edgeStyleForFilmName('ILFORD DELTA 3200 PROFESSIONAL'), 'ilfordDelta');
@@ -254,7 +287,7 @@ assert.ok(!apx.elements.some((element) => element.kind === 'dx'));
 assert.deepEqual(apx.elements.filter((e) => e.kind === 'number').map((e) => e.edge).sort(), ['bottom', 'top']);
 assert.equal(apx.elements.find((e) => e.kind === 'text').parity, 'odd');
 assert.equal(apx.elements.find((e) => e.kind === 'code').parity, 'even');
-assert.ok(apx.elements.find((e) => e.kind === 'triangle').needleMm > 0);
+assert.ok(apx.elements.find((e) => e.kind === 'triangle').steps.at(-1) < 0.2, 'the wedge ends in a needle');
 // The same printer as Ilford's: the same wedge and "nA" places.
 for (const kind of ['triangle', 'halfNumber']) {
   assert.ok(Math.abs(apx.elements.find((e) => e.kind === kind).at - ilford.elements.find((e) => e.kind === kind).at) < 0.05, kind);
