@@ -112,6 +112,51 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     ])
   }),
   Object.freeze({
+    id: 'ilfordDelta',
+    labelKey: 'filmEdgeStyleIlfordDelta',
+    brand: 'ILFORD',
+    filmKind: 'bw',
+    // Ilford Delta 100, 400 and 3200: the DX edge as on HP5 Plus (number, DX
+    // code, wedge, "nA", half-frame code at the same places), but the text
+    // edge runs on a cycle of three frames, locked to the numbers: "DELTA 400"
+    // and, further on, "PROFESSIONAL" after each number divisible by three,
+    // "ILFORD" before and the emulsion code after the number two further on,
+    // nothing beside the number between. Measured on Delta 400 (Flickr
+    // 15799451301, aprilpo 2012; 23233360083 and 23833076616, Joel Sax 2015;
+    // 23613347933 and 24144546001, Elliot Alder 2016; 34502854126, Mr Holga
+    // 2017), Delta 100 (4338298822, 2010; 46918848415, 2019) and Delta 3200
+    // (5503136490, 2011; 8090087169, 2012).
+    text: 'DELTA 400 PROFESSIONAL',
+    stocks: ['DELTA 100 PROFESSIONAL', 'DELTA 400 PROFESSIONAL', 'DELTA 3200 PROFESSIONAL'],
+    alternates: {},
+    // The emulsion codes of the newest readable rolls (400: 2017; 100: 2019);
+    // no Delta 3200 code was readable.
+    codes: { 'DELTA 400 PROFESSIONAL': '3446-11', 'DELTA 100 PROFESSIONAL': '4029-11' },
+    letteringColor: '#ffffff',
+    inkDensity: 1,
+    // Decoded from the bars of the 2015 Delta 400 roll (frames 12, 12A, 13A).
+    dx: [109, 8],
+    dxEnabled: true,
+    // The number sits 0.37-0.39 of a pitch past a hole's left edge.
+    anchorPerf: 1.38,
+    // Neighbouring bars run together into solid blocks, as Kodak's do.
+    dxGeometry: { moduleMm: 0.405, rowMm: 1.15 },
+    elements: Object.freeze([
+      // After a number divisible by three: "DELTA 400" at +0.84, "PROFESSIONAL" from +4.42 to +7.58.
+      { kind: 'text', edge: 'top', at: 0.84, every: 3, onNumber: 0, words: [0, 2], from: [0.26, 1.67], glyphs: 'grid', stroke: 0.15, letterWidth: 0.82, digitWidth: 0.75, tracking: 0.23, wordSpace: 0.93 },
+      { kind: 'text', edge: 'top', at: 4.42, every: 3, onNumber: 0, words: [2], from: [0.26, 1.67], glyphs: 'grid', stroke: 0.15, letterWidth: 0.82, digitWidth: 0.75, tracking: 0.23, wordSpace: 0.93 },
+      // Two numbers on: "ILFORD" 1.2 perforations before it, the emulsion code 3.6 after it.
+      { kind: 'label', edge: 'top', at: -1.2, every: 3, onNumber: 2, always: true, value: 'ILFORD', from: [0.26, 1.67], glyphs: 'grid', stroke: 0.15, letterWidth: 0.82, tracking: 0.23 },
+      { kind: 'code', edge: 'top', at: 3.6, every: 3, onNumber: 2, from: [0.6, 1.5], glyphs: 'grid', stroke: 0.16, digitWidth: 0.81, tracking: 0.2 },
+      { kind: 'number', edge: 'bottom', at: 0, from: [0.04, 1.75], glyphs: 'grid', stroke: 0.25, tracking: 0.14, digitWidth: 0.95 },
+      { kind: 'dx', edge: 'bottom', at: 0.84, half: false },
+      // A wedge 1.2 mm long with a needle on to the "nA" (Joel Sax's and Mr Holga's rolls).
+      { kind: 'triangle', edge: 'bottom', at: 3.83, from: [0.52, 1.48], lengthMm: 1.15, needleMm: 0.5, needleWidthMm: 0.1 },
+      { kind: 'halfNumber', edge: 'bottom', at: 4.21, from: [0.5, 1.57], glyphs: 'grid', stroke: 0.25, tracking: 0.14, digitWidth: 0.95 },
+      { kind: 'dx', edge: 'bottom', at: 4.94, half: true }
+    ])
+  }),
+  Object.freeze({
     id: 'kodakBw',
     labelKey: 'filmEdgeStyleKodakBw',
     brand: 'KODAK',
@@ -276,6 +321,55 @@ export const EDGE_MARKING_STYLES = Object.freeze([
       { kind: 'arrow', edge: 'bottom', at: 3.68, from: [0.85, 1.25], lengthMm: 1.0, shaftMm: 0.12, headMm: 0.4 },
       { kind: 'halfNumber', edge: 'bottom', at: 3.92, from: [0.6, 1.5], glyphs: 'grid', stroke: 0.24, tracking: 0.12, digitWidth: 0.95 },
       { kind: 'dx', edge: 'bottom', at: 4.7, half: true }
+    ])
+  }),
+  Object.freeze({
+    id: 'agfaVista',
+    labelKey: 'filmEdgeStyleAgfaVista',
+    brand: 'AGFA',
+    filmKind: 'color',
+    // Agfa Vista plus 200 as sold until 2019 (coated by Fujifilm): Fujicolor's
+    // DX edge (number, DX code, "→nA", half-frame code) and C200's stripes,
+    // but the other edge prints only "200N" every frame and, near the next
+    // frame, a code after even numbers ("C63", "C80", "CA24") and the roll
+    // length ("24", "36") after 3, 19, 27 (numbers that leave 3 over 4;
+    // nothing after 1 and 29); no frame numbers on that edge.
+    // Flickr 22446606043 (Tony Kemplen, 2015) and 51624059302, 51629554985,
+    // 51616237359 (Ulla M., a roll that expired 10/2019, shot 2021).
+    text: '200N',
+    stocks: ['200N'],
+    alternates: {},
+    // The code of the 2019 roll's even frames (26 and 18 read "C80").
+    codes: { '200N': 'C80' },
+    // The yellow of the print in the 2015 roll's positive.
+    letteringColor: '#fbf352',
+    // Decoded from the bars of the 2015 roll (frames 2, 2A, 3, 3A).
+    dx: [39, 1],
+    dxEnabled: true,
+    // The numbers 0.56 (2015) and 0.39 (2019) of a pitch past a hole's left edge.
+    anchorPerf: 1.47,
+    dxGeometry: { moduleMm: 0.405, rowMm: 1.08 },
+    stripes: {
+      // A red line through the middle of the perforation row, continuous, and
+      // two green lines 0.69 mm either side of it, on for four perforations
+      // of eight (both rolls; the 2015 roll's phase is drawn).
+      '200N': [
+        { rows: ['top', 'bottom'], offsetMm: 0, widthMm: 0.37, color: '#f1391e', period: 8, on: [-1, 7] },
+        { rows: ['top', 'bottom'], offsetMm: -0.69, widthMm: 0.32, color: '#7ceb2b', period: 8, on: [0.6, 4.6] },
+        { rows: ['top', 'bottom'], offsetMm: 0.69, widthMm: 0.3, color: '#7ceb2b', period: 8, on: [0.6, 4.6] }
+      ]
+    },
+    elements: Object.freeze([
+      { kind: 'stripes' },
+      // 2.30 and 2.35 perforations past a hole on the two rolls.
+      { kind: 'text', edge: 'top', at: 1.85, from: [0.74, 1.68], glyphs: 'grid', stroke: 0.16, tracking: 0.15, digitWidth: 0.92, letterWidth: 1.0 },
+      { kind: 'code', edge: 'top', at: 5.9, parity: 'even', from: [0.76, 1.68], glyphs: 'grid', stroke: 0.16, tracking: 0.15, digitWidth: 0.92 },
+      { kind: 'label', edge: 'top', at: 6.0, every: 4, onNumber: 3, always: true, value: '36', from: [1.16, 1.71], glyphs: 'grid', stroke: 0.2, tracking: 0.15, digitWidth: 0.92 },
+      { kind: 'number', edge: 'bottom', at: 0, from: [0.26, 1.87], glyphs: 'grid', stroke: 0.23, tracking: 0.12, digitWidth: 0.86 },
+      { kind: 'dx', edge: 'bottom', at: 0.57, half: false },
+      { kind: 'arrow', edge: 'bottom', at: 3.77, from: [0.61, 1.48], lengthMm: 1.38, shaftMm: 0.3, headMm: 0.6 },
+      { kind: 'halfNumber', edge: 'bottom', at: 4.08, from: [0.52, 1.71], glyphs: 'grid', stroke: 0.24, tracking: 0.12, digitWidth: 0.78 },
+      { kind: 'dx', edge: 'bottom', at: 4.71, half: true }
     ])
   }),
   Object.freeze({
@@ -474,7 +568,7 @@ export const EDGE_MARKING_STYLES = Object.freeze([
 // not offered. A film of theirs resolves to the unbranded style under "auto".
 export const LEFT_OUT_BRANDS = Object.freeze([
   'KODAK BW400CN', 'CINESTILL BWXX',
-  'KENTMERE 100', 'KENTMERE 200', 'AGFA VISTA', 'LOMOGRAPHY'
+  'KENTMERE 100', 'KENTMERE 200', 'AGFA VISTA 400', 'AGFA VISTA 100', 'AGFA VISTA 800', 'LOMOGRAPHY'
 ]);
 
 const STYLE_BY_ID = new Map(EDGE_MARKING_STYLES.map((style) => [style.id, style]));
@@ -482,7 +576,7 @@ const STYLE_BY_ID = new Map(EDGE_MARKING_STYLES.map((style) => [style.id, style]
 // Every id a setting may hold.
 export const EDGE_STYLE_IDS = Object.freeze([EDGE_STYLE_AUTO, ...EDGE_MARKING_STYLES.map((style) => style.id), EDGE_STYLE_CUSTOM]);
 // The ids the dropdown lists, in order.
-export const EDGE_STYLE_MENU = Object.freeze([EDGE_STYLE_AUTO, 'kodakColor', 'kodakBw', 'kodakSlide', 'ilford', 'kentmere', 'agfaApx', 'fomapan', 'fujiColor', 'fujifilmUs', 'fujiSlide', 'kodakVision3', 'cineStill', EDGE_STYLE_PLAIN, EDGE_STYLE_CUSTOM]);
+export const EDGE_STYLE_MENU = Object.freeze([EDGE_STYLE_AUTO, 'kodakColor', 'kodakBw', 'kodakSlide', 'ilford', 'ilfordDelta', 'kentmere', 'agfaApx', 'agfaVista', 'fomapan', 'fujiColor', 'fujifilmUs', 'fujiSlide', 'kodakVision3', 'cineStill', EDGE_STYLE_PLAIN, EDGE_STYLE_CUSTOM]);
 export const EDGE_STYLE_LABEL_KEYS = Object.freeze({
   [EDGE_STYLE_AUTO]: 'filmEdgeStyleAuto',
   [EDGE_STYLE_CUSTOM]: 'filmEdgeStyleCustom',
@@ -521,6 +615,9 @@ const KNOWN_EDGE_PRINTS = [
   { words: ['E100', 'EKTACHROME 100'], text: 'KODAK E100' },
   { words: ['ELITE CHROME 100', 'EB-3', 'EB100'], text: 'KODAK EB-3' },
   { words: ['FP4'], text: 'ILFORD FP4 PLUS' },
+  { words: ['DELTA 100', 'DELTA100'], text: 'DELTA 100 PROFESSIONAL' },
+  { words: ['DELTA 400', 'DELTA400'], text: 'DELTA 400 PROFESSIONAL' },
+  { words: ['DELTA 3200', 'DELTA3200'], text: 'DELTA 3200 PROFESSIONAL' },
   { words: ['SUPERIA 200', 'S-200'], text: 'S-200' },
   { words: ['PRO 400H', 'PRO400H'], text: 'PRO400H' },
   { words: ['FUJICOLOR C200', 'FUJICOLOR C 200', ' C200 ', ' C200,', 'C200 135'], text: '200' },
@@ -530,6 +627,7 @@ const KNOWN_EDGE_PRINTS = [
   { words: ['KENTMERE 400', 'KENTMERE PAN 400'], text: 'K 400' },
   { words: ['FUJIFILM 200', 'FUJI 200'], text: 'FUJI 200' },
   { words: ['FUJIFILM 400', 'FUJI 400'], text: 'FUJI 400' },
+  { words: ['VISTA 200', 'VISTA PLUS 200', 'VISTAPLUS 200', 'VISTA+ 200'], text: '200N' },
   { words: ['APX 100', 'APX100'], text: 'AGFAPHOTO APX 100' },
   { words: ['APX 400', 'APX400'], text: 'AGFAPHOTO APX 400' },
   { words: ['CINESTILL 800T', 'CINESTILL 800 T'], text: 'CINESTILL 800T' },
@@ -548,12 +646,14 @@ const STYLE_RULES = [
   { id: 'kodakBw', words: ['TRI-X', 'TRI X', '400TX', 'T-MAX', 'TMAX', 'TMX', 'TMY'], not: [] },
   { id: 'kodakSlide', words: ['EKTACHROME E100', 'KODAK E100', 'EKTACHROME 100', 'ELITE CHROME'], not: [] },
   { id: 'kodakColor', words: ['ULTRA MAX', 'ULTRAMAX', 'PORTRA', 'EKTAR', 'GOLD', 'COLORPLUS', 'COLOR PLUS', 'PRO IMAGE', 'KODACOLOR', 'VERICOLOR', 'GC400', 'GC 400', 'KODAK 200', 'KODAK 400'], not: ['TRI-X', 'TRI X', 'T-MAX', 'TMAX', 'BW400', 'T400CN', 'VISION', 'CHROME', 'CINESTILL', 'LOMOGRAPHY'] },
-  { id: 'ilford', words: ['ILFORD', 'HP5', 'FP4', 'DELTA', 'PAN F', 'XP2', 'SFX', 'ORTHO PLUS'], not: ['KENTMERE'] },
+  { id: 'ilfordDelta', words: ['DELTA 100', 'DELTA 400', 'DELTA 3200', 'DELTA100', 'DELTA400', 'DELTA3200', 'ILFORD DELTA', ' DELTA '], not: ['KENTMERE'] },
+  { id: 'ilford', words: ['ILFORD', 'HP5', 'FP4', 'PAN F', 'XP2', 'SFX', 'ORTHO PLUS'], not: ['KENTMERE'] },
   { id: 'kentmere', words: ['KENTMERE 400', 'KENTMERE PAN 400'], not: [] },
   { id: 'fujiColor', words: ['SUPERIA 200', 'S-200', 'PRO 400H', 'PRO400H', 'FUJICOLOR C200', 'FUJICOLOR C 200', ' C200 ', ' C200,', 'C200 135', 'X-TRA 400', 'XTRA 400', 'X-TRA400', 'XTRA400'], not: ['X-TRA 800', 'XTRA 800', 'X-TRA800', 'AGFA', 'HDC', 'KODAK'] },
   { id: 'cineStill', words: ['CINESTILL'], not: ['BWXX', 'DOUBLE-X'] },
   { id: 'kodakVision3', words: ['VISION3', 'VISION 3', '5219', '5207', '5203', '5213'], not: ['CINESTILL'] },
   { id: 'agfaApx', words: ['APX 100', 'APX 400', 'APX100', 'APX400', 'AGFAPHOTO APX', 'AGFA APX'], not: ['PROFESSIONAL'] },
+  { id: 'agfaVista', words: ['VISTA 200', 'VISTA PLUS 200', 'VISTAPLUS 200', 'VISTA+ 200'], not: [] },
   { id: 'fomapan', words: ['FOMAPAN', 'FOMA '], not: ['RETROPAN', 'ORTHO'] },
   { id: 'fujifilmUs', words: ['FUJIFILM 200', 'FUJIFILM 400', 'FUJI 200', 'FUJI 400'], not: ['400H', 'PRO 400', 'SUPERIA', 'X-TRA', 'XTRA', 'NATURA', 'PRESS'] },
   { id: 'fujiSlide', words: ['FUJICHROME', 'VELVIA', 'PROVIA', 'ASTIA', 'SENSIA', 'RDP', 'RVP', 'RXP'], not: [] }
