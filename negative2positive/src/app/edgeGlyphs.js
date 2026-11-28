@@ -21,6 +21,8 @@
 // as its template and the custom style's output is pinned by hashes.
 
 const line = (x1, y1, x2, y2) => ['L', x1, y1, x2, y2];
+// A straight stroke drawn thinner than the glyph's stroke (`scale` of it).
+const thinLine = (x1, y1, x2, y2, scale) => ['L', x1, y1, x2, y2, scale];
 const arc = (cx, cy, rx, ry, a0, a1) => ['A', cx, cy, Math.max(0.001, rx), Math.max(0.001, ry), a0, a1];
 const path = (...points) => points.slice(1).map((point, i) => line(points[i][0], points[i][1], point[0], point[1]));
 
@@ -144,7 +146,16 @@ const GRID = {
   0: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t, 0.24); return path([l + c, T], [r - c, T], [r, T + c], [r, B - c], [r - c, B], [l + c, B], [l, B - c], [l, T + c], [l + c, T]); }],
   1: [0.62, (w, t) => { const x = w - t - 0.06; return [line(x, t, x, 1 - t), line(x, t, t, 0.3)]; }],
   2: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t); return path([l, T + c], [l + c, T], [r - c, T], [r, T + c], [r, 0.42], [l, B], [r, B]); }],
-  3: [0.9, (w, t) => { const { l, r, T, B, M, c } = chamfered(w, t, 0.18); return [...path([l, T + c * 0.7], [l + c, T], [r - c, T], [r, T + c], [r, M - c * 0.6], [r - c * 0.6, M], [r, M + c * 0.6], [r, B - c], [r - c, B], [l + c, B], [l, B - c * 0.7]), line(w * 0.36, M, r - c * 0.6, M)]; }],
+  // The 3 of Fujifilm's and Harman's print (Agfa Vista 2015, Delta 400 2015):
+  // full top and bottom bars whose left ends drop and rise as short arms (to
+  // a third of the height), a straight right side, and a thinner middle bar
+  // from a third of the width, so the left side stays open at any size.
+  3: [0.9, (w, t) => {
+    const { l, r, T, B, M, c } = chamfered(w, t, 0.12);
+    const armTop = Math.max(T + c, 0.33 - t), armBottom = Math.min(B - c, 0.67 + t);
+    return [...path([l, armTop], [l, T + c], [l + c, T], [r - c, T], [r, T + c], [r, B - c], [r - c, B], [l + c, B], [l, B - c], [l, armBottom]),
+      thinLine(l + (r - l) * 0.36, M, r, M, 0.65)];
+  }],
   4: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); const x = w * 0.68; return [line(x, T, x, B), ...path([x, T], [l, 0.68], [r, 0.68])]; }],
   // The 5's left side stays open below its middle bar (a 6 is closed there).
   5: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t, 0.18); return path([r, T], [l, T], [l, 0.42], [r - c, 0.42], [r, 0.42 + c], [r, B - c], [r - c, B], [l + c * 0.4, B]); }],
@@ -187,11 +198,12 @@ export function hasEdgeGlyphs(set, text) {
   return Boolean(glyphs) && Array.from(edgeGlyphText(set, text)).every((char) => Boolean(glyphs[char]));
 }
 
-function strokeDistance(prims, u, v, t) {
+function strokeDistance(prims, u, v, t0) {
   let best = Infinity;
   for (const p of prims) {
     let d;
     if (p[0] === 'L') {
+      const t = p[5] ? t0 * p[5] : t0;
       const x1 = p[1], y1 = p[2], dx = p[3] - x1, dy = p[4] - y1;
       const len = Math.hypot(dx, dy);
       if (len < 1e-9) {
@@ -215,6 +227,7 @@ function strokeDistance(prims, u, v, t) {
         }
       }
     } else {
+      const t = t0;
       const cx = p[1], cy = p[2], rx = p[3], ry = p[4], a0 = p[5], a1 = p[6];
       const px = u - cx, py = v - cy;
       let angle = Math.atan2(py / ry, px / rx) * 180 / Math.PI;
