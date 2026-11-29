@@ -293,6 +293,44 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     ])
   }),
   Object.freeze({
+    id: 'lomography',
+    labelKey: 'filmEdgeStyleLomography',
+    brand: 'CN',
+    filmKind: 'color',
+    // Lomography Color Negative as sold since about 2015, printed by Kodak's
+    // printer: Kodak's numbering ("nA" over an arrow, DX bars) with a stock
+    // code where Kodak puts its name. Color Negative 100 prints "100-2"
+    // after every number (Reddit kwmcmillan 2018; Flickr 54759359252 and two
+    // more frames of Fulvio Casiraghi's 2024-2025 roll, captioned 400 but
+    // reading "100-2"); Color Negative 800 prints "CN 800-1" after even numbers
+    // and "800-1 CN" after odd ones, as Kodak turns "KODAK GC 400" round
+    // (Reddit dictaitor 2024, frames 16-17; Flickr 33865059304, photosby_leelee
+    // 2017). The 2010-2013 rolls print another line ("100 87-3", "800 87-10"
+    // with red crosses and dots), not drawn; Color Negative 400's current
+    // line ("400-3") is on one roll.
+    text: '100-2',
+    stocks: ['100-2', 'CN 800-1'],
+    alternates: { 'CN 800-1': '800-1 CN' },
+    alternateOn: 'odd',
+    letteringColor: '#ecd18b',
+    // The DX database's numbers (Lomography CN100 1403, CN800 1402): the
+    // outer bar track is cut on both 100-2 rolls and the 800 scan's bars did
+    // not decode.
+    dx: [87, 11],
+    dxByStock: { '100-2': [87, 11], 'CN 800-1': [87, 10] },
+    dxEnabled: true,
+    // The number 0.76 of a pitch past a hole (Casiraghi, rectified).
+    anchorPerf: 1.76,
+    dxGeometry: { moduleMm: 0.405, rowMm: 1.08 },
+    elements: Object.freeze([
+      ...KODAK_NUMBERING,
+      // "100-2" 1.87 perforations after the number, 5.05 mm long, 0.35-1.55
+      // mm from the edge with the number (Casiraghi 2025, rectified at 20
+      // px/mm, residual 0.008 mm); 1.85 after 25 and 26 by eye.
+      { kind: 'text', edge: 'top', at: 1.87, from: [0.4, 1.56], glyphs: 'grotesk', stroke: 0.24, tracking: 0.21, wordSpace: 0.65, brandGap: 1.1, digitWidth: 0.72 }
+    ])
+  }),
+  Object.freeze({
     id: 'fujifilmUs',
     labelKey: 'filmEdgeStyleFujifilmUs',
     brand: 'FUJI',
@@ -1011,13 +1049,16 @@ export const LEFT_OUT_BRANDS = Object.freeze([
   'KODAK BW400CN', 'CINESTILL BWXX',
   'AGFA VISTA 100', 'AGFA VISTA 800', 'LOMOGRAPHY'
 ]);
+// Lomography's own colour negatives 100 and 800 have a style since the ninth
+// pass; its other films (400, Lady Grey, Earl Grey, Metropolis, Potsdam,
+// Berlin) are still left out.
 
 const STYLE_BY_ID = new Map(EDGE_MARKING_STYLES.map((style) => [style.id, style]));
 
 // Every id a setting may hold.
 export const EDGE_STYLE_IDS = Object.freeze([EDGE_STYLE_AUTO, ...EDGE_MARKING_STYLES.map((style) => style.id), EDGE_STYLE_CUSTOM]);
 // The ids the dropdown lists, in order.
-export const EDGE_STYLE_MENU = Object.freeze([EDGE_STYLE_AUTO, 'kodakColor', 'kodakBw', 'kodakSlide', 'ilford', 'ilfordDelta', 'kentmere', 'agfaApx', 'agfaVista', 'rolleiRpx', 'rolleiRetro', 'bergger', 'fomapan', 'luckyShd', 'fujiColor', 'fujifilmUs', 'fujiSlide', 'fujiAcros', 'kodakVision3', 'cineStill', 'harmanPhoenix', EDGE_STYLE_PLAIN, EDGE_STYLE_CUSTOM]);
+export const EDGE_STYLE_MENU = Object.freeze([EDGE_STYLE_AUTO, 'kodakColor', 'kodakBw', 'kodakSlide', 'ilford', 'ilfordDelta', 'kentmere', 'agfaApx', 'agfaVista', 'lomography', 'rolleiRpx', 'rolleiRetro', 'bergger', 'fomapan', 'luckyShd', 'fujiColor', 'fujifilmUs', 'fujiSlide', 'fujiAcros', 'kodakVision3', 'cineStill', 'harmanPhoenix', EDGE_STYLE_PLAIN, EDGE_STYLE_CUSTOM]);
 export const EDGE_STYLE_LABEL_KEYS = Object.freeze({
   [EDGE_STYLE_AUTO]: 'filmEdgeStyleAuto',
   [EDGE_STYLE_CUSTOM]: 'filmEdgeStyleCustom',
@@ -1104,6 +1145,8 @@ const KNOWN_EDGE_PRINTS = [
   { words: ['VISION3 50D', 'VISION 3 50D', '5203'], text: 'ER 04 8812' },
   { words: ['BERGGER PANCRO', 'PANCRO 400', 'PANCRO400'], text: 'BERGGER Pancro400' },
   { words: ['SHD 100', 'SHD100'], text: 'LUCKY SHD100 NEW' },
+  { words: ['LOMOGRAPHY COLOR NEGATIVE 100', 'LOMOGRAPHY COLOUR NEGATIVE 100', 'LOMOGRAPHY CN100', 'LOMOGRAPHY CN 100', 'LOMO CN 100'], text: '100-2' },
+  { words: ['LOMOGRAPHY COLOR NEGATIVE 800', 'LOMOGRAPHY COLOUR NEGATIVE 800', 'LOMOGRAPHY CN800', 'LOMOGRAPHY CN 800', 'LOMO CN 800'], text: 'CN 800-1' },
   { words: ['FOMAPAN 100'], text: 'FOMAPAN 100' },
   { words: ['FOMAPAN 200'], text: 'FOMAPAN 200' },
   { words: ['FOMAPAN 400', 'ACTION 400'], text: 'FOMAPAN 400' }
@@ -1120,6 +1163,7 @@ const STYLE_RULES = [
   { id: 'fujiColor', words: ['SUPERIA 200', 'S-200', 'PRO 400H', 'PRO400H', 'FUJICOLOR C200', 'FUJICOLOR C 200', ' C200 ', ' C200,', 'C200 135', 'X-TRA 400', 'XTRA 400', 'X-TRA400', 'XTRA400'], not: ['X-TRA 800', 'XTRA 800', 'X-TRA800', 'AGFA', 'HDC', 'KODAK'] },
   { id: 'cineStill', words: ['CINESTILL'], not: ['BWXX', 'DOUBLE-X'] },
   { id: 'harmanPhoenix', words: ['PHOENIX'], not: [] },
+  { id: 'lomography', words: ['LOMOGRAPHY COLOR NEGATIVE 100', 'LOMOGRAPHY COLOR NEGATIVE 800', 'LOMOGRAPHY COLOUR NEGATIVE 100', 'LOMOGRAPHY COLOUR NEGATIVE 800', 'LOMOGRAPHY CN100', 'LOMOGRAPHY CN800', 'LOMOGRAPHY CN 100', 'LOMOGRAPHY CN 800', 'LOMO CN 100', 'LOMO CN 800'], not: ['F²', 'F2', 'CP100', 'REDSCALE', 'LOMOCHROME', 'X-PRO', 'XPRO', 'SLIDE'] },
   { id: 'kodakVision3', words: ['VISION3', 'VISION 3', '5219', '5207', '5203', '5213'], not: ['CINESTILL'] },
   { id: 'agfaApx', words: ['APX 100', 'APX 400', 'APX100', 'APX400', 'AGFAPHOTO APX', 'AGFA APX'], not: ['PROFESSIONAL'] },
   { id: 'agfaVista', words: ['VISTA 200', 'VISTA PLUS 200', 'VISTAPLUS 200', 'VISTA+ 200', 'VISTA 400', 'VISTA PLUS 400', 'VISTAPLUS 400', 'VISTA+ 400'], not: [] },
