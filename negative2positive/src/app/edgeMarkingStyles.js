@@ -762,14 +762,20 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     // perforations on one edge, counting on along the roll, no "A", arrow or
     // DX code; on the other edge, once every 24 numbers, the name in widely
     // set capitals, the speed one digit per perforation and a batch number
-    // one digit per 1.65 perforations. Rolls of 2012-2020 print thinner,
-    // narrower numbers and set the name twice as wide: not drawn.
+    // one digit per 1.65 perforations. Fomapan 200 is printed otherwise on
+    // every roll seen, 2013 to 2026 (the print Fomapan 100 and Action 400
+    // carried until about 2020): thin narrow numbers 3.5 and 4.5
+    // perforations apart in turn, and every 40 perforations, not locked to
+    // the numbers, the name in letters 0.705 perforations apart, the speed
+    // and the batch number (Flickr 8910618156, web-rettung 2013;
+    // 12769532864, Phil Chapman 2014; 32884485193, Gergő Demjén 2017;
+    // 51913784371, oburrozurra 2020; Reddit Entire-Face-8864, 2026).
     text: 'FOMAPAN 100',
     stocks: ['FOMAPAN 100', 'FOMAPAN 200', 'FOMAPAN 400'],
     alternates: {},
-    // The batch numbers of the two reference rolls (100: Fat Films Lab,
-    // 400: the Pentax 17 roll); Fomapan 200's current print was not seen.
-    codes: { 'FOMAPAN 100': '0216', 'FOMAPAN 400': '0116' },
+    // The batch numbers of the reference rolls (100: Fat Films Lab, 400: the
+    // Pentax 17 roll; 200: 2026, 2014 and 2017, 2013), one per roll.
+    codes: { 'FOMAPAN 100': '0216', 'FOMAPAN 400': '0116', 'FOMAPAN 200': ['0123', '0110', '0089'] },
     letteringColor: '#ffffff',
     inkDensity: 1,
     dx: [87, 3],
@@ -777,14 +783,32 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     numberEvery: 4,
     // The numbers start 0.70 of a pitch past a hole's left edge (all three rolls).
     anchorPerf: 1.7,
+    // Fomapan 200: the even numbers 0.61-0.66 of a pitch past a hole, the
+    // odd ones 0.12-0.15, half a perforation earlier (Chapman 2014, rectified;
+    // 3.48-3.59 and 4.43-4.54 perforations apart on the 2013, 2014 and 2026 rolls).
+    anchorByStock: { 'FOMAPAN 200': 1.64 },
+    oddNumberShiftByStock: { 'FOMAPAN 200': -0.5 },
     dxGeometry: { moduleMm: 0.405, rowMm: 1.08 },
     elements: Object.freeze([
-      { kind: 'number', edge: 'bottom', at: 0, from: [0.70, 1.86], glyphs: 'grotesk', stroke: 0.22, digitWidth: 0.8, tracking: 0.15 },
+      { kind: 'number', edge: 'bottom', at: 0, exceptStocks: ['FOMAPAN 200'], from: [0.70, 1.86], glyphs: 'grotesk', stroke: 0.22, digitWidth: 0.8, tracking: 0.15 },
       // From the number that leaves 3 over 24: the name 1.25 perforations
       // after it, the speed at 13.65, the batch number at 26.1 (Fat Films Lab roll).
-      { kind: 'text', edge: 'top', at: 1.25, every: 24, onNumber: 3, words: [0, 1], from: [0.52, 1.82], glyphs: 'grotesk', stroke: 0.17, letterWidth: 0.82, tracking: 0.51, digitWidth: 0.7 },
-      { kind: 'text', edge: 'top', at: 13.65, every: 24, onNumber: 3, words: [1], from: [0.52, 1.82], glyphs: 'grotesk', stroke: 0.19, digitWidth: 0.7, pitchPerf: 1.04 },
-      { kind: 'code', edge: 'top', at: 26.1, every: 24, onNumber: 3, from: [0.52, 1.82], glyphs: 'grotesk', stroke: 0.19, digitWidth: 0.7, pitchPerf: 1.65 }
+      { kind: 'text', edge: 'top', at: 1.25, every: 24, onNumber: 3, exceptStocks: ['FOMAPAN 200'], words: [0, 1], from: [0.52, 1.82], glyphs: 'grotesk', stroke: 0.17, letterWidth: 0.82, tracking: 0.51, digitWidth: 0.7 },
+      { kind: 'text', edge: 'top', at: 13.65, every: 24, onNumber: 3, exceptStocks: ['FOMAPAN 200'], words: [1], from: [0.52, 1.82], glyphs: 'grotesk', stroke: 0.19, digitWidth: 0.7, pitchPerf: 1.04 },
+      { kind: 'code', edge: 'top', at: 26.1, every: 24, onNumber: 3, exceptStocks: ['FOMAPAN 200'], from: [0.52, 1.82], glyphs: 'grotesk', stroke: 0.19, digitWidth: 0.7, pitchPerf: 1.65 },
+      // Fomapan 200: digits 0.75 mm wide, 0.05 apart, 0.62-1.88 mm from the
+      // edge, stems 0.25 mm (Chapman 2014).
+      { kind: 'number', edge: 'bottom', at: 0, onlyStocks: ['FOMAPAN 200'], from: [0.62, 1.88], glyphs: 'grotesk', stroke: 0.17, digitWidth: 0.59, tracking: 0.04 },
+      // The group every 40.0 perforations (web-rettung 2013: batch to name
+      // 12.72, name to speed 14.27, speed to the next batch 13.0); the speed
+      // 13.0-13.2 before the batch on the 2014 and 2026 rolls too. Speed
+      // digits 0.70-0.73 perforations apart, 0.55-1.70 mm, 0.75-0.85 mm wide;
+      // batch digits 2.03 apart; name letters 0.705 apart (21.2 mm), as tall
+      // as the digits within the 2013 sheet's blur. The phase of the 2026
+      // roll (the speed 0.68 perforation after its number 1).
+      { kind: 'text', edge: 'top', at: 29.91, cyclePerf: 40, onlyStocks: ['FOMAPAN 200'], words: [0, 1], from: [0.55, 1.7], glyphs: 'grotesk', stroke: 0.17, letterWidth: 0.85, pitchPerf: 0.705 },
+      { kind: 'text', edge: 'top', at: 4.18, cyclePerf: 40, onlyStocks: ['FOMAPAN 200'], words: [1], from: [0.55, 1.7], glyphs: 'grotesk', stroke: 0.19, digitWidth: 0.7, pitchPerf: 0.71 },
+      { kind: 'code', edge: 'top', at: 17.35, cyclePerf: 40, onlyStocks: ['FOMAPAN 200'], from: [0.55, 1.7], glyphs: 'grotesk', stroke: 0.19, digitWidth: 0.7, pitchPerf: 2.03 }
     ])
   }),
   Object.freeze({

@@ -1277,8 +1277,15 @@ export function styledFrameSlots(metrics, edge, style) {
   const reachBack = (9 + Math.max(0, farthest - 8)) * metrics.pitch, reach = 9 * metrics.pitch;
   const first = Math.floor((0 - reachBack - anchor) / slotPitch);
   const last = Math.ceil((metrics.outputWidth + reach - anchor) / slotPitch);
+  // A film whose odd numbers sit nearer the even ones before them than after
+  // (Fomapan 200: 3.5 and 4.5 perforations in turn, `oddNumberShiftByStock`).
+  const shift = style.oddNumberShiftByStock?.[String(edge.text || '').trim().toUpperCase()] ?? 0;
+  const perfOf = (count) => every * count + (shift && Math.abs(count) % 2 === 1 ? shift : 0);
   const slots = [];
-  for (let k = first; k <= last; k++) slots.push({ x: anchor + k * slotPitch, number: clampInt(first0 + k, 0, 99), count: first0 + k });
+  for (let k = first; k <= last; k++) {
+    const count = first0 + k;
+    slots.push({ x: anchor + (perfOf(count) - every * first0) * metrics.pitch, number: clampInt(count, 0, 99), count, perf: perfOf(count), nextPerf: perfOf(count + 1) });
+  }
   return slots;
 }
 
@@ -1293,15 +1300,17 @@ function isOnRepeat(element, slot) {
 // Where a marking falls beside one numbered frame, in perforations from its
 // number. Most markings are locked to the numbers: once, at `at`. A film
 // that prints its name and code on cycles of its own (Rollei Retro: the
-// name every 14 perforations, the code every 28: `cyclePerf`) has them at
-// `at` + k cycles along the film from frame 0's number, eight perforations
-// a frame; the frame draws those that start within its eight.
+// name every 14 perforations, the code every 28; Fomapan 200's group every
+// 40: `cyclePerf`) has them at `at` + k cycles along the film from number
+// 0's place; a slot draws those that start between its number and the next
+// (eight perforations a frame, or the film's own number pitch).
 function cycleOffsets(element, slot, at) {
   const cycle = element.cyclePerf;
   if (!cycle) return [at];
-  const base = 8 * Math.round(slot.count ?? slot.number);
+  const base = slot.perf ?? 8 * Math.round(slot.count ?? slot.number);
+  const end = slot.nextPerf ?? base + 8;
   const offsets = [];
-  for (let k = Math.ceil((base - at) / cycle); at + k * cycle < base + 8; k++) offsets.push(at + k * cycle - base);
+  for (let k = Math.ceil((base - at) / cycle); at + k * cycle < end; k++) offsets.push(at + k * cycle - base);
   return offsets;
 }
 
@@ -1426,7 +1435,7 @@ function paintStyledEdgeMarkings(data, metrics, edge, style) {
   const slots = !metrics.filmFrames
     ? styledFrameSlots(metrics, edge, style)
     : style.numberEvery
-      ? styledFrameSlots(metrics, { frameNumber: metrics.filmFrames[1].number }, style)
+      ? styledFrameSlots(metrics, { frameNumber: metrics.filmFrames[1].number, text: edge.text }, style)
       : metrics.filmFrames.map((frame) => ({ x: frame.x + edgeStyleAnchor(style, edge.text) * metrics.pitch, number: clampInt(frame.number, 0, 99) }));
   const cache = new Map();
   const halfMarks = edge.frameNumberEnabled && edge.halfFrameMarksEnabled;
