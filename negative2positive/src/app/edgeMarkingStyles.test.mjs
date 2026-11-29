@@ -342,6 +342,16 @@ for (const capPx of [13, 22, 40]) {
   assert.ok(column('2', 0.12, 0.45, 0.62).min < 0.2, `gridChrome 2 open on the left at ${capPx} px`);
   assert.ok(column('6', 0.5, 0.55, 0.75).min < 0.2 && column('9', 0.5, 0.25, 0.45).min < 0.2, `gridChrome 6 and 9 bowls open at ${capPx} px`);
 }
+assert.equal(edgeStyleForFilmName('Bergger Pancro 400'), 'bergger');
+assert.equal(edgeTextForFilmName('Bergger Pancro 400'), 'BERGGER Pancro400');
+assert.equal(edgeStyleCode(edgeMarkingStyle('bergger'), 'BERGGER Pancro400'), '4013-12');
+// Bergger's lower case: as wide as the capitals, an x-height of 0.70 of the cap.
+for (const char of 'ancro') {
+  const g = rasterizeEdgeGlyph('grotesk', char, { capPx: 40, stroke: 0.17, widthScale: 0.88 });
+  let top = g.height;
+  for (let y = 0; y < g.height && top === g.height; y++) for (let x = 0; x < g.width; x++) if (g.mask[y * g.width + x] > 0.5) { top = y; break; }
+  assert.ok(Math.abs(top - g.originY - 12) <= 1.5, `grotesk ${char}: x-height 0.70 of the cap (top at ${top - g.originY} px of 40)`);
+}
 assert.equal(edgeTextForFilmName('Kodak Elite Chrome Extra Color 100'), 'KODAK EBX');
 assert.equal(edgeTextForFilmName('Kodak Elite Chrome 200'), 'KODAK ED-3');
 assert.equal(edgeTextForFilmName('Kodak Elite Chrome 100'), 'KODAK EB-3');

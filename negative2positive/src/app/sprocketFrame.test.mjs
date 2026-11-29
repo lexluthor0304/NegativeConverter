@@ -467,6 +467,7 @@ assert.equal(
     fujifilmUs: '1269x1167:5287127b',
     kentmere: '1269x1167:afa4559f',
     harmanPhoenix: '1269x1167:8e59d582',
+    bergger: '1269x1167:49935d0b',
     plain: '1269x1167:01d5229c'
   };
   const plainFrame = composeSprocketFrame(image, { edgeMarkings: { ...E } });
@@ -546,6 +547,9 @@ assert.equal(
     assert.equal(dxRail('ILFORD ORTHO PLUS', true), dxRail('ILFORD ORTHO PLUS', false), 'Ortho Plus: no DX code');
     assert.notEqual(dxRail('ILFORD HP5 PLUS', true), dxRail('ILFORD HP5 PLUS', false));
   }
+  // Bergger prints its name in mixed case: the lower case is drawn as such.
+  assert.notEqual(stockFrame('bergger', 'BERGGER Pancro400'), stockFrame('bergger', 'BERGGER PANCRO400'));
+  assert.equal(stockFrame('bergger', 'BERGGER PANCRO400'), 'f1134380');
   // Elite Chrome EB-3, EBX and ED-3: Ektachrome's places in heavier strokes.
   assert.deepEqual(['KODAK EB-3', 'KODAK EBX', 'KODAK ED-3'].map((t) => stockFrame('kodakSlide', t)), ['e9a08fa1', '2de0b4d0', '7e4e7328']);
   assert.equal(stockFrame('kodakSlide', 'KODAK E100'), '03dc8ccb', 'Ektachrome keeps its weight');
