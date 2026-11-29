@@ -451,7 +451,7 @@ assert.equal(
   const styled = (id, extra = {}) => ({ edgeMarkings: { ...applyEdgeMarkingStyle(E, id), frameNumber: 31, ...extra } });
   const pinnedStyles = {
     kodakColor: '1269x1167:eced2f14',
-    ilford: '1269x1167:029fde08',
+    ilford: '1269x1167:5490bfa7',
     ilfordDelta: '1269x1167:1e9cb1a3',
     kodakBw: '1269x1167:d420f5ba',
     kodakSlide: '1269x1167:03dc8ccb',

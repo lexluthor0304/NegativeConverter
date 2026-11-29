@@ -183,13 +183,17 @@ assert.ok(hasEdgeGlyphs('grid', 'FUJI 100 ACROS II'));
   assert.deepEqual(edgeStyleDx(delta, 'delta 3200 professional'), [108, 10]);
   assert.deepEqual(edgeStyleDx(delta, 'DELTA 400 PROFESSIONAL'), [109, 8]);
   assert.deepEqual(edgeStyleDx(delta, 'MY ROLL'), delta.dx, 'other text: the style default');
-  assert.deepEqual(edgeStyleDx(edgeMarkingStyle('ilford'), 'ILFORD FP4 PLUS'), [109, 9], 'a style without per-stock numbers');
+  assert.deepEqual(edgeStyleDx(edgeMarkingStyle('ilford'), 'ILFORD FP4 PLUS'), [109, 12], 'FP4 Plus decoded');
+  assert.deepEqual(edgeStyleDx(edgeMarkingStyle('ilford'), 'ILFORD HP5 PLUS'), [109, 9], 'HP5 Plus decoded');
+  assert.deepEqual(edgeStyleDx(edgeMarkingStyle('kodakColor'), 'KODAK PORTRA 400'), [95, 7], 'a style without per-stock numbers');
 }
 // DX codes as each printer sets them: Fujifilm's wider modules (0.455 mm)
 // than Kodak's (0.405), Harman's 0.424; stocks with their own decoded numbers.
 assert.equal(edgeMarkingStyle('fujiColor').dxGeometry.moduleMm, 0.455);
 assert.equal(edgeMarkingStyle('agfaVista').dxGeometry.moduleMm, 0.455);
-assert.equal(edgeMarkingStyle('ilford').dxGeometry.moduleMm, 0.424);
+assert.equal(edgeMarkingStyle('ilford').dxGeometry.moduleMm, 0.415);
+assert.equal(edgeMarkingStyle('ilford').dxGeometry.barFill, undefined, 'HP5 bars run together into blocks');
+assert.equal(edgeMarkingStyle('ilfordDelta').dxGeometry.moduleMm, 0.424);
 assert.equal(edgeMarkingStyle('kodakColor').dxGeometry.moduleMm, 0.405);
 assert.deepEqual(edgeStyleDx(edgeMarkingStyle('fujiColor'), 'S-200'), [39, 1], 'Superia 200 decoded');
 assert.deepEqual(edgeStyleDx(edgeMarkingStyle('fujifilmUs'), 'FUJI 400'), [95, 7], 'Fujifilm 400 decoded');
@@ -232,9 +236,12 @@ assert.ok(!edgeMarkingStyle('ilford').stocks.some((stock) => stock.includes('DEL
   const delta = edgeMarkingStyle('ilfordDelta');
   const hp5 = edgeMarkingStyle('ilford');
   // The DX edge is HP5 Plus's: the same marks at the same places.
-  for (const kind of ['dx', 'triangle', 'halfNumber', 'number']) {
+  for (const kind of ['triangle', 'halfNumber', 'number']) {
     assert.deepEqual(delta.elements.filter((e) => e.kind === kind).map((e) => e.at), hp5.elements.filter((e) => e.kind === kind).map((e) => e.at), kind);
   }
+  // The frame's DX code at the same place; HP5's half-frame code measured on
+  // its own rolls (3.96-3.99 perforations on), Delta's not re-measured.
+  assert.equal(delta.elements.find((e) => e.kind === 'dx' && !e.half).at, hp5.elements.find((e) => e.kind === 'dx' && !e.half).at);
   // The text edge: the line after numbers divisible by three, "ILFORD" and the code two numbers on.
   assert.ok(delta.elements.filter((e) => e.kind === 'text').every((e) => e.every === 3 && e.onNumber === 0));
   assert.ok(delta.elements.filter((e) => e.kind === 'label' || e.kind === 'code').every((e) => e.every === 3 && e.onNumber === 2));
