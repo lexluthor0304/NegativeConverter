@@ -837,6 +837,23 @@ Kentmere "4404-11", "4008-11", "5415-12", "5432-12" (codex-refs4 report).
   respooled by others (SBA73 2021, Yu Pong 2013, David Leb 2019) shows only
   the cine edge. Not drawn; no lower-case w added.
 
+**Kodak (grotesk) letters at six times**: `glyphs_grotesk_kodak_ninth_x6.png`
+(with its `.tsv`) cuts every word of the Ektar (Stoessel 2015), ColorPlus
+(Mabbom 2010), Pro Image (yorgolee 2020), P3200 (chrodo7 2022) and
+Lomography 100-2 (Casiraghi 2025) rolls out beside ours. No letter or digit
+of another shape was found (K, O, D, A, E, T, R, P, 1, 0, 9, 3, 5, 6 and
+"nA" with its arrow); the film's text strokes look a little lighter than
+ours on the Pro Image roll, which the sheet's stroke column cannot measure
+(it reads our cap across the holes): not changed. Bergger's capitals and
+1, 3, 5, 8, 9: no sharper Pancro frame than TropicalPunch's 2024 roll was
+found, so not re-drawn.
+
+**Web searches for second rolls** (one each, general web search): Adox CHS
+100 II, Ferrania P30, Shanghai GP3 and ORWO UN54 turned up no rebate image
+(a Photrio thread says GP3's 35 mm pilot batch carries ORWO's rebate, not
+GP3's); the other single-roll stocks and the DX searches were not done this
+pass.
+
 **Contact-sheet strips** draw 1.7 mm between frames (see the film strips
 section): `strip_gap_before_2mm_kodak.png` and `strip_gap_after_1.7mm_kodak.png`.
 
@@ -1475,11 +1492,12 @@ drawn:
 - Kentmere 100 and 200: drawn since the fourth pass (see Kentmere).
 - Kodak Elite Chrome Extra Color ("KODAK EBX") and Elite Chrome 200
   ("KODAK ED-3"): drawn since the seventh pass (stocks of `kodakSlide`).
-- Lomography Color Negative: the rolls found do not agree on a print. Three
-  2024–2025 Sprocket Rocket frames captioned Color Negative 400 (Flickr
-  54653426700, 54574027321, 54701015860, Fulvio Casiraghi) read "100-2"
-  after each number, a Kodak-like line; a 2019 roll (48835939438) reads
-  "400N" with stripes, Agfa Vista 400's print. Not drawn.
+- Lomography Color Negative: 100 ("100-2") and 800 ("CN 800-1") are drawn
+  since the ninth pass (`lomography`). Still out: Color Negative 400 (three
+  2024–2025 frames captioned 400, Flickr 54653426700, 54574027321,
+  54701015860, Fulvio Casiraghi, read "100-2"; stantheman1976's 2023 roll
+  "400-3"; a 2019 roll, 48835939438, "400N" with stripes, Agfa Vista 400's
+  print) and the 2010-2013 print.
 - Harman Phoenix 200 and II: drawn since the fourth pass (see Harman Phoenix).
 - Leads from `codex-refs5/` (2026-11-29) not measured yet, with the rolls the
   report lists (not yet verified on the images): Rollei Retro 80S and the
