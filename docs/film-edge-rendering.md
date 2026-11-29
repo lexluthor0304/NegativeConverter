@@ -525,7 +525,7 @@ Bergger on DSC_8800: `.cache/edge-styles/screens/bergger_DSC_8800_screen.png`.
 | `fujiSlide` "FUJI RVP100" | matt gilley 2007, shoegazer 2007, Billy Atmowidjaja 2015, nathand1204 2026 | name 3.0-3.2 after the number; numbers 0.07, 0.11 (and 0.26, blurred) past a hole | as Velvia 50 |
 | `kodakSlide` "KODAK EBX" | Marcus Butler 2010, sobetion 2012, Josh Chen 2012, hodachrome 2012 | code after every frame, 1.76 after the number; "KODAK" stems 0.38 mm, bars 0.26 mm on a 1.19 mm cap (2010, 53 px/mm); numbers 0.12 of a pitch past a hole | Ektachrome's places, strokes 0.30 of the cap |
 | `kodakSlide` "KODAK ED-3" | Darlene 2007, No Stone Unturned 2017 (both small) | code after every frame | as EBX |
-| `kodakSlide` "KODAK EB-3" | Ben Joyce 2018, Red Kiwi 2012, Daz 2012 (new), benbenbenbenben, aprilpo | code after every frame, as heavy as EBX | strokes 0.30 (were 0.24) |
+| `kodakSlide` "KODAK EB-3" | Ben Joyce 2018, Red Kiwi 2012, Daz 2012 (new), benbenbenbenben, aprilpo | code after every frame, as heavy as EBX | strokes 0.30 (were 0.24; 0.27 / 0.28 since the eighth pass) |
 | `bergger` (new) | TropicalPunch 2024, Stefano 2017 (measured); rrrrrrddt 2022, Chuck Baker 2020 (read) | see below | see below |
 
 Bergger Pancro 400 is printed in Harman's layout with its own name font:
@@ -660,6 +660,15 @@ The 2026 Pro Image photograph (Horror_Safe9312) still does not rectify: its
 upper row of holes lies over bright picture and is not found; yorgolee's roll
 was used instead. Portra and Gold 200 still draw Ultra Max's 95-7: no bars
 decoded for them yet.
+
+**Elite Chrome EB-3 on three more rolls** (Ben Joyce 2018, Red Kiwi
+Photography 2012, Daz 2012; comparison `kodakSlide_EB3_vs_EB3_BenJoyce2018`):
+"KODAK EB-3" after every number on all three, as drawn. At the seventh
+pass's stroke (0.30 of the cap, the same across and down) the 6 of "26"
+closed to a slit and read as 8 at preview size; the film's stems are heavier
+than its bars (0.38 and 0.26 mm on EBX), so a single stroke can only be a
+compromise: numbers now 0.27, the name 0.28, and the 6 stays open. The
+number phase on Ben Joyce's roll (0.81) is the roll's, as recorded.
 
 **Not drawn, measured for the next pass**
 
