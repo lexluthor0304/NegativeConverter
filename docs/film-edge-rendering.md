@@ -1201,3 +1201,56 @@ contact sheet lays the roll out as a lab cuts it: strips of six frames
   hole colour (white by default), as the single-photo border does.
 - Memory: a page is built strip by strip; a strip's frames are dropped once
   it is composed and a page's strips once it is encoded.
+
+## The neighbouring frames (2026-11-29)
+
+One switch in the border panel, **Show the edges of the neighbouring frames**
+(off by default, saved with the other border settings), makes the
+single-photo border look like a scan of a cut strip taken a little wide: the
+film runs on past the picture to the photo before and the photo after.
+
+- Geometry (`sprocketFrame.js`): on each side `NEIGHBOUR_FRAME_GAP_MM` (1.7)
+  of film, then `NEIGHBOUR_FRAME_SLIVER_MM` (4) of the neighbour, cut by the
+  edge of the image; the film keeps its width and the photo its place
+  (`sideMargin` = gap + sliver). The gap is what strips show, not the 2 mm
+  of the 38 mm pitch less a 36 mm gate: eleven gaps on eight rolls rectified
+  at 30-40 px/mm (`.cache/edge-styles/rect/`: DSC_8800 1.77 and 1.45,
+  DSC_8798 1.55, DSC_8806 2.05 and 1.73, kbug 1.52, hp5_ti 1.40 and 1.85,
+  hjs 1.87, fp4_lr 1.83 and 1.43 mm; median 1.7), since cameras expose a
+  little more than 36 mm. The sliver is a little more than the 3 mm DSC_8798
+  shows before its holder. The holes, edge print, frame numbers, half-frame
+  marks and DX code are drawn over the whole width as before, so the
+  neighbours' numbers (one less, one more) and the print of their frames fall
+  where the film has them; a strip of the same three frames prints in the same
+  places (`sprocketFrame.test.mjs`).
+- Pictures: `options.neighbourFrames = { previous, next }`, each an ImageData
+  or what `neighbourFrameEdges` keeps of one (the two ends of its long side,
+  as deep as a sliver reaches). A neighbour whose orientation differs from the
+  photo's is turned a quarter clockwise, as on a contact-sheet strip; it is
+  scaled to the picture's 24 mm (linear when enlarging, by area when reducing),
+  its edge set against the gap, and copied in with the photo after everything
+  else, so no border effect touches either. A portrait photo turns its film and
+  its neighbours with it: the photo before lies below, as the film's print
+  reads. A side without one (the first or last photo, one that failed) is film.
+  Overexposed perforations take the neighbour's light beside it.
+- Which photos (`main.js`, `rollNeighboursOf`): the ones beside it in the
+  order the Studio shows the roll, the earlier one before whichever way the
+  list is sorted; where the photos' frame numbers are known (typed, or read
+  from the film edge) and run the other way, as on a roll scanned from its
+  end, the two change sides.
+- Rendering: each neighbour in its own recipe through the next-photo
+  preview's path (`processFileWithSettings` with `previewMaxDimension` and a
+  half-size RAW decode where the recipe allows), never a second
+  full-resolution conversion, and only its edges are kept (a few MB). The
+  preview uses 1200 px renders (the next-photo preview itself when it is
+  current), loaded in the background on the background workers; an export
+  renders 4800 px (a 60 MP RAW's half-size decode) and keeps them in a 64 MB
+  cache by recipe, so in Export All each photo is rendered once for both of
+  its neighbours. A batch lane renders them first, inside its own memory
+  reservation and before its frame is decoded; a single export before its own
+  planes. One that cannot be made leaves film; it never fails an export.
+- Cost (M5 Pro, Leica M11 60 MP DNGs, JPEG): a single export 1.1 s without
+  the neighbours, 3.7-4.7 s with both rendered, 1.1-1.7 s once they are
+  cached; Export All of four frames 6.4 s without, 9.5 s with.
+- Contact sheets set their own frames side by side and ignore the switch.
+  Comparison with a real strip: `.cache/edge-styles/neighbours/compare_real_strip_DSC_8800_vs_ours.jpg`.
