@@ -515,6 +515,17 @@ assert.equal(
   assert.notEqual(topRail(fomaFrame(51)), topRail(fomaFrame(51, { textEnabled: false })), 'the name is printed after 51');
   assert.equal(topRail(fomaFrame(63)), topRail(fomaFrame(63, { textEnabled: false })), 'nothing of the group is near 63');
   assert.notEqual(topRail(fomaFrame(53)), topRail(fomaFrame(53, { textEnabled: false })), 'the speed is printed after 54');
+  // Fomapan 200: odd numbers half a perforation earlier (3.5 then 4.5
+  // apart), the name, speed and batch every 40 perforations along the film.
+  const foma200Slots = styledFrameSlots(fm, { frameNumber: 24, text: 'FOMAPAN 200' }, foma);
+  const gap = (n) => (foma200Slots.find((slot) => slot.number === n + 1).x - foma200Slots.find((slot) => slot.number === n).x) / fm.pitch;
+  assert.ok(Math.abs(gap(24) - 3.5) < 1e-9 && Math.abs(gap(25) - 4.5) < 1e-9);
+  assert.ok(Math.abs(foma200Slots.find((slot) => slot.number === 24).x - (fm.frameStartX + 1.64 * fm.pitch)) < 1e-9);
+  assert.ok(foma200Slots.every((slot) => Math.abs(slot.nextPerf - slot.perf - (slot.count % 2 ? 4.5 : 3.5)) < 1e-9));
+  const foma200 = (number, extra = {}) => composeSprocketFrame(image, styled('fomapan', { text: 'FOMAPAN 200', frameNumber: number, ...extra }));
+  assert.equal(topRail(foma200(4)), topRail(foma200(14)), 'the group repeats every 40 perforations');
+  assert.notEqual(topRail(foma200(4)), topRail(foma200(6)));
+  assert.equal(fnv(foma200(24).data), '2363bb88', 'Fomapan 200 frame pinned');
 
   // Ilford Delta: the text edge repeats every three frames, locked to the
   // numbers: "DELTA 400 PROFESSIONAL" after 30, nothing after 31, "ILFORD"

@@ -427,8 +427,19 @@ assert.equal(resolveAutoEdgeStyle({ filmNames: ['FOMAPAN'] }).style, 'fomapan');
 assert.equal(foma.numberEvery, 4);
 assert.equal(foma.dxEnabled, false);
 assert.ok(!foma.elements.some((element) => ['dx', 'halfNumber', 'arrow', 'triangle'].includes(element.kind)));
-for (const element of foma.elements.filter((e) => e.edge === 'top')) assert.deepEqual([element.every, element.onNumber], [24, 3]);
-assert.deepEqual(foma.elements.filter((e) => e.pitchPerf).map((e) => e.pitchPerf), [1.04, 1.65]);
+for (const element of foma.elements.filter((e) => e.edge === 'top' && !e.onlyStocks)) assert.deepEqual([element.every, element.onNumber], [24, 3]);
+assert.deepEqual(foma.elements.filter((e) => e.pitchPerf && !e.onlyStocks).map((e) => e.pitchPerf), [1.04, 1.65]);
+// Fomapan 200 keeps its own print (2013-2026 rolls): numbers 3.5 and 4.5
+// perforations apart in turn, the name, speed and batch every 40 perforations.
+const foma200 = foma.elements.filter((e) => e.onlyStocks?.includes('FOMAPAN 200'));
+assert.ok(foma.elements.filter((e) => !e.onlyStocks).every((e) => e.exceptStocks?.includes('FOMAPAN 200')));
+assert.deepEqual(foma200.map((e) => e.kind), ['number', 'text', 'text', 'code']);
+assert.ok(foma200.filter((e) => e.edge === 'top').every((e) => e.cyclePerf === 40));
+assert.deepEqual(foma200.filter((e) => e.pitchPerf).map((e) => e.pitchPerf), [0.705, 0.71, 2.03]);
+assert.equal(foma.oddNumberShiftByStock['FOMAPAN 200'], -0.5);
+assert.equal(edgeStyleAnchor(foma, 'FOMAPAN 200'), 1.64);
+assert.equal(edgeStyleCode(foma, 'FOMAPAN 200'), '0123');
+assert.equal(edgeTextForFilmName('Fomapan 200 Creative'), 'FOMAPAN 200');
 assert.equal(foma.codes['FOMAPAN 100'], '0216');
 assert.equal(applyEdgeMarkingStyle({}, 'fomapan').dxEnabled, false);
 
