@@ -199,7 +199,7 @@ const GRID = {
 
 // Harman's printer (Ilford, Kentmere, AgfaPhoto, CineStill, Rollei RPX,
 // Acros II): the grid letters, but a 1 as wide as the other digits with a
-// flag down to near the middle and a foot across its whole width (Delta 400
+// short flag and a foot across its whole width (Delta 400
 // 2015 and 2017, CineStill 400D 2025, Acros II 2024). Fujifilm's own print
 // keeps the narrow 1 without a foot (Superia X-TRA 2012, Vista 2019).
 const HARMAN = {
@@ -208,7 +208,10 @@ const HARMAN = {
   2: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t); return path([l, T + c], [l + c, T], [r - c, T], [r, T + c], [r, 0.42], [l, B], [r, B]); }],
   6: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t, 0.18); return path([r - c * 0.4, T], [l + c, T], [l, T + c], [l, B - c], [l + c, B], [r - c, B], [r, B - c], [r, 0.48 + c], [r - c, 0.48], [l, 0.48]); }],
   9: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t, 0.18); return path([l + c * 0.4, B], [r - c, B], [r, B - c], [r, T + c], [r - c, T], [l + c, T], [l, T + c], [l, 0.52 - c], [l + c, 0.52], [r, 0.52]); }],
-  1: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); const x = l + (r - l) * 0.55; return [line(x, T, x, B), line(x, T, l, 0.42), line(l, B, r, B)]; }],
+  // The 1: the stem at the middle, a short flag down to a little above a
+  // third of the height, a foot across the whole width (Kentmere "K 100"
+  // 2025, Delta 400 "13" 2015, "-11" of Delta's code 2017).
+  1: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); const x = l + (r - l) * 0.5; return [line(x, T, x, B), line(x, T, l, 0.3), line(l, B, r, B)]; }],
   // Harman's 3: the middle bar as thick as the others, from a third of the
   // width, short arms (Rollei RPX 2016, Delta 400 2015).
   3: [0.9, (w, t) => three(w, t, 1, 0.36, 0.27)],

@@ -1296,7 +1296,8 @@ function styledText(data, metrics, edge, element, text, x, fill, cache, brand = 
     drawBitmapText(data, metrics, label, x, top, capPx / 7, fill, 'left', edge.fontLocale);
     return;
   }
-  const chars = Array.from(edgeGlyphText(set, label));
+  // `romanNumerals: false`: a film that spells its II as two letters (Phoenix II).
+  const chars = Array.from(element.romanNumerals === false ? String(label || '').toUpperCase() : edgeGlyphText(set, label));
   const digitScale = element.digitWidth ? element.digitWidth / edgeGlyphAdvance(set, '0') : 1;
   const tracking = (element.tracking ?? 0.2) * capPx * xScale;
   const wordGap = (element.wordSpace ?? 0.6) * capPx * xScale;
@@ -1397,6 +1398,13 @@ function paintStyledEdgeMarkings(data, metrics, edge, style) {
       // A marking printed every other frame.
       if (element.parity && (Math.abs(slot.number) % 2 === 0) !== (element.parity === 'even')) continue;
       if (!isOnRepeat(element, slot)) continue;
+      // A marking only some stocks print, or that some stocks print otherwise
+      // (Kentmere's "K 400" and "KENTMERE PAN 400" in letters of two sizes).
+      if (element.onlyStocks || element.exceptStocks) {
+        const stock = String(edge.text || '').trim().toUpperCase();
+        if (element.onlyStocks && !element.onlyStocks.includes(stock)) continue;
+        if (element.exceptStocks?.includes(stock)) continue;
+      }
       switch (element.kind) {
         case 'number':
           if (edge.frameNumberEnabled) styledText(data, metrics, edge, element, String(slot.number), x, fill, cache);
