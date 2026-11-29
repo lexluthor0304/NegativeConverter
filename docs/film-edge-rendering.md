@@ -1249,8 +1249,31 @@ film runs on past the picture to the photo before and the photo after.
   its neighbours. A batch lane renders them first, inside its own memory
   reservation and before its frame is decoded; a single export before its own
   planes. One that cannot be made leaves film; it never fails an export.
-- Cost (M5 Pro, Leica M11 60 MP DNGs, JPEG): a single export 1.1 s without
-  the neighbours, 3.7-4.7 s with both rendered, 1.1-1.7 s once they are
-  cached; Export All of four frames 6.4 s without, 9.5 s with.
+- The same photo in every path: an export's neighbour is drawn with the
+  recipe and measurements of that photo's own export. Where the export
+  measures on the full-size positive (the expired-film analysis of a photo
+  nobody opened, which the export then keeps in the recipe; the automatic
+  gray point of an unopened colour negative), the export's own stages run
+  once first (`borderNeighbourRecipe`), keep the analysis as the export
+  would, and the reduced render takes those values instead of measuring
+  itself; Export All hands each frame's measurements over. Before, a
+  neighbour measured on its reduced render and differed from the one drawn
+  after its photo's export had measured itself (up to 4 levels in PNG, mean
+  0.38, on L1002382; up to 7 in JPEG), so a single export and Export All
+  disagreed. Now single export, Export All and repeated runs are byte for byte
+  the same (four 60 MP frames). Against the neighbour's own export the sliver
+  differs by what half resolution costs: mean 1.96 / 3.34 levels (p99 8 / 17)
+  on L1002380 / L1002382, where the own export halved and enlarged again
+  differs by 1.95 / 3.14 (p99 8 / 16); blurred over 4 px the difference is
+  0.33 / 0.47 (p99 1 / 2), the mean tone +0.20 / +0.14. The preview
+  measures on its own 1200 px render, as the light table does, unless the
+  export's values are known. studio-smoke checks an unopened photo's
+  neighbour before and after its export.
+- Cost (M5 Pro, Leica M11 60 MP DNGs, PNG): a single export 1.1 s without
+  the neighbours, 5.8 s with both rendered (one of them unopened and measured
+  first), 1.1-1.7 s once they are cached; Export All of four frames 7.4 s
+  without, 10.6 s with (8.4 s again with the cache).
 - Contact sheets set their own frames side by side and ignore the switch.
+  Their strips still draw the 2 mm of the pitch (38 mm less a 36 mm window)
+  between frames, where this mode draws the measured 1.7 mm (#366).
   Comparison with a real strip: `.cache/edge-styles/neighbours/compare_real_strip_DSC_8800_vs_ours.jpg`.
