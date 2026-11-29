@@ -101,13 +101,19 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     // A black-and-white negative's print is dense silver: white in a positive.
     letteringColor: '#ffffff',
     inkDensity: 1,
+    // Decoded from the bars: HP5 Plus 109-9 (2023, 2025, 2026 rolls, frames 12,
+    // 2 and 2A); FP4 Plus 109-12 (2026 roll, frame 7; the DX database's 1756).
     dx: [109, 9],
+    dxByStock: { 'ILFORD HP5 PLUS': [109, 9], 'ILFORD FP4 PLUS': [109, 12] },
     dxEnabled: true,
     // The number sits 0.41 of a pitch past a hole's left edge.
     anchorPerf: 1.41,
-    // HP5's bars stand apart (thin bars with gaps), unlike Kodak's solid blocks.
-    // Harman's DX module 0.422-0.427 mm (HP5 Plus 2021 and 2026, Delta 400 2015).
-    dxGeometry: { moduleMm: 0.424, rowMm: 1.15, barFill: 0.9 },
+    // Neighbouring bars run together into solid blocks, as on Kodak's and
+    // Delta's (the earlier "thin bars with gaps" was the blur of two cut scans).
+    // Module 0.414-0.416 mm, fitted on the clock track of three sharp rolls
+    // (HP5 Plus 2023 stantheman1976, 2025 Jay Smith, 2026 Dante Candal), whose
+    // bars decode 109-9 with the frame number and A flag of their frames.
+    dxGeometry: { moduleMm: 0.415, rowMm: 1.15 },
     elements: Object.freeze([
       // Two rolls that show the film edges (HP5 Plus 2021, Reddit carameIised;
       // FP4 Plus 2026, Reddit lrochfort): the text 0.33-1.78 and 0.40-1.86 mm
@@ -128,7 +134,8 @@ export const EDGE_MARKING_STYLES = Object.freeze([
       // Half-frame digits 1.02 mm tall, 0.86 mm wide, stems 0.22 mm; the wedge
       // 1.54 x 0.92 mm (HP5 Plus 2023, stantheman1976, 189 px/mm).
       { kind: 'halfNumber', edge: 'bottom', at: 4.21, from: [0.68, 1.68], glyphs: 'harman', stroke: 0.2, tracking: 0.14, digitWidth: 0.86 },
-      { kind: 'dx', edge: 'bottom', at: 4.94, half: true }
+      // The half-frame code 3.96-3.99 perforations after the frame's (2025, 2026).
+      { kind: 'dx', edge: 'bottom', at: 4.82, half: true }
     ])
   }),
   Object.freeze({
