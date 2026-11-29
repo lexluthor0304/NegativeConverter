@@ -295,7 +295,15 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     // Provia 100F prints "FUJI RDPⅢ" and, on the next frame, "RDPⅢ-043"
     // (stock code and emulsion number; John Elson's strips on Commons, 2009).
     text: 'FUJI RDPIII',
-    stocks: ['FUJI RDPIII'],
+    // Velvia 50 prints "FUJI RVP50" (Flickr 6339965699, Karen Francisco 2011;
+    // 6590759483, dy 2011), Velvia 100 "FUJI RVP100" (485586047, matt gilley
+    // 2007; 407934634, shoegazer 2007; 49632062448, Billy Atmowidjaja 2015;
+    // Reddit nathand1204 2026), 3.2 perforations after the number as Provia
+    // does. Their emulsion line ("RVP50-5…", "RV…") comes after some frames
+    // but not on a parity: after 22 on dy's roll, never after 20 and 21 on
+    // Karen Francisco's; its digits were not readable. The name is drawn on
+    // every frame.
+    stocks: ['FUJI RDPIII', 'FUJI RVP50', 'FUJI RVP100'],
     alternates: { 'FUJI RDPIII': 'RDPIII-043' },
     alternateOn: 'even',
     // Slide film: the rebate is black and the print amber (mean of the three strips).
@@ -304,16 +312,20 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     // No DX barcode on the rebate of these strips.
     dxEnabled: false,
     anchorPerf: 0.65,
+    // Velvia's numbers sit 0.07-0.12 of a pitch past a hole's left edge on four
+    // rolls (2007-2015; 0.26 on a fifth, blurred), where Provia's sit 0.65.
+    anchorByStock: { 'FUJI RVP50': 0.1, 'FUJI RVP100': 0.1 },
     dxGeometry: { moduleMm: 0.405, rowMm: 1.08 },
     elements: Object.freeze([
-      // The same bold number on both edges, at the same place.
-      { kind: 'number', edge: 'top', at: 0, from: [0.06, 1.74], glyphs: 'grid', stroke: 0.28, digitWidth: 0.95, tracking: 0.12 },
-      { kind: 'text', edge: 'top', at: 3.2, from: [0.77, 1.70], glyphs: 'grid', stroke: 0.14, tracking: 0.2, wordSpace: 1.8, digitWidth: 0.9 },
-      { kind: 'number', edge: 'bottom', at: 0, from: [0.26, 1.87], glyphs: 'grid', stroke: 0.28, digitWidth: 0.95, tracking: 0.12 },
+      // The same bold number on both edges, at the same place. Strokes 0.19-0.21
+      // of the cap across, 0.25-0.28 down (Velvia 50 2011, Velvia 100 2015): 0.24.
+      { kind: 'number', edge: 'top', at: 0, from: [0.06, 1.74], glyphs: 'gridChrome', stroke: 0.24, digitWidth: 0.95, tracking: 0.12 },
+      { kind: 'text', edge: 'top', at: 3.2, from: [0.77, 1.70], glyphs: 'gridChrome', stroke: 0.14, tracking: 0.2, wordSpace: 1.8, digitWidth: 0.9 },
+      { kind: 'number', edge: 'bottom', at: 0, from: [0.26, 1.87], glyphs: 'gridChrome', stroke: 0.24, digitWidth: 0.95, tracking: 0.12 },
       // Half a frame on: a small "36" (the roll length), an outlined arrow, "nA".
-      { kind: 'label', edge: 'bottom', at: 3.02, from: [0.39, 0.90], glyphs: 'grid', stroke: 0.2, value: '36', digitWidth: 0.9, tracking: 0.12 },
+      { kind: 'label', edge: 'bottom', at: 3.02, from: [0.39, 0.90], glyphs: 'gridChrome', stroke: 0.2, value: '36', digitWidth: 0.9, tracking: 0.12 },
       { kind: 'outlineArrow', edge: 'bottom', at: 3.31, from: [0.45, 1.61], lengthMm: 2.57, stroke: 0.14 },
-      { kind: 'halfNumber', edge: 'bottom', at: 3.9, from: [0.45, 1.67], glyphs: 'grid', stroke: 0.28, digitWidth: 0.95, tracking: 0.12 }
+      { kind: 'halfNumber', edge: 'bottom', at: 3.9, from: [0.45, 1.67], glyphs: 'gridChrome', stroke: 0.24, digitWidth: 0.95, tracking: 0.12 }
     ])
   }),
   Object.freeze({
@@ -874,6 +886,8 @@ const KNOWN_EDGE_PRINTS = [
   { words: ['X-TRA 400', 'XTRA 400', 'X-TRA400', 'XTRA400'], text: 'S-400' },
   { words: ['HP5'], text: 'ILFORD HP5 PLUS' },
   { words: ['PROVIA 100F', 'RDP III', 'RDPIII'], text: 'FUJI RDPIII' },
+  { words: ['VELVIA 50', 'RVP50', 'RVP 50'], text: 'FUJI RVP50' },
+  { words: ['VELVIA 100 ', 'RVP100 ', 'RVP 100 '], text: 'FUJI RVP100' },
   { words: ['ACROS II', 'ACROS 2', 'ACROSII'], text: 'FUJI 100 ACROS II' },
   { words: ['KENTMERE 400', 'KENTMERE PAN 400'], text: 'K 400' },
   { words: ['KENTMERE 100', 'KENTMERE PAN 100'], text: 'K 100' },
@@ -962,6 +976,11 @@ export function edgeStyleCode(style, text, rollSeed = '') {
   let hash = 2166136261;
   for (let i = 0; i < seed.length; i++) hash = Math.imul(hash ^ seed.charCodeAt(i), 16777619);
   return codes[(hash >>> 0) % codes.length];
+}
+
+/** Where a stock's main number sits to the holes (`anchorPerf`; Velvia's differs from Provia's). */
+export function edgeStyleAnchor(style, text) {
+  return style?.anchorByStock?.[String(text || '').trim().toUpperCase()] ?? style?.anchorPerf ?? 0;
 }
 
 /** The DX number a style draws for one of its stocks (Delta 100, 400 and 3200 differ). */

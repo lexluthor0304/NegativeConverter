@@ -2,7 +2,7 @@ import {
   NATIVE_PIXEL_SIZE, nativePixelFontLocale, nativePixelFontFamily,
   hasNativePixelGlyph, isNativePixelFontReady, ensureNativePixelFont
 } from './nativePixelFont.js';
-import { edgeMarkingStyle, edgeStyleCode, edgeTextForFrame, normalizeEdgeStyleId, EDGE_STYLE_AUTO, EDGE_STYLE_PLAIN } from './edgeMarkingStyles.js';
+import { edgeMarkingStyle, edgeStyleAnchor, edgeStyleCode, edgeTextForFrame, normalizeEdgeStyleId, EDGE_STYLE_AUTO, EDGE_STYLE_PLAIN } from './edgeMarkingStyles.js';
 import { rasterizeEdgeGlyph, rasterizeEdgeShape, fujiOutlineArrow, hasEdgeGlyphs, edgeGlyphText, edgeGlyphAdvance } from './edgeGlyphs.js';
 
 const DEFAULT_FILM_COLOR = [6, 6, 6, 255];
@@ -1259,7 +1259,7 @@ export function styledFrameSlots(metrics, edge, style) {
   const perFrame = THIRTY_FIVE_MM_SPROCKET_SPEC.perforationsPerStillFrame;
   const every = style.numberEvery ?? perFrame;
   const slotPitch = every * metrics.pitch;
-  let anchor = (metrics.frameStartX ?? metrics.startX) + style.anchorPerf * metrics.pitch;
+  let anchor = (metrics.frameStartX ?? metrics.startX) + edgeStyleAnchor(style, edge.text) * metrics.pitch;
   let first0 = edge.frameNumber;
   if (style.framePosition) {
     // A film whose printing repeats over several still frames (Vision3:
@@ -1409,7 +1409,7 @@ function paintStyledEdgeMarkings(data, metrics, edge, style) {
     ? styledFrameSlots(metrics, edge, style)
     : style.numberEvery
       ? styledFrameSlots(metrics, { frameNumber: metrics.filmFrames[1].number }, style)
-      : metrics.filmFrames.map((frame) => ({ x: frame.x + style.anchorPerf * metrics.pitch, number: clampInt(frame.number, 0, 99) }));
+      : metrics.filmFrames.map((frame) => ({ x: frame.x + edgeStyleAnchor(style, edge.text) * metrics.pitch, number: clampInt(frame.number, 0, 99) }));
   const cache = new Map();
   const halfMarks = edge.frameNumberEnabled && edge.halfFrameMarksEnabled;
   for (const slot of slots) {
