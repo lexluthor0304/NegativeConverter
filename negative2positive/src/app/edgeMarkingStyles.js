@@ -65,12 +65,15 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     // Pro Image 100 prints "KODAK PRO 100" after every frame (Flickr 49480268962,
     // yorgolee 2020; Reddit Horror-Safe9312 2026; read on 53937379115, 2024, and
     // 51814137806, 2022).
-    stocks: ['KODAK GC 400', 'KODAK PORTRA 160', 'KODAK PORTRA 400', 'KODAK PORTRA 800-3', 'KODAK GB 200-7', 'KODAK 200-8', 'KODAK EKTAR 100', 'KODAK PRO 100'],
+    // The older Kodacolor Gold 200 print, for old rolls: "GOLD 200-6" after
+    // even numbers, "200-6 KODAK" after odd ones (Flickr 3575992680, avezink
+    // 2009; "GOLD" after 2 on 38752306241, Brian Crawford 2017).
+    stocks: ['KODAK GC 400', 'KODAK PORTRA 160', 'KODAK PORTRA 400', 'KODAK PORTRA 800-3', 'KODAK GB 200-7', 'KODAK 200-8', 'KODAK EKTAR 100', 'KODAK PRO 100', 'GOLD 200-6'],
     // Ultra Max, Gold 200 and ColorPlus turn their text round on every other
     // frame: "KODAK GC 400" after an even number, "GC 400 KODAK" after an
     // odd one (frames 21, 30, 31, 35, 36 of the Ultra Max strips; 17/18 of
     // Gold 200, 5/12 of ColorPlus). Ektar and Portra do not.
-    alternates: { 'KODAK GC 400': 'GC 400 KODAK', 'KODAK GB 200-7': 'GB 200-7 KODAK', 'KODAK 200-8': '200-8 KODAK' },
+    alternates: { 'KODAK GC 400': 'GC 400 KODAK', 'KODAK GB 200-7': 'GB 200-7 KODAK', 'KODAK 200-8': '200-8 KODAK', 'GOLD 200-6': '200-6 KODAK' },
     alternateOn: 'odd',
     // A corrected positive of Kodak colour negative rebate shows the print
     // pale gold on black (Ektar 100, Commons "Color print film strip 03").
@@ -86,8 +89,9 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     dxGeometry: { moduleMm: 0.405, rowMm: 1.08 },
     elements: Object.freeze([
       ...KODAK_NUMBERING,
-      // The brand text follows the number by 1.37 perforations of space.
-      { kind: 'text', edge: 'top', at: 1.78, from: [0.42, 1.58], glyphs: 'grotesk', stroke: 0.24, tracking: 0.21, wordSpace: 0.65, brandGap: 1.1, digitWidth: 0.72 }
+      // The brand text follows the number by 1.37 perforations of space; the
+      // older Gold 200 print's 1.60 after it (avezink 2009, rectified).
+      { kind: 'text', edge: 'top', at: 1.78, atByStock: { 'GOLD 200-6': 1.6 }, from: [0.42, 1.58], glyphs: 'grotesk', stroke: 0.24, tracking: 0.21, wordSpace: 0.65, brandGap: 1.1, digitWidth: 0.72 }
     ])
   }),
   Object.freeze({
@@ -1002,7 +1006,11 @@ const KNOWN_EDGE_PRINTS = [
   { words: ['PORTRA 160'], text: 'KODAK PORTRA 160' },
   { words: ['PORTRA 400'], text: 'KODAK PORTRA 400' },
   { words: ['PORTRA 800'], text: 'KODAK PORTRA 800-3' },
+  { words: ['KODACOLOR GOLD 200', 'GOLD 200-6'], text: 'GOLD 200-6' },
   { words: ['GOLD 200', 'GB 200', 'GB200'], text: 'KODAK GB 200-7' },
+  // Kodak Gold 400 (HullyGulley 2011, jimrie 2019) and Max 400
+  // (Horror_Safe9312 2026) print Ultra Max's "KODAK GC 400".
+  { words: ['GOLD 400', ' MAX 400'], text: 'KODAK GC 400' },
   { words: ['COLORPLUS', 'COLOR PLUS'], text: 'KODAK 200-8' },
   { words: ['P3200', 'TMAX 3200', 'T-MAX 3200', 'TMZ'], text: 'KODAK P3200TMZ' },
   { words: ['PRO IMAGE', 'PROIMAGE'], text: 'KODAK PRO 100' },
@@ -1062,7 +1070,7 @@ const STYLE_RULES = [
   // Kodak's colour negative films; its B&W, chromogenic B&W, slide and cine films are not confirmed.
   { id: 'kodakBw', words: ['TRI-X', 'TRI X', '400TX', 'T-MAX', 'TMAX', 'TMX', 'TMY', 'TMZ', 'P3200'], not: [] },
   { id: 'kodakSlide', words: ['EKTACHROME E100', 'KODAK E100', 'EKTACHROME 100', 'ELITE CHROME'], not: [] },
-  { id: 'kodakColor', words: ['ULTRA MAX', 'ULTRAMAX', 'PORTRA', 'EKTAR', 'GOLD', 'COLORPLUS', 'COLOR PLUS', 'PRO IMAGE', 'KODACOLOR', 'VERICOLOR', 'GC400', 'GC 400', 'KODAK 200', 'KODAK 400'], not: ['TRI-X', 'TRI X', 'T-MAX', 'TMAX', 'BW400', 'T400CN', 'VISION', 'CHROME', 'CINESTILL', 'LOMOGRAPHY'] },
+  { id: 'kodakColor', words: ['ULTRA MAX', 'ULTRAMAX', ' MAX 400', 'PORTRA', 'EKTAR', 'GOLD', 'COLORPLUS', 'COLOR PLUS', 'PRO IMAGE', 'KODACOLOR', 'VERICOLOR', 'GC400', 'GC 400', 'KODAK 200', 'KODAK 400'], not: ['TRI-X', 'TRI X', 'T-MAX', 'TMAX', 'BW400', 'T400CN', 'VISION', 'CHROME', 'CINESTILL', 'LOMOGRAPHY'] },
   { id: 'ilfordDelta', words: ['DELTA 100', 'DELTA 400', 'DELTA 3200', 'DELTA100', 'DELTA400', 'DELTA3200', 'ILFORD DELTA', ' DELTA '], not: ['KENTMERE'] },
   { id: 'ilford', words: ['ILFORD', 'HP5', 'FP4', 'PAN F', 'XP2', 'SFX', 'ORTHO PLUS'], not: ['KENTMERE'] },
   { id: 'kentmere', words: ['KENTMERE'], not: [] },
