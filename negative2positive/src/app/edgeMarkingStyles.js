@@ -62,7 +62,10 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     text: 'KODAK GC 400',
     // Read on the rebates: Portra prints its name (800 with "-3"), Gold 200
     // "GB 200-7", ColorPlus "200-8" (two references each, Flickr).
-    stocks: ['KODAK GC 400', 'KODAK PORTRA 160', 'KODAK PORTRA 400', 'KODAK PORTRA 800-3', 'KODAK GB 200-7', 'KODAK 200-8', 'KODAK EKTAR 100'],
+    // Pro Image 100 prints "KODAK PRO 100" after every frame (Flickr 49480268962,
+    // yorgolee 2020; Reddit Horror-Safe9312 2026; read on 53937379115, 2024, and
+    // 51814137806, 2022).
+    stocks: ['KODAK GC 400', 'KODAK PORTRA 160', 'KODAK PORTRA 400', 'KODAK PORTRA 800-3', 'KODAK GB 200-7', 'KODAK 200-8', 'KODAK EKTAR 100', 'KODAK PRO 100'],
     // Ultra Max, Gold 200 and ColorPlus turn their text round on every other
     // frame: "KODAK GC 400" after an even number, "GC 400 KODAK" after an
     // odd one (frames 21, 30, 31, 35, 36 of the Ultra Max strips; 17/18 of
@@ -220,7 +223,9 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     // mark_snaps 2018; 400-2TMY, Flickr 2021): Kodak's numbering, text 1.76
     // perforations after the number, "nA" over an arrow, and no DX code.
     text: 'KODAK 400TX',
-    stocks: ['KODAK 400TX', 'KODAK 100TMX', 'KODAK 400-2TMY'],
+    // T-Max P3200 prints "KODAK P3200TMZ" after every frame (Reddit chrodo7
+    // 2022; Flickr 8598407457, danasiaraven 2013, a contact sheet).
+    stocks: ['KODAK 400TX', 'KODAK 100TMX', 'KODAK 400-2TMY', 'KODAK P3200TMZ'],
     alternates: {},
     letteringColor: '#ffffff',
     inkDensity: 1,
@@ -928,6 +933,8 @@ const KNOWN_EDGE_PRINTS = [
   { words: ['PORTRA 800'], text: 'KODAK PORTRA 800-3' },
   { words: ['GOLD 200', 'GB 200', 'GB200'], text: 'KODAK GB 200-7' },
   { words: ['COLORPLUS', 'COLOR PLUS'], text: 'KODAK 200-8' },
+  { words: ['P3200', 'TMAX 3200', 'T-MAX 3200', 'TMZ'], text: 'KODAK P3200TMZ' },
+  { words: ['PRO IMAGE', 'PROIMAGE'], text: 'KODAK PRO 100' },
   { words: ['TRI-X', 'TRI X', '400TX'], text: 'KODAK 400TX' },
   { words: ['T-MAX 100', 'TMAX 100', '100TMX', 'T-MAX 100'], text: 'KODAK 100TMX' },
   { words: ['T-MAX 400', 'TMAX 400', '400TMY', 'T-MAX 400'], text: 'KODAK 400-2TMY' },
