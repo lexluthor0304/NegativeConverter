@@ -586,6 +586,48 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     ])
   }),
   Object.freeze({
+    id: 'bergger',
+    labelKey: 'filmEdgeStyleBergger',
+    brand: 'BERGGER',
+    filmKind: 'bw',
+    // Bergger Pancro 400: Harman's layout (the name every frame before the
+    // number, the code after the numbers that leave 2 over three, the wedge
+    // and "nA" half a frame on, no DX code) with the name in its own
+    // typewriter-like sans, in mixed case, one letter every 1.36 mm, and round
+    // frame numbers. Measured on Reddit TropicalPunch (2024, frames 20-33) and
+    // Flickr 37147267123 (Stefano 2017, frames 16-20); read on Reddit
+    // rrrrrrddt (2022) and Flickr 50098555092 (Chuck Baker 2020).
+    text: 'BERGGER Pancro400',
+    stocks: ['BERGGER Pancro400'],
+    alternates: {},
+    // "4013-12" after 26 and 20 (2024), "4008" after 17 and 20 (2017; 2020).
+    codes: { 'BERGGER PANCRO400': ['4013-12', '4008'] },
+    letteringColor: '#ffffff',
+    inkDensity: 1,
+    dx: [0, 0],
+    dxEnabled: false,
+    // 0.33 and 0.32 of a pitch past a hole's left edge (2024, frames 26 and 27).
+    anchorPerf: 1.33,
+    dxGeometry: { moduleMm: 0.405, rowMm: 1.08 },
+    elements: Object.freeze([
+      // "BERGGER" from 1.38 (2024) and 1.33 (2017) perforations before the
+      // number, "Pancro400" from 0.85 and 0.89 after it, letters 1.0-1.1 mm
+      // wide at a 1.36 mm pitch; capitals 0.35-1.75 mm from the edge (1.37 mm),
+      // the lower case 0.97 mm tall, stems 0.20-0.27 mm.
+      { kind: 'text', edge: 'top', at: -1.36, words: [0, 1], mixedCase: true, pitchPerf: 0.2863, from: [0.38, 1.75], glyphs: 'grotesk', stroke: 0.17, letterWidth: 0.88, digitWidth: 0.8 },
+      { kind: 'text', edge: 'top', at: 0.87, words: [1], mixedCase: true, pitchPerf: 0.2863, from: [0.38, 1.75], glyphs: 'grotesk', stroke: 0.17, letterWidth: 0.88, digitWidth: 0.8 },
+      // The code 3.63 (2024) and 3.66 (2017) perforations after the number,
+      // its digits 0.68-1.72 mm from the edge, Harman's "-12" smaller.
+      { kind: 'code', edge: 'top', at: 3.64, every: 3, onNumber: 2, from: [0.68, 1.72], glyphs: 'harman', stroke: 0.2, digitWidth: 0.84, tracking: 0.18, suffixScale: 0.72 },
+      // Round numbers, digits 1.37-1.40 mm wide, 0.30 mm apart, 0.05-1.70 mm
+      // from the edge, stems about 0.4 mm and bars 0.25 (2024).
+      { kind: 'number', edge: 'bottom', at: 0, from: [0.05, 1.68], glyphs: 'grotesk', stroke: 0.2, digitWidth: 0.85, tracking: 0.18 },
+      // The wedge 1.53 mm long, 0.38-1.25 mm; "26A" 0.35-1.35 mm (2024).
+      { kind: 'triangle', edge: 'bottom', at: 3.83, from: [0.38, 1.25], lengthMm: 1.6, steps: HARMAN_WEDGE },
+      { kind: 'halfNumber', edge: 'bottom', at: 4.21, from: [0.35, 1.35], glyphs: 'harman', stroke: 0.2, digitWidth: 0.8, tracking: 0.18 }
+    ])
+  }),
+  Object.freeze({
     id: 'fujiAcros',
     labelKey: 'filmEdgeStyleFujiAcros',
     brand: 'FUJI',
@@ -850,7 +892,7 @@ const STYLE_BY_ID = new Map(EDGE_MARKING_STYLES.map((style) => [style.id, style]
 // Every id a setting may hold.
 export const EDGE_STYLE_IDS = Object.freeze([EDGE_STYLE_AUTO, ...EDGE_MARKING_STYLES.map((style) => style.id), EDGE_STYLE_CUSTOM]);
 // The ids the dropdown lists, in order.
-export const EDGE_STYLE_MENU = Object.freeze([EDGE_STYLE_AUTO, 'kodakColor', 'kodakBw', 'kodakSlide', 'ilford', 'ilfordDelta', 'kentmere', 'agfaApx', 'agfaVista', 'rolleiRpx', 'fomapan', 'fujiColor', 'fujifilmUs', 'fujiSlide', 'fujiAcros', 'kodakVision3', 'cineStill', 'harmanPhoenix', EDGE_STYLE_PLAIN, EDGE_STYLE_CUSTOM]);
+export const EDGE_STYLE_MENU = Object.freeze([EDGE_STYLE_AUTO, 'kodakColor', 'kodakBw', 'kodakSlide', 'ilford', 'ilfordDelta', 'kentmere', 'agfaApx', 'agfaVista', 'rolleiRpx', 'bergger', 'fomapan', 'fujiColor', 'fujifilmUs', 'fujiSlide', 'fujiAcros', 'kodakVision3', 'cineStill', 'harmanPhoenix', EDGE_STYLE_PLAIN, EDGE_STYLE_CUSTOM]);
 export const EDGE_STYLE_LABEL_KEYS = Object.freeze({
   [EDGE_STYLE_AUTO]: 'filmEdgeStyleAuto',
   [EDGE_STYLE_CUSTOM]: 'filmEdgeStyleCustom',
@@ -925,6 +967,7 @@ const KNOWN_EDGE_PRINTS = [
   { words: ['VISION3 500T', 'VISION 3 500T', '5219'], text: 'EJ 07 7020' },
   { words: ['VISION3 250D', 'VISION 3 250D', '5207'], text: 'EN 18 1402' },
   { words: ['VISION3 50D', 'VISION 3 50D', '5203'], text: 'ER 04 8812' },
+  { words: ['BERGGER PANCRO', 'PANCRO 400', 'PANCRO400'], text: 'BERGGER Pancro400' },
   { words: ['FOMAPAN 100'], text: 'FOMAPAN 100' },
   { words: ['FOMAPAN 200'], text: 'FOMAPAN 200' },
   { words: ['FOMAPAN 400', 'ACTION 400'], text: 'FOMAPAN 400' }
@@ -945,6 +988,7 @@ const STYLE_RULES = [
   { id: 'agfaApx', words: ['APX 100', 'APX 400', 'APX100', 'APX400', 'AGFAPHOTO APX', 'AGFA APX'], not: ['PROFESSIONAL'] },
   { id: 'agfaVista', words: ['VISTA 200', 'VISTA PLUS 200', 'VISTAPLUS 200', 'VISTA+ 200', 'VISTA 400', 'VISTA PLUS 400', 'VISTAPLUS 400', 'VISTA+ 400'], not: [] },
   { id: 'rolleiRpx', words: ['RPX 100', 'RPX 400', 'RPX100', 'RPX400'], not: [] },
+  { id: 'bergger', words: ['BERGGER', 'PANCRO 400', 'PANCRO400'], not: [] },
   { id: 'fomapan', words: ['FOMAPAN', 'FOMA '], not: ['RETROPAN', 'ORTHO'] },
   { id: 'fujifilmUs', words: ['FUJIFILM 200', 'FUJIFILM 400', 'FUJI 200', 'FUJI 400'], not: ['400H', 'PRO 400', 'SUPERIA', 'X-TRA', 'XTRA', 'NATURA', 'PRESS'] },
   { id: 'fujiAcros', words: ['ACROS II', 'ACROS 2', 'ACROSII'], not: [] },

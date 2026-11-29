@@ -1315,13 +1315,16 @@ function styledText(data, metrics, edge, element, text, x, fill, cache, brand = 
     if (drawCanvasText(data, metrics, label, x, top - capPx * 0.08, capPx / 0.72, fill, 'left', edge.fontStyle, edge.fontFamily)) return;
   }
   const set = element.glyphs;
-  if (!hasEdgeGlyphs(set, label)) {
+  // `mixedCase`: a film that prints lower case (Bergger's "Pancro400") keeps
+  // the case of the text when the set has every letter in it.
+  const exactCase = Boolean(element.mixedCase) && Array.from(label).every((char) => edgeGlyphAdvance(set, char) > 0);
+  if (!exactCase && !hasEdgeGlyphs(set, label)) {
     // Letters the style has no shape for (CJK and other scripts): the pixel font.
     drawBitmapText(data, metrics, label, x, top, capPx / 7, fill, 'left', edge.fontLocale);
     return;
   }
   // `romanNumerals: false`: a film that spells its II as two letters (Phoenix II).
-  const chars = Array.from(element.romanNumerals === false ? String(label || '').toUpperCase() : edgeGlyphText(set, label));
+  const chars = Array.from(exactCase ? label : element.romanNumerals === false ? String(label || '').toUpperCase() : edgeGlyphText(set, label));
   const digitScale = element.digitWidth ? element.digitWidth / edgeGlyphAdvance(set, '0') : 1;
   const tracking = (element.tracking ?? 0.2) * capPx * xScale;
   const wordGap = (element.wordSpace ?? 0.6) * capPx * xScale;
