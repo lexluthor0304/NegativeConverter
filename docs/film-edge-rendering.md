@@ -98,7 +98,7 @@ word; where the film's row is empty or cut, that scan cuts the edge).
 
 `sprocketEdge.style` is one of `auto`, `kodakColor`, `kodakBw`, `kodakSlide`,
 `ilford`, `ilfordDelta`, `kentmere`, `agfaApx`, `agfaVista`, `rolleiRpx`, `bergger`, `fomapan`, `fujiColor`, `fujifilmUs`, `fujiSlide`, `fujiAcros`, `kodakVision3`,
-`cineStill`, `harmanPhoenix`, `plain`, `custom`. A setting without it (a project, photo snapshot, history
+`cineStill`, `harmanPhoenix`, `luckyShd`, `lomography`, `plain`, `custom`. A setting without it (a project, photo snapshot, history
 step or interrupted batch job saved before styles) and any unknown id are
 `custom`: the border drawn before, byte for byte (`sprocketFrame.test.mjs`
 pins it). A new session starts on `auto`. The layout, letters and marks come
@@ -764,6 +764,78 @@ as the holes), where the 800T/400D print drawn for it has -1.56 and 0.58.
 One roll does not settle it; `cineStill` still draws 50D at 800T's places.
 The 2016 rolls (Edward Vincent; Aram Hăvărneanu) carry Kodak's 5203 KeyKode,
 the Vision3 print. Needed: a second 50D roll of CineStill's print.
+
+**Lucky SHD 100** (new style `luckyShd`, "Lucky SHD 100"): "LUCKY SHD100
+NEW" every frame on one edge; the number and, 3.8 perforations on, a plain
+"nA" (no wedge, no arrow) on the other; no DX. Rolls: Syahri Ahmad 2012
+(Flickr 6793842861) and zen 2011 (5330871541), both rectified from their
+holes at 15 px/mm (residuals 0.023 and 0.014 mm), and Malik Yasin 2009
+(3592406956, numbers only, 47 px/mm unrectified).
+
+| Marking | 2012 | 2011 | 2009 | Drawn |
+|---|---|---|---|---|
+| number phase past a hole | 0.63 | 0.56 | 0.83 | anchor 1.6 |
+| "nA" after the number | 3.76 | 3.80 | 3.55 | 3.78 |
+| number band (mm from the edge) | - | 0.50-1.97 | 0.63-1.97, the 9 1.08 mm wide | 0.58-1.95 |
+| "nA" band | 0.83-1.97 | 0.63-1.83 | 0.78-1.9 | 0.72-1.92 |
+| name | 1.76 perforations after the number, 18.2 mm | 0.6 after the number | - | 1.76, grotesk |
+
+The name's place to the numbers differs by 1.2 perforations between the two
+rolls, so it is the roll's (the newer roll's is drawn), as on Rollei Retro.
+The images are small: heights are good to about 0.2 mm (the name reads
+0.13-1.33 mm on the 2012 roll and 0.5-2.0 on the 2011 one; drawn 0.6-1.95).
+Not drawn: SHD 400 (yesssanderson 2026 prints "2 LUCKY 3", numbers on the
+name edge too; Dave Gratton 2009 numbers only), so Auto maps SHD 100 only.
+Comparisons: `luckyShd_vs_SHD100_SyahriAhmad2012`, `luckyShd_vs_SHD100_zen2011`.
+
+**Lomography Color Negative 100 and 800** (new style `lomography`): the
+current rolls come off Kodak's printer, Kodak's numbering and DX bars with a
+stock line where Kodak puts its name.
+
+| Stock | Rolls | Read on the film | Drawn |
+|---|---|---|---|
+| "100-2" | kwmcmillan 2018 (Reddit, "Lomo 100"), Fulvio Casiraghi 2024-25 (Flickr 54759359252 rectified at 20 px/mm, residual 0.008 mm, and two more frames; captioned Color Negative 400) | "100-2" after every number, 1.85-1.87 perforations after it, 5.05 mm long, 0.35-1.55 mm with the number; the number 0.76 of a pitch past a hole | text at 1.87, anchor 1.76 |
+| "CN 800-1" | dictaitor 2024 (frames 16-17), photosby_leelee 2017 | "CN 800-1" after 16, "800-1 CN" after 17: turned round on odd numbers as Kodak's "KODAK GC 400" | `alternates`, as Kodak |
+
+DX: the database's numbers (CN100 1403 = 87-11, CN800 1402 = 87-10); both
+100-2 rolls cut the outer track and the 800 scan's bars did not decode (its
+holes rectify badly: a desaturated print with the rebate as dark as the
+holes). The 2010-2013 print ("100 87-3", "400 87-7" and "87-13", "800
+87-10": the DX number itself, with red crosses and dots between the holes)
+is on five to six rolls a stock but would need the cross-and-dot marks
+measured; Color Negative 400's current line "400-3" is on one roll
+(stantheman1976 2023) while Casiraghi's roll captioned 400 reads "100-2", so
+CN 400 stays unmapped. Comparison `lomography_100-2_vs_CN_FulvioCasiraghi2025`
+(the outer bar track and the arrows are cut on the film).
+
+**Codes per roll, read again on the images**: Kentmere K 400 "5815-12"
+(cheshyrski Andre 2026, after 20), "5736-12" (Brian Crawford 2026),
+"5922-12" (bugboii 2025, after 5), "3884-12" (CromulentEmbiggensJG 2025,
+after 23), with "4552-11" (drawn without a roll) and "2061" (Nutt 2014);
+KENTMERE PAN 400 "4715-12" (Ōsaki 2026; it had none); HP5 Plus "4133-12"
+(Dante Candal 2026) and "5166-12" (Jay Smith 2025) with "5051-11". Not
+re-checked, so not listed: HP5 Plus "5251-11" (stantheman1976 2023),
+Kentmere "4404-11", "4008-11", "5415-12", "5432-12" (codex-refs4 report).
+
+**Read, not drawn**
+
+- Lucky Color 200: the 2009-2012 rolls (Benson Chong 2009, marigold.t
+  2009, Santi Navarro 2012) share three green lines through each hole row,
+  arrows under "nA" and DX bars, but only one shows the name ("LUCKY SUPER
+  NEW 20…") and one the code ("B903"); the 2026 roll (gorille-rotatif) is
+  the relaunched print, "LUCKY", "C 200" and numbers on the name edge. Each
+  wording on one roll.
+- Konica VX: "KONICA MINOLTA … VX100-S" (Dirk HR Spennemann 2010) and
+  "KONICA" (ana 2009): two wordings, one roll each; Centuria "CENTURIA200"
+  on one roll (Daz 2011) plus Leon Lee 2018 without the name.
+- CineStill BwXX: Kodak's cine edge (key numbers "KE 30 …" with the dot and
+  bar code, frame-index hyphens, "EASTMAN 5222 …") with CineStill's
+  "CINESTILL BwXX" and small frame numbers "16A", "17" on two phone photos
+  (Arkazox 2026, Illustrious-Active-8 2025, both bent and in perspective).
+  How often the name repeats and where the frame numbers sit against the
+  64-perforation cycle need a flat scan of a longer strip; Double-X 5222
+  respooled by others (SBA73 2021, Yu Pong 2013, David Leb 2019) shows only
+  the cine edge. Not drawn; no lower-case w added.
 
 **Contact-sheet strips** draw 1.7 mm between frames (see the film strips
 section): `strip_gap_before_2mm_kodak.png` and `strip_gap_after_1.7mm_kodak.png`.
