@@ -236,7 +236,7 @@ rectified strips are in `.cache/edge-styles/rect/`. Screens from the running Stu
 
 | Style | Quantity | Film (rolls) | Before | After |
 |---|---|---|---|---|
-| kentmere | wording | "KENTMERE PAN 400" (tinklewinkle69 2026, Tony Kemplen 2026), "K 400" (Meredith 2020, de Jong 2024, two 2025 rolls), "K 100" (three rolls 2024-2026), "KENTMERE PAN 200" (three rolls 2025-2026) | "K 400" only | four stocks; "KENTMERE PAN 400" is the default (the newest rolls) |
+| kentmere | wording | "KENTMERE PAN 400" (tinklewinkle69 2026, Tony Kemplen 2026), "K 400" (Meredith 2020, de Jong 2024, two 2025 rolls), "K 100" (three rolls 2024-2026), "KENTMERE PAN 200" (three rolls 2025-2026) | "K 400" only | four stocks; "KENTMERE PAN 400" the default (the newest rolls; reverted to "K 400" in the sixth pass) |
 | kentmere | "K nnn" letters | K 100 2025: K 1.08 mm, digits 1.10 at 1.34 mm, 1.32 mm after the K, cap 1.27 (0.58-1.85) | K-gap 0.7 mm, digit gap 0.44, cap 1.25 (0.66-1.91) | as measured |
 | kentmere | "KENTMERE PAN" letters | cap 1.47 (0.40-1.90; PAN 400 0.40-1.85), letters 1.17 mm at 1.37-1.38, 1.2 mm between words | none | cap 1.46, as measured |
 | kentmere | emulsion code | after 8, 11, 14, 17, 20, 26 (six rolls), not after 13, 24, 25: n mod 3 = 2, 3.4-3.6 perforations on | not drawn | drawn, "5598-11" (K 100), "3956-12" (PAN 200), "4552-11" (K 400) |
@@ -375,6 +375,96 @@ rebate with a mm grid; `box.py` and `segs.py` measure the print in a box
 (extent in mm from the film edge and in perforations past a hole, stems,
 letter columns); `tile.py` (with `glyph.mjs`) sets a film character above
 ours on the same mm scale.
+
+### Sixth pass: HP5 Plus and Kentmere 400 on 24 more rolls (2026-11-29)
+
+A further set (`codex-refs4/`: 12 HP5 Plus rolls 2021-2026, 12 Kentmere 400
+rolls 2014-2026, each from another photographer) plus Flickr rolls found
+while checking (Dave Whenham 2025, Brian Crawford 2026, Sea Wal 2026). Strips
+rectified from their holes as before; the stantheman1976 scan (189 px/mm
+along the film, 179 across: the photograph is not square-pixelled) was
+measured directly in pixels.
+
+**HP5 Plus frame-number edge** (mm; stems are horizontal runs in the middle
+rows, so they read high on blurred scans):
+
+| Roll | Whole digits: height / width / stem | Half digits: height / width / stem | Wedge | Code: place after the number / top from the edge |
+|---|---|---|---|---|
+| stantheman1976 2023 (189 px/mm) | ≥1.72 (cut) / 1.39 / 0.33 | 1.02-1.07 / 0.86 / 0.22 | 1.54 x 0.92-0.97 | after 11, +3.51 / 0.64 |
+| Jay Smith 2025 (27 px/mm) | 1.67-1.70 (0.08-1.78) / 1.40-1.43 / 0.43-0.47 (blur) | - | - | after 2, +3.45 / 0.68 |
+| Dante Candal 2026 (40 px/mm) | 1.70 (0.05-1.75) / 1.40-1.43 / 0.45 (blur) | - | - | after 2, +3.6 / - |
+| Ours before | 1.64 (0.12-1.76) / 1.35 / 0.31 | 1.00 / 0.95 / 0.20 | 1.6 x 0.88 | +3.66 / 0.95 |
+| Ours after | unchanged | 1.00 / 0.86 / 0.20 | unchanged | +3.55 / 0.66 |
+
+The numbers are not heavier than the film's: the sharpest roll's stems are
+0.33 and 0.22 mm against our 0.31 and 0.20; the carameIised phone photograph
+made the film look lighter. Changed: the half-frame digits' width (0.95 to
+0.86 mm, 10 % over), the code's place (3.45-3.66 on four rolls, drawn 3.55)
+and its height (its top 0.64-0.68 mm from the edge on two rolls, drawn 0.95:
+the code is as tall as the name's lower part, cap about 1.1 mm). The code
+after the numbers that leave 2 over three holds on all three new rolls
+(after 11, 2, 2). The name: 19.18 mm long on Dante Candal's roll (ours
+19.16), 1.29-1.40 perforations before the number (drawn 1.27), band
+0.22-1.71 on stantheman's (ours 0.38-1.83; the other rolls 0.33-1.86): not
+changed. DX: the bars decode 109-9 on stantheman's frame 12 with a module of
+0.415-0.425 mm (Harman's 0.424 drawn); the 2025-2026 scans' bars read
+0.43-0.44 mm wide, which is their blur.
+
+**Kentmere 400: every roll seen, by date** (wedge = "►" before the half-frame number):
+
+| Best date | Photographer | Wording | Code | Half-frame numbers |
+|---|---|---|---|---|
+| 2014-09 | Barnaby Nutt | K 400 | 2061 (no suffix) | wedge, smaller A |
+| 2019-10 | Nicholas Middleton | K 400 | 4404-11 | wedge (REPORT; not re-checked) |
+| 2020 | Meredith Wilson | K 400 | - | wedge |
+| by 2021-01 | Sroyon | K 400 | 4008-11 | wedge (REPORT) |
+| by 2023-04 | overcasteight | K 400 | 5415-12 | wedge (REPORT) |
+| ~2023-05 | Zocalo_Photo | K 400 | 5432-12 | wedge (REPORT) |
+| by 2023-12 | georgeforday | K 400 | - | wedge (REPORT) |
+| 2024 | Jan de Jong | K 400 | 5601… | wedge |
+| by 2025-02 | conpark | K 400 | - | **plain A, as tall as the number** |
+| by 2025-03 | bugboii | K 400 | 5922-12 | wedge |
+| 2025 | Suspicious_Jury4452 | K 400 | - | wedge |
+| 2025 | CromulentEmbiggensJG | K 400 | 3884-12 (small) | wedge |
+| by 2025-07 | Unbuiltbread | K 400 | - | **plain A, as tall as the number** |
+| 2025-12 | Dave Whenham | KENTMERE PAN 400 | 4011… | wedge |
+| 2026 | tinklewinkle69 | KENTMERE PAN 400 | - | wedge |
+| 2026 | Tony Kemplen | KENTMERE PAN 400 | - | wedge |
+| 2026-04 | Brian Crawford | K 400 | 5736-12 | not in the picture |
+| by 2026-08 | florian-sdr | K 400 | - | **plain A** |
+| by 2026-08 | Ōsaki | KENTMERE PAN 400 | 4715-12 | cut |
+| by 2026-11 | cheshyrski Andre | K 400 | 5815-12 | wedge |
+
+Nothing separates the two wordings: both run in 2025 and 2026, both carry
+"-12" codes, the PAN codes (4011, 4715) fall among the K 400 ones of the
+same years, and both print the wedge. 16 of 20 rolls print "K 400", up to
+November 2026, so the long name has not taken over: **"K 400" is the
+default again** (films named Kentmere 400 or Pan 400 draw it), "KENTMERE PAN
+400" stays a stock. The fourth pass set the long name as default on the two
+rolls then newest; the dates of the wider set do not support it.
+
+The plain half-frame numbers (no wedge, the A as tall as the whole number)
+are verified on three K 400 rolls (conpark 2025, Unbuiltbread 2025,
+florian-sdr 2026), but five other K 400 and PAN 400 rolls of the same years
+print the wedge (bugboii, Suspicious_Jury4452, CromulentEmbiggensJG and
+Whenham 2025, cheshyrski Andre 2026, besides the 2026 PAN 400 rolls). It
+does not replace the wedge design and nothing in the wording or codes tells
+the plain rolls apart (only one shows a code at all), so it is not drawn and
+the wedge design is not recorded as superseded. A plain-A K 400 stock would
+need a sign on the film that separates those rolls.
+
+K 400 re-measured on Nutt 2014 (40 px/mm, residual 0.01 mm): numbers
+0.07-1.82 mm, digits 1.38-1.43 wide, stems 0.33-0.35 (drawn before 0.20-1.91,
+stem 0.38; now 0.08-1.80, stem 0.33); "K 400" 0.38-1.80 (drawn 0.58-1.85, now
+0.42-1.80), 1.43 and 1.47 perforations before the numbers 12 and 13 (with
+Meredith 1.31 and de Jong 1.39: drawn 1.40, was 1.35); the code (2061) 3.56
+perforations after 11, the n mod 3 = 2 rule again. Its half-frame digits sit
+0.50-1.52 mm from the edge against our 0.68-1.68: one roll, not changed.
+Comparisons: `kentmere_vs_K400_BarnabyNutt2014.png`,
+`kentmere_vs_K400_bugboii2025.png`, `ilford_vs_HP5Plus_JaySmith2025.png`,
+`ilford_vs_HP5Plus_DanteCandal2026.png` (each with `_rebates`); tiles
+`glyph_kentmere_{digits,halfdigits,name}_vs_K400_BarnabyNutt2014_x6.png`,
+`glyph_ilford_digits_vs_HP5Plus_{DanteCandal2026,JaySmith2025}_x6.png`.
 
 ### What each style rests on
 
@@ -544,8 +634,8 @@ HP5 Plus prints in 2021 and 2026 (number phase, wedge, "nA", the emulsion code
   20.5-21 mm long, starting at a hole's left edge. The emulsion code ("5598-11",
   "3956-12", "4552-11"; 0.57-1.63 mm, "-11" smaller) 3.4-3.6 perforations
   after the numbers that leave 2 over three. Print white.
-- Drawn: "KENTMERE PAN 400" by default and for films named Kentmere 400 or
-  Pan 400 (the newest rolls print it), "K 400" as a stock, "K 100" for
+- Drawn: "K 400" by default and for films named Kentmere 400 or Pan 400
+  (16 of 20 rolls, see the sixth pass), "KENTMERE PAN 400" as a stock, "K 100" for
   Kentmere 100, "KENTMERE PAN 200" for Kentmere 200. Each print has its own
   text element (`onlyStocks` / `exceptStocks`).
 - Approximate: the KENTMERE PAN name sits 1.37 and 1.40 perforations before
