@@ -172,6 +172,20 @@ assert.equal(edgeTextForFilmName('Ilford HP5 PLUS 400 HP5+ (white box)'), 'ILFOR
   assert.deepEqual(lucky.elements.map((e) => e.kind), ['text', 'number', 'halfNumber']);
   assert.ok(EDGE_STYLE_MENU.includes('luckyShd'));
 }
+// Lomography Color Negative 100 and 800 (current print, Kodak's printer):
+// "100-2" every frame, "CN 800-1" turned round after odd numbers.
+{
+  const lomo = edgeMarkingStyle('lomography');
+  assert.equal(edgeStyleForFilmName('Lomography Color Negative 100'), 'lomography');
+  assert.equal(edgeTextForFilmName('Lomography Color Negative 800 CN800'), 'CN 800-1');
+  assert.equal(edgeStyleForFilmName('Lomography Color Negative 400 CN400'), null, 'CN 400 not settled');
+  assert.equal(edgeStyleForFilmName('Lomography Lady Grey 400'), null);
+  assert.equal(edgeTextForFrame(lomo, 'CN 800-1', 16), 'CN 800-1');
+  assert.equal(edgeTextForFrame(lomo, 'CN 800-1', 17), '800-1 CN');
+  assert.equal(edgeTextForFrame(lomo, '100-2', 17), '100-2');
+  assert.deepEqual(edgeStyleDx(lomo, 'CN 800-1'), [87, 10]);
+  assert.equal(edgeTextForFilmName('Kodak Portra 160'), 'KODAK PORTRA 160');
+}
 // Older Kodak prints: Kodacolor Gold 200's "GOLD 200-6" / "200-6 KODAK";
 // Gold 400 and Max 400 print Ultra Max's "KODAK GC 400".
 {

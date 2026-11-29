@@ -470,6 +470,7 @@ assert.equal(
     harmanPhoenix: '1269x1167:8e59d582',
     bergger: '1269x1167:90aab8c8',
     luckyShd: '1269x1167:5248209b',
+    lomography: '1269x1167:dc390589',
     plain: '1269x1167:01d5229c'
   };
   const plainFrame = composeSprocketFrame(image, { edgeMarkings: { ...E } });
