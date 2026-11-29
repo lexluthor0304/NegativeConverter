@@ -156,6 +156,11 @@ assert.equal(edgeTextForFilmName('Ilford HP5 PLUS 400 HP5+ (white box)'), 'ILFOR
   assert.equal(edgeStyleCode(ilfordStyle, 'ILFORD ORTHO PLUS'), '4034-12');
   assert.ok(ilfordStyle.elements.filter((e) => e.kind === 'dx').every((e) => e.exceptStocks.includes('ILFORD ORTHO PLUS')));
   assert.equal(edgeTextForFilmName('Kentmere Pan 400 Film'), 'K 400', 'a Kentmere name is not Pan F');
+  // SFX 200 (2013 and 2024 rolls): HP5 Plus's layout, DX 108-7 decoded on frame 12.
+  assert.equal(edgeStyleForFilmName('Ilford SFX 200'), 'ilford');
+  assert.equal(edgeTextForFilmName('Ilford SFX 200'), 'ILFORD SFX 200');
+  assert.deepEqual(edgeStyleDx(ilfordStyle, 'ILFORD SFX 200'), [108, 7]);
+  assert.equal(edgeStyleCode(ilfordStyle, 'ILFORD SFX 200'), '5159-12');
 }
 // Agfa Vista 200's and 400's last print (coated by Fujifilm): its own style,
 // "200N" / "400N", each stock with its own codes and stripes.
