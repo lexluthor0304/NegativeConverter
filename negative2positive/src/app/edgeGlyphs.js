@@ -104,7 +104,7 @@ const GROTESK = {
   // Lower case, for a film that prints its name in mixed case (Bergger's
   // "Pancro400", 2017 and 2024): a typewriter-like sans, x-height 0.70 of the
   // cap, letters as wide as the capitals; a two-storey a, an r with a foot.
-  a: [0.86, (w, t) => [arc(w / 2, 0.5, w / 2 - t, 0.2 - t, 200, 360), line(w - t, 0.5, w - t, 1 - t), arc(w * 0.48, 0.815, w * 0.48 - t, 0.185 - t, 0, 360)]],
+  a: [0.86, (w, t) => [arc(w / 2, 0.52, w / 2 - t, 0.22 - t, 200, 360), line(w - t, 0.52, w - t, 1 - t), arc(w * 0.48, 0.775, w * 0.48 - t, 0.225 - t, 0, 360)]],
   c: [0.86, (w, t) => [arc(w / 2, 0.65, w / 2 - t, 0.35 - t, 40, 320)]],
   n: [0.86, (w, t) => [line(t, 0.3 + t, t, 1 - t), arc(w / 2, 0.56, w / 2 - t, 0.26 - t, 180, 360), line(w - t, 0.56, w - t, 1 - t)]],
   o: [0.86, (w, t) => [arc(w / 2, 0.65, w / 2 - t, 0.35 - t, 0, 360)]],
