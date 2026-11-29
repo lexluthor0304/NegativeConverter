@@ -601,7 +601,7 @@ export async function runExpiredRollRetypeSmoke({ send, evaluate, waitFor, wait,
     // the positive reading is measured once its frame has settled.
     if (!await evaluate(`window.__expiredRollActions.length > 0`)) fail('no "These are positives" action was offered');
     await evaluate(`window.__expiredRollActions[0].click()`);
-    await waitFor('expired roll corrected to positive', `${ready} && document.querySelector('.film-type-btn.active')?.dataset.type === 'positive'
+    await waitFor('expired roll corrected to positive', `${ready} && document.querySelector('.film-type-btn.active')?.dataset.type === 'bwPositive'
       && document.getElementById('expiredDiagnosis').dataset.state === 'analysed'
       && [...document.querySelectorAll('#expiredDiagnosis li')].some(li => /^Uneven fog:/.test(li.textContent))`, 120000);
     await wait(1500);

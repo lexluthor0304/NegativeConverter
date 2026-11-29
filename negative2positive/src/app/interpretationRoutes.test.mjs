@@ -200,6 +200,8 @@ for (const route of ['live-controls', 'live-recipe', 'live-detected', 'live-refe
     state.fileQueue.push(unrelated);
     const untouched = canon(unrelated.settings);
     const patch = { filmType: after[0], positiveMode: after[1] };
+    // The roll's monochrome frames become B&W positives.
+    if (route === 'these-positives') patch.positiveMonochrome = true;
     let recipe;
     if (route === 'live-controls') {
       if (before[0] !== after[0]) f.listeners[after[0]]();

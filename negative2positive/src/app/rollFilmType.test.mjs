@@ -136,4 +136,21 @@ assert.equal(rollFilmTypeTarget({ own: noMask, live: live('color', 'high', 'dx')
 assert.equal(rollFilmTypeTarget({ own: { ...noMask, manual: true }, live: live('positive', null, null), typed: target }), null);
 assert.equal(rollFilmTypeTarget({ own: null, live: live('positive', 'medium', 'noMask'), typed: target }), null);
 assert.deepEqual(rollFilmTypeTarget({ own: mono, live: live('bw', 'low', 'monochrome'), typed: target }), target, 'confirmation of an uncertain frame');
+// Nearly monochrome frames (dense, grainy B&W frames: filmTypeDetection.js)
+// join the B&W frames around them in runs of any length and at the ends, as
+// on the 2026-11-29 reversal roll (runs of two and three among 39 frames).
+{
+  const near = { filmType: 'positive', confidence: 'low', reason: 'nearMonochrome' };
+  assert.equal(rollFrameClass({ verdict: near }), 'near');
+  assert.equal(rollFrameClass({ verdict: near, locked: true }), 'break', 'a frame the user owns never changes');
+  assert.equal(rollFrameClass({ verdict: { ...near, edge: true } }), 'break');
+  const roll = decideRollFilmType(frames(near, mono, mono, near, near, mono, near, near, near, mono, mono, near));
+  assert.deepEqual(typedIds(roll).sort(), Array.from({ length: 12 }, (_, i) => `f${i}`).sort(), 'every frame of the roll is typed');
+  assert.deepEqual(retyped(roll).sort(), ['f0', 'f11', 'f3', 'f4', 'f6', 'f7', 'f8'], 'the nearly monochrome frames change type');
+  assert.equal(roll.segments.length, 1);
+  assert.equal(decideRollFilmType(frames(near, near, near, near)).typed.size, 0, 'nearly monochrome frames alone are not a B&W roll');
+  assert.equal(decideRollFilmType(frames(mono, near, near, near, near)).typed.size, 5, 'one frame typed B&W alone anchors them');
+  // Unlike them, a run of plain noMask frames between B&W frames stays.
+  assert.equal(decideRollFilmType(frames(mono, mono, noMask, noMask, mono, mono)).typed.has('f2'), false);
+}
 console.log('rollFilmType: segments, leader, warm frames, noMask runs, locked frames and two rolls passed');

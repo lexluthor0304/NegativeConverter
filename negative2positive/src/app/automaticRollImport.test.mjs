@@ -1,4 +1,5 @@
 import { MEMORY_FUNCTIONS, memoryGlobals } from './memoryHarness.mjs';
+import * as FILM_TYPE_HELPERS from './filmTypeOverride.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -97,6 +98,7 @@ function fixture({ count = 4, prepared = false, realRoll = false, verdicts = nul
   let timerId = 0;
   const noop = () => {};
   const context = vm.createContext({
+    ...FILM_TYPE_HELPERS,
     ...memoryGlobals(), workerResidents: new Map(),
     // #249: no photo here takes a display form.
     ...displaySessionStubs(),

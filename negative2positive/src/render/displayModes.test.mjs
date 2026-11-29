@@ -247,7 +247,10 @@ for (const [width, height] of [[64, 48], [96, 64], [211, 137]]) {
   assert.equal(identityParity.p999, 0, `original identity-WB recipe: ${JSON.stringify(identityParity)}`);
   assert.equal(identityParity.max, 0, 'the CPU fallback preserves every original fixture pixel');
   assert.equal(gate.isWebGLActive(), false, 'the affected mode stays on CPU until its strict shader target passes');
-  assert.equal(shaderParity.p999, 2, 'the unchanged fixture still diagnoses the unsupported fp32 shader');
+  // Vibrance scales saturation (greys stay grey): the fp32 shader's worst
+  // pixel on this fixture is one level, still short of the exact target, so
+  // the mode stays on the CPU until it is checked on a GPU.
+  assert.equal(shaderParity.max, 1, `the unchanged fixture still diagnoses the unsupported fp32 shader: ${JSON.stringify(shaderParity)}`);
   console.log('live vibrance rounding:', { parity, identityParity, missingRound });
 }
 

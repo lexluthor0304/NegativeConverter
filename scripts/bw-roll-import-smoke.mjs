@@ -74,10 +74,12 @@ export async function runBwRollImportSmoke({ send, evaluate, waitFor, wait, fail
   console.log('ok: B&W roll typed by the roll decision, leader flipped, one toast, no review flags, analysis from pass-1 samples');
 
   await evaluate(`window.__bwRoll.actions[0].click()`);
-  await waitFor('roll corrected to positive', `${ready}&&document.querySelector('.film-type-btn.active')?.dataset.type==='positive'`, 30000);
+  // The roll's monochrome frames become B&W positives (B&W slide).
+  await waitFor('roll corrected to B&W positive', `${ready}&&document.querySelector('.film-type-btn.active')?.dataset.type==='bwPositive'`, 30000);
   const corrected = await save();
-  if (corrected.files.some(file => file.filmTypeOverride?.filmType !== 'positive' || file.settings?.filmType !== 'positive')) {
-    fail('These are positives missed a frame: ' + JSON.stringify(corrected.files.map(file => [file.filmTypeOverride, file.settings?.filmType])));
+  if (corrected.files.some(file => file.filmTypeOverride?.filmType !== 'positive' || file.filmTypeOverride?.positiveMonochrome !== true
+    || file.settings?.filmType !== 'positive' || file.settings?.positiveMonochrome !== true)) {
+    fail('These are B&W slides missed a frame: ' + JSON.stringify(corrected.files.map(file => [file.filmTypeOverride, file.settings?.filmType, file.settings?.positiveMonochrome])));
   }
   await evaluate(`document.getElementById('undoBtn').click()`);
   await wait(800);
@@ -170,7 +172,7 @@ export async function runMixedRollPositivesSmoke({ send, evaluate, waitFor, wait
   if (corrected.clicked !== 1) fail(`expected one roll toast to click, clicked ${corrected.clicked}`);
   for (const n of [4, 5, 6]) {
     const file = settings(corrected, n);
-    if (file.filmTypeOverride?.filmType !== 'positive' || file.settings?.filmType !== 'positive' || file.settings?.rollFrame) {
+    if (file.filmTypeOverride?.filmType !== 'positive' || file.settings?.filmType !== 'positive' || file.settings?.positiveMonochrome !== true || file.settings?.rollFrame) {
       fail(`${name(n)} is not a positive outside any roll after These are positives: ` + JSON.stringify([file.filmTypeOverride, file.settings?.filmType, file.settings?.rollFrame]));
     }
     if (settings(reference, n).settings?.filmTypeReason !== 'rollMonochrome' || !settings(reference, n).settings?.rollFrame?.locked) fail(`reference: ${name(n)} was not analysed as a B&W roll`);
