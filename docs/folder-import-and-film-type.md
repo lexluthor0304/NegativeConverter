@@ -81,6 +81,22 @@ photographs of a nearly grey subject among 834 finished photos passed. At 0.0175
 none of the 834 changes its verdict except one B&W frame with a white border,
 which becomes `clearRebate`.
 
+Dense frames of a camera-scanned B&W roll can miss both thresholds: their grain
+spreads the samples past 0.0175 although their tint still follows the density.
+On a B&W reversal roll (FP4 Plus developed as slides, Leica M11, 2026-11-29) 13 of
+39 frames held 77–96 % in the middle and 83–96 % grey samples, and a B&W negative
+roll of the same camera had 7 of 36 such frames; they came out `positive`/`noMask`
+and, in runs of two or three, no roll decision took them. Such a frame is
+`nearMonochrome` (`positive`, low confidence): at least 80 % grey samples, 97 %
+within 0.03 in the middle, 98.5 % within 0.045 over the frame, and no populated
+band's median further than 0.05 from grey. Every one of those 20 frames passes (at
+least 97.5 %, 98.9 % and 83 %, medians within 0.043), as does a frame of a third B&W
+roll; none of the 580 finished photos that come out unmasked colour does (the
+nearest, a nearly grey colour photograph, holds 96 % over the frame), nor any of
+60 colour-negative camera scans of the client rolls of 2026-11-12, 11-23 and
+11-29. Alone it keeps its positive reading with the uncertain-polarity line and
+review flag; a roll decides it (below).
+
 ## Masks that are not orange
 
 The orange tests ask for R > 1.18 G > 1.18² B. Camera scans of C-41 rolls with
@@ -130,6 +146,9 @@ least three frames of which at least two thirds are B&W is a B&W segment:
   recipes unchanged. At an import end, only the one open frame touching the
   segment may join it; the rest of a run keeps its own recipes. A colour negative
   whose mask LibRaw's auto white balance neutralised can also come out `noMask`;
+- `nearMonochrome` frames build segments and vote like B&W frames, any number in
+  a row and at the ends, and are retyped; a segment still needs one frame typed
+  B&W on its own evidence (`[nearMonochrome × 4]` stays as it is);
 - frames with `dx`, `edge-text`, `orangeRebate`, `orangeMask` or `warmScene`
   verdicts, or with film-edge evidence, split segments and are never retyped;
 - manual choices, whole-roll overrides, saved or recovered settings and edited
@@ -156,8 +175,10 @@ type the first pass started with, so the decision does not change framing
 within an import. Frames that get settings outside the first pass (batch
 export, batch auto-frame, thumbnails) take the recorded decision.
 
-One toast per import reports the typed frames with **These are positives**. It
-applies the whole-roll override to exactly those frames as one undo step
+One toast per import reports the typed frames with **These are B&W slides**
+(the button read "These are positives" and made them colour positives before
+the B&W positive type, `positive-processing.md`). It applies the whole-roll
+override, B&W positive, to exactly those frames as one undo step
 (`rollFilmType`), leaving a colour roll in the same import alone. The toast is
 up while the import's roll groups are analysed, and a click cancels nothing
 else: only the group of the retyped frames stops (a group formed before the
@@ -171,8 +192,8 @@ single-photo and two-photo imports show it immediately, as before.
 
 ## Whole-roll override
 
-In Convert, select Color, B&W or Positive, then use **Apply this film type to the
-whole roll**. The action covers every imported photo, including unopened and
+In Convert, select Color, B&W, Positive or B&W slide, then use **Apply this film
+type to the whole roll**. The action covers every imported photo, including unopened and
 unchecked photos. Individual crop, exposure, repair and other edits remain.
 Analysis shared under the old film type is cleared; automatic white balance is
 reset only when it has not been manually overridden. Positive processing mode
@@ -198,7 +219,7 @@ unopened photos. Later imports are a separate operation.
   conversion); the toast's duration in a hidden page (`toast.test.mjs`); the
   status line of a restored monochrome positive (`filmModeStatus.test.mjs`);
   and `npm run test:smoke -- --bw-roll-only` on generated PNG frames, including a
-  colour roll followed by B&W frames, corrected with **These are positives** as
+  colour roll followed by B&W frames, corrected with **These are B&W slides** as
   its toast appears: the colour roll is still analysed, and its PNG and TIFF
   exports match the same import without the click.
 - Whole-roll override: preserve per-frame edits and manual white balance; project
