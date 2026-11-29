@@ -461,6 +461,7 @@ assert.equal(
     fomapan: '1269x1167:49ad92ee',
     agfaApx: '1269x1167:044c7810',
     rolleiRpx: '1269x1167:9a2a1180',
+    rolleiRetro: '1269x1167:e513c2af',
     agfaVista: '1269x1167:624f425c',
     kodakVision3: '1269x1167:41960e7f',
     cineStill: '1269x1167:5a55ce29',
@@ -546,6 +547,16 @@ assert.equal(
     const dxRail = (text, dxEnabled) => fnv(composeSprocketFrame(image, styled('ilford', { text, dxEnabled })).data.subarray((im.outputHeight - im.bandHeight) * im.outputWidth * 4));
     assert.equal(dxRail('ILFORD ORTHO PLUS', true), dxRail('ILFORD ORTHO PLUS', false), 'Ortho Plus: no DX code');
     assert.notEqual(dxRail('ILFORD HP5 PLUS', true), dxRail('ILFORD HP5 PLUS', false));
+  }
+  // Rollei Retro: the name every 14 perforations and the code every 28, not
+  // locked to the frames; seven frames (56 perforations) on, the same text edge.
+  {
+    const rm = getSprocketFrameMetrics(1203, 801, styled('rolleiRetro'));
+    const retroTop = (number) => fnv(composeSprocketFrame(image, styled('rolleiRetro', { frameNumber: number })).data.subarray(0, rm.topY * rm.outputWidth * 4));
+    assert.equal(retroTop(38), retroTop(31));
+    assert.notEqual(retroTop(32), retroTop(31));
+    assert.notEqual(retroTop(35), retroTop(31), 'four frames on: another part of both cycles');
+    assert.deepEqual(['ROLLEI SUPERPAN 200', 'ROLLEI RPX 25'].map((t) => stockFrame('rolleiRetro', t)), ['d1d61807', 'a5a7a2eb']);
   }
   // Bergger prints its name in mixed case: the lower case is drawn as such.
   assert.notEqual(stockFrame('bergger', 'BERGGER Pancro400'), stockFrame('bergger', 'BERGGER PANCRO400'));

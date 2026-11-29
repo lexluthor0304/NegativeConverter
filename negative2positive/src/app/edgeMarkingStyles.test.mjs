@@ -187,7 +187,18 @@ assert.equal(edgeTextForFilmName('AgfaPhoto Vista Plus 400'), '400N');
 // Rollei RPX: Harman's layout with its own wording and a serifed I.
 assert.equal(edgeStyleForFilmName('Rollei RPX 400'), 'rolleiRpx');
 assert.equal(edgeTextForFilmName('Rollei RPX 100'), 'ROLLEI RPX 100');
-assert.equal(edgeStyleForFilmName('Rollei RPX 25'), null, 'RPX 25 not seen');
+// Rollei's films not made by Harman: their own style, the name and code on cycles of their own.
+assert.equal(edgeStyleForFilmName('Rollei RPX 25'), 'rolleiRetro');
+assert.equal(edgeTextForFilmName('Rollei RPX 25'), 'ROLLEI RPX 25');
+assert.equal(edgeStyleForFilmName('Rollei Retro 400S'), 'rolleiRetro');
+assert.equal(edgeTextForFilmName('Rollei Superpan 200'), 'ROLLEI SUPERPAN 200');
+assert.equal(edgeStyleForFilmName('Rollei Retro 80S'), null, 'Retro 80S prints the older layout, not drawn');
+{
+  const retro = edgeMarkingStyle('rolleiRetro');
+  assert.deepEqual(retro.elements.filter((e) => e.cyclePerf).map((e) => [e.kind, e.cyclePerf]), [['code', 28], ['text', 14]]);
+  assert.equal(edgeStyleCode(retro, 'ROLLEI RETRO 400S'), '8054');
+  assert.ok(hasEdgeGlyphs('grotesk', 'ROLLEI SUPERPAN 200 5021'));
+}
 assert.ok(hasEdgeGlyphs('harmanSerif', 'ROLLEI RPX 400 3205-11'));
 // Fujifilm Acros II: Harman's layout, "FUJI 100 ACROS Ⅱ" with a roman two.
 assert.equal(edgeStyleForFilmName('Fujifilm Neopan 100 Acros II'), 'fujiAcros');
