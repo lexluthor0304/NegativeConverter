@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
   EDGE_MARKING_STYLES, EDGE_STYLE_IDS, EDGE_STYLE_MENU, EDGE_STYLE_LABEL_KEYS, LEFT_OUT_BRANDS,
-  applyEdgeMarkingStyle, edgeMarkingStyle, edgeStyleForFilmName, edgeTextForFilmName, edgeTextForFrame,
+  applyEdgeMarkingStyle, edgeMarkingStyle, edgeStyleDx, edgeStyleForFilmName, edgeTextForFilmName, edgeTextForFrame,
   normalizeEdgeStyleId, resolveAutoEdgeStyle
 } from './edgeMarkingStyles.js';
 import { EDGE_GLYPH_SETS, hasEdgeGlyphs, rasterizeEdgeGlyph, edgeGlyphText } from './edgeGlyphs.js';
@@ -69,7 +69,7 @@ for (const stock of stocks) {
   else unbranded.push(stock);
 }
 assert.deepEqual(unbranded.sort(), [
-  'KENTMERE', 'LOMOGRAPHY', 'SUPERIA', 'SUPERIA 400', 'EKTACHROME'
+  'LOMOGRAPHY', 'SUPERIA', 'SUPERIA 400', 'EKTACHROME'
 ].sort(), 'stocks without a style are exactly the brands left out');
 assert.ok(LEFT_OUT_BRANDS.includes('LOMOGRAPHY') && !LEFT_OUT_BRANDS.includes('KODAK VISION3'));
 assert.ok(!LEFT_OUT_BRANDS.includes('FOMAPAN'));
@@ -106,8 +106,28 @@ assert.equal(edgeTextForFrame(edgeMarkingStyle('kodakColor'), 'KODAK PORTRA 400'
 assert.equal(edgeStyleForFilmName('Kodak Vision3 500T'), 'kodakVision3');
 assert.equal(edgeStyleForFilmName('Ilford HP5 PLUS 400 HP5+ (black box)'), 'ilford');
 assert.equal(edgeStyleForFilmName('Kentmere 400'), 'kentmere');
+// Kentmere: 400 prints "K 400" on most rolls to 2026 (the default) and
+// "KENTMERE PAN 400" on some (a stock), 200 "KENTMERE PAN 200", 100 "K 100".
 assert.equal(edgeTextForFilmName('Kentmere Pan 400'), 'K 400');
-assert.equal(edgeStyleForFilmName('Kentmere 100'), null, 'Kentmere 100 and 200 were not seen');
+assert.equal(edgeTextForFilmName('Kentmere 400'), 'K 400');
+assert.equal(edgeMarkingStyle('kentmere').text, 'K 400');
+assert.ok(edgeMarkingStyle('kentmere').stocks.includes('KENTMERE PAN 400'));
+assert.equal(edgeTextForFilmName('Kentmere Pan 100'), 'K 100');
+assert.equal(edgeTextForFilmName('Kentmere Pan 200'), 'KENTMERE PAN 200');
+assert.equal(edgeStyleForFilmName('Kentmere 100'), 'kentmere');
+assert.equal(edgeStyleForFilmName('KENTMERE'), 'kentmere');
+{
+  const k = edgeMarkingStyle('kentmere');
+  assert.ok(k.stocks.includes('K 400') && k.stocks.includes('K 100') && k.stocks.includes('KENTMERE PAN 200'));
+  // Two prints of the name: one text element each, chosen by the stock.
+  const [short, long] = k.elements.filter((e) => e.kind === 'text');
+  assert.ok(short.exceptStocks.includes('KENTMERE PAN 400') && long.onlyStocks.includes('KENTMERE PAN 200'));
+  assert.ok(long.from[1] - long.from[0] > short.from[1] - short.from[0], 'the KENTMERE PAN letters are the bigger ones');
+  // The emulsion code after the numbers that leave 2 over three (8, 11, 14, 17, 20, 26).
+  const code = k.elements.find((e) => e.kind === 'code');
+  assert.deepEqual([code.every, code.onNumber], [3, 2]);
+  assert.equal(k.codes['K 100'], '5598-11');
+}
 // Kentmere 400 is Ilford's current layout without the DX code.
 const kentmere = edgeMarkingStyle('kentmere');
 assert.equal(kentmere.dxEnabled, false);
@@ -123,10 +143,111 @@ assert.equal(edgeTextForFilmName('Kodak ULTRA MAX 400 Film GC400'), 'KODAK GC 40
 assert.equal(edgeTextForFilmName('Kodak EKTAR 100'), 'KODAK EKTAR 100');
 assert.equal(edgeTextForFilmName('FUJICHROME PROVIA 100F RDP III Professional RDPIII'), 'FUJI RDPIII');
 assert.equal(edgeTextForFilmName('Ilford HP5 PLUS 400 HP5+ (white box)'), 'ILFORD HP5 PLUS');
-// Delta 400 Pro's own layout rests on one image: not a verified edge print,
-// so a Delta film gets the HP5 Plus layout with its trade name.
-assert.equal(edgeTextForFilmName('Ilford Delta 400 Pro D400'), 'ILFORD DELTA 400 PRO D400');
+// Agfa Vista 200's and 400's last print (coated by Fujifilm): its own style,
+// "200N" / "400N", each stock with its own codes and stripes.
+assert.equal(edgeStyleForFilmName('Agfa Vista plus 200'), 'agfaVista');
+assert.equal(edgeTextForFilmName('AGFA VISTA 200'), '200N');
+assert.equal(edgeStyleForFilmName('Agfa Vista plus 400'), 'agfaVista');
+assert.equal(edgeTextForFilmName('AgfaPhoto Vista Plus 400'), '400N');
+{
+  const vista = edgeMarkingStyle('agfaVista');
+  assert.deepEqual(edgeStyleDx(vista, '400N'), [39, 4]);
+  assert.equal(vista.codes['400N'], 'H74');
+  const label = (value) => vista.elements.find((e) => e.value === value);
+  assert.deepEqual([label('CA24').onlyStocks, label('CH25').onlyStocks], [['200N'], ['400N']]);
+  // Superia X-TRA 400's stripes: a continuous green line, a red band on four perforations of eight.
+  assert.deepEqual(vista.stripes['400N'].map((stripe) => stripe.on[1] - stripe.on[0]), [8, 4]);
+}
+{
+  const vista = edgeMarkingStyle('agfaVista');
+  assert.deepEqual(vista.dx, [39, 1], 'DX decoded from a Vista 200 roll');
+  assert.ok(!vista.elements.some((e) => e.edge === 'top' && e.kind === 'number'), 'no frame numbers on the text edge');
+  assert.equal(vista.elements.find((e) => e.kind === 'label').every, 4);
+  assert.equal(vista.stripes['200N'].length, 3);
+}
+// Rollei RPX: Harman's layout with its own wording and a serifed I.
+assert.equal(edgeStyleForFilmName('Rollei RPX 400'), 'rolleiRpx');
+assert.equal(edgeTextForFilmName('Rollei RPX 100'), 'ROLLEI RPX 100');
+assert.equal(edgeStyleForFilmName('Rollei RPX 25'), null, 'RPX 25 not seen');
+assert.ok(hasEdgeGlyphs('harmanSerif', 'ROLLEI RPX 400 3205-11'));
+// Fujifilm Acros II: Harman's layout, "FUJI 100 ACROS Ⅱ" with a roman two.
+assert.equal(edgeStyleForFilmName('Fujifilm Neopan 100 Acros II'), 'fujiAcros');
+assert.equal(edgeTextForFilmName('Fujifilm Neopan 100 Acros II'), 'FUJI 100 ACROS II');
+assert.equal(edgeGlyphText('grid', 'FUJI 100 ACROS II'), 'FUJI 100 ACROS Ⅱ');
+assert.equal(edgeGlyphText('grid', 'FUJI RDPIII'), 'FUJI RDPⅢ');
+assert.ok(hasEdgeGlyphs('grid', 'FUJI 100 ACROS II'));
+// Each Delta stock draws its own DX number (decoded from the bars).
+{
+  const delta = edgeMarkingStyle('ilfordDelta');
+  assert.deepEqual(edgeStyleDx(delta, 'DELTA 100 PROFESSIONAL'), [109, 15]);
+  assert.deepEqual(edgeStyleDx(delta, 'delta 3200 professional'), [108, 10]);
+  assert.deepEqual(edgeStyleDx(delta, 'DELTA 400 PROFESSIONAL'), [109, 8]);
+  assert.deepEqual(edgeStyleDx(delta, 'MY ROLL'), delta.dx, 'other text: the style default');
+  assert.deepEqual(edgeStyleDx(edgeMarkingStyle('ilford'), 'ILFORD FP4 PLUS'), [109, 12], 'FP4 Plus decoded');
+  assert.deepEqual(edgeStyleDx(edgeMarkingStyle('ilford'), 'ILFORD HP5 PLUS'), [109, 9], 'HP5 Plus decoded');
+  assert.deepEqual(edgeStyleDx(edgeMarkingStyle('kodakColor'), 'KODAK PORTRA 400'), [95, 7], 'a style without per-stock numbers');
+}
+// DX codes as each printer sets them: Fujifilm's wider modules (0.455 mm)
+// than Kodak's (0.405), Harman's 0.424; stocks with their own decoded numbers.
+assert.equal(edgeMarkingStyle('fujiColor').dxGeometry.moduleMm, 0.455);
+assert.equal(edgeMarkingStyle('agfaVista').dxGeometry.moduleMm, 0.455);
+assert.equal(edgeMarkingStyle('ilford').dxGeometry.moduleMm, 0.415);
+assert.equal(edgeMarkingStyle('ilford').dxGeometry.barFill, undefined, 'HP5 bars run together into blocks');
+assert.equal(edgeMarkingStyle('ilfordDelta').dxGeometry.moduleMm, 0.424);
+assert.equal(edgeMarkingStyle('kodakColor').dxGeometry.moduleMm, 0.405);
+assert.deepEqual(edgeStyleDx(edgeMarkingStyle('fujiColor'), 'S-200'), [39, 1], 'Superia 200 decoded');
+assert.deepEqual(edgeStyleDx(edgeMarkingStyle('fujifilmUs'), 'FUJI 400'), [95, 7], 'Fujifilm 400 decoded');
+assert.deepEqual([applyEdgeMarkingStyle({}, 'fujiColor').dx1, applyEdgeMarkingStyle({}, 'fujiColor').dx2], [39, 1], 'choosing a style puts in its default stock\'s DX');
+// A stock that prints its code elsewhere: C200's "200" 2.01 perforations after the number.
+assert.equal(edgeMarkingStyle('fujiColor').elements.find((e) => e.kind === 'text').atByStock['200'], 2.01);
+// Harman's printer: the stepped wedge with a needle on every film it prints,
+// and the emulsion code's "-11" printed smaller.
+for (const id of ['ilford', 'ilfordDelta', 'kentmere', 'agfaApx', 'cineStill', 'rolleiRpx', 'fujiAcros']) {
+  const wedge = edgeMarkingStyle(id).elements.find((e) => e.kind === 'triangle');
+  assert.ok(wedge.steps.length === 5 && wedge.steps[0] === 1 && wedge.steps.at(-1) < 0.2, id);
+  const code = edgeMarkingStyle(id).elements.find((e) => e.kind === 'code');
+  if (code) assert.ok(code.suffixScale > 0.6 && code.suffixScale < 0.8, id);
+}
+// Fujicolor's numbers are the big ones the film prints (cap about 1.45 mm on
+// the text edge, 1.5 mm on the DX edge).
+{
+  const fc = edgeMarkingStyle('fujiColor');
+  const [top, bottom] = ['top', 'bottom'].map((edge) => fc.elements.find((e) => e.kind === 'number' && e.edge === edge));
+  assert.ok(top.from[1] - top.from[0] > 1.4 && bottom.from[1] - bottom.from[0] > 1.4);
+}
+// Agfa Vista 200's text edge repeats every four numbers: the roll code after
+// 2, 6, ..., "CA24" after 0, 4, ..., the roll length after 3, 7, ....
+{
+  const vista = edgeMarkingStyle('agfaVista');
+  const on = (kind, value) => vista.elements.filter((e) => e.kind === kind && (value === undefined || e.value === value)).map((e) => [e.every, e.onNumber]);
+  assert.deepEqual(on('code'), [[4, 2]]);
+  assert.deepEqual(on('label', 'CA24'), [[4, 0]]);
+  assert.deepEqual(on('label', '36'), [[4, 3]]);
+}
+// Delta prints its own line on a cycle of three frames (ilfordDelta).
+assert.equal(edgeStyleForFilmName('Ilford Delta 400 Pro D400'), 'ilfordDelta');
+assert.equal(edgeStyleForFilmName('ILFORD DELTA 3200 PROFESSIONAL'), 'ilfordDelta');
+assert.equal(edgeStyleForFilmName('DELTA'), 'ilfordDelta');
+assert.equal(edgeTextForFilmName('Ilford Delta 400 Pro D400'), 'DELTA 400 PROFESSIONAL');
+assert.equal(edgeTextForFilmName('Ilford Delta 100 Professional'), 'DELTA 100 PROFESSIONAL');
+assert.equal(edgeTextForFilmName('Ilford Delta 3200'), 'DELTA 3200 PROFESSIONAL');
 assert.ok(!edgeMarkingStyle('ilford').stocks.some((stock) => stock.includes('DELTA')));
+{
+  const delta = edgeMarkingStyle('ilfordDelta');
+  const hp5 = edgeMarkingStyle('ilford');
+  // The DX edge is HP5 Plus's: the same marks at the same places.
+  for (const kind of ['triangle', 'halfNumber', 'number']) {
+    assert.deepEqual(delta.elements.filter((e) => e.kind === kind).map((e) => e.at), hp5.elements.filter((e) => e.kind === kind).map((e) => e.at), kind);
+  }
+  // The frame's DX code at the same place; HP5's half-frame code measured on
+  // its own rolls (3.96-3.99 perforations on), Delta's not re-measured.
+  assert.equal(delta.elements.find((e) => e.kind === 'dx' && !e.half).at, hp5.elements.find((e) => e.kind === 'dx' && !e.half).at);
+  // The text edge: the line after numbers divisible by three, "ILFORD" and the code two numbers on.
+  assert.ok(delta.elements.filter((e) => e.kind === 'text').every((e) => e.every === 3 && e.onNumber === 0));
+  assert.ok(delta.elements.filter((e) => e.kind === 'label' || e.kind === 'code').every((e) => e.every === 3 && e.onNumber === 2));
+  assert.deepEqual(delta.dx, [109, 8], 'DX decoded from a Delta 400 roll');
+  assert.equal(delta.codes['DELTA 400 PROFESSIONAL'], '3446-11');
+}
 // Ilford current production: DX code, a wedge before "nA", the emulsion code after the text.
 const ilford = edgeMarkingStyle('ilford');
 assert.equal(ilford.dxEnabled, true);
@@ -147,6 +268,67 @@ for (const set of ['grotesk', 'grid']) {
     return min;
   };
   assert.ok(leftColumnMin('6') > 0.5 && leftColumnMin('5') < 0.2, `${set}: 5 and 6 differ on the left (${leftColumnMin('5')} vs ${leftColumnMin('6')})`);
+}
+// The grid 3 (Fujicolor, Harman, Delta, Vista numbers), as on the film: a
+// middle bar thinner than the top and bottom bars and counters tall enough
+// to stay open at a preview's dozen pixels, so it reads as a 3, not a
+// mirrored E; an 8 and a 9 stay closed on the left above the middle.
+for (const capPx of [13, 20, 40]) {
+  const g = rasterizeEdgeGlyph('grid', '3', { capPx, stroke: 0.25 });
+  const column = (fx) => Array.from({ length: capPx }, (_, y) => g.mask[(g.originY + y) * g.width + g.originX + Math.round(g.advance * fx)]);
+  const runs = (values) => { const out = []; let run = 0; for (const v of values) { if (v >= 0.5) run++; else if (run) { out.push(run); run = 0; } } if (run) out.push(run); return out; };
+  const [top, middle, bottom] = runs(column(0.6));
+  assert.ok(capPx < 20 ? middle <= top && middle <= bottom : middle < top && middle < bottom, `grid 3 middle bar thinner than its top and bottom at ${capPx} px (${top}/${middle}/${bottom})`);
+  const counter = column(0.6).slice(Math.round(capPx * 0.15), Math.round(capPx * 0.5)).filter((v) => v < 0.3).length;
+  assert.ok(counter >= Math.max(2, capPx * 0.13), `grid 3 upper counter open at ${capPx} px (${counter} rows)`);
+  const leftOpen = (char, from, to) => {
+    const r = rasterizeEdgeGlyph('grid', char, { capPx, stroke: 0.25 });
+    const x = r.originX + Math.max(1, Math.round(r.advance * 0.12));
+    let min = 1;
+    for (let y = Math.round(capPx * from); y <= Math.round(capPx * to); y++) min = Math.min(min, r.mask[(r.originY + y) * r.width + x]);
+    return min;
+  };
+  assert.ok(leftOpen('3', 0.5, 0.5) < 0.3, `grid 3 open on the left at ${capPx} px`);
+  assert.ok(leftOpen('8', 0.3, 0.7) > 0.5 && leftOpen('9', 0.25, 0.4) > 0.5, `grid 8 and 9 closed on the left at ${capPx} px`);
+}
+// Fujifilm's round digits at the sizes the Studio preview draws them (a
+// contact sheet's 13 px, a preview's 22 px) and at 40 px: a 6 open at its
+// upper right where an 8 is closed, a 9 open at its lower left, a 2 open on
+// the left at mid height, a 0 with an open counter.
+for (const capPx of [13, 22, 40]) {
+  const column = (char, fx, from, to) => {
+    const g = rasterizeEdgeGlyph('grid', char, { capPx, stroke: 0.24 });
+    const x = g.originX + Math.round(g.advance * fx);
+    let min = 1, max = 0;
+    for (let y = Math.round(capPx * from); y <= Math.round(capPx * to); y++) { const v = g.mask[(g.originY + y) * g.width + x]; min = Math.min(min, v); max = Math.max(max, v); }
+    return { min, max };
+  };
+  assert.ok(column('6', 0.88, 0.2, 0.36).min < 0.2 && column('8', 0.88, 0.2, 0.36).min > 0.8, `grid 6 open at the upper right, 8 closed, at ${capPx} px`);
+  assert.ok(column('9', 0.12, 0.64, 0.8).min < 0.2 && column('8', 0.12, 0.64, 0.8).min > 0.8, `grid 9 open at the lower left, 8 closed, at ${capPx} px`);
+  assert.ok(column('2', 0.12, 0.45, 0.62).min < 0.2, `grid 2 open on the left at ${capPx} px`);
+  assert.ok(column('0', 0.5, 0.35, 0.65).max < 0.2 && column('8', 0.5, 0.45, 0.55).min > 0.8, `grid 0 open in the middle, 8 barred, at ${capPx} px`);
+}
+// Harman's number 3 at the number weight (Phoenix 200 2025): arms to about
+// a fifth of the height, so both counters are open on the left; the middle
+// bar starts well in from the left. Its U has a flat bottom (HP5 Plus 2021
+// "PLUS"), not the grid set's V-like chamfers.
+for (const capPx of [13, 22, 40]) {
+  const g = rasterizeEdgeGlyph('harman', '3', { capPx, stroke: 0.19 });
+  const at = (fx, fy) => g.mask[(g.originY + Math.min(capPx - 1, Math.round(capPx * fy))) * g.width + g.originX + Math.round(g.advance * fx)];
+  assert.ok(at(0.12, 0.38) < 0.3 && at(0.12, 0.62) < 0.3, `harman 3 open on the left above and below the middle at ${capPx} px`);
+  assert.ok(at(0.2, 0.5) < 0.3 && at(0.7, 0.5) > 0.7, `harman 3 middle bar from the right, clear of the left at ${capPx} px`);
+}
+{
+  const u = rasterizeEdgeGlyph('harman', 'U', { capPx: 40, stroke: 0.12 });
+  const bottom = (fx) => u.mask[(u.originY + 38) * u.width + u.originX + Math.round(u.advance * fx)];
+  assert.ok(bottom(0.25) > 0.7 && bottom(0.75) > 0.7, 'harman U: a flat bottom');
+}
+// Harman's 1: the stem at the middle, a short flag, a foot (Kentmere K 100 2025).
+{
+  const g = rasterizeEdgeGlyph('harman', '1', { capPx: 40, stroke: 0.17 });
+  const at = (fx, fy) => g.mask[(g.originY + Math.round(40 * fy)) * g.width + g.originX + Math.round(g.advance * fx)];
+  assert.ok(at(0.5, 0.6) > 0.8 && at(0.1, 0.97) > 0.8 && at(0.9, 0.97) > 0.8, 'stem and foot');
+  assert.ok(at(0.12, 0.45) < 0.2, 'the flag ends above the middle');
 }
 assert.equal(edgeTextForFilmName('Kodak Portra 400'), 'KODAK PORTRA 400');
 assert.equal(edgeTextForFilmName('Ilford FP4 Plus'), 'ILFORD FP4 PLUS');
@@ -193,7 +375,7 @@ assert.ok(!apx.elements.some((element) => element.kind === 'dx'));
 assert.deepEqual(apx.elements.filter((e) => e.kind === 'number').map((e) => e.edge).sort(), ['bottom', 'top']);
 assert.equal(apx.elements.find((e) => e.kind === 'text').parity, 'odd');
 assert.equal(apx.elements.find((e) => e.kind === 'code').parity, 'even');
-assert.ok(apx.elements.find((e) => e.kind === 'triangle').needleMm > 0);
+assert.ok(apx.elements.find((e) => e.kind === 'triangle').steps.at(-1) < 0.2, 'the wedge ends in a needle');
 // The same printer as Ilford's: the same wedge and "nA" places.
 for (const kind of ['triangle', 'halfNumber']) {
   assert.ok(Math.abs(apx.elements.find((e) => e.kind === kind).at - ilford.elements.find((e) => e.kind === kind).at) < 0.05, kind);

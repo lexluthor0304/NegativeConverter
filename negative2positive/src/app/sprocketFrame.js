@@ -1296,7 +1296,8 @@ function styledText(data, metrics, edge, element, text, x, fill, cache, brand = 
     drawBitmapText(data, metrics, label, x, top, capPx / 7, fill, 'left', edge.fontLocale);
     return;
   }
-  const chars = Array.from(edgeGlyphText(set, label));
+  // `romanNumerals: false`: a film that spells its II as two letters (Phoenix II).
+  const chars = Array.from(element.romanNumerals === false ? String(label || '').toUpperCase() : edgeGlyphText(set, label));
   const digitScale = element.digitWidth ? element.digitWidth / edgeGlyphAdvance(set, '0') : 1;
   const tracking = (element.tracking ?? 0.2) * capPx * xScale;
   const wordGap = (element.wordSpace ?? 0.6) * capPx * xScale;
@@ -1310,6 +1311,9 @@ function styledText(data, metrics, edge, element, text, x, fill, cache, brand = 
   // Characters set at a fixed pitch along the film (Fomapan's speed and
   // batch digits, one every so many perforations), left edge to left edge.
   const charPitch = element.pitchPerf ? element.pitchPerf * metrics.pitch : 0;
+  // Harman prints the "-11" of an emulsion code smaller, on the same
+  // baseline ("3446-11"): `suffixScale` sizes the characters from the hyphen on.
+  const suffixAt = element.suffixScale ? chars.indexOf('-') : -1;
   deferStyledMarking(function* () {
     const placed = [];
     let pen = 0;
@@ -1317,24 +1321,26 @@ function styledText(data, metrics, edge, element, text, x, fill, cache, brand = 
       const char = chars[i];
       if (charPitch) pen = i * charPitch;
       if (char === ' ') { if (!charPitch) pen += (i === firstSpace || i === lastSpace ? brandGap : wordGap) - tracking; continue; }
+      const small = suffixAt >= 0 && i >= suffixAt;
+      const cap = small ? capPx * element.suffixScale : capPx;
       const widthScale = (/[0-9]/.test(char) ? digitScale : (element.letterWidth ?? 1)) * xScale;
-      const key = `${set}\0${char}\0${capPx.toFixed(3)}\0${element.stroke}\0${widthScale.toFixed(4)}`;
+      const key = `${set}\0${char}\0${cap.toFixed(3)}\0${element.stroke}\0${widthScale.toFixed(4)}`;
       let glyph = cache.get(key);
       if (!glyph) {
-        glyph = rasterizeEdgeGlyph(set, char, { capPx, stroke: element.stroke, widthScale });
+        glyph = rasterizeEdgeGlyph(set, char, { capPx: cap, stroke: element.stroke, widthScale });
         cache.set(key, glyph);
         yield;
       }
-      placed.push([Math.round(pen), glyph]);
-      pen += glyph.advance + tracking;
+      placed.push([Math.round(pen), glyph, small ? Math.round(capPx - cap) : 0]);
+      pen += glyph.advance + (small ? tracking * element.suffixScale : tracking);
     }
     if (!placed.length) return null;
     const left = Math.round(x) - 1 - pad, maskTop = Math.round(top) - 1 - pad;
     const width = Math.ceil(pen) + 2 + pad * 2, height = Math.ceil(capPx) + 2 + pad * 2;
     const mask = new Float32Array(width * height);
-    for (const [offset, glyph] of placed) {
-      for (let y = 0; y < glyph.height; y++) {
-        const row = (y + pad) * width + offset + pad, src = y * glyph.width;
+    for (const [offset, glyph, drop] of placed) {
+      for (let y = 0; y < glyph.height && y + drop + pad < height; y++) {
+        const row = (y + drop + pad) * width + offset + pad, src = y * glyph.width;
         for (let gx = 0; gx < glyph.width; gx++) {
           const v = glyph.mask[src + gx];
           if (v > mask[row + gx]) mask[row + gx] = v;
@@ -1384,12 +1390,21 @@ function paintStyledEdgeMarkings(data, metrics, edge, style) {
   const halfMarks = edge.frameNumberEnabled && edge.halfFrameMarksEnabled;
   for (const slot of slots) {
     for (const element of style.elements) {
-      const x = slot.x + element.at * pitch;
+      // A stock that prints a marking somewhere else (Fujicolor C200's "200").
+      const at = element.atByStock?.[String(edge.text).trim().toUpperCase()] ?? element.at;
+      const x = slot.x + at * pitch;
       // Nothing a style prints is longer than 30 mm.
       if (x > metrics.outputWidth || x < -30 * sX) continue;
       // A marking printed every other frame.
       if (element.parity && (Math.abs(slot.number) % 2 === 0) !== (element.parity === 'even')) continue;
       if (!isOnRepeat(element, slot)) continue;
+      // A marking only some stocks print, or that some stocks print otherwise
+      // (Kentmere's "K 400" and "KENTMERE PAN 400" in letters of two sizes).
+      if (element.onlyStocks || element.exceptStocks) {
+        const stock = String(edge.text || '').trim().toUpperCase();
+        if (element.onlyStocks && !element.onlyStocks.includes(stock)) continue;
+        if (element.exceptStocks?.includes(stock)) continue;
+      }
       switch (element.kind) {
         case 'number':
           if (edge.frameNumberEnabled) styledText(data, metrics, edge, element, String(slot.number), x, fill, cache);
@@ -1486,6 +1501,13 @@ function paintStyledEdgeMarkings(data, metrics, edge, style) {
           // Ilford: a solid triangle pointing to the higher numbers.
           const { top, height } = styledBand(metrics, element);
           const length = element.lengthMm * sX;
+          if (element.steps) {
+            // Harman's wedge: blocks of falling height, centred on one line,
+            // each `lengthMm / steps` long, the last one the needle's start.
+            const step = length / element.steps.length, middle = top + height / 2;
+            paintMarkingRectangles(data, metrics, element.steps.map((f, i) => [x + i * step, middle - height * f / 2, step, Math.max(1, height * f)]), fill);
+            break;
+          }
           paintExposedTriangle(data, metrics, { x, y: top }, { x: x + length, y: top + height / 2 }, { x, y: top + height }, fill);
           // AgfaPhoto APX: a thin needle runs on from the tip.
           if (element.needleMm) {

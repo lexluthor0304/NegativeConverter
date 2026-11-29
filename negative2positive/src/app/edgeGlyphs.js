@@ -15,11 +15,15 @@
 //   35 mm edge print (round O/C/G/D, flat terminals).
 // - `grid`: the monoline, chamfered letters of Fujifilm's edge print
 //   ("FUJI RDPⅢ", the frame numbers are the same letters with a thick stroke).
+// - `harman`: the grid letters with Harman's footed 1; `harmanSerif` adds a
+//   serifed I (Rollei RPX).
 //
 // BITMAP_FONT in sprocketFrame.js stays as it is: the edge-text reader uses it
 // as its template and the custom style's output is pinned by hashes.
 
 const line = (x1, y1, x2, y2) => ['L', x1, y1, x2, y2];
+// A straight stroke drawn thinner than the glyph's stroke (`scale` of it).
+const thinLine = (x1, y1, x2, y2, scale) => ['L', x1, y1, x2, y2, scale];
 const arc = (cx, cy, rx, ry, a0, a1) => ['A', cx, cy, Math.max(0.001, rx), Math.max(0.001, ry), a0, a1];
 const path = (...points) => points.slice(1).map((point, i) => line(points[i][0], points[i][1], point[0], point[1]));
 
@@ -105,10 +109,31 @@ const GROTESK = {
   ' ': [0.42, () => []]
 };
 
-// Fujifilm's monoline letters: straight strokes on a grid, corners cut at 45°.
+// Fujifilm's monoline letters: straight strokes on a grid, corners cut at 45°
+// (the 0 and O with small corners, as on Pro 400H, X-TRA 400 and Vista 2015).
 // Measured on the Provia 100F strips: letters 0.9 of the cap height wide, the
 // pitch 1.1, the I a single stroke; the thin weight is 0.13 of the cap height,
 // the frame numbers about 0.24.
+// The 3 of the grid sets: full top and bottom bars whose left ends drop and
+// rise as short arms, a straight right side and a middle bar from `from` of
+// the width, `middle` times the stroke (Fujifilm prints it thinner than the
+// other strokes, Harman as thick).
+function three(w, t, middle, from, arm = 0.33, corner = 0.12) {
+  const { l, r, T, B, M, c } = chamfered(w, t, corner);
+  const armTop = Math.max(T + c, arm - t), armBottom = Math.min(B - c, 1 - arm + t);
+  return [...path([l, armTop], [l, T + c], [l + c, T], [r - c, T], [r, T + c], [r, B - c], [r - c, B], [l + c, B], [l, B - c], [l, armBottom]),
+    middle === 1 ? line(l + (r - l) * from, M, r, M) : thinLine(l + (r - l) * from, M, r, M, middle)];
+}
+
+// A rounded rectangle (corner radius `rr` of the cap height on the stroke's
+// centre line), drawn as four straight sides and four quarter arcs.
+function roundedBox(w, t, rr = 0.16) {
+  const { l, r, T, B } = chamfered(w, t);
+  const k = Math.min(rr, (r - l) / 2, (B - T) / 2);
+  return [line(l + k, T, r - k, T), line(l + k, B, r - k, B), line(l, T + k, l, B - k), line(r, T + k, r, B - k),
+    arc(l + k, T + k, k, k, 180, 270), arc(r - k, T + k, k, k, 270, 360), arc(r - k, B - k, k, k, 0, 90), arc(l + k, B - k, k, k, 90, 180)];
+}
+
 function chamfered(w, t, c = 0.2) {
   const l = t, r = w - t, T = t, B = 1 - t;
   return { l, r, T, B, M: 0.5, c: Math.min(c, (r - l) / 2) };
@@ -128,7 +153,7 @@ const GRID = {
   L: [0.84, (w, t) => { const { l, r, T, B } = chamfered(w, t); return path([l, T], [l, B], [r, B]); }],
   M: [1.0, (w, t) => { const { l, r, T, B } = chamfered(w, t); return [...path([l, B], [l, T], [w / 2, 0.62], [r, T], [r, B])]; }],
   N: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); return path([l, B], [l, T], [r, B], [r, T]); }],
-  O: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t, 0.24); return path([l + c, T], [r - c, T], [r, T + c], [r, B - c], [r - c, B], [l + c, B], [l, B - c], [l, T + c], [l + c, T]); }],
+  O: [0.9, (w, t) => roundedBox(w, t)],
   P: [0.9, (w, t) => { const { l, r, T, B, M, c } = chamfered(w, t, 0.16); return path([l, B], [l, T], [r - c, T], [r, T + c], [r, M - c + 0.04], [r - c, M + 0.04], [l, M + 0.04]); }],
   Q: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t, 0.24); return [...path([l + c, T], [r - c, T], [r, T + c], [r, B - c], [r - c, B], [l + c, B], [l, B - c], [l, T + c], [l + c, T]), line(w * 0.6, 0.7, r, B)]; }],
   R: [0.9, (w, t) => { const { l, r, T, B, M, c } = chamfered(w, t, 0.16); return [...path([l, B], [l, T], [r - c, T], [r, T + c], [r, M - c + 0.04], [r - c, M + 0.04], [l, M + 0.04]), line(r - c - 0.04, M + 0.04, r, B)]; }],
@@ -140,19 +165,28 @@ const GRID = {
   X: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); return [line(l, T, r, B), line(r, T, l, B)]; }],
   Y: [0.9, (w, t) => { const { l, r, T, B, M } = chamfered(w, t); return [...path([l, T], [w / 2, M], [r, T]), line(w / 2, M, w / 2, B)]; }],
   Z: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); return path([l, T], [r, T], [l, B], [r, B]); }],
-  0: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t, 0.24); return path([l + c, T], [r - c, T], [r, T + c], [r, B - c], [r - c, B], [l + c, B], [l, B - c], [l, T + c], [l + c, T]); }],
+  // Fujifilm's 0 and O: rounded rectangles, the counter a tall rectangle
+  // (Pro 400H 2013, X-TRA 400 2012, C200: the heavy frame numbers too).
+  0: [0.9, (w, t) => roundedBox(w, t)],
   1: [0.62, (w, t) => { const x = w - t - 0.06; return [line(x, t, x, 1 - t), line(x, t, t, 0.3)]; }],
-  2: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t); return path([l, T + c], [l + c, T], [r - c, T], [r, T + c], [r, 0.42], [l, B], [r, B]); }],
-  3: [0.9, (w, t) => { const { l, r, T, B, M, c } = chamfered(w, t, 0.18); return [...path([l, T + c * 0.7], [l + c, T], [r - c, T], [r, T + c], [r, M - c * 0.6], [r - c * 0.6, M], [r, M + c * 0.6], [r, B - c], [r - c, B], [l + c, B], [l, B - c * 0.7]), line(w * 0.36, M, r - c * 0.6, M)]; }],
+  // Fujifilm's 2, 6 and 9 have round bowls (Pro 400H "29", C200 "26").
+  2: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); const cx = w / 2, rx = (r - l) / 2, cy = T + 0.24; return [arc(cx, cy, rx, 0.24, 180, 360), line(r, cy, r, 0.46), line(r, 0.46, l, B - t * 0.3), line(l, B, r, B)]; }],
+  // The 3 of Fujifilm's and Harman's print (Agfa Vista 2015, Delta 400 2015):
+  // full top and bottom bars whose left ends drop and rise as short arms (to
+  // a third of the height), a straight right side, and a thinner middle bar
+  // from a third of the width, so the left side stays open at any size.
+  3: [0.9, (w, t) => three(w, t, 0.65, 0.36)],
   4: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); const x = w * 0.68; return [line(x, T, x, B), ...path([x, T], [l, 0.68], [r, 0.68])]; }],
   // The 5's left side stays open below its middle bar (a 6 is closed there).
   5: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t, 0.18); return path([r, T], [l, T], [l, 0.42], [r - c, 0.42], [r, 0.42 + c], [r, B - c], [r - c, B], [l + c * 0.4, B]); }],
-  6: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t, 0.18); return path([r - c * 0.4, T], [l + c, T], [l, T + c], [l, B - c], [l + c, B], [r - c, B], [r, B - c], [r, 0.48 + c], [r - c, 0.48], [l, 0.48]); }],
+  6: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); const cx = w / 2, rx = (r - l) / 2, ry = (B - 0.44) / 2, cy = 0.44 + ry, k = 0.2; return [arc(cx, cy, rx, ry, 0, 360), line(l, cy, l, T + k), arc(l + k, T + k, k, k, 180, 270), line(l + k, T, r - t, T)]; }],
   7: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); return path([l, T + 0.12], [l, T], [r, T], [r, 0.34], [w * 0.45, B]); }],
   8: [0.9, (w, t) => { const { l, r, T, B, M, c } = chamfered(w, t, 0.16); return [...path([l + c, T], [r - c, T], [r, T + c], [r, M - c], [r - c, M], [l + c, M], [l, M - c], [l, T + c], [l + c, T]), ...path([l + c, M], [l, M + c], [l, B - c], [l + c, B], [r - c, B], [r, B - c], [r, M + c], [r - c, M])]; }],
-  9: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t, 0.18); return path([l + c * 0.4, B], [r - c, B], [r, B - c], [r, T + c], [r - c, T], [l + c, T], [l, T + c], [l, 0.52 - c], [l + c, 0.52], [r, 0.52]); }],
+  9: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); const cx = w / 2, rx = (r - l) / 2, ry = (0.56 - T) / 2, cy = T + ry, k = 0.2; return [arc(cx, cy, rx, ry, 0, 360), line(r, cy, r, B - k), arc(r - k, B - k, k, k, 0, 90), line(r - k, B, l + t, B)]; }],
   // Ⅲ is Fujichrome's roman three in RDPⅢ: three stems between two bars.
   'Ⅲ': [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); return [line(l, T, r, T), line(l, B, r, B), line(l, T, l, B), line(w / 2, T, w / 2, B), line(r, T, r, B)]; }],
+  // Ⅱ is Acros II's roman two: two stems between two bars.
+  'Ⅱ': [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); const a = l + (r - l) * 0.22, b = r - (r - l) * 0.22; return [line(l, T, r, T), line(l, B, r, B), line(a, T, a, B), line(b, T, b, B)]; }],
   '-': [0.6, (w, t) => [line(t, 0.55, w - t, 0.55)]],
   '.': [0.3, (w, t) => [line(w / 2, 1 - t, w / 2, 1 - t)]],
   // Kodak's key-number dot (the zero-frame reference mark): a filled disc.
@@ -163,13 +197,96 @@ const GRID = {
   ' ': [0.6, () => []]
 };
 
-export const EDGE_GLYPH_SETS = Object.freeze({ grotesk: GROTESK, grid: GRID });
+// An upright polyline (every segment level or upright) whose inner corners
+// are rounded to a quarter arc of radius `k`: Harman's letters have small
+// round corners where the grid set cuts them at 45 degrees.
+function roundPath(k, t, ...points) {
+  // Upright and level strokes end square, a stroke's width past their end:
+  // where one meets an arc it stops that much short, so the corner is round.
+  const short = (p, d, by) => [p[0] - d[0] * by, p[1] - d[1] * by];
+  const out = [];
+  let from = points[0], fromInset = 0;
+  for (let i = 1; i < points.length; i++) {
+    const v = points[i], next = points[i + 1];
+    const d1 = unit(points[i - 1], v);
+    const start = [from[0] + d1[0] * fromInset, from[1] + d1[1] * fromInset];
+    if (!next) { out.push(line(start[0], start[1], v[0], v[1])); break; }
+    const d2 = unit(v, next);
+    const r = Math.min(k, segLength(points[i - 1], v) / 2, segLength(v, next) / 2);
+    const a = [v[0] - d1[0] * r, v[1] - d1[1] * r], b = [v[0] + d2[0] * r, v[1] + d2[1] * r];
+    const c = [a[0] + d2[0] * r, a[1] + d2[1] * r];
+    const end = short(a, d1, Math.min(t, r));
+    if ((end[0] - start[0]) * d1[0] + (end[1] - start[1]) * d1[1] > 1e-9) out.push(line(start[0], start[1], end[0], end[1]));
+    else if (segLength(from, a) > 1e-9) {
+      // Too short to stop short at both ends: a square as wide as the stroke between them.
+      const m = [(from[0] + a[0]) / 2, (from[1] + a[1]) / 2];
+      out.push(line(m[0], m[1], m[0], m[1]));
+    }
+    const angle = (p) => (Math.round(Math.atan2(p[1] - c[1], p[0] - c[0]) * 180 / Math.PI) + 360) % 360;
+    const p0 = angle(a), p1 = angle(b);
+    const a0 = (p1 - p0 + 360) % 360 === 90 ? p0 : p1;
+    out.push(arc(c[0], c[1], r, r, a0, a0 + 90));
+    from = b; fromInset = Math.min(t, r);
+  }
+  return out;
+}
+function unit(p, q) { const len = segLength(p, q) || 1; return [(q[0] - p[0]) / len, (q[1] - p[1]) / len]; }
+function segLength(p, q) { return Math.hypot(q[0] - p[0], q[1] - p[1]); }
+
+// Harman's printer (Ilford, Kentmere, AgfaPhoto, CineStill, Rollei RPX,
+// Acros II): the grid letters, but a 1 as wide as the other digits with a
+// short flag and a foot across its whole width (Delta 400
+// 2015 and 2017, CineStill 400D 2025, Acros II 2024). Fujifilm's own print
+// keeps the narrow 1 without a foot (Superia X-TRA 2012, Vista 2019).
+const HARMAN = {
+  ...GRID,
+  // The 1: the stem at the middle, a short flag down to a little above a
+  // third of the height, a foot across the whole width (Kentmere "K 100"
+  // 2025, Delta 400 "13" 2015, "-11" of Delta's code 2017).
+  1: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); const x = l + (r - l) * 0.5; return [line(x, T, x, B), line(x, T, l, 0.3), line(l, B, r, B)]; }],
+  // Harman's 0 and O: rounded rectangles with small corners (Delta 400's "400").
+  0: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t, 0.13); return path([l + c, T], [r - c, T], [r, T + c], [r, B - c], [r - c, B], [l + c, B], [l, B - c], [l, T + c], [l + c, T]); }],
+  O: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t, 0.13); return path([l + c, T], [r - c, T], [r, T + c], [r, B - c], [r - c, B], [l + c, B], [l, B - c], [l, T + c], [l + c, T]); }],
+  // Harman's digits with square bowls and small round corners, at the number
+  // weight as on Phoenix 200 and II (2025) and HP5 Plus (2025): the 2 runs down
+  // its right side to the middle before it turns; the 3 has arms to a fifth of
+  // the height and a middle bar from 0.38 of the width, its counters open; the
+  // 5's bowl (its top-left corner square), the 6's and the 9's round at the corners.
+  2: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); return [...roundPath(0.16, t, [l, T + 0.2], [l, T], [r, T], [r, 0.46]), line(r, 0.46, l, B), line(l, B, r, B)]; }],
+  3: [0.9, (w, t) => { const { l, r, T, B, M } = chamfered(w, t); return [...roundPath(0.14, t, [l, T + 0.1], [l, T], [r, T], [r, B], [l, B], [l, B - 0.1]), line(l + (r - l) * 0.38, M, r, M)]; }],
+  5: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); return [...path([r, T], [l, T], [l, 0.44]), ...roundPath(0.14, t, [l, 0.44], [r, 0.44], [r, B], [l, B], [l, B - 0.08])]; }],
+  6: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); return roundPath(0.14, t, [r, T], [l, T], [l, B], [r, B], [r, 0.46], [l, 0.46]); }],
+  9: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); return roundPath(0.14, t, [l, B], [r, B], [r, T], [l, T], [l, 0.54], [r, 0.54]); }],
+  // Letters with small round corners where the grid set cuts large ones
+  // (HP5 Plus 2021 "ILFORD ... PLUS", Phoenix 200 2025 "HARMAN"): a U with a
+  // flat bottom, a D square on the left, an S and a C whose ends turn in short.
+  U: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); return roundPath(0.1, t, [l, T], [l, B], [r, B], [r, T]); }],
+  D: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); return [line(l, T, l, B), ...roundPath(0.12, t, [l, T], [r, T], [r, B], [l, B])]; }],
+  S: [0.9, (w, t) => { const { l, r, T, B, M } = chamfered(w, t); return roundPath(0.1, t, [r, T + 0.14], [r, T], [l, T], [l, M], [r, M], [r, B], [l, B], [l, B - 0.14]); }],
+  C: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); return roundPath(0.1, t, [r, T + 0.14], [r, T], [l, T], [l, B], [r, B], [r, B - 0.14]); }],
+  G: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); return roundPath(0.1, t, [r, T + 0.14], [r, T], [l, T], [l, B], [r, B], [r, 0.56], [w * 0.55, 0.56]); }],
+  J: [0.84, (w, t) => { const { l, r, T, B } = chamfered(w, t); return roundPath(0.1, t, [r, T], [r, B], [l, B], [l, B - 0.2]); }],
+  // The A's shoulders cut short (Phoenix 200 2025 "HARMAN").
+  A: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); return [...roundPath(0.22, t, [l, B], [l, T], [r, T], [r, B]), line(l, 0.58, r, 0.58)]; }],
+  // The 7 has no arm on the left and stands upright from below the middle;
+  // the 8's upper bowl is narrower than its lower one (Phoenix II 2025).
+  7: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); const x = l + (r - l) * 0.4; return path([l, T], [r, T], [r, 0.3], [x, 0.66], [x, B]); }],
+  8: [0.9, (w, t) => { const { l, r, T, B, M } = chamfered(w, t); const i = (r - l) * 0.07; return [...roundPath(0.12, t, [l + i, M], [l + i, T], [r - i, T], [r - i, M], [l + i, M]), ...roundPath(0.13, t, [l, M], [l, B], [r, B], [r, M], [l, M])]; }]
+};
+// Rollei RPX: Harman's letters with a serifed I (bars at the cap line and the
+// baseline, as wide as the other letters).
+const HARMAN_SERIF = {
+  ...HARMAN,
+  I: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); const m = (r - l) * 0.22; return [line(w / 2, T, w / 2, B), line(l + m, T, r - m, T), line(l + m, B, r - m, B)]; }]
+};
+
+export const EDGE_GLYPH_SETS = Object.freeze({ grotesk: GROTESK, grid: GRID, harman: HARMAN, harmanSerif: HARMAN_SERIF });
 
 // The glyph set's own spelling of a text: Fujichrome writes the "III" of
 // RDPIII as one roman numeral.
 export function edgeGlyphText(set, text) {
   const upper = String(text || '').toUpperCase();
-  return set === 'grid' ? upper.replace(/III(?=$|[^A-Z])/g, 'Ⅲ') : upper;
+  return set === 'grid' || set === 'harman' || set === 'harmanSerif' ? upper.replace(/III(?=$|[^A-Z])/g, 'Ⅲ').replace(/(^|\s)II(?=$|[^A-Z])/g, '$1Ⅱ') : upper;
 }
 
 export function hasEdgeGlyphs(set, text) {
@@ -177,11 +294,12 @@ export function hasEdgeGlyphs(set, text) {
   return Boolean(glyphs) && Array.from(edgeGlyphText(set, text)).every((char) => Boolean(glyphs[char]));
 }
 
-function strokeDistance(prims, u, v, t) {
+function strokeDistance(prims, u, v, t0) {
   let best = Infinity;
   for (const p of prims) {
     let d;
     if (p[0] === 'L') {
+      const t = p[5] ? t0 * p[5] : t0;
       const x1 = p[1], y1 = p[2], dx = p[3] - x1, dy = p[4] - y1;
       const len = Math.hypot(dx, dy);
       if (len < 1e-9) {
@@ -205,6 +323,7 @@ function strokeDistance(prims, u, v, t) {
         }
       }
     } else {
+      const t = t0;
       const cx = p[1], cy = p[2], rx = p[3], ry = p[4], a0 = p[5], a1 = p[6];
       const px = u - cx, py = v - cy;
       let angle = Math.atan2(py / ry, px / rx) * 180 / Math.PI;

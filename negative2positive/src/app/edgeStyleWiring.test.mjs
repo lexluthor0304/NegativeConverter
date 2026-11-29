@@ -26,7 +26,7 @@ const state = {
 const context = vm.createContext({
   state, currentLang: 'en', DEFAULT_SPROCKET_EDGE_MARKINGS, normalizeSprocketEdgeMarkings,
   frameNumberFor: () => null, Math, Number, String, Object,
-  ...Object.fromEntries(['EDGE_STYLE_AUTO', 'EDGE_STYLE_CUSTOM', 'EDGE_STYLE_COLORS', 'applyEdgeMarkingStyle', 'edgeMarkingStyle', 'resolveAutoEdgeStyle'].map((name) => [name, styles[name]]))
+  ...Object.fromEntries(['EDGE_STYLE_AUTO', 'EDGE_STYLE_CUSTOM', 'EDGE_STYLE_COLORS', 'applyEdgeMarkingStyle', 'edgeMarkingStyle', 'edgeStyleDx', 'resolveAutoEdgeStyle'].map((name) => [name, styles[name]]))
 });
 vm.runInContext([
   'rgbaToHex', 'createSprocketEdgeSettings', 'autoEdgeResolution', 'resolveAutoEdgeMarkings',
@@ -102,6 +102,16 @@ state.rollMetadata = { stock: 'Fomapan 400' };
 edge = getSprocketFrameComposeOptions(state, 0, auto).edgeMarkings;
 assert.equal(edge.style, 'fomapan');
 assert.equal(edge.text, 'FOMAPAN 400');
+// Each Delta stock draws its own DX number.
+for (const [stock, dx] of [['Ilford Delta 100 Professional', [109, 15]], ['Ilford Delta 400', [109, 8]], ['Ilford Delta 3200', [108, 10]]]) {
+  state.rollMetadata = { stock };
+  edge = getSprocketFrameComposeOptions(state, 0, auto).edgeMarkings;
+  assert.equal(edge.style, 'ilfordDelta');
+  assert.deepEqual([edge.dx1, edge.dx2], dx, stock);
+}
+// Picking another stock in the text field brings its DX number while the
+// DX fields still hold the previous stock's; a DX typed by hand stays.
+assert.match(source, /const before = edgeStyleDx\(style, previous\.text\), after = edgeStyleDx\(style, state\.sprocketEdge\.text\);/);
 state.rollMetadata = { stock: 'Lomography 400' };
 edge = getSprocketFrameComposeOptions(state, 0, auto).edgeMarkings;
 assert.equal(edge.style, 'custom', 'a brand without a style draws as before');
