@@ -4,8 +4,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
-  changesTheApp, classifyCommit, globToRegExp, readCommits, relevantChanges, whatsNew,
+  changesTheApp, classifyCommit, globToRegExp, newsOf, readCommits, relevantChanges, whatsNew,
 } from './store_changes.mjs';
+import { REWRITES } from './store_changes.rewrites.mjs';
 
 // Which changes make a new iOS version.
 assert.ok(globToRegExp('negative2positive/**/*.test.mjs').test('negative2positive/src/app/main.test.mjs'));
@@ -132,6 +133,25 @@ try {
   assert.equal(whatsNew(commits), '- Keyboard users no longer stop on hidden file pickers.');
 } finally {
   rmSync(repo, { recursive: true, force: true });
+}
+
+// A rewrite replaces a commit's own lines by its full hash; other commits keep theirs.
+{
+  const squash = { hash: 'a'.repeat(40), subject: 'Film border: more brands (#1)', body: 'Whats-New: first try\nWhats-New: first try, corrected', files: ['negative2positive/src/app/main.js'] };
+  const other = { hash: 'b'.repeat(40), subject: 'fix: b', body: 'Whats-New: faster export', files: ['negative2positive/src/app/main.js'] };
+  const rewrites = { ['a'.repeat(40)]: ['one account of the change'] };
+  assert.equal(whatsNew([squash, other], 3500, rewrites), '- One account of the change\n- Faster export');
+  assert.equal(whatsNew([squash, other], 3500, {}), '- First try\n- First try, corrected\n- Faster export');
+  assert.equal(whatsNew([squash], 3500, { ['a'.repeat(40)]: [] }), '');
+  assert.equal(newsOf(squash, rewrites).reason, 'rewritten in store_changes.rewrites.mjs');
+  assert.equal(whatsNew([{ ...squash, hash: 'a'.repeat(8) }], 3500, rewrites), '- First try\n- First try, corrected');
+}
+// The shipped table: full hashes, customer sentences, none about how the app is made.
+for (const [hash, lines] of Object.entries(REWRITES)) {
+  assert.match(hash, /^[0-9a-f]{40}$/, hash);
+  for (const line of lines) {
+    assert.ok(line.length > 10 && line.length < 400 && !/#\d+|\b(?:CI|tests?|docs?)\b/.test(line), line);
+  }
 }
 
 console.log("App paths and the store What's New passed");

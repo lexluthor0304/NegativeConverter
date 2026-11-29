@@ -110,6 +110,14 @@ both). The provisioning profile is the same file as the local, gitignored
   never docs, CI or test changes, a commit's own `Whats-New:` lines first, at
   most 3500 characters, "Bug fixes and improvements." when nothing is news;
   en-US only, the store's one locale.
+- A merge whose message carried the wrong lines (a squash that collected
+  every step of its branch) is corrected afterwards in
+  `.github/scripts/store_changes.rewrites.mjs`: the lines listed there for
+  the commit's full hash go out instead, in both stores. The Mac lane builds
+  a tag, so its notes step takes the generator and that table from
+  `origin/main`. Changing `mas-publish.yml` is a push that would cut a
+  desktop release of the same app: merge such a change with `[skip ci]` in
+  the squash subject.
 
 ## ストア画像
 
