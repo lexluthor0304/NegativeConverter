@@ -159,6 +159,64 @@ scan of the 14 Acros II frames found shows either film edge: Tony Webster's
 2023 and 2025 rolls, Zheng's 2022 roll and Johan's 2024 roll all cut through or
 just outside the text).
 
+### Third pass: letters, strokes, DX bars (2026-11-29)
+
+Character sheets rebuilt: every word a film prints is cut out with the same
+characters of ours, aligned on the film by cross-correlation (shift printed
+on each pair), film above, ours below, six times, per letter set:
+`glyphs_grid_fujifilm_x6.png`, `glyphs_harman_x6.png`,
+`glyphs_harmanSerif_x6.png`, `glyphs_grotesk_kodak_x6.png` (Kodak: the
+Ultra Max strips DSC_8800/8798/8806, Ektar, Tri-X, E100, Elite Chrome,
+Fujifilm 200/400, Fomapan). Each sheet has a `.tsv` beside it with the shift,
+cap heights and stroke-to-cap ratio of each pair.
+
+- Fujifilm's 0 and O are rounded rectangles with a tall rectangular counter,
+  its 2, 6 and 9 have round bowls (Pro 400H "29", "30"; C200 "26"; X-TRA 400
+  "30"); the grid set draws them so. Harman keeps the square ones.
+- DX bars, compared module by module (`dx_aligned_*.png`: Vista 39-1, Delta
+  400 109-8, Delta 100 109-15, film above, ours below, 24 px a module): the
+  patterns agree bar for bar; the module does not. Fujifilm's printer sets
+  0.444-0.460 mm modules (Superia 200, X-TRA 400, Pro 400H, two Vista rolls;
+  code 13.8-14.3 mm long), Harman's 0.422-0.427 (HP5 Plus 2021 and 2026,
+  Delta 400 2015), Kodak's 0.402-0.416 (Ultra Max, Fujifilm 400 made by
+  Kodak). Drawn: 0.455, 0.424, 0.405.
+- Decoded DX numbers drawn per stock: Superia 200 39-1 (2013, frame 15, both
+  codes; the style drew the database's 24-3), Fujifilm 400 95-7 (2024, frame
+  26: Kodak Ultra Max 400's number; one roll).
+- Fujicolor's stock code where each stock prints it: C200 "200" at +2.01
+  (it was drawn at S-200's +1.75), Pro 400H at +1.61 (drawn +1.75).
+- Delta 3200's "3200": measured on the 2012 roll (Joe) that shows the whole
+  line: digit pitch 1.37 mm (ours 1.38), "DELTA" 6.49 mm (6.35), gap to the
+  speed 1.36 mm (1.32), "3200" 5.13 mm (5.20), gap to "PROFESSIONAL" 3.95 mm
+  (4.13): within 0.04 of a perforation, so nothing changed. The earlier note
+  of a 0.1-perforation difference came from the 2011 scan, which shows only
+  "…00".
+
+Stroke widths (vertical stems in mm: the film's measured on the scans, the
+median over each word's stems; ours from the style, stroke times cap height).
+Changed where the film differs by more than about 15 %:
+
+| Style | Marking | Film | Ours before | Ours after |
+|---|---|---|---|---|
+| fujiColor | stock code, "FUJI" | 0.13-0.16 (Pro 400H, C200, X-TRA 400) | 0.14 | 0.16 |
+| fujiColor | top "nA" | 0.26 (Pro 400H, C200) | 0.30 | 0.24 |
+| fujiColor | numbers | 0.37-0.47 | 0.36 | unchanged (within 15 % of the mean) |
+| agfaVista | "200N", codes | 0.17-0.22 (2015) | 0.15 | 0.19 |
+| agfaVista | DX-edge number | 0.48-0.58 (2015) | 0.37 | 0.48 |
+| agfaApx | numbers | 0.37 (2025, "27", "28") | 0.26 | 0.36 |
+| cineStill | DX-edge number | 0.53 (800T 2025, "8") | 0.40 | 0.51 |
+| cineStill | name | 0.21 (800T, 400D) | 0.22 | unchanged |
+| ilfordDelta | text | 0.22-0.26 (2012, 2017) | 0.21 | unchanged |
+| kodakColor | "KODAK" / "GC 400" / number | 0.32 / 0.25 / 0.32 (DSC_8798) | 0.28 | unchanged (within 12 %) |
+| fujifilmUs | "FUJI 200" / "200" | 0.26 / 0.21 (2026) | 0.20 | unchanged |
+| kodakSlide (Elite Chrome) | number / text | 0.47 / 0.37 | 0.28 | not changed: one cross-processed, soft roll; E100's scans too blurred to measure |
+
+Not settled: stroke widths on the soft or cut scans (HP5 Plus, Kentmere,
+Acros II, Fomapan, Vision3, the bottom rebates of the Kodak and Delta scans,
+where the bars run into the numbers); Kodak's text sits about 0.15 mm closer
+to the film edge than its number on one Ultra Max frame (DSC_8798: text
+0.24-1.49 mm, number 0.41-1.57), not seen on a second roll, not changed.
+
 ### What each style rests on
 
 Measured means read off the reference images in perforation units (pitch
