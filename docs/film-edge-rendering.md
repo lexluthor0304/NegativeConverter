@@ -589,9 +589,21 @@ re-checked on the images here.
   shoegazer's) is not drawn: Karen Francisco's roll prints "FUJI RVP50" after
   20 and 21, Billy Atmowidjaja's "FUJI RVP…" after 36, so it follows no parity,
   and no image shows its digits.
-- Elite Chrome's numbers sit 0.12 of a pitch past a hole on the EBX roll,
-  Ektachrome's drawn 0.35: one roll, not changed. The small manufacturing dots
-  in "KO.DAK" are not drawn (as for Kodak colour negative).
+- Elite Chrome's number phase is the roll's, not the style's: the top number
+  sits 0.12 (EBX, Marcus Butler 2010), 0.43 (EBX, Josh Chen 2012), about 0.46
+  (EB-3, Red Kiwi 2012), about 0.62 (EBX, hodachrome 2012) and 0.81 (EB-3, Ben
+  Joyce 2018) of a pitch past a hole (the last three on bright skies, read on
+  the rectified strips by eye). The drawn 0.35 (Ektachrome E100) lies inside
+  that spread, so the quarter perforation by which
+  `kodakSlide_EBX_vs_EBX_MarcusButler2010` sits later than the film is that
+  roll; not changed. The small manufacturing dots in "KO.DAK" are not drawn
+  (as for Kodak colour negative).
+- Kodak Pro Image 100 ("KODAK PRO 100": yorgolee 2020, Horror-Safe9312 2026)
+  and T-Max P3200 ("KODAK P3200TMZ": chrodo7 2022, danasiaraven 2013) are
+  stocks of kodakColor and kodakBw, the wordings read on the images; no
+  comparison image yet (the 2026 Pro Image photograph did not rectify: its
+  top row of holes was not found), and Pro Image's DX number is not decoded,
+  so it draws the style's 95-7 like the other Kodak colour stocks.
 - Ortho Plus's place rests on one roll measured (two strips); Strindberg's
   2026 roll is bent across the film and agrees on the wording and the
   name-to-code gap only.
