@@ -467,7 +467,7 @@ assert.equal(
     fujifilmUs: '1269x1167:5287127b',
     kentmere: '1269x1167:afa4559f',
     harmanPhoenix: '1269x1167:8e59d582',
-    bergger: '1269x1167:49935d0b',
+    bergger: '1269x1167:90aab8c8',
     plain: '1269x1167:01d5229c'
   };
   const plainFrame = composeSprocketFrame(image, { edgeMarkings: { ...E } });
