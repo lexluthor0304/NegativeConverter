@@ -694,6 +694,41 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     ])
   }),
   Object.freeze({
+    id: 'luckyShd',
+    labelKey: 'filmEdgeStyleLuckyShd',
+    brand: 'LUCKY',
+    filmKind: 'bw',
+    // Lucky SHD 100 (China Lucky Film): "LUCKY SHD100 NEW" every frame on one
+    // edge; on the other the number and, 3.8 perforations on, "nA" with no
+    // wedge or arrow; no DX code. Flickr 6793842861 (Syahri Ahmad 2012) and
+    // 5330871541 (zen 2011), both rectified from their holes; 3592406956
+    // (Malik Yasin 2009, numbers only). Small images (12-18 px/mm): heights
+    // are good to about 0.15 mm.
+    text: 'LUCKY SHD100 NEW',
+    stocks: ['LUCKY SHD100 NEW'],
+    alternates: {},
+    letteringColor: '#ffffff',
+    inkDensity: 1,
+    dx: [0, 0],
+    dxEnabled: false,
+    // The numbers 0.63 (2012) and 0.56 (2011) of a pitch past a hole (0.83 on
+    // the 2009 roll).
+    anchorPerf: 1.6,
+    dxGeometry: { moduleMm: 0.405, rowMm: 1.08 },
+    elements: Object.freeze([
+      // The name 1.76 perforations after the number on the 2012 roll and 0.6
+      // on the 2011 one (the place is the roll's; the newer roll's is drawn),
+      // 18.2 mm long, a plain bold sans, about 0.6-1.95 mm from the edge.
+      { kind: 'text', edge: 'top', at: 1.76, from: [0.6, 1.95], glyphs: 'grotesk', stroke: 0.2, letterWidth: 0.86, digitWidth: 0.78, tracking: 0.14, wordSpace: 0.55 },
+      // Numbers 0.63-1.97 mm, the 9 1.08 mm wide (2009 scan, 47 px/mm), just
+      // clear of the holes; 0.50-1.97 on the 2011 roll.
+      { kind: 'number', edge: 'bottom', at: 0, from: [0.58, 1.95], glyphs: 'grotesk', stroke: 0.2, digitWidth: 0.8, tracking: 0.1 },
+      // "nA" 3.76 (2012) and 3.80 (2011) perforations after the number (3.55
+      // on the 2009 roll), a little smaller: 0.63-1.83, 0.83-1.97, 0.78-1.9.
+      { kind: 'halfNumber', edge: 'bottom', at: 3.78, from: [0.72, 1.92], glyphs: 'grotesk', stroke: 0.2, digitWidth: 0.8, tracking: 0.1 }
+    ])
+  }),
+  Object.freeze({
     id: 'fujiAcros',
     labelKey: 'filmEdgeStyleFujiAcros',
     brand: 'FUJI',
@@ -982,7 +1017,7 @@ const STYLE_BY_ID = new Map(EDGE_MARKING_STYLES.map((style) => [style.id, style]
 // Every id a setting may hold.
 export const EDGE_STYLE_IDS = Object.freeze([EDGE_STYLE_AUTO, ...EDGE_MARKING_STYLES.map((style) => style.id), EDGE_STYLE_CUSTOM]);
 // The ids the dropdown lists, in order.
-export const EDGE_STYLE_MENU = Object.freeze([EDGE_STYLE_AUTO, 'kodakColor', 'kodakBw', 'kodakSlide', 'ilford', 'ilfordDelta', 'kentmere', 'agfaApx', 'agfaVista', 'rolleiRpx', 'rolleiRetro', 'bergger', 'fomapan', 'fujiColor', 'fujifilmUs', 'fujiSlide', 'fujiAcros', 'kodakVision3', 'cineStill', 'harmanPhoenix', EDGE_STYLE_PLAIN, EDGE_STYLE_CUSTOM]);
+export const EDGE_STYLE_MENU = Object.freeze([EDGE_STYLE_AUTO, 'kodakColor', 'kodakBw', 'kodakSlide', 'ilford', 'ilfordDelta', 'kentmere', 'agfaApx', 'agfaVista', 'rolleiRpx', 'rolleiRetro', 'bergger', 'fomapan', 'luckyShd', 'fujiColor', 'fujifilmUs', 'fujiSlide', 'fujiAcros', 'kodakVision3', 'cineStill', 'harmanPhoenix', EDGE_STYLE_PLAIN, EDGE_STYLE_CUSTOM]);
 export const EDGE_STYLE_LABEL_KEYS = Object.freeze({
   [EDGE_STYLE_AUTO]: 'filmEdgeStyleAuto',
   [EDGE_STYLE_CUSTOM]: 'filmEdgeStyleCustom',
@@ -1068,6 +1103,7 @@ const KNOWN_EDGE_PRINTS = [
   { words: ['VISION3 250D', 'VISION 3 250D', '5207'], text: 'EN 18 1402' },
   { words: ['VISION3 50D', 'VISION 3 50D', '5203'], text: 'ER 04 8812' },
   { words: ['BERGGER PANCRO', 'PANCRO 400', 'PANCRO400'], text: 'BERGGER Pancro400' },
+  { words: ['SHD 100', 'SHD100'], text: 'LUCKY SHD100 NEW' },
   { words: ['FOMAPAN 100'], text: 'FOMAPAN 100' },
   { words: ['FOMAPAN 200'], text: 'FOMAPAN 200' },
   { words: ['FOMAPAN 400', 'ACTION 400'], text: 'FOMAPAN 400' }
@@ -1091,6 +1127,8 @@ const STYLE_RULES = [
   { id: 'rolleiRpx', words: ['RPX 100', 'RPX 400', 'RPX100', 'RPX400'], not: [] },
   { id: 'bergger', words: ['BERGGER', 'PANCRO 400', 'PANCRO400'], not: [] },
   { id: 'fomapan', words: ['FOMAPAN', 'FOMA '], not: ['RETROPAN', 'ORTHO'] },
+  // Lucky SHD 100 only: SHD 400 prints another layout (numbers on both edges, one roll).
+  { id: 'luckyShd', words: ['SHD 100', 'SHD100'], not: [] },
   { id: 'fujifilmUs', words: ['FUJIFILM 200', 'FUJIFILM 400', 'FUJI 200', 'FUJI 400'], not: ['400H', 'PRO 400', 'SUPERIA', 'X-TRA', 'XTRA', 'NATURA', 'PRESS'] },
   { id: 'fujiAcros', words: ['ACROS II', 'ACROS 2', 'ACROSII'], not: [] },
   { id: 'fujiSlide', words: ['FUJICHROME', 'VELVIA', 'PROVIA', 'ASTIA', 'SENSIA', 'RDP', 'RVP', 'RXP'], not: [] }
