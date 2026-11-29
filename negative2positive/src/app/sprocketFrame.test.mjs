@@ -703,4 +703,168 @@ assert.equal(
   assert.deepEqual(Array.from(turned.data.slice(at, at + 4)), topLeft, 'turned clockwise');
 }
 
+// The neighbouring frames: the film runs on past the picture by the gap
+// between two frames and a sliver of the photo before and after.
+{
+  const { NEIGHBOUR_FRAME_GAP_MM, NEIGHBOUR_FRAME_SLIVER_MM, neighbourFrameEdges, styledFrameSlots, composeSprocketFrameAsync } = await import('./sprocketFrame.js');
+  const { applyEdgeMarkingStyle, edgeMarkingStyle } = await import('./edgeMarkingStyles.js');
+  const fnv = (data) => { let h = 2166136261; for (let i = 0; i < data.length; i++) h = Math.imul(h ^ data[i], 16777619); return (h >>> 0).toString(16).padStart(8, '0'); };
+  const E = DEFAULT_SPROCKET_EDGE_MARKINGS;
+  const NEIGHBOUR_PINS = { custom: '948x700:69159f85', kodak: '948x700:e349dca7', portrait: '700x948:5f51e7e1' };
+  const picture = (seed, w, h) => {
+    const d = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      d[i] = (x * 5 + y * 3 + seed * 41) & 255; d[i + 1] = (x * 2 + y * 7 + seed * 13) & 255; d[i + 2] = (x + y + seed * 90) & 255; d[i + 3] = 255;
+    }
+    return new ImageData(d, w, h);
+  };
+  const pixel = (image, x, y) => Array.from(image.data.slice((y * image.width + x) * 4, (y * image.width + x) * 4 + 4));
+  const rotateCw = (image) => {
+    const out = new Uint8ClampedArray(image.data.length);
+    for (let y = 0; y < image.height; y++) for (let x = 0; x < image.width; x++) out.set(image.data.subarray((y * image.width + x) * 4, (y * image.width + x) * 4 + 4), (x * image.height + image.height - 1 - y) * 4);
+    return new ImageData(out, image.height, image.width);
+  };
+  // 20 px per mm: the picture 36 x 24 mm.
+  const H = 480, W = 720;
+  const main = picture(1, W, H), before = picture(2, W, H), after = picture(3, W, H);
+  const on = { ...E, neighbourFrames: true };
+  const plain = getSprocketFrameMetrics(W, H, { edgeMarkings: E });
+  const m = getSprocketFrameMetrics(W, H, { edgeMarkings: on });
+  assert.equal(normalizeSprocketEdgeMarkings({}).neighbourFrames, false, 'off unless asked for');
+  assert.equal(plain.neighbourGap, 0);
+  assert.equal(plain.outputWidth, getSprocketFrameMetrics(W, H).outputWidth, 'off: the frame as before');
+  // Geometry: the film between two pictures as strips show it (1.7 mm), then the sliver.
+  assert.equal(NEIGHBOUR_FRAME_GAP_MM, 1.7);
+  assert.equal(m.neighbourGap, Math.round(NEIGHBOUR_FRAME_GAP_MM * m.imagePxPerMmX));
+  assert.ok(Math.abs(m.neighbourGap / m.imagePxPerMmX - 1.7) < 0.05, `a 1.7 mm gap (${m.neighbourGap} px)`);
+  assert.equal(m.neighbourWidth, Math.round(NEIGHBOUR_FRAME_SLIVER_MM * m.imagePxPerMmX));
+  assert.equal(m.sideMargin, m.neighbourGap + m.neighbourWidth);
+  assert.equal(m.outputWidth, W + 2 * (m.neighbourGap + m.neighbourWidth), 'equal slivers on both sides');
+  assert.equal(m.outputHeight, plain.outputHeight, 'the film is as wide as before');
+  assert.equal(m.pitch, plain.pitch);
+  const options = { edgeMarkings: on, neighbourFrames: { previous: before, next: after } };
+  const framed = composeSprocketFrame(main, options);
+  assert.equal(framed.width, m.outputWidth);
+  assertPhotoRegionMatchesSource(framed, m, main);
+  // Each sliver is its neighbour's own pixels, at the same scale and on the
+  // same frame line: the end of the photo before, the start of the photo after.
+  const leftOfNext = m.sideMargin + W + m.neighbourGap;
+  for (let y = 0; y < H; y += 7) {
+    for (let x = 0; x < m.neighbourWidth; x++) {
+      assert.deepEqual(pixel(framed, x, m.bandHeight + y), pixel(before, W - m.neighbourWidth + x, y), `previous ${x},${y}`);
+      assert.deepEqual(pixel(framed, leftOfNext + x, m.bandHeight + y), pixel(after, x, y), `next ${x},${y}`);
+    }
+  }
+  // Between them, film: the same film as a frame without neighbours.
+  const bare = composeSprocketFrame(main, { edgeMarkings: on });
+  for (let y = 0; y < m.outputHeight; y += 5) {
+    for (const x of [m.neighbourWidth, m.sideMargin - 1, leftOfNext - 1, m.sideMargin + W]) assert.deepEqual(pixel(framed, x, y), pixel(bare, x, y), `gap ${x},${y}`);
+    for (const x of [0, 3, m.outputWidth - 1]) {
+      if (y >= m.bandHeight && y < m.bandHeight + H) continue;
+      assert.deepEqual(pixel(framed, x, y), pixel(bare, x, y), `band ${x},${y}`);
+    }
+  }
+  // A side without a neighbour (the first or last photo, one that failed) is film.
+  const firstOfRoll = composeSprocketFrame(main, { edgeMarkings: on, neighbourFrames: { previous: null, next: after } });
+  for (let y = m.bandHeight; y < m.bandHeight + H; y += 9) for (let x = 0; x < m.sideMargin; x += 3) assert.deepEqual(pixel(firstOfRoll, x, y), pixel(bare, x, y), `no previous ${x},${y}`);
+  assert.deepEqual(pixel(firstOfRoll, leftOfNext, m.bandHeight), pixel(after, 0, 0));
+  // The switch off: whatever neighbours are passed, the frame is the one before.
+  assert.equal(fnv(composeSprocketFrame(main, { edgeMarkings: E, neighbourFrames: { previous: before, next: after } }).data), fnv(composeSprocketFrame(main, { edgeMarkings: E }).data));
+  // The perforations keep their pitch over the whole width, past the joins.
+  const holeRow = m.topY + Math.floor(m.holeHeight / 2), lefts = [];
+  for (let x = 1; x < framed.width; x++) if (framed.data[(holeRow * framed.width + x) * 4] > 200 && framed.data[(holeRow * framed.width + x - 1) * 4] <= 200) lefts.push(x);
+  assert.ok(lefts.length >= 9, `holes across the frame (${lefts.length})`);
+  for (let i = 1; i < lefts.length; i++) assert.ok(Math.abs(lefts[i] - lefts[i - 1] - m.pitch) <= 1, `hole ${i} keeps the pitch`);
+  assert.ok(lefts[0] < m.neighbourWidth && lefts[lefts.length - 1] > leftOfNext, 'holes beside the neighbours too');
+  // The neighbours' frame numbers: one frame on and one back, eight perforations away.
+  const kodak = { ...applyEdgeMarkingStyle(E, 'kodakColor'), frameNumber: 18, neighbourFrames: true };
+  const km = getSprocketFrameMetrics(W, H, { edgeMarkings: kodak });
+  const slots = styledFrameSlots(km, normalizeSprocketEdgeMarkings(kodak), edgeMarkingStyle('kodakColor'));
+  const own = slots.find((slot) => slot.number === 18);
+  assert.equal(slots.find((slot) => slot.number === 19).x - own.x, 8 * km.pitch);
+  assert.equal(own.x - slots.find((slot) => slot.number === 17).x, 8 * km.pitch);
+  const kodakFramed = composeSprocketFrame(main, { edgeMarkings: kodak, neighbourFrames: { previous: before, next: after } });
+  // Where the markings fall: the same places as on a strip of the three
+  // frames numbered 17, 18 and 19 (the film base differs, the print does not).
+  const { composeFilmStrip } = await import('./sprocketFrame.js');
+  const inkMask = (frame, blank, left, width) => {
+    const mask = [];
+    for (let y = 0; y < frame.height; y++) for (let x = left; x < left + width; x++) {
+      const i = (y * frame.width + x) * 4;
+      mask.push(Math.abs(frame.data[i] - blank.data[i]) + Math.abs(frame.data[i + 1] - blank.data[i + 1]) > 24 ? 1 : 0);
+    }
+    return mask;
+  };
+  const unmarked = { ...kodak, textEnabled: false, frameNumberEnabled: false, dxEnabled: false };
+  const single = inkMask(kodakFramed, composeSprocketFrame(main, { edgeMarkings: unmarked, neighbourFrames: { previous: before, next: after } }), 0, km.outputWidth);
+  const three = (edge) => composeFilmStrip([17, 18, 19].map((number, i) => ({ imageData: [before, main, after][i], number })), { edgeMarkings: edge, windowHeight: H });
+  const strip = three(kodak);
+  const middle = strip.windows[1].x - km.sideMargin;
+  const stripMask = inkMask(strip, three(unmarked), middle, km.outputWidth);
+  let agree = 0, inked = 0;
+  for (let i = 0; i < single.length; i++) { if (single[i] || stripMask[i]) inked++; if (single[i] && stripMask[i]) agree++; }
+  assert.ok(inked > 2000 && agree / inked > 0.97, `the print of frames 17-19 where a strip has it (${agree}/${inked})`);
+  const rightBand = (frame) => { const rows = []; for (let y = 0; y < km.outputHeight; y++) { if (y >= km.bandHeight && y < km.bandHeight + H) continue; rows.push(...frame.data.subarray((y * frame.width + leftOfNext) * 4, (y * frame.width + frame.width) * 4)); } return fnv(rows); };
+  assert.notEqual(rightBand(kodakFramed), rightBand(composeSprocketFrame(main, { edgeMarkings: { ...kodak, frameNumber: 28 }, neighbourFrames: { previous: before, next: after } })), 'the film beside the next frame follows the numbers');
+  // A portrait neighbour lies in the gate turned a quarter clockwise, as on a strip.
+  const tall = picture(4, H, W);
+  const withTall = composeSprocketFrame(main, { edgeMarkings: on, neighbourFrames: { previous: before, next: tall } });
+  const tallTurned = rotateCw(tall);
+  for (let y = 0; y < H; y += 11) for (let x = 0; x < m.neighbourWidth; x += 2) assert.deepEqual(pixel(withTall, leftOfNext + x, m.bandHeight + y), pixel(tallTurned, x, y), `portrait next ${x},${y}`);
+  // A portrait photo: the film runs up it, its neighbours below (before) and above (after).
+  const upright = picture(5, H, W);
+  const pm = getSprocketFrameMetrics(W, H, { edgeMarkings: on });
+  const portraitFramed = composeSprocketFrame(upright, { edgeMarkings: on, neighbourFrames: { previous: before, next: tall } });
+  assert.equal(portraitFramed.width, pm.outputHeight);
+  assert.equal(portraitFramed.height, pm.outputWidth);
+  for (let y = 0; y < W; y += 13) for (let x = 0; x < H; x += 13) assert.deepEqual(pixel(portraitFramed, pm.bandHeight + x, pm.sideMargin + y), pixel(upright, x, y));
+  // Below: the landscape photo before, turned a quarter clockwise like a
+  // strip's, its end nearest the gap; above: the portrait photo after, upright.
+  const beforeTurned = rotateCw(before);
+  const belowTop = pm.sideMargin + W + pm.neighbourGap;
+  for (let y = 0; y < pm.neighbourWidth; y += 2) for (let x = 0; x < H; x += 9) {
+    assert.deepEqual(pixel(portraitFramed, pm.bandHeight + x, belowTop + y), pixel(beforeTurned, x, y), `portrait photo, previous ${x},${y}`);
+    assert.deepEqual(pixel(portraitFramed, pm.bandHeight + x, pm.neighbourWidth - 1 - y), pixel(tall, x, W - 1 - y), `portrait photo, next ${x},${y}`);
+  }
+  // What neighbourFrameEdges keeps of a photo frames it as the whole photo does.
+  const square = picture(6, 600, 600);
+  for (const [photo, label] of [[main, 'landscape'], [upright, 'portrait']]) {
+    for (const [a, b] of [[before, after], [tall, square], [square, before]]) {
+      const whole = composeSprocketFrame(photo, { edgeMarkings: on, neighbourFrames: { previous: a, next: b } });
+      const edges = composeSprocketFrame(photo, { edgeMarkings: on, neighbourFrames: { previous: neighbourFrameEdges(a), next: neighbourFrameEdges(b) } });
+      assert.equal(fnv(edges.data), fnv(whole.data), `${label} photo, ${a.width}x${a.height} / ${b.width}x${b.height}: the edges are enough`);
+    }
+  }
+  const kept = neighbourFrameEdges(before);
+  assert.equal(kept.parts.length, 2);
+  assert.ok(kept.parts.every((part) => part.imageData.height === H && part.imageData.width < W / 5), 'only the two ends of the long side');
+  // A neighbour twice the size is reduced by area: each pixel the mean of four.
+  const big = picture(7, 2 * W, 2 * H);
+  const reduced = composeSprocketFrame(main, { edgeMarkings: on, neighbourFrames: { previous: null, next: big } });
+  for (const [x, y] of [[0, 0], [5, 17], [m.neighbourWidth - 1, H - 1]]) {
+    const mean = [0, 1, 2, 3].map((c) => (pixel(big, 2 * x, 2 * y)[c] + pixel(big, 2 * x + 1, 2 * y)[c] + pixel(big, 2 * x, 2 * y + 1)[c] + pixel(big, 2 * x + 1, 2 * y + 1)[c]) / 4);
+    pixel(reduced, leftOfNext + x, m.bandHeight + y).forEach((v, c) => assert.ok(Math.abs(v - mean[c]) <= 0.5, `area mean ${x},${y}`));
+  }
+  // The background keeps the neighbours and leaves the photo's hole clear.
+  const background = composeSprocketFrameBackground(main, options);
+  assert.deepEqual(pixel(background, 0, m.bandHeight), pixel(before, W - m.neighbourWidth, 0));
+  assert.deepEqual(pixel(background, m.sideMargin, m.bandHeight), [0, 0, 0, 0]);
+  // Overexposed perforations take the neighbours' light beside them, never touching a picture.
+  const glow = { ...on, overexposedSprockets: true };
+  const glowing = composeSprocketFrame(main, { edgeMarkings: glow, neighbourFrames: { previous: before, next: after } });
+  assertPhotoRegionMatchesSource(glowing, m, main);
+  assert.deepEqual(pixel(glowing, 2, m.bandHeight + 5), pixel(before, W - m.neighbourWidth + 2, 5));
+  const glowBand = (frame) => fnv(frame.data.subarray(0, m.bandHeight * frame.width * 4));
+  assert.notEqual(glowBand(glowing), glowBand(composeSprocketFrame(main, { edgeMarkings: glow })), 'the smear reads the neighbours');
+  // Sliced as the export composes it, the same frame; pinned.
+  let pauses = 0;
+  const sliced = await composeSprocketFrameAsync(main, { edgeMarkings: kodak, neighbourFrames: { previous: before, next: after } }, { budgetMs: 0, pause: () => { pauses++; return Promise.resolve(); } });
+  assert.equal(fnv(sliced.data), fnv(kodakFramed.data), 'sliced and whole agree');
+  assert.ok(pauses > 10);
+  assert.equal(`${framed.width}x${framed.height}:${fnv(framed.data)}`, NEIGHBOUR_PINS.custom, 'custom border with neighbours pinned');
+  assert.equal(`${kodakFramed.width}x${kodakFramed.height}:${fnv(kodakFramed.data)}`, NEIGHBOUR_PINS.kodak, 'kodak border with neighbours pinned');
+  assert.equal(`${portraitFramed.width}x${portraitFramed.height}:${fnv(portraitFramed.data)}`, NEIGHBOUR_PINS.portrait, 'portrait photo with neighbours pinned');
+}
+
 console.log('sprocketFrame.test.mjs passed');

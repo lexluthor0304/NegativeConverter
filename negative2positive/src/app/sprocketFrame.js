@@ -45,8 +45,19 @@ export const DEFAULT_SPROCKET_EDGE_MARKINGS = Object.freeze({
   letteringColor: '#c47a00',
   overexposureColor: '#ed9c00',
   // A setting without a style is drawn as it always was.
-  style: 'custom'
+  style: 'custom',
+  // The film running on past the picture to a sliver of the photo before
+  // and of the photo after (NEIGHBOUR_FRAME_SLIVER_MM).
+  neighbourFrames: false
 });
+
+// With the neighbouring frames: the film between two pictures, as strips
+// show it (1.4-2.05 mm, median 1.7, on eleven gaps of eight rectified rolls:
+// the cameras expose a little more than 36 mm of the 38 mm pitch), and how
+// much of each neighbour shows beyond it, the strip a scan of a cut negative
+// shows when it is taken a little wide (3 mm on DSC_8798, before the holder).
+export const NEIGHBOUR_FRAME_GAP_MM = 1.7;
+export const NEIGHBOUR_FRAME_SLIVER_MM = 4;
 
 const FONT_STYLE_OPTIONS = new Set(['edgePixel', 'monoBold', 'mono', 'sansBold', 'serif']);
 
@@ -160,7 +171,8 @@ export function normalizeSprocketEdgeMarkings(options = {}) {
     holeColor: sanitizeColor(source.holeColor ?? defaults.holeColor, DEFAULT_HOLE_COLOR),
     letteringColor: sanitizeColor(source.letteringColor ?? defaults.letteringColor, DEFAULT_MARKING_COLOR),
     overexposureColor: sanitizeColor(source.overexposureColor ?? defaults.overexposureColor, DEFAULT_OVEREXPOSURE_COLOR),
-    style: normalizeEdgeStyleId(source.style ?? defaults.style)
+    style: normalizeEdgeStyleId(source.style ?? defaults.style),
+    neighbourFrames: Boolean(source.neighbourFrames)
   };
 }
 
@@ -186,7 +198,7 @@ export function getSprocketFrameMetrics(width, height, options = {}) {
   const imagePxPerMmX = sy / spec.stillFrameHeightMm;
   const filmEdgeBandMm = (spec.filmWidthMm - spec.stillFrameHeightMm) / 2;
   const physicalBandHeight = Math.round(sy * filmEdgeBandMm / spec.stillFrameHeightMm);
-  const sideMargin = clamp(
+  const filmSideMargin = clamp(
     Math.round(imagePxPerMmX * 1.0),
     8,
     Math.max(8, Math.round(shortSide * 0.08))
@@ -207,12 +219,17 @@ export function getSprocketFrameMetrics(width, height, options = {}) {
     Math.max(10, bandHeight - edgeGap * 2)
   );
   const holeRadius = Math.max(1, filmEdgePxPerMmY * 0.32);
+  const pitch = Math.max(holeWidth + edgeGap * 2, Math.round(spec.perforationPitchMm * imagePxPerMmX));
+  // With the neighbouring frames the film runs on past the picture: the
+  // film between two frames and then a sliver of each neighbour.
+  const neighbourGap = edge.neighbourFrames ? Math.max(1, Math.round(NEIGHBOUR_FRAME_GAP_MM * imagePxPerMmX)) : 0;
+  const neighbourWidth = edge.neighbourFrames ? Math.max(1, Math.round(NEIGHBOUR_FRAME_SLIVER_MM * imagePxPerMmX)) : 0;
+  const sideMargin = edge.neighbourFrames ? neighbourGap + neighbourWidth : filmSideMargin;
   const outputWidth = sourceWidth + sideMargin * 2;
   const outputHeight = sourceHeight + bandHeight * 2;
   const edgeTextPixelSize = Math.max(7, filmEdgePxPerMmY * 1.35);
   const frameNumberPixelSize = Math.max(7, filmEdgePxPerMmY * 1.65);
   const edgeTextHeight = Math.ceil(frameNumberPixelSize);
-  const pitch = Math.max(holeWidth + edgeGap * 2, Math.round(spec.perforationPitchMm * imagePxPerMmX));
   const perforationsPerFrame = spec.perforationsPerStillFrame;
   const span = (perforationsPerFrame - 1) * pitch + holeWidth;
   const firstHoleOffsetPx = Math.round(edge.firstHoleOffsetMm * imagePxPerMmX);
@@ -249,6 +266,8 @@ export function getSprocketFrameMetrics(width, height, options = {}) {
     outputWidth,
     outputHeight,
     sideMargin,
+    neighbourGap,
+    neighbourWidth,
     bandHeight,
     bottomBandTop,
     holeWidth,
@@ -1144,6 +1163,8 @@ function* paintSprocketTextureSmearSteps(data, metrics, sourceImageData, strengt
     const rectTop = Math.max(bandClip.top, Math.round(top - spread));
     const rectRight = Math.min(metrics.outputWidth, Math.round(left + metrics.holeWidth + spread));
     const rectBottom = Math.min(bandClip.bottom, Math.round(top + metrics.holeHeight + spread));
+    // A hole beside none of the picture's columns takes nothing from it.
+    if (rectRight <= metrics.sideMargin || rectLeft >= metrics.sideMargin + metrics.sourceWidth) continue;
 
     for (let y = rectTop; y < rectBottom; y++) {
       for (let x = rectLeft; x < rectRight; x++) {
@@ -1542,6 +1563,155 @@ function paintEdgeMarkings(data, metrics, edge) {
   if (edge.frameNumberEnabled) paintFrameNumberMarker(data, metrics, edge);
 }
 
+// ---- Neighbouring frames -------------------------------------------------
+//
+// With `edgeMarkings.neighbourFrames` the frame image is wider: past the
+// picture the film runs on by the gap between two frames and a sliver of
+// each neighbour (`neighbourGap`, `neighbourWidth`), and `options.neighbourFrames`
+// ({ previous, next }) gives the photos before and after, each an ImageData
+// or the part of one that neighbourFrameEdges keeps. They are turned into the
+// gate as a strip turns its pictures (a quarter clockwise when their
+// orientation differs from the photo's), scaled to the picture's 24 mm and set
+// against the gap; a side without one is film. They are copied in with the
+// photo, after everything else, so nothing of the border touches them.
+
+function neighbourPicture(input) {
+  if (!input) return null;
+  if (Array.isArray(input.parts)) {
+    const parts = input.parts.filter((part) => part?.imageData?.data && part.imageData.width > 0 && part.imageData.height > 0);
+    return parts.length && input.width > 0 && input.height > 0 ? { width: input.width, height: input.height, parts } : null;
+  }
+  return input.data && input.width > 0 && input.height > 0
+    ? { width: input.width, height: input.height, parts: [{ imageData: input, left: 0, top: 0 }] }
+    : null;
+}
+
+/**
+ * What a neighbour needs of a photo: the two ends of its long side, as deep
+ * as a sliver reaches into it (NEIGHBOUR_FRAME_SLIVER_MM of its 24 mm short
+ * side, plus a few pixels for the resampling), all four sides of a square
+ * one. A part of `imageData` the compose reads like the whole photo:
+ * { width, height, parts: [{ imageData, left, top }] }, copies of its pixels.
+ */
+export function neighbourFrameEdges(imageData) {
+  const { width, height } = imageData;
+  const short = Math.min(width, height), long = Math.max(width, height);
+  const depth = Math.ceil(short * NEIGHBOUR_FRAME_SLIVER_MM / THIRTY_FIVE_MM_SPROCKET_SPEC.stillFrameHeightMm) + 3;
+  const crop = (left, top, w, h) => {
+    const data = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) data.set(imageData.data.subarray(((top + y) * width + left) * 4, ((top + y) * width + left + w) * 4), y * w * 4);
+    return { imageData: new ImageData(data, w, h), left, top };
+  };
+  if (depth * 2 >= long) return { width, height, parts: [crop(0, 0, width, height)] };
+  const parts = [];
+  if (width >= height) parts.push(crop(0, 0, depth, height), crop(width - depth, 0, depth, height));
+  if (height >= width) parts.push(crop(0, 0, width, depth), crop(0, height - depth, width, depth));
+  return { width, height, parts };
+}
+
+// A neighbour turned a quarter clockwise, its parts with it.
+function* rotateNeighbourPictureSteps(picture) {
+  const parts = [];
+  for (const part of picture.parts) {
+    const imageData = yield* rotateImageData90Steps(part.imageData);
+    parts.push({ imageData, left: picture.height - part.top - part.imageData.height, top: part.left });
+  }
+  return { width: picture.height, height: picture.width, parts };
+}
+
+// Source pixels and weights of each of `count` output pixels starting at
+// `start` (output pixels from the picture's edge), the picture `scale` times
+// its size: linear between the two nearest when enlarging, the area each
+// covers when reducing. At scale 1 on whole pixels each is one source pixel.
+function resampleTaps(count, start, scale, size) {
+  const taps = [];
+  for (let i = 0; i < count; i++) {
+    if (scale >= 1) {
+      const centre = clamp((start + i + 0.5) / scale - 0.5, 0, size - 1);
+      const first = Math.floor(centre), t = centre - first;
+      taps.push(t > 0 && first + 1 < size ? [first, 1 - t, first + 1, t] : [first, 1]);
+    } else {
+      const from = clamp((start + i) / scale, 0, size), to = clamp((start + i + 1) / scale, 0, size);
+      const tap = [];
+      for (let p = Math.floor(from); p < Math.ceil(to); p++) {
+        const w = Math.min(to, p + 1) - Math.max(from, p);
+        if (w > 0) tap.push(p, w / Math.max(1e-9, to - from));
+      }
+      taps.push(tap.length ? tap : [clampInt(from, 0, size - 1), 1]);
+    }
+  }
+  return taps;
+}
+
+// The visible part of one neighbour: `width` x sourceHeight pixels to go at
+// column `left` of the frame image. The picture's columns `firstColumn` on
+// (in pixels of its scaled size).
+function* resampleNeighbourSteps(picture, left, width, firstColumn, metrics) {
+  const height = metrics.sourceHeight, scale = height / picture.height;
+  const columns = resampleTaps(width, firstColumn, scale, picture.width);
+  const rows = resampleTaps(height, 0, scale, picture.height);
+  // The part that holds every column read (the edges hold all a sliver needs).
+  let lo = picture.width, hi = 0;
+  for (const tap of columns) for (let k = 0; k < tap.length; k += 2) { lo = Math.min(lo, tap[k]); hi = Math.max(hi, tap[k]); }
+  const part = picture.parts.find((p) => p.left <= lo && p.left + p.imageData.width > hi && p.top === 0 && p.imageData.height >= picture.height)
+    || picture.parts[0];
+  const src = part.imageData.data, partWidth = part.imageData.width, partHeight = part.imageData.height;
+  const out = new Uint8ClampedArray(width * height * 4);
+  const horizontal = new Float32Array(width * 4);
+  for (let y = 0; y < height; y++) {
+    horizontal.fill(0);
+    const rowTap = rows[y];
+    for (let r = 0; r < rowTap.length; r += 2) {
+      const sy = clampInt(rowTap[r] - part.top, 0, partHeight - 1), wy = rowTap[r + 1];
+      for (let x = 0; x < width; x++) {
+        const tap = columns[x];
+        for (let k = 0; k < tap.length; k += 2) {
+          const si = (sy * partWidth + clampInt(tap[k] - part.left, 0, partWidth - 1)) * 4, w = tap[k + 1] * wy;
+          horizontal[x * 4] += src[si] * w;
+          horizontal[x * 4 + 1] += src[si + 1] * w;
+          horizontal[x * 4 + 2] += src[si + 2] * w;
+          horizontal[x * 4 + 3] += src[si + 3] * w;
+        }
+      }
+    }
+    out.set(horizontal, y * width * 4);
+    if ((y & 31) === 31) yield;
+  }
+  return new ImageData(out, width, height);
+}
+
+// Each neighbour's visible pixels: [{ left, imageData }], none for a side
+// without a picture.
+function* neighbourSliversSteps(metrics, frames) {
+  const slivers = [];
+  if (!metrics.neighbourWidth || !frames) return slivers;
+  for (const side of ['previous', 'next']) {
+    let picture = neighbourPicture(frames[side]);
+    if (!picture) continue;
+    if (picture.width !== picture.height && picture.height > picture.width) picture = yield* rotateNeighbourPictureSteps(picture);
+    const scaledWidth = picture.width * metrics.sourceHeight / picture.height;
+    let left, right, firstColumn;
+    if (side === 'previous') {
+      right = metrics.sideMargin - metrics.neighbourGap;
+      left = Math.max(0, Math.round(right - scaledWidth));
+      firstColumn = left - (right - scaledWidth);
+    } else {
+      left = metrics.sideMargin + metrics.sourceWidth + metrics.neighbourGap;
+      right = Math.min(metrics.outputWidth, Math.round(left + scaledWidth));
+      firstColumn = 0;
+    }
+    if (right - left < 1) continue;
+    slivers.push({ left, imageData: yield* resampleNeighbourSteps(picture, left, right - left, firstColumn, metrics) });
+  }
+  return slivers;
+}
+
+// The same metrics for a picture at `left`, `imageData.width` wide: the
+// photo's own copy and smear steps place and sample a neighbour with them.
+function neighbourMetrics(metrics, sliver) {
+  return { ...metrics, sideMargin: sliver.left, sourceWidth: sliver.imageData.width };
+}
+
 // A frame in steps: the same passes in the same order, each long one yielding
 // between rows, holes or markings, so a caller can let the page breathe
 // between steps (composeSprocketFrameAsync) or run them through at once.
@@ -1558,12 +1728,14 @@ function* createSprocketFrameSteps(imageData, options = {}, { includePhoto = tru
   const holeColor = options.transparentHoles === true
     ? [0, 0, 0, 0]
     : sanitizeColor(options.holeColor ?? edge.holeColor, DEFAULT_HOLE_COLOR);
+  const neighbours = yield* neighbourSliversSteps(metrics, edge.neighbourFrames ? options.neighbourFrames : null);
   const output = new Uint8ClampedArray(metrics.outputWidth * metrics.outputHeight * 4);
 
   yield* fillFilmBaseSteps(output, metrics, filmColor);
 
   if (edge.overexposedSprockets) {
     yield* paintSprocketTextureSmearSteps(output, metrics, imageData, edge.overexposureStrength);
+    for (const sliver of neighbours) yield* paintSprocketTextureSmearSteps(output, neighbourMetrics(metrics, sliver), sliver.imageData, edge.overexposureStrength);
     yield* paintOverexposedSprocketsSteps(output, metrics, edge.overexposureColor);
   }
   // The markings build their masks at once; the composites run in steps.
@@ -1592,6 +1764,8 @@ function* createSprocketFrameSteps(imageData, options = {}, { includePhoto = tru
   } else {
     yield* clearPhotoRegionSteps(output, metrics);
   }
+  // The neighbours are pictures too, copied in as they are.
+  for (const sliver of neighbours) yield* copyPhotoRegionSteps(output, neighbourMetrics(metrics, sliver), sliver.imageData);
 
   return new ImageData(output, metrics.outputWidth, metrics.outputHeight);
 }
@@ -1645,6 +1819,16 @@ function* rotateImageData270Steps(imageData) {
 function* composeSprocketFrameSteps(imageData, options, includePhoto) {
   if (!isPortrait(imageData)) return yield* createSprocketFrameSteps(imageData, options, { includePhoto });
   const rotated = yield* rotateImageData90Steps(imageData);
+  // The film runs up the photo: its neighbours turn with it.
+  const neighbours = getComposeEdgeMarkings(options).neighbourFrames ? options.neighbourFrames : null;
+  if (neighbours) {
+    const turned = {};
+    for (const side of ['previous', 'next']) {
+      const picture = neighbourPicture(neighbours[side]);
+      turned[side] = picture ? yield* rotateNeighbourPictureSteps(picture) : null;
+    }
+    options = { ...options, neighbourFrames: turned };
+  }
   const framed = yield* createSprocketFrameSteps(rotated, options, { includePhoto });
   return yield* rotateImageData270Steps(framed);
 }
@@ -1709,7 +1893,7 @@ export function filmStripGeometry(count, { windowHeight, halfFrame = false } = {
 }
 
 function filmStripMetrics(geometry, edge) {
-  const metrics = getSprocketFrameMetrics(geometry.interiorWidth, geometry.windowHeight, { edgeMarkings: edge });
+  const metrics = getSprocketFrameMetrics(geometry.interiorWidth, geometry.windowHeight, { edgeMarkings: { ...edge, neighbourFrames: false } });
   // The cut falls in the middle of the film between two frames.
   metrics.sideMargin = Math.max(1, Math.round((geometry.framePitch - geometry.windowWidth) / 2));
   metrics.outputWidth = metrics.sourceWidth + metrics.sideMargin * 2;

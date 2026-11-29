@@ -160,6 +160,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       ensureSprocketFrameFonts,
       getSprocketFrameMetrics,
       getSprocketFrameLayout,
+      neighbourFrameEdges,
       normalizeSprocketEdgeMarkings
     } from './sprocketFrame.js';
     import {
@@ -354,6 +355,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       dxEnabled: 'sprocketDxEnabledInput',
       halfFrameMarksEnabled: 'sprocketHalfFrameMarksEnabledInput',
       overexposedSprockets: 'sprocketOverexposureEnabledInput',
+      neighbourFrames: 'sprocketNeighbourFramesInput',
       text: 'sprocketTextInput',
       frameNumber: 'sprocketFrameNumberInput',
       frameNumberHole: 'sprocketFrameNumberHoleInput',
@@ -429,7 +431,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         letteringColor: rgbaToHex(normalized.letteringColor, DEFAULT_SPROCKET_EDGE_MARKINGS.letteringColor),
         overexposureColor: rgbaToHex(normalized.overexposureColor, DEFAULT_SPROCKET_EDGE_MARKINGS.overexposureColor),
         // A setting saved before the edge styles has none: drawn as before (custom).
-        style: normalized.style
+        style: normalized.style,
+        neighbourFrames: normalized.neighbourFrames
       };
     }
 
@@ -4024,6 +4027,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       metrics: null
     };
     const composeDisplaySprocketFrame = createSprocketFrameCache();
+    // The open photo's neighbours on the border preview
+    // (displayBorderNeighbourFrames): which photos, and what is drawn of them.
+    const borderNeighbourDisplay = { item: null, sides: [], recipes: [], frames: null, generation: 0, drawn: new Map() };
     // #254: the stroke being painted, by any of the three brushes, on an
     // overlay of the whole view at device resolution (brushFeedback.js); the
     // stored marks are on #displayOverlay (see the Display overlay section).
@@ -4560,6 +4566,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (roll.stock && (!edge.text || edge.text === DEFAULT_SPROCKET_EDGE_MARKINGS.text)) edge.text = roll.stock.toUpperCase();
       const number = parseInt(frameNumberFor(frame, position), 10);
       if (Number.isFinite(number) && edge.frameNumber === DEFAULT_SPROCKET_EDGE_MARKINGS.frameNumber) edge.frameNumber = Math.max(0, Math.min(99, number));
+      // The open photo's border preview shows its neighbours as far as they
+      // are rendered; an export renders its own (applySprocketFrameForExport).
+      if (edge.neighbourFrames && settings === state && state.sprocketPreviewEnabled) return { edgeMarkings: edge, neighbourFrames: displayBorderNeighbourFrames() };
       return { edgeMarkings: edge };
     }
 
@@ -4645,6 +4654,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       setChecked('dxEnabled', settings.dxEnabled);
       setChecked('halfFrameMarksEnabled', settings.halfFrameMarksEnabled);
       setChecked('overexposedSprockets', settings.overexposedSprockets);
+      setChecked('neighbourFrames', settings.neighbourFrames);
       setValue('text', settings.text);
       setValue('frameNumber', settings.frameNumber);
       setValue('frameNumberHole', settings.frameNumberHole);
@@ -4674,6 +4684,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         dxEnabled: getChecked('dxEnabled'),
         halfFrameMarksEnabled: getChecked('halfFrameMarksEnabled'),
         overexposedSprockets: getChecked('overexposedSprockets'),
+        neighbourFrames: getChecked('neighbourFrames'),
         text: getValue('text', DEFAULT_SPROCKET_EDGE_MARKINGS.text),
         frameNumber: getValue('frameNumber', DEFAULT_SPROCKET_EDGE_MARKINGS.frameNumber),
         frameNumberHole: getValue('frameNumberHole', DEFAULT_SPROCKET_EDGE_MARKINGS.frameNumberHole),
@@ -4867,7 +4878,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       return JSON.stringify({
         sourceWidth: imageData.width,
         sourceHeight: imageData.height,
-        edgeMarkings: composeOptions.edgeMarkings
+        edgeMarkings: composeOptions.edgeMarkings,
+        neighbourFrames: composeOptions.neighbourFrames || null
       });
     }
 
@@ -6949,7 +6961,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const overexposed = Boolean(composeOptions.edgeMarkings?.overexposedSprockets);
       const smear = glBorderSmearSource(width, height);
       const key = JSON.stringify([width, height, composeOptions.edgeMarkings, areSprocketFrameFontsReady(composeOptions),
-        glBorder.generation, overexposed ? glBorder.smearToken : 0]);
+        glBorder.generation, overexposed ? glBorder.smearToken : 0, composeOptions.neighbourFrames || null]);
       if (underlay.key() !== key) {
         // Without the smear the background reads only the photo's size: any
         // frame of that size serves, and a blank one only when none is at hand.
@@ -20918,15 +20930,286 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     }
 
     // `job`: a batch job's options (captureExportJobOptions), whose sprocket
-    // switch and edge markings win over the live controls.
-    async function applySprocketFrameForExport(imageData, exportInfo, settings = state, position = state.currentFileIndex, job = null) {
+    // switch and edge markings win over the live controls. `item`: the photo
+    // exported (the open one by default), whose neighbours a border with the
+    // neighbouring frames shows; `neighbours`, when its caller rendered them.
+    async function applySprocketFrameForExport(imageData, exportInfo, settings = state, position = state.currentFileIndex, job = null, { item = null, neighbours = null } = {}) {
       if (!(job?.sprocket ?? state.exportSprocketHolesEnabled)) return imageData;
       const options = getSprocketFrameComposeOptions(settings, position, job?.sprocketEdge);
       await ensureSprocketFrameFonts(options);
+      if (options.edgeMarkings.neighbourFrames) {
+        options.neighbourFrames = neighbours || await borderNeighbourFrames(item || getCurrentQueueItem(), BORDER_NEIGHBOUR_EXPORT_MAX);
+      }
       // A fresh frame this export owns (#250). Composed in slices: a 60 MP
       // border was one task of five seconds, during which nothing on the
       // page moved.
       return markOwnedPlanes(await composeSprocketFrameAsync(imageData, options));
+    }
+
+    // ===========================================
+    // Film border: the neighbouring frames
+    // ===========================================
+    // "Show the edges of the neighbouring frames" widens the border by the
+    // film between two frames and a sliver of the photo before and the photo
+    // after in the roll (sprocketFrame.js, NEIGHBOUR_FRAME_SLIVER_MM), each in
+    // its own recipe. A neighbour is rendered small, through the path of the
+    // Studio's next-photo preview (a half-size RAW decode where its recipe
+    // allows), and only the two ends of its long side are kept
+    // (neighbourFrameEdges): a few MB a photo, never a second full frame. The
+    // compose scales them to the film. The display uses 1200 px renders (the
+    // next-photo preview itself when it is current); an export renders
+    // BORDER_NEIGHBOUR_EXPORT_MAX px. One that cannot be made leaves film on
+    // its side, and never fails an export.
+    const BORDER_NEIGHBOUR_DISPLAY_MAX = 1200;
+    const BORDER_NEIGHBOUR_EXPORT_MAX = 4800;
+    const BORDER_NEIGHBOUR_CACHE_BYTES = 64 * 1024 * 1024;
+    // { item, maxSize, key, edges, bytes, promise }, least recently used first.
+    const borderNeighbourCache = [];
+    // What a photo's export measures on its own full-size positive and a
+    // reduced render would measure on itself instead: the expired-film
+    // analysis (which the export then keeps in the recipe) and, for a photo
+    // nobody opened, the automatic gray point. Per photo, the recipe it was
+    // measured for and the settings with the measurements: { recipe, settings }.
+    const borderNeighbourMeasured = new Map();
+
+    function exportMeasuresAgain(item) {
+      const settings = item.settings;
+      if (!settings || item.pendingFrameEdit) return true;
+      if (settings.expiredEnabled && !settings.expiredAnalysis) return true;
+      return Boolean(item.automaticSettings) && frameWantsAutoWhiteBalance(settings);
+    }
+
+    // An export's own measurements of `item`, kept for its neighbours (Export
+    // All hands over each frame's, so a photo measured already is not again).
+    function noteExportMeasurements(item, settings) {
+      if (item && settings && state.fileQueue.includes(item)) borderNeighbourMeasured.set(item, { recipe: item.settings, settings: cloneSettings(settings) });
+    }
+
+    // The recipe a neighbour is drawn with: the one its own export would use.
+    // Where the export measures something on the full-size frame, the
+    // export's own stages run once (as the export would: the expired-film
+    // analysis is kept in the recipe as the export keeps it), so the
+    // neighbour and the photo's own export never differ by a measurement,
+    // and the photo's export afterwards is the one it would have been.
+    async function borderNeighbourRecipe(item, { convert = null, covered = false, priority = 'user', isCurrent = null, dustRemoval = null } = {}) {
+      const index = state.fileQueue.indexOf(item);
+      if (!exportMeasuresAgain(item)) return { settings: getSettingsForExport(index, item), measured: false };
+      const known = borderNeighbourMeasured.get(item);
+      if (known && known.recipe === item.settings && item.settings) return { settings: cloneSettings(known.settings), measured: true };
+      const planes = [];
+      const claim = covered ? coveredMemoryClaim() : createFrameClaim(item.file, { priority, label: `border neighbour ${item.file.name}` });
+      try {
+        const { settings } = await processFileWithSettings(item.file, getSettingsForExport(index, item), {
+          stage: 'processed', silent: true, releaseEarly: true, ownedPlanes: planes, memoryClaim: claim,
+          ...(convert ? { convert } : {}), ...(dustRemoval ? { dustRemoval } : {}), ...(isCurrent ? { isCurrent } : {})
+        });
+        noteExportMeasurements(item, settings);
+        return { settings: cloneSettings(settings), measured: true };
+      } finally {
+        releaseOwnedPlanes(...planes);
+        claim.release();
+      }
+    }
+
+    function borderNeighbourCacheEvict() {
+      let bytes = borderNeighbourCache.reduce((sum, entry) => sum + entry.bytes, 0);
+      for (let i = 0; i < borderNeighbourCache.length && bytes > BORDER_NEIGHBOUR_CACHE_BYTES;) {
+        const entry = borderNeighbourCache[i];
+        if (!entry.edges) { i++; continue; }
+        borderNeighbourCache.splice(i, 1);
+        bytes -= entry.bytes;
+      }
+    }
+
+    // `item`'s edges at `maxSize`, rendered once per recipe (the photo before
+    // the next one in a batch is the photo after the one before). `convert`,
+    // `analyzers`: the caller's workers; `covered`: memory the caller already
+    // reserved (an Export All lane, before its own frame is decoded).
+    function borderNeighbourEdgesOf(item, maxSize, { convert = null, analyzers = null, covered = false, priority = 'user', isCurrent = null, dustRemoval = null, measure = true } = {}) {
+      const key = photoSettingsKey(item);
+      const at = borderNeighbourCache.findIndex(entry => entry.item === item && entry.maxSize === maxSize);
+      if (at >= 0) {
+        const [entry] = borderNeighbourCache.splice(at, 1);
+        if (entry.key === key) {
+          borderNeighbourCache.push(entry);
+          return entry.edges ? Promise.resolve(entry.edges) : entry.promise;
+        }
+      }
+      const entry = { item, maxSize, key, edges: null, bytes: 0, promise: null };
+      entry.promise = (async () => {
+        // The next-photo preview of this very recipe, when the display asks.
+        const preview = !measure ? photoPreviews.peek(item) : null;
+        if (preview?.key === key && preview.image?.data) return neighbourFrameEdges(preview.image);
+        // An export's neighbour is drawn with its export's measurements; the
+        // preview's measures on itself as the light table does, unless they
+        // are known.
+        const known = borderNeighbourMeasured.get(item);
+        const recipe = measure ? await borderNeighbourRecipe(item, { convert, covered, priority, isCurrent, dustRemoval })
+          : known && known.recipe === item.settings && item.settings ? { settings: cloneSettings(known.settings), measured: true }
+            : { settings: getSettingsForExport(state.fileQueue.indexOf(item), item), measured: false };
+        // The recipe as it stands now (the measurement may have added to it).
+        entry.key = photoSettingsKey(item);
+        const planes = [];
+        const claim = covered ? coveredMemoryClaim() : createFrameClaim(item.file, { priority, label: `border neighbour ${item.file.name}` });
+        try {
+          const image = await processFileWithSettings(item.file, recipe.settings, {
+            previewMaxDimension: maxSize, halfSizeDecode: true, updateItemSettings: false, silent: true,
+            ownedPlanes: planes, memoryClaim: claim, measuredWhiteBalance: recipe.measured,
+            ...(convert ? { convert } : {}), ...(analyzers ? { analyzers } : {}), ...(isCurrent ? { isCurrent } : {})
+          });
+          return neighbourFrameEdges(image);
+        } finally {
+          releaseOwnedPlanes(...planes);
+          claim.release();
+        }
+      })().then((edges) => {
+        entry.edges = edges;
+        entry.bytes = edges.parts.reduce((sum, part) => sum + part.imageData.data.byteLength, 0);
+        borderNeighbourCacheEvict();
+        return edges;
+      }, (error) => {
+        const index = borderNeighbourCache.indexOf(entry);
+        if (index >= 0) borderNeighbourCache.splice(index, 1);
+        throw error;
+      });
+      borderNeighbourCache.push(entry);
+      return entry.promise;
+    }
+
+    // The photos either side of `item` in the order the Studio shows the
+    // roll (`[previous, next]`, null at an end), earlier first whichever way
+    // it is sorted. On the film the lower number comes first: where the
+    // photos' own frame numbers are known (typed, or read from the film
+    // edge) and run the other way, as on a roll scanned from its end, the
+    // two change sides.
+    function rollNeighboursOf(item) {
+      const index = item ? state.fileQueue.indexOf(item) : -1;
+      if (index < 0) return [null, null];
+      const order = getFileListOrder();
+      const at = order.indexOf(index);
+      if (at < 0) return [null, null];
+      const descending = normalizeFileListSort(state.fileListSort).endsWith('-desc');
+      const before = state.fileQueue[order[descending ? at + 1 : at - 1]] || null;
+      const after = state.fileQueue[order[descending ? at - 1 : at + 1]] || null;
+      const own = knownFrameNumberOf(item);
+      const [a, b] = [before, after].map(side => (side ? knownFrameNumberOf(side) : null));
+      const reversed = a !== null && b !== null ? a > b
+        : own !== null && (a !== null ? a > own : b !== null && b < own);
+      return reversed ? [after, before] : [before, after];
+    }
+
+    // The frame number a photo carries: typed in its frame data, else the
+    // one its film edge shows; null when neither says.
+    function knownFrameNumberOf(item) {
+      const settings = item === getCurrentQueueItem() ? state : item.settings;
+      if (!settings) return null;
+      const typed = parseInt(sanitizeFrameMetadata(settings.frameMetadata || {}).frameNumber, 10);
+      if (Number.isFinite(typed)) return typed;
+      const read = autoEdgeResolution(settings)?.frameNumber;
+      return Number.isInteger(read) ? read : null;
+    }
+
+    // The photos before and after `item` in the roll as the compose's
+    // neighbourFrames, null where there is none or it could not be made.
+    async function borderNeighbourFrames(item, maxSize, options = {}) {
+      const frames = { previous: null, next: null };
+      const [before, after] = rollNeighboursOf(item);
+      for (const [side, neighbour] of [['previous', before], ['next', after]]) {
+        if (!neighbour?.file) continue;
+        try {
+          frames[side] = await borderNeighbourEdgesOf(neighbour, maxSize, options);
+        } catch (error) {
+          if (error?.name !== 'AbortError') console.warn('Border neighbour could not be rendered:', neighbour.file.name, error);
+        }
+      }
+      return frames;
+    }
+
+    if (typeof window !== 'undefined') {
+      // Smoke and support: one photo's neighbour edges rendered afresh (as
+      // an export renders them), summarised, and what the cache holds.
+      window.__ncBorderNeighbours = {
+        render: async (name, maxSize = BORDER_NEIGHBOUR_EXPORT_MAX) => {
+          const item = state.fileQueue.find(entry => entry.file.name === name);
+          if (!item) return null;
+          for (let i = borderNeighbourCache.length - 1; i >= 0; i--) if (borderNeighbourCache[i].item === item && borderNeighbourCache[i].maxSize === maxSize) borderNeighbourCache.splice(i, 1);
+          // `measuredFirst`: its export would have measured something itself;
+          // `matchesExport`: afterwards the neighbour holds what its export uses.
+          const recipe = { settings: Boolean(item.settings), settled: tileRecipeSettled(item.settings), automatic: Boolean(item.automaticSettings), measuredFirst: exportMeasuresAgain(item) };
+          const edges = await borderNeighbourEdgesOf(item, maxSize);
+          const known = borderNeighbourMeasured.get(item);
+          recipe.matchesExport = !exportMeasuresAgain(item) || Boolean(known && item.settings && known.recipe === item.settings);
+          const summary = (data) => {
+            let h = 2166136261, sum = 0;
+            for (let i = 0; i < data.length; i++) { h = Math.imul(h ^ data[i], 16777619); if ((i & 3) !== 3) sum += data[i]; }
+            return { hash: (h >>> 0).toString(16), mean: Math.round(sum / (data.length * 0.75) * 100) / 100 };
+          };
+          return { ...recipe, width: edges.width, height: edges.height, parts: edges.parts.map(part => ({ left: part.left, top: part.top, width: part.imageData.width, height: part.imageData.height, ...summary(part.imageData.data) })) };
+        },
+        cached: () => borderNeighbourCache.map(entry => ({ name: entry.item.file.name, maxSize: entry.maxSize, ready: Boolean(entry.edges) })),
+        clear: () => { borderNeighbourCache.length = 0; }
+      };
+    }
+
+    // The open photo's neighbours for the border preview: what is rendered
+    // so far (a side still loading is film), and a background render of the
+    // rest, after which the preview is drawn again. Its JSON names what it
+    // holds, for the border caches' keys.
+    function displayBorderNeighbourFrames() {
+      const display = borderNeighbourDisplay;
+      const item = getCurrentQueueItem();
+      const index = item ? state.fileQueue.indexOf(item) : -1;
+      const order = getFileListOrder(), at = order.indexOf(index);
+      // What decides the neighbours, compared before anything is computed.
+      const near = at < 0 ? [] : [order[at - 1], order[at + 1]].map(i => state.fileQueue[i] || null);
+      const recipes = [item?.settings || null, state.filmEdge, ...near.map(side => side?.settings || null)];
+      if (display.frames && display.item === item && near.length === display.sides.length
+        && near.every((side, i) => side === display.sides[i]) && recipes.every((recipe, i) => recipe === display.recipes[i])) return display.frames;
+      const generation = ++display.generation;
+      Object.assign(display, { item, sides: near, recipes });
+      const sides = rollNeighboursOf(item);
+      const show = (previous, next, loaded) => {
+        const name = `${generation}:${loaded}`;
+        display.frames = { previous, next, toJSON: () => name };
+      };
+      // A neighbour already drawn with the same recipe stays while the rest
+      // is worked out (an edit of the open photo starts a new round).
+      const drawn = (side) => {
+        const known = side && display.drawn.get(side);
+        return known && known.settings === side.settings ? known.edges : null;
+      };
+      let previous = drawn(sides[0]), next = drawn(sides[1]), loaded = 0;
+      display.drawn = new Map([[sides[0], { settings: sides[0]?.settings, edges: previous }], [sides[1], { settings: sides[1]?.settings, edges: next }]]);
+      show(previous, next, 0);
+      if (!sides[0] && !sides[1]) return display.frames;
+      const current = () => display.generation === generation && Boolean(state.sprocketEdge.neighbourFrames);
+      // A load the switch stopped starts again when it is next asked for.
+      const stopped = () => {
+        if (display.generation === generation) display.frames = null;
+      };
+      // After this call returns: the caches it reads are set up by then.
+      void Promise.resolve().then(async () => {
+        for (const [i, side] of sides.entries()) {
+          if (!current()) return stopped();
+          if (!side?.file || drawn(side)) continue;
+          try {
+            const edges = await borderNeighbourEdgesOf(side, BORDER_NEIGHBOUR_DISPLAY_MAX, {
+              convert: request => backgroundConvert(request), analyzers: backgroundAnalyzers(), priority: 'background', isCurrent: current, measure: false
+            });
+            if (i === 0) previous = edges; else next = edges;
+            display.drawn.set(side, { settings: side.settings, edges });
+          } catch (error) {
+            if (!current()) return stopped();
+            if (error?.name !== 'AbortError') console.warn('Border neighbour preview failed:', side.file.name, error);
+            continue;
+          }
+          if (!current()) return stopped();
+          show(previous, next, ++loaded);
+          sprocketPreviewFrameCache.key = null;
+          if (state.sprocketPreviewEnabled) refreshSprocketPreviewAfterSettingsChange();
+        }
+      });
+      return display.frames;
     }
 
     // Repairs settle once on idle, after the exact render (#237). An export
@@ -21159,9 +21442,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           if (blob) return blob;
         }
       }
+      // A border with the neighbouring frames: them first, before this
+      // export's own planes exist.
+      const neighbours = state.exportSprocketHolesEnabled && state.sprocketEdge.neighbourFrames
+        ? { neighbours: await borderNeighbourFrames(getCurrentQueueItem(), BORDER_NEIGHBOUR_EXPORT_MAX) } : {};
       const imageData = await renderCurrentImageDataForExport(exportInfo, { bridge, planeOnly, prepared: fused, onModelLoad });
       ownedPlanes.push(imageData);
-      const outputImageData = await applySprocketFrameForExport(imageData, exportInfo);
+      const outputImageData = await applySprocketFrameForExport(imageData, exportInfo, state, state.currentFileIndex, null, neighbours);
       if (outputImageData !== imageData) ownedPlanes.push(outputImageData);
       onEncoding?.();
       return imageDataToBlob(outputImageData, exportInfo.format, state.jpegQuality, exportInfo.bitDepth, onProgress, metadata, { bridge, png16Pool, signal, transferPlane: transferPlanes });
@@ -22788,7 +23075,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           isCurrent,
           dustRemoval: fileDustRemoval,
           dustWorker: options.dustWorker,
-          automaticWhiteBalance: !savedSettings || Boolean(pendingFrame) || Boolean(state.fileQueue.find(item => item.file === file)?.automaticSettings),
+          // A border neighbour brings the gains its export measured (`measuredWhiteBalance`).
+          automaticWhiteBalance: !options.measuredWhiteBalance
+            && (!savedSettings || Boolean(pendingFrame) || Boolean(state.fileQueue.find(item => item.file === file)?.automaticSettings)),
           viewedWhiteBalance: Boolean(pendingFrame),
           own,
           trace
@@ -23310,6 +23599,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const metadata = exportMetadataFor(settings, position);
       const ownedPlanes = [];
       try {
+        // A border with the neighbouring frames renders them first, small,
+        // inside this lane's reservation and before this frame's planes exist.
+        const neighbours = sprocket && (options?.sprocketEdge || state.sprocketEdge).neighbourFrames
+          ? { item: job.item, neighbours: await borderNeighbourFrames(job.item, BORDER_NEIGHBOUR_EXPORT_MAX, { convert: workers.convert, covered: true, dustRemoval }) }
+          : {};
         // Formats whose Step 3 and encode can run from resident bands (#256):
         // every one but a JPEG with its gain map, which reads the unadjusted
         // plane.
@@ -23331,9 +23625,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           ...stages
         }));
         const adjustmentSettings = buildAdjustmentSettings(used);
+        // This frame's own measurements, for the photos beside it.
+        if (neighbours.neighbours) noteExportMeasurements(job.item, used);
         const wants16 = exportInfo.bitDepth === 16;
         if (processed.__bands) {
-          return await encodeResidentFrame(processed, adjustmentSettings, { exportInfo, workers, metadata, sprocket, settings, position, ownedPlanes, options, jpegQuality });
+          return await encodeResidentFrame(processed, adjustmentSettings, { exportInfo, workers, metadata, sprocket, settings, position, ownedPlanes, options, jpegQuality, neighbours });
         }
 
         // 16-bit TIFF/PNG without the sprocket frame: adjust and encode in one
@@ -23377,7 +23673,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           if (adjusted.__image16 === processed.__image16) adjusted.__image16 = null;
           adjusted.__gainMapSource = { processed, adjustmentSettings, transferPlane: transferPlanes };
         }
-        const outputImageData = await applySprocketFrameForExport(adjusted, exportInfo, settings, position, options);
+        const outputImageData = await applySprocketFrameForExport(adjusted, exportInfo, settings, position, options, neighbours);
         if (outputImageData !== adjusted) ownedPlanes.push(outputImageData);
         return await imageDataToBlob(
           outputImageData,
@@ -23580,7 +23876,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // planes, sprocket frame and encoder as the other path, so the same bytes.
     // The bands are released whatever happens; if a band worker died, the
     // frame is rendered again (INPUT_LOST).
-    async function encodeResidentFrame(frame, adjustmentSettings, { exportInfo, workers, metadata, sprocket, settings, position, ownedPlanes, options = null, jpegQuality = state.jpegQuality }) {
+    async function encodeResidentFrame(frame, adjustmentSettings, { exportInfo, workers, metadata, sprocket, settings, position, ownedPlanes, options = null, jpegQuality = state.jpegQuality, neighbours = {} }) {
       const { width, height } = frame;
       const bands = frame.__bands;
       batchPipelineDiagnostics.residentFrames += 1;
@@ -23596,7 +23892,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           adjusted = new ImageData(markOwnedPlanes(data8), width, height);
         }
         ownedPlanes.push(adjusted);
-        const output = await applySprocketFrameForExport(adjusted, exportInfo, settings, position, options);
+        const output = await applySprocketFrameForExport(adjusted, exportInfo, settings, position, options, neighbours);
         if (output !== adjusted) ownedPlanes.push(output);
         return await imageDataToBlob(output, exportInfo.format, jpegQuality, exportInfo.bitDepth, null, metadata,
           { bridge: workers.bridge, png16Pool: workers.png16Pool, transferPlane: true });
@@ -30225,6 +30521,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
             const settingsForFile = getSettingsForExport(index, item);
             const label = frameNumberFor(settingsForFile?.frameMetadata, i);
             const sprocketOptions = sprockets ? getSprocketFrameComposeOptions(settingsForFile, i) : null;
+            // The sheet sets its own frames side by side.
+            if (sprocketOptions) sprocketOptions.edgeMarkings.neighbourFrames = false;
             const imageData = await renderContactSheetFrame(item, settingsForFile, target, convert, { sprocketOptions });
             const image = imageData ? await createImageBitmap(imageData) : null;
             thumbs.push(image ? { image, width: image.width, height: image.height, label } : { image: null, width: 1, height: 1, label });

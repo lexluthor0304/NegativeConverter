@@ -172,6 +172,30 @@ export async function runStudioSmoke({ send, evaluate, waitFor, wait, fail, inst
   })()`);
   await waitFor('custom edge drawn again', `${bandHash} === ${JSON.stringify(customBand)}`, 30_000);
   console.log('ok: edge styles redraw the film band at the same size and custom draws it as before');
+  // The neighbouring frames, one switch: the film runs on past the photo by
+  // the 1.7 mm between frames and 4 mm of the photos before and after it in
+  // the roll (rendered in the background); the film keeps its width.
+  const frameShape = `(() => { const f = window.__ncDisplay.shownFrame(), p = f.photo; return p ? { width: f.width, height: f.height, x: p.x, y: p.y, w: p.width, h: p.height } : null; })()`;
+  const plainShape = await evaluate(frameShape);
+  await clickVisible('sprocketNeighbourFramesInput');
+  await waitFor('neighbouring frames drawn', `(() => {
+    const f = window.__ncDisplay.shownFrame(), p = f.photo;
+    if (!p || f.width <= ${plainShape.width}) return false;
+    const mm = p.height / 24;
+    const column = (x) => { let sum = 0, n = 0; for (let y = p.y; y < p.y + p.height; y += 3) { const i = (y * f.width + x) * 4; sum += f.data[i] + f.data[i + 1] + f.data[i + 2]; n++; } return sum / n; };
+    const film = column(Math.round(p.x - mm)), left = column(Math.round(mm)), right = column(f.width - 1 - Math.round(mm));
+    window.__ncNeighbourProbe = { film, left, right };
+    return Math.abs(left - film) > 30 || Math.abs(right - film) > 30;
+  })()`, 90_000);
+  const wideShape = await evaluate(frameShape);
+  const extraMm = (wideShape.width - plainShape.width) / (wideShape.h / 24);
+  if (wideShape.height !== plainShape.height || wideShape.w !== plainShape.w || Math.abs(extraMm - 9.4) > 0.6 || wideShape.x - plainShape.x !== (wideShape.width - plainShape.width) / 2) {
+    fail('neighbouring frames: the film should run on 4.7 mm more each side at the same height: ' + JSON.stringify({ plainShape, wideShape, extraMm, probe: await evaluate('window.__ncNeighbourProbe') }));
+  }
+  await capture('studio-border-neighbours.png');
+  await clickVisible('sprocketNeighbourFramesInput');
+  await waitFor('border without neighbours again', `(() => { const f = window.__ncDisplay.shownFrame(); return f.width === ${plainShape.width}; })()`, 30_000);
+  console.log('ok: the neighbouring frames switch widens the film by the gap and a sliver of the photos beside it, and back');
   await clickVisible('sprocketPreviewBtn');
   await wait(500);
   await clickVisible('studioTab-edit');
@@ -318,12 +342,20 @@ export async function runStudioSmoke({ send, evaluate, waitFor, wait, fail, inst
     document.getElementById('exportBtn').click();
   })()`);
   await capture('studio-export.png');
+  // A border neighbour is drawn with the recipe and measurements of the
+  // photo's own export: the unopened photo's neighbour edges are the same
+  // before its export (which measures it and keeps the measurement) and after.
+  const neighbourEdges = `window.__ncBorderNeighbours.render('synthetic-negative-sample-3.png').then(r => JSON.stringify({ hashes: r.parts.map(p => p.hash), matchesExport: r.matchesExport, measuredFirst: r.measuredFirst }))`;
+  const neighbourBefore = await evaluate(neighbourEdges);
+  if (!JSON.parse(neighbourBefore).matchesExport) fail(`a border neighbour was drawn without its export's measurements: ${neighbourBefore}`);
   await evaluate(`document.getElementById('exportZipBtn').click()`);
   await waitFor('studio batch export', `document.querySelectorAll('.file-list-status.done').length === 3`, 180_000);
   await waitFor('studio downloads', `window.__studioDownloads.length >= 1`, 60_000);
   const files = await evaluate(`Promise.all(window.__studioDownloads)`);
   if (!files.length || files.some(file => file.size < 10000 || !(file.head[0] === 137 || (file.head[0] === 80 && file.head[1] === 75)))) fail('studio batch export did not produce valid images or ZIP');
-  console.log('ok: studio batch export encodes all three selected photos, including an unopened synced photo');
+  const neighbourAfter = await evaluate(neighbourEdges);
+  if (JSON.stringify(JSON.parse(neighbourAfter).hashes) !== JSON.stringify(JSON.parse(neighbourBefore).hashes)) fail(`a border neighbour changed when its photo was exported: ${neighbourBefore} then ${neighbourAfter}`);
+  console.log('ok: studio batch export encodes all three selected photos, including an unopened synced photo; its border neighbour is the same before and after');
 
   // 枠を書き出しに含める指定が、通常の「書き出し」を押しても解除されない。
   await clickVisible('studioTab-border');
