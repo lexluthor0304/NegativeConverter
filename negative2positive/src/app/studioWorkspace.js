@@ -429,7 +429,7 @@ export function mountStudioWorkspace({ getState, getLanguage, getText, isExportL
     <div class="studio-brand"><span class="studio-mark">NeoAnalogLab</span><span>Negative Converter</span></div>
     <nav id="studioPublicLinks" class="studio-public-links"></nav>
     <nav class="studio-actions"><button id="studioAdd" type="button" data-studio="add"></button><button id="studioLoupe" type="button" data-studio="loupe"></button><button id="studioScan" type="button" data-studio="scan" hidden></button><span id="studioHistory"></span><div id="studioExport"></div>
-      <details id="studioMenu"><summary data-studio="menu"></summary><div class="studio-menu-content"><div id="studioLanguages"></div><div id="studioLinks"></div><button id="studioExpiredMode" type="button"></button><button id="studioMenuScan" type="button" data-studio="scanMenu" hidden></button><button id="studioNewSession" type="button" data-studio="newSession"></button></div></details>
+      <details id="studioMenu"><summary data-studio="menu"></summary><div class="studio-menu-content"><div id="studioLanguages"></div><div id="studioLinks"></div><button id="studioMenuCheckUpdate" type="button" data-i18n="desktopUpdateCheckMenu" hidden></button><button id="studioExpiredMode" type="button"></button><button id="studioMenuScan" type="button" data-studio="scanMenu" hidden></button><button id="studioNewSession" type="button" data-studio="newSession"></button></div></details>
     </nav>`;
   body.prepend(header);
   // GitHub はヘルプ内ではなく、編集中も常に見えるトップバーに置く。
