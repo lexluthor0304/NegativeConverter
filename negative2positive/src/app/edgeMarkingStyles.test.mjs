@@ -162,6 +162,19 @@ assert.equal(edgeTextForFilmName('Ilford HP5 PLUS 400 HP5+ (white box)'), 'ILFOR
   assert.deepEqual(edgeStyleDx(ilfordStyle, 'ILFORD SFX 200'), [108, 7]);
   assert.equal(edgeStyleCode(ilfordStyle, 'ILFORD SFX 200'), '5159-12');
 }
+// Older Kodak prints: Kodacolor Gold 200's "GOLD 200-6" / "200-6 KODAK";
+// Gold 400 and Max 400 print Ultra Max's "KODAK GC 400".
+{
+  const kodak = edgeMarkingStyle('kodakColor');
+  assert.equal(edgeTextForFilmName('Kodak Kodacolor Gold 200'), 'GOLD 200-6');
+  assert.equal(edgeTextForFilmName('Kodak Gold 200'), 'KODAK GB 200-7');
+  assert.equal(edgeTextForFrame(kodak, 'GOLD 200-6', 16), 'GOLD 200-6');
+  assert.equal(edgeTextForFrame(kodak, 'GOLD 200-6', 15), '200-6 KODAK');
+  assert.equal(edgeTextForFilmName('Kodak Gold 400'), 'KODAK GC 400');
+  assert.equal(edgeStyleForFilmName('Kodak Max 400'), 'kodakColor');
+  assert.equal(edgeTextForFilmName('Kodak Max 400'), 'KODAK GC 400');
+  assert.equal(edgeStyleForFilmName('Kodak T-Max 400'), 'kodakBw');
+}
 // Agfa Vista 200's and 400's last print (coated by Fujifilm): its own style,
 // "200N" / "400N", each stock with its own codes and stripes.
 assert.equal(edgeStyleForFilmName('Agfa Vista plus 200'), 'agfaVista');
