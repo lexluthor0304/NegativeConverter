@@ -14,13 +14,36 @@ capability out of the ACL.
 
 ## Flow inside the app
 
-1. Once a day `main.js` fetches `latest.json` (unchanged) and shows the update
-   banner when it lists a newer version.
-2. On start the webview asks the backend `get_desktop_update_capability`. When
+1. `main.js` fetches `latest.json` and shows the update banner when it lists
+   a newer version than the running one (`get_app_version`). When it checks
+   is decided in `src/app/desktopUpdateSchedule.js` (unit-tested in
+   `desktopUpdateSchedule.test.mjs`):
+   - on every start of the app, in the background after the page is up, so
+     a restart always sees the latest release and start-up never waits on
+     the network;
+   - while the app stays open, again once the last successful check is 6 h
+     old, looked at every 15 min and whenever the window becomes visible or
+     gets focus again (after a night away the first look checks at once);
+   - after a failed check (offline, bucket unreachable) again after 30 min.
+     Automatic checks fail quietly: a console line, nothing on screen.
+   Nothing about checks is stored between starts (the old 24 h throttle key
+   `nc_desktop_update_last_check_ts` is no longer read).
+2. "Later" hides the banner and snoozes that version for 24 h, across
+   restarts (`nc_desktop_update_dismissed`, `{ version, at }`): automatic
+   checks keep it hidden, a newer version shows at once, and after a day the
+   banner comes back.
+3. The Studio menu (Help & settings) has **Check for updates** under the
+   guide and notices links. It checks at once and always answers: the banner
+   when there is a newer version (also a snoozed one), "You're up to date
+   (version x)" otherwise, and a plain message when the check fails. The
+   entry and every check exist only where the shell reports the `updater`
+   capability (`hasPlatformCapability('updater')`): the Mac App Store and
+   iOS builds and the web show neither (`docs/ios-p1-platform.md`).
+4. On start the webview asks the backend `get_desktop_update_capability`. When
    the build can replace itself the banner button reads "Download and
    install"; otherwise (App Store build, unpackaged binary, a previous in-app
    failure) it opens the download page as before.
-3. "Download and install" calls `updater.check()`, then
+5. "Download and install" calls `updater.check()`, then
    `downloadAndInstall()` with progress in the banner, then relaunches. On
    Windows the plugin hands over to the installer (`installMode: passive`) and
    exits by itself. deb/rpm installs go through `pkexec`, so a password prompt
@@ -32,13 +55,13 @@ capability out of the ACL.
 The release workflows upload `latest.json` and `updater.json` to
 `https://download.neoanaloglab.com/negative-converter/release/` (the R2
 bucket's public origin, which answers with `Access-Control-Allow-Origin: *`)
-and nowhere else. `main.js`'s daily check and `download.html` read
+and nowhere else. `main.js`'s check and `download.html` read
 `latest.json` there and `plugins.updater.endpoints` names `updater.json`
 there; `scripts/check-updater-manifest.mjs` fails when `main.js`,
 `tauri.conf.json` or the page (`src/app/downloadCandidates.js`) names
 another URL. The site has no copy, so there is no fallback: when the bucket
-cannot be reached, the daily check gives up quietly and runs again a day
-later, and the download page shows its Mac App Store and GitHub Releases
+cannot be reached, the check gives up quietly and runs again half an hour
+later (or at the next start, or from the menu), and the download page shows its Mac App Store and GitHub Releases
 links.
 
 `download.html` builds every download link on the base it read
@@ -127,9 +150,10 @@ export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(cat ~/.tauri/negative-converter.key
 npm run tauri:build -- --bundles app --config src-tauri/tauri.release.conf.json --config /tmp/updater-test.json
 ```
 
-Give the test builds their own `identifier` in that override: the daily check
-is skipped for 24 h once `nc_desktop_update_last_check_ts` is in the app's
-WebKit storage, and a separate identifier keeps the real app's data untouched.
+Give the test builds their own `identifier` in that override: a "Later"
+pressed during the test is kept in the app's WebKit storage for a day, and a
+separate identifier keeps the real app's data untouched. Every start checks,
+and the menu's Check for updates checks on demand.
 `r2_sync_release.py --dry-run --source-dir <dir> --manifest-dir <serve dir>`
 writes the test `updater.json` (the dir needs at least one installer file).
 Verified on macOS on 2026-09-09: 0.0.1 → banner → button → 0.0.2 relaunched.
