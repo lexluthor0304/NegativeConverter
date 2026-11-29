@@ -455,13 +455,13 @@ assert.equal(
     ilfordDelta: '1269x1167:1e9cb1a3',
     kodakBw: '1269x1167:d420f5ba',
     kodakSlide: '1269x1167:03dc8ccb',
-    fujiColor: '1269x1167:959de673',
-    fujiSlide: '1269x1167:23fa2e3d',
+    fujiColor: '1269x1167:8a237a46',
+    fujiSlide: '1269x1167:eb9ed89d',
     fujiAcros: '1269x1167:564fc973',
     fomapan: '1269x1167:49ad92ee',
     agfaApx: '1269x1167:044c7810',
     rolleiRpx: '1269x1167:9a2a1180',
-    agfaVista: '1269x1167:9a970722',
+    agfaVista: '1269x1167:624f425c',
     kodakVision3: '1269x1167:41960e7f',
     cineStill: '1269x1167:5a55ce29',
     fujifilmUs: '1269x1167:5287127b',
@@ -530,13 +530,13 @@ assert.equal(
   // Fujicolor's stripes follow the stock: C200 and Superia X-TRA 400 draw their own.
   const fujiStock = (text) => fnv(composeSprocketFrame(image, styled('fujiColor', { text })).data);
   assert.equal(new Set(['S-200', '200', 'S-400', 'PRO400H'].map(fujiStock)).size, 4);
-  assert.equal(fujiStock('S-400'), 'c5dc1ff2', 'X-TRA 400 frame pinned');
+  assert.equal(fujiStock('S-400'), '37393ccb', 'X-TRA 400 frame pinned');
 
   // Stocks with prints of their own: Kentmere's two letter sizes, Phoenix II, Vista 400.
   const stockFrame = (id, text) => fnv(composeSprocketFrame(image, styled(id, { text })).data);
   assert.deepEqual(['K 400', 'K 100', 'KENTMERE PAN 200'].map((t) => stockFrame('kentmere', t)), ['afa4559f', 'f1e5a200', 'fe6b0b75']);
   assert.equal(stockFrame('harmanPhoenix', 'HARMAN PHOENIX II 200'), '276950ba');
-  assert.equal(stockFrame('agfaVista', '400N'), '5487cfd4');
+  assert.equal(stockFrame('agfaVista', '400N'), 'c0b70406');
   // Pan F Plus, XP2 Super and Ortho Plus print Ilford's layout with their own
   // names, codes and DX numbers; Ortho Plus prints no bars.
   assert.deepEqual(['ILFORD PAN F PLUS', 'ILFORD XP2 SUPER', 'ILFORD ORTHO PLUS'].map((t) => stockFrame('ilford', t)), ['c994300d', 'b05f57d3', '4e255eb2']);
@@ -546,12 +546,19 @@ assert.equal(
     assert.equal(dxRail('ILFORD ORTHO PLUS', true), dxRail('ILFORD ORTHO PLUS', false), 'Ortho Plus: no DX code');
     assert.notEqual(dxRail('ILFORD HP5 PLUS', true), dxRail('ILFORD HP5 PLUS', false));
   }
+  // Velvia 50 and 100: Provia's layout, their numbers nearer the hole before them.
+  assert.deepEqual(['FUJI RVP50', 'FUJI RVP100'].map((t) => stockFrame('fujiSlide', t)), ['084ddf5a', 'b352e2ba']);
+  {
+    const sm = getSprocketFrameMetrics(1203, 801, styled('fujiSlide'));
+    const own = (text) => styledFrameSlots(sm, { frameNumber: 31, text }, edgeMarkingStyle('fujiSlide')).find((slot) => slot.number === 31).x;
+    assert.ok(Math.abs(own('FUJI RDPIII') - own('FUJI RVP50') - 0.55 * sm.pitch) < 1e-9);
+  }
   // A stock whose rolls print different codes draws one per roll: the first
   // without a roll seed (the pinned frames), the seed's own on every frame of it.
   {
     const vistaFrame = (frameNumber, rollSeed) => fnv(composeSprocketFrame(image, styled('agfaVista', { frameNumber, rollSeed })).data);
-    assert.equal(vistaFrame(31, ''), '9a970722');
-    assert.equal(vistaFrame(30, 'b'), '726d875c', '"C63" after 30');
+    assert.equal(vistaFrame(31, ''), '624f425c');
+    assert.equal(vistaFrame(30, 'b'), '40a0ff90', '"C63" after 30');
     assert.notEqual(vistaFrame(30, 'b'), vistaFrame(30, ''));
     assert.equal(vistaFrame(30, 'a'), vistaFrame(30, ''), 'a seed that picks the first code draws the default');
   }
@@ -675,7 +682,7 @@ assert.equal(
   const vistaStrip = composeFilmStrip(pictures, vista);
   assert.notEqual(deltaRail(composeFilmStrip(pictures.map((p) => ({ ...p, number: p.number + 2 })), vista)), deltaRail(vistaStrip), 'two numbers on, the roll length moves');
   assert.equal(deltaRail(composeFilmStrip(pictures.map((p) => ({ ...p, number: p.number + 4 })), vista)), deltaRail(vistaStrip), 'four numbers on, the same text edge');
-  assert.equal(fnv(vistaStrip.data), '23735f91', 'Vista strip pinned');
+  assert.equal(fnv(vistaStrip.data), '31da07f0', 'Vista strip pinned');
   // Rollei RPX prints its emulsion code after the numbers that leave 8 over
   // 24: a strip of 7-12 carries it after 8, the same strip 24 numbers on again.
   const rpx = { edgeMarkings: { ...applyEdgeMarkingStyle(E, 'rolleiRpx') }, windowHeight };
@@ -703,7 +710,7 @@ assert.equal(
   const visionStrip = composeFilmStrip(visionPictures, vision);
   assert.equal(fnv(composeFilmStrip(visionPictures.map((p, i) => (i === 4 ? { ...p, number: 2 } : p)), vision).data), fnv(visionStrip.data), 'the cycle follows the film, not the later numbers');
   assert.notEqual(fnv(composeFilmStrip(visionPictures.map((p, i) => (i === 0 ? { ...p, number: 31 } : p)), vision).data), fnv(visionStrip.data), 'the first picture places the cycle');
-  assert.equal(fnv(visionStrip.data), '7b2db4a2', 'Vision3 strip pinned');
+  assert.equal(fnv(visionStrip.data), '2ae47e90', 'Vision3 strip pinned');
   // A short last strip; a portrait picture turned a quarter clockwise into
   // its window; a square one fitted inside, never stretched.
   assert.deepEqual(fitPictureInWindow(400, 600, 180, 120), { rotate: true, x: 0, y: 0, width: 180, height: 120 });

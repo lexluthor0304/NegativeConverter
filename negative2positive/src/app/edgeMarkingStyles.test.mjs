@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
   EDGE_MARKING_STYLES, EDGE_STYLE_IDS, EDGE_STYLE_MENU, EDGE_STYLE_LABEL_KEYS, LEFT_OUT_BRANDS,
-  applyEdgeMarkingStyle, edgeMarkingStyle, edgeStyleDx, edgeStyleCode, edgeStyleForFilmName, edgeTextForFilmName, edgeTextForFrame,
+  applyEdgeMarkingStyle, edgeMarkingStyle, edgeStyleDx, edgeStyleCode, edgeStyleAnchor, edgeStyleForFilmName, edgeTextForFilmName, edgeTextForFrame,
   normalizeEdgeStyleId, resolveAutoEdgeStyle
 } from './edgeMarkingStyles.js';
 import { EDGE_GLYPH_SETS, hasEdgeGlyphs, rasterizeEdgeGlyph, edgeGlyphText } from './edgeGlyphs.js';
@@ -327,6 +327,26 @@ for (const capPx of [13, 22, 40]) {
   assert.ok(column('2', 0.12, 0.45, 0.62).min < 0.2, `grid 2 open on the left at ${capPx} px`);
   assert.ok(column('0', 0.5, 0.35, 0.65).max < 0.2 && column('8', 0.5, 0.45, 0.55).min > 0.8, `grid 0 open in the middle, 8 barred, at ${capPx} px`);
 }
+// Fujichrome's angular digits (Velvia 50 2011, Velvia 100 2015) at the
+// number weight: the same openings as Fujicolor's round ones.
+for (const capPx of [13, 22, 40]) {
+  const column = (char, fx, from, to) => {
+    const g = rasterizeEdgeGlyph('gridChrome', char, { capPx, stroke: 0.24, widthScale: 1.05 });
+    const x = g.originX + Math.round(g.advance * fx);
+    let min = 1, max = 0;
+    for (let y = Math.round(capPx * from); y <= Math.round(capPx * to); y++) { const v = g.mask[(g.originY + y) * g.width + x]; min = Math.min(min, v); max = Math.max(max, v); }
+    return { min, max };
+  };
+  assert.ok(column('6', 0.88, 0.2, 0.36).min < 0.2 && column('8', 0.88, 0.2, 0.36).min > 0.8, `gridChrome 6 open at the upper right, 8 closed, at ${capPx} px`);
+  assert.ok(column('9', 0.12, 0.64, 0.8).min < 0.2, `gridChrome 9 open at the lower left at ${capPx} px`);
+  assert.ok(column('2', 0.12, 0.45, 0.62).min < 0.2, `gridChrome 2 open on the left at ${capPx} px`);
+  assert.ok(column('6', 0.5, 0.55, 0.75).min < 0.2 && column('9', 0.5, 0.25, 0.45).min < 0.2, `gridChrome 6 and 9 bowls open at ${capPx} px`);
+}
+assert.equal(edgeTextForFilmName('Fujichrome Velvia 50'), 'FUJI RVP50');
+assert.equal(edgeTextForFilmName('Fujichrome Velvia 100 Professional'), 'FUJI RVP100');
+assert.notEqual(edgeTextForFilmName('Fujichrome Velvia 100F'), 'FUJI RVP100', 'Velvia 100F is another film');
+assert.equal(edgeStyleAnchor(edgeMarkingStyle('fujiSlide'), 'FUJI RVP50'), 0.1);
+assert.equal(edgeStyleAnchor(edgeMarkingStyle('fujiSlide'), 'FUJI RDPIII'), 0.65);
 // Harman's number 3 at the number weight (Phoenix 200 2025): arms to about
 // a fifth of the height, so both counters are open on the left; the middle
 // bar starts well in from the left. Its U has a flat bottom (HP5 Plus 2021
