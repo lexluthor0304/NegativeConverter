@@ -406,9 +406,7 @@ after the numbers that leave 2 over three holds on all three new rolls
 (after 11, 2, 2). The name: 19.18 mm long on Dante Candal's roll (ours
 19.16), 1.29-1.40 perforations before the number (drawn 1.27), band
 0.22-1.71 on stantheman's (ours 0.38-1.83; the other rolls 0.33-1.86): not
-changed. DX: the bars decode 109-9 on stantheman's frame 12 with a module of
-0.415-0.425 mm (Harman's 0.424 drawn); the 2025-2026 scans' bars read
-0.43-0.44 mm wide, which is their blur.
+changed. DX: see the next section.
 
 **Kentmere 400: every roll seen, by date** (wedge = "►" before the half-frame number):
 
@@ -465,6 +463,37 @@ Comparisons: `kentmere_vs_K400_BarnabyNutt2014.png`,
 `ilford_vs_HP5Plus_DanteCandal2026.png` (each with `_rebates`); tiles
 `glyph_kentmere_{digits,halfdigits,name}_vs_K400_BarnabyNutt2014_x6.png`,
 `glyph_ilford_digits_vs_HP5Plus_{DanteCandal2026,JaySmith2025}_x6.png`.
+
+### HP5 Plus and FP4 Plus DX bars, decoded (2026-11-29)
+
+Our bars between the number and "nA" looked like a denser pattern than the
+film's. Decoded on the film (clock track inner, data track outer, both on the
+film and in ours) and compared module by module (`dx_aligned_HP5Plus_109-9_frame2_DanteCandal2026.png`,
+`…_frame2A_DanteCandal2026.png`, `…_frame2_JaySmith2025.png`,
+`…_frame12_stantheman2023.png`, `dx_aligned_FP4Plus_109-12_frame7_lrochfort2026.png`;
+film above, ours below, 24 px a module):
+
+| Roll | Frame | Decoded | Module | Code start |
+|---|---|---|---|---|
+| HP5 Plus, stantheman1976 2023 | 12 | 109-9, frame 12, A 0 | 0.415 mm | - |
+| HP5 Plus, Jay Smith 2025 | 2 / 2A | 109-9, frame 2, A 0 / frame 2 A 1 | 0.414 | 1.34 p past the number's hole; 2A 3.96 p later |
+| HP5 Plus, Dante Candal 2026 | 2 / 2A / 3 | 109-9, frames 2, 2 A, 3 (parity agreeing) | 0.415-0.417 | 1.33 p past the hole; 2A 3.99 p later |
+| FP4 Plus, lrochfort 2026 | 7 | 109-12, frame 7, A 0 | 0.43 (soft) | - |
+
+The `ilford` style already drew the same bits (109-9, the frame number and A
+flag of each code, the same clock and parity: our bars decode identically).
+The difference was the bar width: the style drew each bar 0.9 of a module, so
+neighbouring "on" modules stood apart as thin bars, where the film runs them
+together into blocks. Changed: bars a full module wide (as Delta and Kodak),
+the module 0.415 mm (three sharp rolls; 0.424 came from blurred scans and
+stays for Delta, measured on its own roll), the half-frame code 3.98
+perforations after the frame's (4.10 drawn), and FP4 Plus's own number,
+109-12 (one roll, the DX database's 1756 agreeing; it drew HP5's 109-9).
+The frame code's start, 1.33-1.34 perforations past the number's hole on two
+rolls, is 0.08 perforation later than drawn (1.25), within the spread of the
+numbers' own phase (0.41 on the 2021/2026 rolls, 0.55 on these): not changed.
+Kentmere prints no bars (none drawn); Phoenix's decoded 105-1 / 105-3 are
+drawn with their own 0.43 mm module.
 
 ### What each style rests on
 
