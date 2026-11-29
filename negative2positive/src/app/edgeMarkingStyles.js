@@ -115,7 +115,8 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     letteringColor: '#ffffff',
     inkDensity: 1,
     // Decoded from the bars: HP5 Plus 109-9 (2023, 2025, 2026 rolls, frames 12,
-    // 2 and 2A); FP4 Plus 109-12 (2026 roll, frame 7; the DX database's 1756).
+    // 2 and 2A); FP4 Plus 109-12 (2026 roll, frame 7; Flickr 3778293844,
+    // fitzhughfella 2009, frame 13; the DX database's 1756).
     dx: [109, 9],
     // Pan F Plus 109-13 (frame 1 of 2009, frame 7 of 2024), XP2 Super 110-4
     // (frames 5-8 of 2009, 3 and 3A of 2023), the frame number and parity agreeing.
@@ -185,7 +186,7 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     // Decoded from the bars (frame number, A flag and parity agreeing):
     // Delta 400 109-8 (2015 roll, frames 12, 12A, 13A); Delta 100 109-15
     // (2010 roll, frame 25; 2016 roll, frame 29); Delta 3200 108-10 (2011
-    // roll, frame 30A; the only Delta 3200 roll whose second track shows).
+    // roll, frame 30A; Flickr 4475335173, Jay Versluis 2010, frame 27).
     dx: [109, 8],
     dxByStock: { 'DELTA 400 PROFESSIONAL': [109, 8], 'DELTA 100 PROFESSIONAL': [109, 15], 'DELTA 3200 PROFESSIONAL': [108, 10] },
     dxEnabled: true,
@@ -481,13 +482,15 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     alternates: {},
     // The roll code of the newest roll (200N 2019: "C80", 2015: "C63"; 400N 2022: "H74").
     // One per roll (edgeStyleCode), newest first.
-    codes: { '200N': ['C80', 'C63'], '400N': ['H74', 'H70'] },
+    // 400N: "H72" on Joseph Hix's 2016 roll as well.
+    codes: { '200N': ['C80', 'C63'], '400N': ['H74', 'H70', 'H72'] },
     // The yellow of the print in the 2015 roll's positive.
     letteringColor: '#fbf352',
     // Decoded from the bars of the 2015 roll (frames 2, 2A, 3, 3A).
     dx: [39, 1],
-    // Vista plus 400: the database's number (628, shared with Superia X-TRA
-    // 400); its bars were not readable on either roll.
+    // Vista plus 400: 39-4 decoded on Flickr 26107987765 (Joseph Hix 2016,
+    // frame 6A, parity agreeing), the database's number (628, shared with
+    // Superia X-TRA 400).
     dxByStock: { '200N': [39, 1], '400N': [39, 4] },
     dxEnabled: true,
     // The numbers 0.56 (2015) and 0.39 (2019) of a pitch past a hole's left edge.
