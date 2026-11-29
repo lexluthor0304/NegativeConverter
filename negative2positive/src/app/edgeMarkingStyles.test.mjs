@@ -300,7 +300,17 @@ assert.ok(!edgeMarkingStyle('ilford').stocks.some((stock) => stock.includes('DEL
 const ilford = edgeMarkingStyle('ilford');
 assert.equal(ilford.dxEnabled, true);
 assert.ok(ilford.elements.some((element) => element.kind === 'dx') && ilford.elements.some((element) => element.kind === 'triangle'));
-assert.equal(ilford.codes['ILFORD HP5 PLUS'], '5051-11');
+assert.equal(edgeStyleCode(ilford, 'ILFORD HP5 PLUS'), '5051-11', 'without a roll, the first code');
+// Codes read on several rolls: one per roll, every frame of it the same.
+assert.deepEqual(ilford.codes['ILFORD HP5 PLUS'], ['5051-11', '4133-12', '5166-12']);
+{
+  const kent = edgeMarkingStyle('kentmere');
+  assert.equal(edgeStyleCode(kent, 'K 400'), '4552-11');
+  assert.equal(edgeStyleCode(kent, 'KENTMERE PAN 400'), '4715-12');
+  const picked = new Set(['roll A 2025', 'roll B 2026', 'roll C', 'roll D', 'roll E', 'roll F', 'roll G', 'roll H'].map((seed) => edgeStyleCode(kent, 'K 400', seed)));
+  assert.ok(picked.size >= 3 && [...picked].every((code) => kent.codes['K 400'].includes(code)));
+  assert.equal(edgeStyleCode(kent, 'K 400', 'roll A 2025'), edgeStyleCode(kent, 'K 400', 'roll A 2025'));
+}
 assert.equal(ilford.letteringColor, '#ffffff');
 // Kodak black-and-white and slide films print no DX code.
 for (const id of ['kodakBw', 'kodakSlide']) assert.ok(!edgeMarkingStyle(id).elements.some((element) => element.kind === 'dx'), id);
