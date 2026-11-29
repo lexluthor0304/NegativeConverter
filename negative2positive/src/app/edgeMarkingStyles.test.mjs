@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
   EDGE_MARKING_STYLES, EDGE_STYLE_IDS, EDGE_STYLE_MENU, EDGE_STYLE_LABEL_KEYS, LEFT_OUT_BRANDS,
-  applyEdgeMarkingStyle, edgeMarkingStyle, edgeStyleDx, edgeStyleForFilmName, edgeTextForFilmName, edgeTextForFrame,
+  applyEdgeMarkingStyle, edgeMarkingStyle, edgeStyleDx, edgeStyleCode, edgeStyleForFilmName, edgeTextForFilmName, edgeTextForFrame,
   normalizeEdgeStyleId, resolveAutoEdgeStyle
 } from './edgeMarkingStyles.js';
 import { EDGE_GLYPH_SETS, hasEdgeGlyphs, rasterizeEdgeGlyph, edgeGlyphText } from './edgeGlyphs.js';
@@ -143,6 +143,20 @@ assert.equal(edgeTextForFilmName('Kodak ULTRA MAX 400 Film GC400'), 'KODAK GC 40
 assert.equal(edgeTextForFilmName('Kodak EKTAR 100'), 'KODAK EKTAR 100');
 assert.equal(edgeTextForFilmName('FUJICHROME PROVIA 100F RDP III Professional RDPIII'), 'FUJI RDPIII');
 assert.equal(edgeTextForFilmName('Ilford HP5 PLUS 400 HP5+ (white box)'), 'ILFORD HP5 PLUS');
+// Pan F Plus, XP2 Super and Ortho Plus: Ilford's layout with their own prints.
+{
+  const ilfordStyle = edgeMarkingStyle('ilford');
+  assert.equal(edgeTextForFilmName('Ilford Pan F Plus 50'), 'ILFORD PAN F PLUS');
+  assert.equal(edgeTextForFilmName('Ilford XP2 Super 400'), 'ILFORD XP2 SUPER');
+  assert.equal(edgeTextForFilmName('Ilford Ortho Plus 80'), 'ILFORD ORTHO PLUS');
+  assert.equal(edgeStyleForFilmName('Ilford Ortho Plus 80'), 'ilford');
+  assert.deepEqual(edgeStyleDx(ilfordStyle, 'ILFORD PAN F PLUS'), [109, 13]);
+  assert.deepEqual(edgeStyleDx(ilfordStyle, 'ILFORD XP2 SUPER'), [110, 4]);
+  assert.equal(edgeStyleCode(ilfordStyle, 'ILFORD PAN F PLUS'), '3879-11');
+  assert.equal(edgeStyleCode(ilfordStyle, 'ILFORD ORTHO PLUS'), '4034-12');
+  assert.ok(ilfordStyle.elements.filter((e) => e.kind === 'dx').every((e) => e.exceptStocks.includes('ILFORD ORTHO PLUS')));
+  assert.equal(edgeTextForFilmName('Kentmere Pan 400 Film'), 'K 400', 'a Kentmere name is not Pan F');
+}
 // Agfa Vista 200's and 400's last print (coated by Fujifilm): its own style,
 // "200N" / "400N", each stock with its own codes and stripes.
 assert.equal(edgeStyleForFilmName('Agfa Vista plus 200'), 'agfaVista');
@@ -152,7 +166,12 @@ assert.equal(edgeTextForFilmName('AgfaPhoto Vista Plus 400'), '400N');
 {
   const vista = edgeMarkingStyle('agfaVista');
   assert.deepEqual(edgeStyleDx(vista, '400N'), [39, 4]);
-  assert.equal(vista.codes['400N'], 'H74');
+  assert.equal(edgeStyleCode(vista, '400N'), 'H74');
+  // One roll code per roll: the newest without a seed, the seed's choice otherwise.
+  assert.equal(edgeStyleCode(vista, '200N'), 'C80');
+  assert.equal(edgeStyleCode(vista, '200N', 'b'), 'C63');
+  assert.equal(edgeStyleCode(vista, '200N', 'b'), edgeStyleCode(vista, '200n ', 'b'));
+  assert.equal(edgeStyleCode(vista, 'NONE', 'b'), '');
   const label = (value) => vista.elements.find((e) => e.value === value);
   assert.deepEqual([label('CA24').onlyStocks, label('CH25').onlyStocks], [['200N'], ['400N']]);
   // Superia X-TRA 400's stripes: a continuous green line, a red band on four perforations of eight.

@@ -537,6 +537,24 @@ assert.equal(
   assert.deepEqual(['K 400', 'K 100', 'KENTMERE PAN 200'].map((t) => stockFrame('kentmere', t)), ['afa4559f', 'f1e5a200', 'fe6b0b75']);
   assert.equal(stockFrame('harmanPhoenix', 'HARMAN PHOENIX II 200'), '276950ba');
   assert.equal(stockFrame('agfaVista', '400N'), '5487cfd4');
+  // Pan F Plus, XP2 Super and Ortho Plus print Ilford's layout with their own
+  // names, codes and DX numbers; Ortho Plus prints no bars.
+  assert.deepEqual(['ILFORD PAN F PLUS', 'ILFORD XP2 SUPER', 'ILFORD ORTHO PLUS'].map((t) => stockFrame('ilford', t)), ['c994300d', 'b05f57d3', '4e255eb2']);
+  {
+    const im = getSprocketFrameMetrics(1203, 801, styled('ilford'));
+    const dxRail = (text, dxEnabled) => fnv(composeSprocketFrame(image, styled('ilford', { text, dxEnabled })).data.subarray((im.outputHeight - im.bandHeight) * im.outputWidth * 4));
+    assert.equal(dxRail('ILFORD ORTHO PLUS', true), dxRail('ILFORD ORTHO PLUS', false), 'Ortho Plus: no DX code');
+    assert.notEqual(dxRail('ILFORD HP5 PLUS', true), dxRail('ILFORD HP5 PLUS', false));
+  }
+  // A stock whose rolls print different codes draws one per roll: the first
+  // without a roll seed (the pinned frames), the seed's own on every frame of it.
+  {
+    const vistaFrame = (frameNumber, rollSeed) => fnv(composeSprocketFrame(image, styled('agfaVista', { frameNumber, rollSeed })).data);
+    assert.equal(vistaFrame(31, ''), '9a970722');
+    assert.equal(vistaFrame(30, 'b'), '726d875c', '"C63" after 30');
+    assert.notEqual(vistaFrame(30, 'b'), vistaFrame(30, ''));
+    assert.equal(vistaFrame(30, 'a'), vistaFrame(30, ''), 'a seed that picks the first code draws the default');
+  }
 
   // Vision3: the 64-perforation cycle sits along the film by the frame
   // number, eight perforations a frame; the count goes up once a cycle.
