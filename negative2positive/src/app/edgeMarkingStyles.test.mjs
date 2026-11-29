@@ -154,6 +154,17 @@ assert.ok(hasEdgeGlyphs('grid', 'FUJI 100 ACROS II'));
   assert.deepEqual(edgeStyleDx(delta, 'MY ROLL'), delta.dx, 'other text: the style default');
   assert.deepEqual(edgeStyleDx(edgeMarkingStyle('ilford'), 'ILFORD FP4 PLUS'), [109, 9], 'a style without per-stock numbers');
 }
+// DX codes as each printer sets them: Fujifilm's wider modules (0.455 mm)
+// than Kodak's (0.405), Harman's 0.424; stocks with their own decoded numbers.
+assert.equal(edgeMarkingStyle('fujiColor').dxGeometry.moduleMm, 0.455);
+assert.equal(edgeMarkingStyle('agfaVista').dxGeometry.moduleMm, 0.455);
+assert.equal(edgeMarkingStyle('ilford').dxGeometry.moduleMm, 0.424);
+assert.equal(edgeMarkingStyle('kodakColor').dxGeometry.moduleMm, 0.405);
+assert.deepEqual(edgeStyleDx(edgeMarkingStyle('fujiColor'), 'S-200'), [39, 1], 'Superia 200 decoded');
+assert.deepEqual(edgeStyleDx(edgeMarkingStyle('fujifilmUs'), 'FUJI 400'), [95, 7], 'Fujifilm 400 decoded');
+assert.deepEqual([applyEdgeMarkingStyle({}, 'fujiColor').dx1, applyEdgeMarkingStyle({}, 'fujiColor').dx2], [39, 1], 'choosing a style puts in its default stock\'s DX');
+// A stock that prints its code elsewhere: C200's "200" 2.01 perforations after the number.
+assert.equal(edgeMarkingStyle('fujiColor').elements.find((e) => e.kind === 'text').atByStock['200'], 2.01);
 // Harman's printer: the stepped wedge with a needle on every film it prints,
 // and the emulsion code's "-11" printed smaller.
 for (const id of ['ilford', 'ilfordDelta', 'kentmere', 'agfaApx', 'cineStill', 'rolleiRpx', 'fujiAcros']) {

@@ -451,19 +451,19 @@ assert.equal(
   const styled = (id, extra = {}) => ({ edgeMarkings: { ...applyEdgeMarkingStyle(E, id), frameNumber: 31, ...extra } });
   const pinnedStyles = {
     kodakColor: '1269x1167:eced2f14',
-    ilford: '1269x1167:61ed1d4e',
-    ilfordDelta: '1269x1167:8918784f',
+    ilford: '1269x1167:e4375e81',
+    ilfordDelta: '1269x1167:6c1a326c',
     kodakBw: '1269x1167:d420f5ba',
     kodakSlide: '1269x1167:03dc8ccb',
-    fujiColor: '1269x1167:270b8421',
-    fujiSlide: '1269x1167:a351e0db',
+    fujiColor: '1269x1167:19150c78',
+    fujiSlide: '1269x1167:23fa2e3d',
     fujiAcros: '1269x1167:ccb466a7',
     fomapan: '1269x1167:49ad92ee',
-    agfaApx: '1269x1167:80c59705',
+    agfaApx: '1269x1167:bd8d3cf5',
     rolleiRpx: '1269x1167:e5a04dd4',
-    agfaVista: '1269x1167:a76a2ebf',
+    agfaVista: '1269x1167:9a970722',
     kodakVision3: '1269x1167:41960e7f',
-    cineStill: '1269x1167:6121a226',
+    cineStill: '1269x1167:18700790',
     fujifilmUs: '1269x1167:5287127b',
     kentmere: '1269x1167:040a8b11',
     plain: '1269x1167:01d5229c'
@@ -529,7 +529,7 @@ assert.equal(
   // Fujicolor's stripes follow the stock: C200 and Superia X-TRA 400 draw their own.
   const fujiStock = (text) => fnv(composeSprocketFrame(image, styled('fujiColor', { text })).data);
   assert.equal(new Set(['S-200', '200', 'S-400', 'PRO400H'].map(fujiStock)).size, 4);
-  assert.equal(fujiStock('S-400'), '6c66c4aa', 'X-TRA 400 frame pinned');
+  assert.equal(fujiStock('S-400'), '30f61bf0', 'X-TRA 400 frame pinned');
 
   // Vision3: the 64-perforation cycle sits along the film by the frame
   // number, eight perforations a frame; the count goes up once a cycle.
@@ -634,7 +634,7 @@ assert.equal(
   const apx = { edgeMarkings: { ...applyEdgeMarkingStyle(E, 'agfaApx') }, windowHeight };
   const apxStrip = composeFilmStrip(pictures, apx);
   assert.notEqual(fnv(composeFilmStrip(pictures.map((p) => ({ ...p, number: p.number + 1 })), apx).data), fnv(apxStrip.data), 'name and code change places with the numbers');
-  assert.equal(fnv(apxStrip.data), '5b41b75d', 'APX strip pinned');
+  assert.equal(fnv(apxStrip.data), '644eb5b8', 'APX strip pinned');
   // Ilford Delta's text edge repeats every three frames with the numbers:
   // along a strip each frame by its own number, so the line falls after
   // every number divisible by three.
@@ -643,14 +643,14 @@ assert.equal(
   assert.notEqual(fnv(composeFilmStrip(pictures.map((p) => ({ ...p, number: p.number + 1 })), delta).data), fnv(deltaStrip.data), 'the cycle moves with the numbers');
   const deltaRail = (strip) => fnv(strip.data.subarray(0, Math.round(geometry.pxPerMm * 2) * strip.width * 4));
   assert.equal(deltaRail(composeFilmStrip(pictures.map((p) => ({ ...p, number: p.number + 3 })), delta)), deltaRail(deltaStrip), 'three numbers on, the same text edge');
-  assert.equal(fnv(deltaStrip.data), '9fdc176b', 'Delta strip pinned');
+  assert.equal(fnv(deltaStrip.data), '2cb58e83', 'Delta strip pinned');
   // Agfa Vista 200 prints its code after even numbers and the roll length
   // after the numbers that leave 3 over 4: along a strip by each frame's number.
   const vista = { edgeMarkings: { ...applyEdgeMarkingStyle(E, 'agfaVista') }, windowHeight };
   const vistaStrip = composeFilmStrip(pictures, vista);
   assert.notEqual(deltaRail(composeFilmStrip(pictures.map((p) => ({ ...p, number: p.number + 2 })), vista)), deltaRail(vistaStrip), 'two numbers on, the roll length moves');
   assert.equal(deltaRail(composeFilmStrip(pictures.map((p) => ({ ...p, number: p.number + 4 })), vista)), deltaRail(vistaStrip), 'four numbers on, the same text edge');
-  assert.equal(fnv(vistaStrip.data), 'aaafd6ad', 'Vista strip pinned');
+  assert.equal(fnv(vistaStrip.data), '23735f91', 'Vista strip pinned');
   // Rollei RPX prints its emulsion code after the numbers that leave 8 over
   // 24: a strip of 7-12 carries it after 8, the same strip 24 numbers on again.
   const rpx = { edgeMarkings: { ...applyEdgeMarkingStyle(E, 'rolleiRpx') }, windowHeight };
@@ -668,7 +668,7 @@ assert.equal(
   const visionStrip = composeFilmStrip(visionPictures, vision);
   assert.equal(fnv(composeFilmStrip(visionPictures.map((p, i) => (i === 4 ? { ...p, number: 2 } : p)), vision).data), fnv(visionStrip.data), 'the cycle follows the film, not the later numbers');
   assert.notEqual(fnv(composeFilmStrip(visionPictures.map((p, i) => (i === 0 ? { ...p, number: 31 } : p)), vision).data), fnv(visionStrip.data), 'the first picture places the cycle');
-  assert.equal(fnv(visionStrip.data), '0b8183bc', 'Vision3 strip pinned');
+  assert.equal(fnv(visionStrip.data), '7b2db4a2', 'Vision3 strip pinned');
   // A short last strip; a portrait picture turned a quarter clockwise into
   // its window; a square one fitted inside, never stretched.
   assert.deepEqual(fitPictureInWindow(400, 600, 180, 120), { rotate: true, x: 0, y: 0, width: 180, height: 120 });
