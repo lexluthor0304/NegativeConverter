@@ -528,4 +528,11 @@ for (const [set, glyphs] of Object.entries(EDGE_GLYPH_SETS)) {
   assert.equal(hasEdgeGlyphs(set, '中文'), false, 'CJK falls back to the pixel font');
 }
 
+{
+  // Kodak colour negative: Ektar 100's own DX number (decoded on film), ColorPlus's and Pro Image's from the database.
+  const kodak = edgeMarkingStyle('kodakColor');
+  assert.deepEqual(['KODAK EKTAR 100', 'KODAK 200-8', 'KODAK PRO 100', 'KODAK GC 400'].map((t) => edgeStyleDx(kodak, t)), [[95, 11], [79, 7], [78, 9], [95, 7]]);
+  assert.equal(edgeStyleForFilmName('Kodak Professional T-Max P3200'), 'kodakBw');
+  assert.equal(edgeStyleForFilmName('Kodak P3200 TMZ'), 'kodakBw');
+}
 console.log('edgeMarkingStyles.test.mjs passed');
