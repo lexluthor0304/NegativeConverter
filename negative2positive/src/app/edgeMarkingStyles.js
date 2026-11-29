@@ -111,14 +111,17 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     // 52833981971, Michael Khan 2023) and Ortho Plus (two 2026 rolls, Reddit
     // mndcee and Strindberg) print the same layout with their own names;
     // Ortho Plus prints no DX code and sets its longer name earlier, with the
-    // code straight after it.
-    stocks: ['ILFORD HP5 PLUS', 'ILFORD FP4 PLUS', 'ILFORD PAN F PLUS', 'ILFORD XP2 SUPER', 'ILFORD ORTHO PLUS'],
+    // code straight after it. SFX 200 (Flickr 9043744572, rmarvin4095 2013;
+    // 53455563001, Jean-Marc Célinan 2024) prints its name every frame with
+    // the code 4.9 perforations after the name's start, as HP5 Plus does.
+    stocks: ['ILFORD HP5 PLUS', 'ILFORD FP4 PLUS', 'ILFORD PAN F PLUS', 'ILFORD XP2 SUPER', 'ILFORD ORTHO PLUS', 'ILFORD SFX 200'],
     alternates: {},
     // The emulsion code printed after the text (read on the references; a
     // list where rolls differ, newest first, one drawn per roll): Pan F Plus
     // "3879-11" after 11 (2019), XP2 Super "4151-11" after 2 (2020) and "1416"
-    // after 5 (2009), Ortho Plus "4034-12" after 2 and 8 and "4759-11" (2026).
-    codes: { 'ILFORD HP5 PLUS': '5051-11', 'ILFORD FP4 PLUS': '3803-11', 'ILFORD PAN F PLUS': '3879-11', 'ILFORD XP2 SUPER': ['4151-11', '1416'], 'ILFORD ORTHO PLUS': ['4034-12', '4759-11'] },
+    // after 5 (2009), Ortho Plus "4034-12" after 2 and 8 and "4759-11" (2026),
+    // SFX 200 "5159-12" (2024) and "2149" after 11 (2013).
+    codes: { 'ILFORD HP5 PLUS': '5051-11', 'ILFORD FP4 PLUS': '3803-11', 'ILFORD PAN F PLUS': '3879-11', 'ILFORD XP2 SUPER': ['4151-11', '1416'], 'ILFORD ORTHO PLUS': ['4034-12', '4759-11'], 'ILFORD SFX 200': ['5159-12', '2149'] },
     // A black-and-white negative's print is dense silver: white in a positive.
     letteringColor: '#ffffff',
     inkDensity: 1,
@@ -127,8 +130,9 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     // fitzhughfella 2009, frame 13; the DX database's 1756).
     dx: [109, 9],
     // Pan F Plus 109-13 (frame 1 of 2009, frame 7 of 2024), XP2 Super 110-4
-    // (frames 5-8 of 2009, 3 and 3A of 2023), the frame number and parity agreeing.
-    dxByStock: { 'ILFORD HP5 PLUS': [109, 9], 'ILFORD FP4 PLUS': [109, 12], 'ILFORD PAN F PLUS': [109, 13], 'ILFORD XP2 SUPER': [110, 4] },
+    // (frames 5-8 of 2009, 3 and 3A of 2023), the frame number and parity
+    // agreeing; SFX 200 108-7 (2013 roll, frame 12; one roll).
+    dxByStock: { 'ILFORD HP5 PLUS': [109, 9], 'ILFORD FP4 PLUS': [109, 12], 'ILFORD PAN F PLUS': [109, 13], 'ILFORD XP2 SUPER': [110, 4], 'ILFORD SFX 200': [108, 7] },
     dxEnabled: true,
     // The number sits 0.41 of a pitch past a hole's left edge.
     anchorPerf: 1.41,
@@ -147,8 +151,9 @@ export const EDGE_MARKING_STYLES = Object.freeze([
       // "ILFORD XP2 SUPER" starts 1.38-1.39 perforations before the number on
       // all three rolls; "ILFORD ORTHO PLUS" (22.3 mm) 1.55 and 1.59 (mndcee
       // 2026, frames 2 and 8), its code 1.4 mm after it. Pan F Plus 1.26 and
-      // 1.40 (2019, 2024): HP5's place.
-      { kind: 'text', edge: 'top', at: -1.27, atByStock: { 'ILFORD XP2 SUPER': -1.38, 'ILFORD ORTHO PLUS': -1.57 }, from: [0.38, 1.83], glyphs: 'harman', stroke: 0.12, letterWidth: 0.84, digitWidth: 0.76, tracking: 0.19, wordSpace: 0.94 },
+      // 1.40 (2019, 2024): HP5's place. "ILFORD SFX 200" 1.37 before 12
+      // (rmarvin4095 2013, rectified).
+      { kind: 'text', edge: 'top', at: -1.27, atByStock: { 'ILFORD XP2 SUPER': -1.38, 'ILFORD ORTHO PLUS': -1.57, 'ILFORD SFX 200': -1.37 }, from: [0.38, 1.83], glyphs: 'harman', stroke: 0.12, letterWidth: 0.84, digitWidth: 0.76, tracking: 0.19, wordSpace: 0.94 },
       // The emulsion code after the numbers that leave 2 over three (HP5 Plus
       // after 35 in 2021 and 26 in 2026; none after 36, nor after 6 and 7 on FP4
       // Plus 2026), Harman's rhythm on Delta, Kentmere, Acros II and Phoenix.
@@ -1012,6 +1017,7 @@ const KNOWN_EDGE_PRINTS = [
   { words: ['PAN F PLUS', 'PAN F 50', 'PANF'], text: 'ILFORD PAN F PLUS' },
   { words: ['ORTHO PLUS'], text: 'ILFORD ORTHO PLUS' },
   { words: ['XP2'], text: 'ILFORD XP2 SUPER' },
+  { words: ['SFX'], text: 'ILFORD SFX 200' },
   { words: ['DELTA 100', 'DELTA100'], text: 'DELTA 100 PROFESSIONAL' },
   { words: ['DELTA 400', 'DELTA400'], text: 'DELTA 400 PROFESSIONAL' },
   { words: ['DELTA 3200', 'DELTA3200'], text: 'DELTA 3200 PROFESSIONAL' },
