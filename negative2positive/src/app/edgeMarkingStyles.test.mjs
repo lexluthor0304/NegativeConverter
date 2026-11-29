@@ -69,7 +69,7 @@ for (const stock of stocks) {
   else unbranded.push(stock);
 }
 assert.deepEqual(unbranded.sort(), [
-  'KENTMERE', 'LOMOGRAPHY', 'SUPERIA', 'SUPERIA 400', 'EKTACHROME'
+  'LOMOGRAPHY', 'SUPERIA', 'SUPERIA 400', 'EKTACHROME'
 ].sort(), 'stocks without a style are exactly the brands left out');
 assert.ok(LEFT_OUT_BRANDS.includes('LOMOGRAPHY') && !LEFT_OUT_BRANDS.includes('KODAK VISION3'));
 assert.ok(!LEFT_OUT_BRANDS.includes('FOMAPAN'));
@@ -106,8 +106,26 @@ assert.equal(edgeTextForFrame(edgeMarkingStyle('kodakColor'), 'KODAK PORTRA 400'
 assert.equal(edgeStyleForFilmName('Kodak Vision3 500T'), 'kodakVision3');
 assert.equal(edgeStyleForFilmName('Ilford HP5 PLUS 400 HP5+ (black box)'), 'ilford');
 assert.equal(edgeStyleForFilmName('Kentmere 400'), 'kentmere');
-assert.equal(edgeTextForFilmName('Kentmere Pan 400'), 'K 400');
-assert.equal(edgeStyleForFilmName('Kentmere 100'), null, 'Kentmere 100 and 200 were not seen');
+// Kentmere: the newest rolls of 400 print "KENTMERE PAN 400" (2026), 200
+// "KENTMERE PAN 200", 100 "K 100"; the older "K 400" stays a stock.
+assert.equal(edgeTextForFilmName('Kentmere Pan 400'), 'KENTMERE PAN 400');
+assert.equal(edgeTextForFilmName('Kentmere 400'), 'KENTMERE PAN 400');
+assert.equal(edgeTextForFilmName('Kentmere Pan 100'), 'K 100');
+assert.equal(edgeTextForFilmName('Kentmere Pan 200'), 'KENTMERE PAN 200');
+assert.equal(edgeStyleForFilmName('Kentmere 100'), 'kentmere');
+assert.equal(edgeStyleForFilmName('KENTMERE'), 'kentmere');
+{
+  const k = edgeMarkingStyle('kentmere');
+  assert.ok(k.stocks.includes('K 400') && k.stocks.includes('K 100') && k.stocks.includes('KENTMERE PAN 200'));
+  // Two prints of the name: one text element each, chosen by the stock.
+  const [short, long] = k.elements.filter((e) => e.kind === 'text');
+  assert.ok(short.exceptStocks.includes('KENTMERE PAN 400') && long.onlyStocks.includes('KENTMERE PAN 200'));
+  assert.ok(long.from[1] - long.from[0] > short.from[1] - short.from[0], 'the KENTMERE PAN letters are the bigger ones');
+  // The emulsion code after the numbers that leave 2 over three (8, 11, 14, 17, 20, 26).
+  const code = k.elements.find((e) => e.kind === 'code');
+  assert.deepEqual([code.every, code.onNumber], [3, 2]);
+  assert.equal(k.codes['K 100'], '5598-11');
+}
 // Kentmere 400 is Ilford's current layout without the DX code.
 const kentmere = edgeMarkingStyle('kentmere');
 assert.equal(kentmere.dxEnabled, false);
@@ -123,10 +141,21 @@ assert.equal(edgeTextForFilmName('Kodak ULTRA MAX 400 Film GC400'), 'KODAK GC 40
 assert.equal(edgeTextForFilmName('Kodak EKTAR 100'), 'KODAK EKTAR 100');
 assert.equal(edgeTextForFilmName('FUJICHROME PROVIA 100F RDP III Professional RDPIII'), 'FUJI RDPIII');
 assert.equal(edgeTextForFilmName('Ilford HP5 PLUS 400 HP5+ (white box)'), 'ILFORD HP5 PLUS');
-// Agfa Vista 200's last print (coated by Fujifilm): its own style; Vista 400 is not confirmed.
+// Agfa Vista 200's and 400's last print (coated by Fujifilm): its own style,
+// "200N" / "400N", each stock with its own codes and stripes.
 assert.equal(edgeStyleForFilmName('Agfa Vista plus 200'), 'agfaVista');
 assert.equal(edgeTextForFilmName('AGFA VISTA 200'), '200N');
-assert.equal(edgeStyleForFilmName('Agfa Vista plus 400'), null);
+assert.equal(edgeStyleForFilmName('Agfa Vista plus 400'), 'agfaVista');
+assert.equal(edgeTextForFilmName('AgfaPhoto Vista Plus 400'), '400N');
+{
+  const vista = edgeMarkingStyle('agfaVista');
+  assert.deepEqual(edgeStyleDx(vista, '400N'), [39, 4]);
+  assert.equal(vista.codes['400N'], 'H74');
+  const label = (value) => vista.elements.find((e) => e.value === value);
+  assert.deepEqual([label('CA24').onlyStocks, label('CH25').onlyStocks], [['200N'], ['400N']]);
+  // Superia X-TRA 400's stripes: a continuous green line, a red band on four perforations of eight.
+  assert.deepEqual(vista.stripes['400N'].map((stripe) => stripe.on[1] - stripe.on[0]), [8, 4]);
+}
 {
   const vista = edgeMarkingStyle('agfaVista');
   assert.deepEqual(vista.dx, [39, 1], 'DX decoded from a Vista 200 roll');
@@ -252,6 +281,30 @@ for (const capPx of [13, 20, 40]) {
   };
   assert.ok(leftOpen('3', 0.5, 0.5) < 0.3, `grid 3 open on the left at ${capPx} px`);
   assert.ok(leftOpen('8', 0.3, 0.7) > 0.5 && leftOpen('9', 0.25, 0.4) > 0.5, `grid 8 and 9 closed on the left at ${capPx} px`);
+}
+// Fujifilm's round digits at the sizes the Studio preview draws them (a
+// contact sheet's 13 px, a preview's 22 px) and at 40 px: a 6 open at its
+// upper right where an 8 is closed, a 9 open at its lower left, a 2 open on
+// the left at mid height, a 0 with an open counter.
+for (const capPx of [13, 22, 40]) {
+  const column = (char, fx, from, to) => {
+    const g = rasterizeEdgeGlyph('grid', char, { capPx, stroke: 0.24 });
+    const x = g.originX + Math.round(g.advance * fx);
+    let min = 1, max = 0;
+    for (let y = Math.round(capPx * from); y <= Math.round(capPx * to); y++) { const v = g.mask[(g.originY + y) * g.width + x]; min = Math.min(min, v); max = Math.max(max, v); }
+    return { min, max };
+  };
+  assert.ok(column('6', 0.88, 0.2, 0.36).min < 0.2 && column('8', 0.88, 0.2, 0.36).min > 0.8, `grid 6 open at the upper right, 8 closed, at ${capPx} px`);
+  assert.ok(column('9', 0.12, 0.64, 0.8).min < 0.2 && column('8', 0.12, 0.64, 0.8).min > 0.8, `grid 9 open at the lower left, 8 closed, at ${capPx} px`);
+  assert.ok(column('2', 0.12, 0.45, 0.62).min < 0.2, `grid 2 open on the left at ${capPx} px`);
+  assert.ok(column('0', 0.5, 0.35, 0.65).max < 0.2 && column('8', 0.5, 0.45, 0.55).min > 0.8, `grid 0 open in the middle, 8 barred, at ${capPx} px`);
+}
+// Harman's 1: the stem at the middle, a short flag, a foot (Kentmere K 100 2025).
+{
+  const g = rasterizeEdgeGlyph('harman', '1', { capPx: 40, stroke: 0.17 });
+  const at = (fx, fy) => g.mask[(g.originY + Math.round(40 * fy)) * g.width + g.originX + Math.round(g.advance * fx)];
+  assert.ok(at(0.5, 0.6) > 0.8 && at(0.1, 0.97) > 0.8 && at(0.9, 0.97) > 0.8, 'stem and foot');
+  assert.ok(at(0.12, 0.45) < 0.2, 'the flag ends above the middle');
 }
 assert.equal(edgeTextForFilmName('Kodak Portra 400'), 'KODAK PORTRA 400');
 assert.equal(edgeTextForFilmName('Ilford FP4 Plus'), 'ILFORD FP4 PLUS');
