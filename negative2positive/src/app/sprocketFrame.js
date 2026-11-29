@@ -2,7 +2,7 @@ import {
   NATIVE_PIXEL_SIZE, nativePixelFontLocale, nativePixelFontFamily,
   hasNativePixelGlyph, isNativePixelFontReady, ensureNativePixelFont
 } from './nativePixelFont.js';
-import { edgeMarkingStyle, edgeTextForFrame, normalizeEdgeStyleId, EDGE_STYLE_AUTO, EDGE_STYLE_PLAIN } from './edgeMarkingStyles.js';
+import { edgeMarkingStyle, edgeStyleCode, edgeTextForFrame, normalizeEdgeStyleId, EDGE_STYLE_AUTO, EDGE_STYLE_PLAIN } from './edgeMarkingStyles.js';
 import { rasterizeEdgeGlyph, rasterizeEdgeShape, fujiOutlineArrow, hasEdgeGlyphs, edgeGlyphText, edgeGlyphAdvance } from './edgeGlyphs.js';
 
 const DEFAULT_FILM_COLOR = [6, 6, 6, 255];
@@ -172,7 +172,10 @@ export function normalizeSprocketEdgeMarkings(options = {}) {
     letteringColor: sanitizeColor(source.letteringColor ?? defaults.letteringColor, DEFAULT_MARKING_COLOR),
     overexposureColor: sanitizeColor(source.overexposureColor ?? defaults.overexposureColor, DEFAULT_OVEREXPOSURE_COLOR),
     style: normalizeEdgeStyleId(source.style ?? defaults.style),
-    neighbourFrames: Boolean(source.neighbourFrames)
+    neighbourFrames: Boolean(source.neighbourFrames),
+    // Which of a stock's codes this roll prints (the roll's name and date;
+    // empty: the first). Set at compose time, never stored.
+    rollSeed: String(source.rollSeed ?? '').slice(0, 120)
   };
 }
 
@@ -1434,8 +1437,9 @@ function paintStyledEdgeMarkings(data, metrics, edge, style) {
           if (halfMarks) styledText(data, metrics, edge, element, `${slot.number}A`, x, fill, cache);
           break;
         case 'code': {
-          // An emulsion code printed with the text, when the style knows it for this text.
-          const code = style.codes?.[String(edge.text).trim().toUpperCase()];
+          // An emulsion code printed with the text, when the style knows it for
+          // this text; one of several where rolls differ, the same on a whole roll.
+          const code = edgeStyleCode(style, edge.text, edge.rollSeed);
           if (edge.textEnabled && code) styledText(data, metrics, edge, element, textWords(code, element), x, fill, cache);
           break;
         }

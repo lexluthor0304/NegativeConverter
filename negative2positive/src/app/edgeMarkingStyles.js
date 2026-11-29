@@ -94,17 +94,29 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     // 2004, 2008 and 2018 scans) print heavier round letters and no DX code;
     // that print is not drawn.
     text: 'ILFORD HP5 PLUS',
-    stocks: ['ILFORD HP5 PLUS', 'ILFORD FP4 PLUS'],
+    // Pan F Plus (2009 contact sheet, Melissa Alicia; Flickr 33974795398,
+    // Jason Miller 2019; 2024 strip, Reddit theradRussian3), XP2 Super (Flickr
+    // 4936435459, kelly onassis 2009; 49767423482, Mel Buckpitt 2020;
+    // 52833981971, Michael Khan 2023) and Ortho Plus (two 2026 rolls, Reddit
+    // mndcee and Strindberg) print the same layout with their own names;
+    // Ortho Plus prints no DX code and sets its longer name earlier, with the
+    // code straight after it.
+    stocks: ['ILFORD HP5 PLUS', 'ILFORD FP4 PLUS', 'ILFORD PAN F PLUS', 'ILFORD XP2 SUPER', 'ILFORD ORTHO PLUS'],
     alternates: {},
-    // The emulsion code printed after the text (read on the references).
-    codes: { 'ILFORD HP5 PLUS': '5051-11', 'ILFORD FP4 PLUS': '3803-11' },
+    // The emulsion code printed after the text (read on the references; a
+    // list where rolls differ, newest first, one drawn per roll): Pan F Plus
+    // "3879-11" after 11 (2019), XP2 Super "4151-11" after 2 (2020) and "1416"
+    // after 5 (2009), Ortho Plus "4034-12" after 2 and 8 and "4759-11" (2026).
+    codes: { 'ILFORD HP5 PLUS': '5051-11', 'ILFORD FP4 PLUS': '3803-11', 'ILFORD PAN F PLUS': '3879-11', 'ILFORD XP2 SUPER': ['4151-11', '1416'], 'ILFORD ORTHO PLUS': ['4034-12', '4759-11'] },
     // A black-and-white negative's print is dense silver: white in a positive.
     letteringColor: '#ffffff',
     inkDensity: 1,
     // Decoded from the bars: HP5 Plus 109-9 (2023, 2025, 2026 rolls, frames 12,
     // 2 and 2A); FP4 Plus 109-12 (2026 roll, frame 7; the DX database's 1756).
     dx: [109, 9],
-    dxByStock: { 'ILFORD HP5 PLUS': [109, 9], 'ILFORD FP4 PLUS': [109, 12] },
+    // Pan F Plus 109-13 (frame 1 of 2009, frame 7 of 2024), XP2 Super 110-4
+    // (frames 5-8 of 2009, 3 and 3A of 2023), the frame number and parity agreeing.
+    dxByStock: { 'ILFORD HP5 PLUS': [109, 9], 'ILFORD FP4 PLUS': [109, 12], 'ILFORD PAN F PLUS': [109, 13], 'ILFORD XP2 SUPER': [110, 4] },
     dxEnabled: true,
     // The number sits 0.41 of a pitch past a hole's left edge.
     anchorPerf: 1.41,
@@ -120,22 +132,28 @@ export const EDGE_MARKING_STYLES = Object.freeze([
       // from the edge, letters 1.0-1.17 mm wide at a 1.38 mm pitch, 1.36 mm
       // between words ("ILFORD HP5 PLUS" 19.17 mm), stems 0.14-0.21 mm; the
       // number 0.17-1.65 and 0.12-1.74 mm, stems about 0.3 mm.
-      { kind: 'text', edge: 'top', at: -1.27, from: [0.38, 1.83], glyphs: 'harman', stroke: 0.12, letterWidth: 0.84, digitWidth: 0.76, tracking: 0.19, wordSpace: 0.94 },
+      // "ILFORD XP2 SUPER" starts 1.38-1.39 perforations before the number on
+      // all three rolls; "ILFORD ORTHO PLUS" (22.3 mm) 1.55 and 1.59 (mndcee
+      // 2026, frames 2 and 8), its code 1.4 mm after it. Pan F Plus 1.26 and
+      // 1.40 (2019, 2024): HP5's place.
+      { kind: 'text', edge: 'top', at: -1.27, atByStock: { 'ILFORD XP2 SUPER': -1.38, 'ILFORD ORTHO PLUS': -1.57 }, from: [0.38, 1.83], glyphs: 'harman', stroke: 0.12, letterWidth: 0.84, digitWidth: 0.76, tracking: 0.19, wordSpace: 0.94 },
       // The emulsion code after the numbers that leave 2 over three (HP5 Plus
       // after 35 in 2021 and 26 in 2026; none after 36, nor after 6 and 7 on FP4
       // Plus 2026), Harman's rhythm on Delta, Kentmere, Acros II and Phoenix.
       // 3.45-3.66 perforations after the number on four rolls (2023-2026), its
       // digits 0.64-0.68 mm from the edge at the top (2023, 2025).
-      { kind: 'code', edge: 'top', at: 3.55, every: 3, onNumber: 2, from: [0.66, 1.76], glyphs: 'harman', stroke: 0.17, tracking: 0.18, suffixScale: 0.72 },
+      // Ortho Plus: 3.44 after 2 and after 8 (mndcee 2026), none after 1 and 7.
+      { kind: 'code', edge: 'top', at: 3.55, atByStock: { 'ILFORD ORTHO PLUS': 3.44 }, every: 3, onNumber: 2, from: [0.66, 1.76], glyphs: 'harman', stroke: 0.17, tracking: 0.18, suffixScale: 0.72 },
       // 0.12-1.74 (FP4 Plus 2026) and 0.05-1.82 (HP5 Plus 2025, Reddit tistatos).
       { kind: 'number', edge: 'bottom', at: 0, from: [0.12, 1.76], glyphs: 'harman', stroke: 0.19, tracking: 0.14, digitWidth: 0.82 },
-      { kind: 'dx', edge: 'bottom', at: 0.84, half: false },
+      // Ortho Plus prints no bars; its numbers, wedge and "nA" stay in place.
+      { kind: 'dx', edge: 'bottom', at: 0.84, half: false, exceptStocks: ['ILFORD ORTHO PLUS'] },
       { kind: 'triangle', edge: 'bottom', at: 3.83, from: [0.72, 1.6], lengthMm: 1.6, steps: HARMAN_WEDGE },
       // Half-frame digits 1.02 mm tall, 0.86 mm wide, stems 0.22 mm; the wedge
       // 1.54 x 0.92 mm (HP5 Plus 2023, stantheman1976, 189 px/mm).
       { kind: 'halfNumber', edge: 'bottom', at: 4.21, from: [0.68, 1.68], glyphs: 'harman', stroke: 0.2, tracking: 0.14, digitWidth: 0.86 },
       // The half-frame code 3.96-3.99 perforations after the frame's (2025, 2026).
-      { kind: 'dx', edge: 'bottom', at: 4.82, half: true }
+      { kind: 'dx', edge: 'bottom', at: 4.82, half: true, exceptStocks: ['ILFORD ORTHO PLUS'] }
     ])
   }),
   Object.freeze({
@@ -435,7 +453,8 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     stocks: ['200N', '400N'],
     alternates: {},
     // The roll code of the newest roll (200N 2019: "C80", 2015: "C63"; 400N 2022: "H74").
-    codes: { '200N': 'C80', '400N': 'H74' },
+    // One per roll (edgeStyleCode), newest first.
+    codes: { '200N': ['C80', 'C63'], '400N': ['H74', 'H70'] },
     // The yellow of the print in the 2015 roll's positive.
     letteringColor: '#fbf352',
     // Decoded from the bars of the 2015 roll (frames 2, 2A, 3, 3A).
@@ -843,6 +862,9 @@ const KNOWN_EDGE_PRINTS = [
   { words: ['E100', 'EKTACHROME 100'], text: 'KODAK E100' },
   { words: ['ELITE CHROME 100', 'EB-3', 'EB100'], text: 'KODAK EB-3' },
   { words: ['FP4'], text: 'ILFORD FP4 PLUS' },
+  { words: ['PAN F PLUS', 'PAN F 50', 'PANF'], text: 'ILFORD PAN F PLUS' },
+  { words: ['ORTHO PLUS'], text: 'ILFORD ORTHO PLUS' },
+  { words: ['XP2'], text: 'ILFORD XP2 SUPER' },
   { words: ['DELTA 100', 'DELTA100'], text: 'DELTA 100 PROFESSIONAL' },
   { words: ['DELTA 400', 'DELTA400'], text: 'DELTA 400 PROFESSIONAL' },
   { words: ['DELTA 3200', 'DELTA3200'], text: 'DELTA 3200 PROFESSIONAL' },
@@ -922,6 +944,24 @@ export function edgeTextForFilmName(name, styleId = edgeStyleForFilmName(name)) 
     .trim();
   if (!style?.brand || words.startsWith(style.brand)) return words.slice(0, 48);
   return `${style.brand} ${words.replace(/^(KODAK|ILFORD|FUJIFILM|FUJI)\s+/, '')}`.slice(0, 48);
+}
+
+/**
+ * The code a style prints with one of its stocks (an emulsion code, Vista's
+ * roll code), or ''. Where rolls print different codes, `codes` lists those
+ * read on real rolls, newest first, and one roll draws one of them: the first
+ * with no roll named, otherwise the one the roll's name and date pick (FNV-1a
+ * of `rollSeed`), so every frame of a roll carries the same code.
+ */
+export function edgeStyleCode(style, text, rollSeed = '') {
+  const codes = style?.codes?.[String(text || '').trim().toUpperCase()];
+  if (!codes) return '';
+  if (!Array.isArray(codes)) return codes;
+  const seed = String(rollSeed || '');
+  if (!seed || codes.length < 2) return codes[0] || '';
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i++) hash = Math.imul(hash ^ seed.charCodeAt(i), 16777619);
+  return codes[(hash >>> 0) % codes.length];
 }
 
 /** The DX number a style draws for one of its stocks (Delta 100, 400 and 3200 differ). */

@@ -4563,6 +4563,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const roll = state.rollMetadata || {};
       const frame = settings === state || !settings ? state.frameMetadata : settings.frameMetadata;
       if (edge.style === EDGE_STYLE_AUTO) Object.assign(edge, resolveAutoEdgeMarkings(edge, settings));
+      // Films whose rolls print different codes draw one per roll.
+      edge.rollSeed = [roll.rollName, roll.date].filter(Boolean).join('|');
       if (roll.stock && (!edge.text || edge.text === DEFAULT_SPROCKET_EDGE_MARKINGS.text)) edge.text = roll.stock.toUpperCase();
       const number = parseInt(frameNumberFor(frame, position), 10);
       if (Number.isFinite(number) && edge.frameNumber === DEFAULT_SPROCKET_EDGE_MARKINGS.frameNumber) edge.frameNumber = Math.max(0, Math.min(99, number));
