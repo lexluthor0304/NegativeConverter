@@ -292,7 +292,10 @@ Where the rolls disagree, and what is drawn:
   the number. Drawn at 1.38, the two PAN 400 rolls. The fourth roll
   (tinklewinkle69 2026) starts it two holes earlier, 3.7 before the number:
   an outlier, not followed, so `kentmere_vs_Pan400_tinklewinkle2026.png` shows
-  the name 2.3 perforations later than that film. Which of the two Kentmere 400 prints is current is settled
+  the name 2.3 perforations later than that film.
+  `kentmere_vs_Pan400_DaveWhenham2025.png` shows the drawn place on a roll
+  that agrees. That roll also prints an emulsion code after 20 ("4011…", cut
+  and too small to read); no KENTMERE PAN 400 code is drawn until one is read. Which of the two Kentmere 400 prints is current is settled
   only by date: the two newest rolls (2026) print "KENTMERE PAN 400", 2025
   rolls and a 2026 lith print still "K 400".
 - Vista 400's "CH25" and its stripes rest on the 2017 roll (Cassino's frames
