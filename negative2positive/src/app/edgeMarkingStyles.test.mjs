@@ -352,6 +352,10 @@ for (const char of 'ancro') {
   for (let y = 0; y < g.height && top === g.height; y++) for (let x = 0; x < g.width; x++) if (g.mask[y * g.width + x] > 0.5) { top = y; break; }
   assert.ok(Math.abs(top - g.originY - 12) <= 1.5, `grotesk ${char}: x-height 0.70 of the cap (top at ${top - g.originY} px of 40)`);
 }
+assert.equal(edgeTextForFilmName('Kodak Pro Image 100'), 'KODAK PRO 100');
+assert.equal(edgeStyleForFilmName('Kodak Pro Image 100'), 'kodakColor');
+assert.equal(edgeTextForFilmName('Kodak T-Max P3200'), 'KODAK P3200TMZ');
+assert.equal(edgeStyleForFilmName('Kodak T-Max P3200'), 'kodakBw');
 assert.equal(edgeTextForFilmName('Kodak Elite Chrome Extra Color 100'), 'KODAK EBX');
 assert.equal(edgeTextForFilmName('Kodak Elite Chrome 200'), 'KODAK ED-3');
 assert.equal(edgeTextForFilmName('Kodak Elite Chrome 100'), 'KODAK EB-3');

@@ -550,6 +550,8 @@ assert.equal(
   // Bergger prints its name in mixed case: the lower case is drawn as such.
   assert.notEqual(stockFrame('bergger', 'BERGGER Pancro400'), stockFrame('bergger', 'BERGGER PANCRO400'));
   assert.equal(stockFrame('bergger', 'BERGGER PANCRO400'), 'f1134380');
+  // Kodak Pro Image 100 and T-Max P3200 print their own codes in Kodak's places.
+  assert.deepEqual([stockFrame('kodakColor', 'KODAK PRO 100'), stockFrame('kodakBw', 'KODAK P3200TMZ')], ['d93f253c', '71f47300']);
   // Elite Chrome EB-3, EBX and ED-3: Ektachrome's places in heavier strokes.
   assert.deepEqual(['KODAK EB-3', 'KODAK EBX', 'KODAK ED-3'].map((t) => stockFrame('kodakSlide', t)), ['e9a08fa1', '2de0b4d0', '7e4e7328']);
   assert.equal(stockFrame('kodakSlide', 'KODAK E100'), '03dc8ccb', 'Ektachrome keeps its weight');
