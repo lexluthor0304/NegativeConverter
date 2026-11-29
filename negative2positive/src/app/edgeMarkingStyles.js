@@ -42,6 +42,9 @@ const KODAK_NUMBERING = Object.freeze([
   { kind: 'dx', edge: 'bottom', at: 4.6, half: true }
 ]);
 
+// Kodak Elite Chrome's stocks, printed heavier than Ektachrome E100.
+const ELITE_CHROME = Object.freeze(['KODAK EB-3', 'KODAK EBX', 'KODAK ED-3']);
+
 // Harman's half-frame wedge, on every film it prints (Ilford, Kentmere,
 // AgfaPhoto, CineStill, Rollei RPX, Acros II): five blocks of 0.32 mm along
 // the film, falling in height, the last a short needle into the "nA"
@@ -241,9 +244,14 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     // E100" after the number, "nA" over an arrow, no DX code; cream print on
     // the black rebate of a slide.
     text: 'KODAK E100',
-    // Elite Chrome 100 (discontinued 2012) prints "KODAK EB-3" in the same
-    // places (Flickr 29871209888, benbenbenbenben; 8727226118, aprilpo).
-    stocks: ['KODAK E100', 'KODAK EB-3'],
+    // Elite Chrome (discontinued 2012) prints its code in the same places,
+    // every frame, in heavier strokes: "KODAK EB-3" (Elite Chrome 100; Flickr
+    // 29871209888 and 42837852315, Ben Joyce; 7373609970, Red Kiwi 2012;
+    // 7186167921, Daz 2012; 8727226118, aprilpo), "KODAK EBX" (Extra Color
+    // 100; 5163595923, Marcus Butler 2010; 9421013909, sobetion 2012;
+    // 6862198701, Josh Chen 2012; 6874751124, hodachrome 2012), "KODAK ED-3"
+    // (Elite Chrome 200; 2121131989, Darlene 2007; 34155230631, 2017).
+    stocks: ['KODAK E100', 'KODAK EB-3', 'KODAK EBX', 'KODAK ED-3'],
     alternates: {},
     letteringColor: '#efd9a4',
     dx: [95, 7],
@@ -251,8 +259,15 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     anchorPerf: 1.35,
     dxGeometry: { moduleMm: 0.405, rowMm: 1.08 },
     elements: Object.freeze([
-      ...KODAK_NUMBERING.filter((element) => element.kind !== 'dx'),
-      { kind: 'text', edge: 'top', at: 1.84, from: [0.42, 1.58], glyphs: 'grotesk', stroke: 0.24, tracking: 0.21, wordSpace: 0.65, brandGap: 1.1, digitWidth: 0.72 }
+      // Elite Chrome's text and numbers are heavier than Ektachrome's: "KODAK"
+      // stems 0.38 mm and bars 0.26 on a 1.19 mm cap (EBX, Marcus Butler 2010,
+      // 53 px/mm), 0.37 mm on the cross-processed EB-3 roll (aprilpo 2012);
+      // drawn 0.30 of the cap (0.35 mm), Ektachrome's 0.24.
+      ...KODAK_NUMBERING.filter((element) => element.kind !== 'dx').flatMap((element) => (element.kind === 'number' || element.kind === 'halfNumber'
+        ? [{ ...element, exceptStocks: ELITE_CHROME }, { ...element, onlyStocks: ELITE_CHROME, stroke: 0.3 }]
+        : [element])),
+      { kind: 'text', edge: 'top', at: 1.84, exceptStocks: ELITE_CHROME, from: [0.42, 1.58], glyphs: 'grotesk', stroke: 0.24, tracking: 0.21, wordSpace: 0.65, brandGap: 1.1, digitWidth: 0.72 },
+      { kind: 'text', edge: 'top', at: 1.84, onlyStocks: ELITE_CHROME, from: [0.42, 1.58], glyphs: 'grotesk', stroke: 0.3, tracking: 0.21, wordSpace: 0.65, brandGap: 1.1, digitWidth: 0.72 }
     ])
   }),
   Object.freeze({
@@ -872,6 +887,8 @@ const KNOWN_EDGE_PRINTS = [
   { words: ['T-MAX 100', 'TMAX 100', '100TMX', 'T-MAX 100'], text: 'KODAK 100TMX' },
   { words: ['T-MAX 400', 'TMAX 400', '400TMY', 'T-MAX 400'], text: 'KODAK 400-2TMY' },
   { words: ['E100', 'EKTACHROME 100'], text: 'KODAK E100' },
+  { words: ['EXTRA COLOR', 'EBX'], text: 'KODAK EBX' },
+  { words: ['ELITE CHROME 200', 'ED-3', 'ED200'], text: 'KODAK ED-3' },
   { words: ['ELITE CHROME 100', 'EB-3', 'EB100'], text: 'KODAK EB-3' },
   { words: ['FP4'], text: 'ILFORD FP4 PLUS' },
   { words: ['PAN F PLUS', 'PAN F 50', 'PANF'], text: 'ILFORD PAN F PLUS' },
