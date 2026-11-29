@@ -1231,7 +1231,8 @@ HP5 Plus prints in 2021 and 2026 (number phase, wedge, "nA", the emulsion code
   4 4" with red crosses, Flickr 4746476621). Comparisons:
   `agfaVista_vs_Vista200_TonyKemplen2015.png`, `agfaVista_vs_Vista200_UllaM2021.png`.
 
-**Fomapan (`fomapan`)** — current print (from 2021), Fomapan 100 and 400
+**Fomapan (`fomapan`)** — current print (from 2021), Fomapan 100 and 400;
+Fomapan 200's own print in the ninth pass
 
 - References (kept locally, not in the repository): Fomapan 100 negatives on
   [Fat Films Lab](https://fatfilms.co.uk/products/new-b-w-film-developing)
@@ -1274,9 +1275,8 @@ HP5 Plus prints in 2021 and 2026 (number phase, wedge, "nA", the emulsion code
   batch 1.3 earlier; the Fat Films positions are drawn. The 24-number period
   rests on one roll's two names and the three rolls' agreement, not on a
   longer run. Letters are the `grotesk` set narrowed, not traced; the batch
-  number is the reference roll's ("0216" for 100, "0116" for 400, nothing
-  for 200, whose current print was not seen; Fomapan 200 gets this layout
-  with its name). The number at the photo is the panel's frame number, then
+  number is the reference roll's ("0216" for 100, "0116" for 400). Fomapan
+  200 prints the older layout to this day and draws it (ninth pass). The number at the photo is the panel's frame number, then
   one more every four perforations; which hole of the frame it falls on
   depends on the camera (1.7 drawn: the Fat Films camera put it 1.9 after
   the picture's edge).
