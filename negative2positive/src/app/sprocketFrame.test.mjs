@@ -469,6 +469,7 @@ assert.equal(
     kentmere: '1269x1167:afa4559f',
     harmanPhoenix: '1269x1167:8e59d582',
     bergger: '1269x1167:90aab8c8',
+    luckyShd: '1269x1167:5248209b',
     plain: '1269x1167:01d5229c'
   };
   const plainFrame = composeSprocketFrame(image, { edgeMarkings: { ...E } });

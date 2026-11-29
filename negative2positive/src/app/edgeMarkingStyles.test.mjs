@@ -162,6 +162,16 @@ assert.equal(edgeTextForFilmName('Ilford HP5 PLUS 400 HP5+ (white box)'), 'ILFOR
   assert.deepEqual(edgeStyleDx(ilfordStyle, 'ILFORD SFX 200'), [108, 7]);
   assert.equal(edgeStyleCode(ilfordStyle, 'ILFORD SFX 200'), '5159-12');
 }
+// Lucky SHD 100: the name every frame, the number and a plain "nA", no DX.
+{
+  const lucky = edgeMarkingStyle('luckyShd');
+  assert.equal(edgeStyleForFilmName('Lucky SHD 100'), 'luckyShd');
+  assert.equal(edgeTextForFilmName('Lucky SHD100'), 'LUCKY SHD100 NEW');
+  assert.equal(edgeStyleForFilmName('Lucky SHD 400'), null, 'SHD 400 prints another layout');
+  assert.equal(lucky.dxEnabled, false);
+  assert.deepEqual(lucky.elements.map((e) => e.kind), ['text', 'number', 'halfNumber']);
+  assert.ok(EDGE_STYLE_MENU.includes('luckyShd'));
+}
 // Older Kodak prints: Kodacolor Gold 200's "GOLD 200-6" / "200-6 KODAK";
 // Gold 400 and Max 400 print Ultra Max's "KODAK GC 400".
 {
