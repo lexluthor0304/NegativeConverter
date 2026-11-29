@@ -15,7 +15,7 @@ export function analyzePositive(image, params = {}) {
   const grid = positiveSampleGrid(image.width, image.height, params);
   const peaks = [], sample = [];
   collectPositiveSamples(image, grid, peaks, sample);
-  return finishPositiveAnalysis(peaks, sample);
+  return finishPositiveAnalysis(peaks, sample, params);
 }
 
 // The strided sample analyzePositive reads: about 40 000 points of the analysis crop.
@@ -44,8 +44,10 @@ export function collectPositiveSamples(image, grid, peaks, sample, rowOffset = 0
   }
 }
 
-// The positive gain and white balance from the collected points.
-export function finishPositiveAnalysis(peaks, sample) {
+// The positive gain and white balance from the collected points. A monochrome
+// positive (params.monochrome: its channels were mixed to grey) has no colour
+// to balance.
+export function finishPositiveAnalysis(peaks, sample, params = {}) {
   if (peaks.length < 64) return { gain: 1, wb: [1, 1, 1] };
   peaks.sort((a, b) => a - b);
   const p95 = peaks[Math.floor((peaks.length - 1) * .95)];
@@ -55,7 +57,7 @@ export function finishPositiveAnalysis(peaks, sample) {
   const estimate = estimateAutoWhiteBalance({ width: peaks.length, height: 1, data: Uint8ClampedArray.from(sample) });
   // Only strong neutral evidence can alter slide colours. Attenuation avoids
   // clipping channels; the common tone mapping subsequently restores brightness.
-  const wb = estimate.confidence === 'high' ? [estimate.wbR, estimate.wbG, estimate.wbB] : [1, 1, 1];
+  const wb = !params?.monochrome && estimate.confidence === 'high' ? [estimate.wbR, estimate.wbG, estimate.wbB] : [1, 1, 1];
   const ceiling = Math.max(...wb);
   return { gain, wb: wb.map(value => value / ceiling) };
 }

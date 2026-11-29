@@ -1,6 +1,7 @@
 // Auto Frame Selected uses the same defaults/film-type gate as import, even
 // when an unset B&W frame's light-source cast fails the preview chroma gate.
 import assert from 'node:assert/strict';
+import * as FILM_TYPE_HELPERS from './filmTypeOverride.js';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
@@ -78,6 +79,7 @@ const state = { currentStep: 1, fileQueue: [item], importFilmTypeAuto: true, fil
 const defaults = [], requests = [];
 let releases = 0;
 const context = vm.createContext({
+    ...FILM_TYPE_HELPERS,
   state, console, Worker: function Worker() {}, OffscreenCanvas: function OffscreenCanvas() {},
   Uint8Array, Uint8ClampedArray, Uint16Array, Date,
   sanitizeFilmTypeOverride, cachedAutoDetectFilmBase, cachedDetectFilmType, detectedImportSettings, carryFilmStats, ROLL_MONOCHROME,

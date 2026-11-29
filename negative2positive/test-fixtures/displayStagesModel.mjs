@@ -120,7 +120,7 @@ export function modelDisplayStep3({ image, step3, stages = null, frame = null, f
     if (vib !== 0) {
       const hsl = rgbToHsl(c);
       let s = hsl[1];
-      if (vib >= 0) s = R(s + R(R(1 - s) * vib));
+      if (vib >= 0) s = R(s * R(1 + R(vib * R(1 - s))));
       else s = R(s * R(1 + vib));
       c = hslToRgb(hsl[0], clamp(s, 0, 1), hsl[2]);
     }

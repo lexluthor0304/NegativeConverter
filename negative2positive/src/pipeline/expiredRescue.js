@@ -85,6 +85,9 @@ const TARGET_MIDTONE = 0.42;
 // The fitted fog surface never removes more than this much of the range at
 // any point, so a failed fit (a bright wall read as fog) stays a mild error.
 const FOG_SURFACE_LIMIT = 0.15;
+// A channel's fog strength relative to the shared shape (the mean of the
+// three floors): 3 is a fog in one dye layer only.
+const FOG_CHANNEL_SCALE_MAX = 3;
 // Local contrast at 100 %: deviations from the local mean grow by this much.
 const LOCAL_CONTRAST_MAX = 0.6;
 const IDENTITY_PLACEMENT = Object.freeze({ left: 0, top: 0, width: 1, height: 1 });
@@ -471,18 +474,22 @@ function fitFloor(values, us, vs, rows, dof) {
   let coefficients = solveLeastSquares(rows, values, weights, dof);
   if (!coefficients) return null;
   for (let iteration = 0; iteration < 5; iteration++) {
-    weights = Array.from(values, (value, i) => {
-      const residual = value - evaluateQuadratic(coefficients, us[i], vs[i]);
-      // Above the surface is content (drops out fast); below is the floor
-      // itself and keeps its say.
-      const scaled = residual > 0 ? residual / 0.012 : residual / 0.04;
-      return 1 / (1 + scaled * scaled);
-    });
+    weights = floorWeights(values, us, vs, coefficients);
     const next = solveLeastSquares(rows, values, weights, dof);
     if (!next) break;
     coefficients = next;
   }
-  return coefficients;
+  return { coefficients, weights: floorWeights(values, us, vs, coefficients) };
+}
+
+// Above the surface is content (drops out fast); below is the floor itself
+// and keeps its say.
+function floorWeights(values, us, vs, coefficients) {
+  return Array.from(values, (value, i) => {
+    const residual = value - evaluateQuadratic(coefficients, us[i], vs[i]);
+    const scaled = residual > 0 ? residual / 0.012 : residual / 0.04;
+    return 1 / (1 + scaled * scaled);
+  });
 }
 
 // Fog on film varies gently. A quadratic is tried first (a bowl or a corner);
@@ -496,10 +503,27 @@ function fitFogSurface(values, us, vs, fraction) {
   for (const dof of [6, 3]) {
     const fit = fitFloor(values, us, vs, rows, dof);
     if (!fit) continue;
-    const range = surfaceRange(fit, fraction);
+    const range = surfaceRange(fit.coefficients, fraction);
     if (range.max - range.min <= FOG_SURFACE_PLAUSIBLE) return fit;
   }
   return null;
+}
+
+// One channel's floor as `offset + scale × shape` (weighted least squares
+// with the shape fit's robust weights). The scale is the strength of the fog
+// in that dye layer; it never inverts the shape.
+function fitChannelScale(values, shape, weights) {
+  let sw = 0, ss = 0, sv = 0, sss = 0, ssv = 0;
+  for (let i = 0; i < values.length; i++) {
+    const w = weights[i];
+    if (!(w > 0)) continue;
+    sw += w; ss += w * shape[i]; sv += w * values[i];
+    sss += w * shape[i] * shape[i]; ssv += w * shape[i] * values[i];
+  }
+  if (!(sw > 0)) return null;
+  const variance = sss - (ss * ss) / sw;
+  const scale = variance > 1e-12 ? clamp((ssv - (ss * sv) / sw) / variance, 0, FOG_CHANNEL_SCALE_MAX) : 1;
+  return { offset: (sv - scale * ss) / sw, scale };
 }
 
 // The surface is only trusted where it was measured: its range is read over
@@ -539,24 +563,43 @@ export function fitExpiredSpatial(maps) {
       vs[j * gw + i] = fraction.top + ((j + 0.5) / gh) * fraction.height;
     }
   }
+  for (let c = 0; c < 3; c++) if (!maps.low[c] || maps.low[c].length !== gw * gh) return null;
+  // Fog has one shape, fitted once on the mean of the channel floors; each channel
+  // takes it with an offset and a strength of its own (a fog can be
+  // coloured). Three independent fits read noise as colour: on a neutral
+  // frame (B&W reversal camera scan, L1002765) red and blue fell back to
+  // planes while green's quadratic, at 0.2455, passed the 0.25 plausibility
+  // limit, so green alone lost up to 0.15 of the range and the colour table
+  // measured on the flattened frame painted the shadows green and magenta.
+  // The plain mean, not luminance: a fog in the blue layer alone must not
+  // reach the shape at a fourteenth of its strength.
+  const meanFloor = new Float32Array(gw * gh);
+  for (let i = 0; i < meanFloor.length; i++) meanFloor[i] = (maps.low[0][i] + maps.low[1][i] + maps.low[2][i]) / 3;
+  const shapeFit = gw * gh >= 12 ? fitFogSurface(meanFloor, us, vs, fraction) : null;
+  const shapeRange = shapeFit ? surfaceRange(shapeFit.coefficients, fraction) : null;
+  const even = !shapeRange || !(shapeRange.max - shapeRange.min >= 0.005);
+  const shape = even ? null : Float32Array.from(us, (u, i) => evaluateQuadratic(shapeFit.coefficients, u, vs[i]));
   const coefficients = [];
   const offset = [];
   const amplitude = [];
   for (let c = 0; c < 3; c++) {
     const grid = maps.low[c];
-    if (!grid || grid.length !== gw * gh) return null;
-    let fit = gw * gh >= 12 ? fitFogSurface(grid, us, vs, fraction) : null;
-    if (!fit) {
+    const channel = even ? null : fitChannelScale(grid, shape, shapeFit.weights);
+    let fit;
+    if (channel) {
+      fit = shapeFit.coefficients.map((value, k) => channel.scale * value + (k === 0 ? channel.offset : 0));
+    } else {
+      // An even floor: no surface to subtract in any channel.
       let sum = 0;
       for (let i = 0; i < grid.length; i++) sum += grid[i];
       fit = [sum / grid.length, 0, 0, 0, 0, 0];
     }
     const range = surfaceRange(fit, fraction);
-    const span = range.max - range.min;
-    if (!(span >= 0.005)) fit = [range.min, 0, 0, 0, 0, 0];
+    const span = channel ? range.max - range.min : 0;
+    if (!channel) fit = [range.min, 0, 0, 0, 0, 0];
     coefficients.push(fit.map(round4));
     offset.push(round4(range.min));
-    amplitude.push(round4(Math.max(0, span >= 0.005 ? span : 0)));
+    amplitude.push(round4(Math.max(0, span)));
   }
   return {
     version: EXPIRED_SPATIAL_VERSION,

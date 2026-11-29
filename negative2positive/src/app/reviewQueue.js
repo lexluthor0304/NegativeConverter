@@ -13,7 +13,9 @@ export function frameNeedsReview(item, liveState = null, { areaPending = false }
     if (s.filmTypeSource !== 'manual' && s.filmTypeConfidence === 'low') reasons.push('reviewFilmType');
     if (!s.grayPointSampled && !s.wbUserOverride && s.wbAutoConfidence === 'low') reasons.push('reviewWhiteBalance');
     if (s.rollFrame?.outlier) reasons.push('reviewRoll');
-    if (s.filmTypeSource !== 'manual' && s.filmEdge?.found && s.filmEdge.polarity === 'light' && s.filmEdge.filmKind && s.filmEdge.filmKind !== 'positive') reasons.push('reviewDx');
+    // Clear marks on B&W film typed a B&W positive are its reversal edge print.
+    if (s.filmTypeSource !== 'manual' && s.filmEdge?.found && s.filmEdge.polarity === 'light' && s.filmEdge.filmKind && s.filmEdge.filmKind !== 'positive'
+      && !(s.filmEdge.filmKind === 'bw' && s.filmType === 'positive' && s.positiveMonochrome === true)) reasons.push('reviewDx');
   }
   return { needs: reasons.length > 0, reasons };
 }

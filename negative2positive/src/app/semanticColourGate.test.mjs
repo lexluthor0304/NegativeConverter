@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import * as FILM_TYPE_HELPERS from './filmTypeOverride.js';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { displaySessionStubs, DISPLAY_SESSION_HELPERS } from './displaySessionHarness.mjs';
@@ -25,6 +26,7 @@ function run({ filmType = 'color', positiveMode = 'correct', expiredEnabled = fa
   };
   if (wbSample) state.autoWbSample = { source: wbSample === 'stale' ? {} : state.conversionSourceImageData, image: { width: 16, height: 16 } };
   const context = vm.createContext({
+    ...FILM_TYPE_HELPERS,
     // #249: no photo here takes a display form.
     ...displaySessionStubs(),
     state, console, manualEditRevision: 0, studioAutoFrameRunning: false, automaticRollImportRunning: false,
@@ -131,6 +133,7 @@ for (const [label, options] of [
     state.autoWbSample = { source: state.conversionSourceImageData, image: { width: 16, height: 16 } };
     const map = { width: 2, height: 2, labels: [0, 0, 1, 1] };
     const context = vm.createContext({
+    ...FILM_TYPE_HELPERS,
       ...displaySessionStubs(),
       state, console, manualEditRevision: 0, studioAutoFrameRunning: false, automaticRollImportRunning: false,
       semanticColourInFlight: 0, automaticRollPendingItems: new Set(), setTimeout,

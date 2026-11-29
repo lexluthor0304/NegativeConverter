@@ -4,6 +4,7 @@
 // Provisional ImageBitmaps/ImageData may only reach the veil presentation, and
 // tile data URLs only the item's thumbnail fields.
 import assert from 'node:assert/strict';
+import * as FILM_TYPE_HELPERS from './filmTypeOverride.js';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { canPublishThumbnail } from './thumbnailRank.js';
@@ -52,6 +53,7 @@ function fixture() {
   };
   const retained = new Map();
   const context = vm.createContext({
+    ...FILM_TYPE_HELPERS,
     state, photoSessions: forbidden, console,
     photoPreviews: { peek: item => retained.get(item) },
     photoSettingsKey: item => JSON.stringify(item.settings ?? null),

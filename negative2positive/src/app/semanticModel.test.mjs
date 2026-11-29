@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import * as FILM_TYPE_HELPERS from './filmTypeOverride.js';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import vm from 'node:vm';
@@ -153,6 +154,7 @@ console.log('Semantic model loads once per page session and reaches each worker 
       processedImageData: { width: 8, height: 8, data: new Uint8ClampedArray(256) }, conversionSourceImageData: null, autoWbSample: null
     };
     const context = vm.createContext({
+    ...FILM_TYPE_HELPERS,
       ...displaySessionStubs(),
       state, console, setTimeout, manualEditRevision: 0, studioAutoFrameRunning: false, automaticRollImportRunning: false,
       semanticColourInFlight: 0, automaticRollPendingItems: new Set(),

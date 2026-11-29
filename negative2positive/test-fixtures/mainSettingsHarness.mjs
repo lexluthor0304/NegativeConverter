@@ -18,7 +18,7 @@ import { sanitizeExpiredRescueParams, sanitizeExpiredAnalysis, EXPIRED_RESCUE_DE
 import { sanitizeFrameMetadata } from '../src/app/analogMetadata.js';
 import { computeSpline } from '../src/app/curveMath.js';
 import { sanitizeFilmBaseForSettings } from '../src/app/filmBaseDetection.js';
-import { sanitizeFilmTypeOverride } from '../src/app/filmTypeOverride.js';
+import { sanitizeFilmTypeOverride, isMonochromePositive, isMonochromeFilm, filmTypeChoiceOf, filmTypeFieldsOfChoice, filmEdgeChoice } from '../src/app/filmTypeOverride.js';
 
 const source = readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8');
 export function functionSource(name) {
@@ -46,7 +46,7 @@ const deps = {
   state, aiRepair, exactSettingsKey, normalizeAngleDegrees, sanitizeSemanticMap, sanitizeFilmEdgeForSettings,
   sanitizeRollFrameForSettings, normalizePaperId, normalizeToningId, sanitizeLocalExposureForSettings,
   sanitizeRepairStrokes, sanitizeLookForSettings, sanitizeExpiredRescueParams, sanitizeExpiredAnalysis,
-  EXPIRED_RESCUE_DEFAULTS, RESCUE_DEFAULT_ON: true, sanitizeFrameMetadata, computeSpline, sanitizeFilmBaseForSettings, sanitizeFilmTypeOverride,
+  EXPIRED_RESCUE_DEFAULTS, RESCUE_DEFAULT_ON: true, sanitizeFrameMetadata, computeSpline, sanitizeFilmBaseForSettings, sanitizeFilmTypeOverride, isMonochromePositive, isMonochromeFilm, filmTypeChoiceOf, filmTypeFieldsOfChoice, filmEdgeChoice,
   detectedImportSettings: () => ({ filmType: 'color', positiveMode: 'correct', filmTypeSource: 'manual' }),
   autoDetectFilmBase: () => ({ r: 205, g: 141, b: 92 }),
   cachedDetectFilmType: () => null,

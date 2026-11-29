@@ -248,6 +248,27 @@ const greyMiddle = fixture((x, y) => {
   return u < .5 ? [value + 40, value, value - 30] : [value - 30, value, value + 40];
 });
 assert.notEqual(detectFilmType(greyMiddle).filmType, 'bw', 'a grey subject among colours is not a monochrome scan');
+// Nearly monochrome: a dense B&W frame whose grain (here ±1.4 % per channel,
+// 16-bit) spreads its samples past 0.0175 while the tint still follows the
+// density. Alone it keeps its positive reading, uncertain; a roll types it
+// (rollFilmType.js). Finer grain is monochrome, coarser grain or two muted
+// hues at one density are colour.
+function grainy(pixel, grain, seed = 7) {
+  const width = 160, height = 120, random = seeded(seed), data = new Uint16Array(width * height * 4);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const rgb = pixel(x, y).map((v) => Math.round(Math.max(0, Math.min(65535, (v / 255 + (random() * 2 - 1) * grain) * 65535))));
+    data.set([...rgb, 65535], (y * width + x) * 4);
+  }
+  return { width, height, data };
+}
+const denseSlide = (x, y) => { const v = 30 + (x * 3 + y * 2) % 200; return [v - (v < 90 ? 3 : 0), v, v + (v < 90 ? 3 : 1)]; };
+assert.deepEqual(detectFilmType(grainy(denseSlide, .014)), { filmType: 'positive', confidence: 'low', reason: 'nearMonochrome' }, 'a grainy B&W frame is nearly monochrome');
+assert.deepEqual(detectFilmType(grainy(denseSlide, .016)), { filmType: 'positive', confidence: 'low', reason: 'nearMonochrome' });
+assert.deepEqual(detectFilmType(grainy(denseSlide, .006)), { filmType: 'bw', confidence: 'low', reason: 'monochrome' }, 'finer grain stays monochrome');
+assert.equal(detectFilmType(grainy(denseSlide, .03)).reason, 'noMask', 'grain this coarse is not evidence of anything');
+const mutedHues = (x, y) => { const v = 60 + (x * 3 + y * 2) % 150; return (x >> 3) % 2 ? [v + 4, v, v - 4] : [v - 4, v, v + 4]; };
+for (const grain of [.006, .014]) assert.equal(detectFilmType(grainy(mutedHues, grain)).reason, 'noMask', 'two muted hues at one density are colour');
+assert.equal(detectedImportSettings(grainy(denseSlide, .014)).positiveMonochrome, false, 'a nearly monochrome frame alone is not typed B&W');
 console.log('filmTypeDetection: camera scans whose tint follows density passed');
 
 // A masked colour negative that is not orange: red to magenta, the mask over

@@ -73,7 +73,7 @@ green, and per-channel levels then turn a grey excavator cab magenta. So:
 | Thin, dark midtones | an old roll is slower than its box speed | the shared curve's brightness gamma, defaulting from where the leveled midtones sit |
 | Flat tonality | range loss | the shared curve's soft tanh S-curve, defaulting from how much range the levels had to recover |
 
-| Uneven fog: one edge or corner fogged more (light piping at the cassette lip, the outer turns of the roll, an uneven bath) | fog is not the same everywhere on the frame | **OpenCV**: per-channel local dark floor (wide erosion = minimum filter, light blur) on a small copy, a robust quadratic surface fitted to it, subtracted per pixel |
+| Uneven fog: one edge or corner fogged more (light piping at the cassette lip, the outer turns of the roll, an uneven bath) | fog is not the same everywhere on the frame | **OpenCV**: per-channel local dark floor (wide erosion = minimum filter, light blur) on a small copy; one robust quadratic shape fitted to the channels' mean floor, each channel taking it with its own strength; subtracted per pixel |
 | Flat local detail | haze inside the emulsion | **OpenCV**: local luminance mean (Gaussian blur) as a grid; deviations from it are amplified (a wide-radius clarity), opt-in because it also lifts grain |
 
 Grain is left alone on purpose: it is part of the roll, and any smoothing
@@ -107,12 +107,27 @@ the 16-bit export and batch exports.
 `negative2positive/src/pipeline/expiredRescue.js` is a pure module with no
 DOM and no OpenCV:
 
-- `fitExpiredSpatial(maps)` fits a quadratic floor per channel to the grid
-  of minima with an asymmetric robust loss (cells above the surface, i.e.
-  bright content, lose weight fast; cells below keep pulling it down), so a
-  bright wall is not read as fog. The surface lives in frame coordinates,
-  its amplitude is reported, and it never removes more than 15 % of the
-  range at any point.
+- `fitExpiredSpatial(maps)` fits one quadratic floor to the mean of the
+  three channels' grids of minima with an asymmetric robust loss (cells
+  above the surface, i.e. bright content, lose weight fast; cells below keep
+  pulling it down), so a bright wall is not read as fog. Each channel then
+  takes that shape as `offset + scale × shape` (weighted least squares with
+  the shape fit's weights, scale 0 to 3: 3 is a fog in one dye layer only).
+  The surface lives in frame coordinates, its amplitude is reported per
+  channel, and it never removes more than 15 % of the range at any point.
+  The three channels used to be fitted one by one, each choosing a quadratic
+  or a plane by the 0.25 plausibility limit on its own. On a neutral frame
+  whose floors differ by noise that split them: on a B&W reversal roll
+  scanned with a Leica M11 (2026-11-29, typed a colour positive) red and blue
+  of one frame fell back to planes while green's quadratic, at 0.2455, was
+  kept, so green alone lost up to 0.15 of the range. The colour table,
+  measured on that flattened frame, read its darkest band as magenta (mean
+  0.049 / 0.004 / 0.061 at luminance 0.018) and added green to every dark
+  pixel: the export's shadows were green where green's fog was small and
+  magenta where it was large (+15 in the darkest tiles' (2G − R − B) / 2;
+  fog alone −30, colour table alone +28). `expiredFogSurface.test.mjs`
+  rebuilds that split (33 levels before, under 2 after) and checks that a
+  fog in one layer is still removed.
 - `buildExpiredSpatialStage(settings)` / `applyExpiredSpatial(stage, u, v, px)`
   apply the surface (subtract, rescale so white stays white) and the local
   contrast (luminance deviation from the interpolated mean grid) to one
@@ -192,12 +207,12 @@ measurement; values the user moved stay.
 
 A measurement belongs to the interpretation it was taken on (film type and
 positive mode). A film-type change through a frame's recipe (the roll
-decision's automatic retype of #231, "These are positives", Apply film type
+decision's automatic retype of #231, "These are B&W slides", Apply film type
 to roll; `filmTypeOverride.js`) drops it, and puts brightness and contrast
 that still hold the values it set back to the defaults; values the user moved
 stay. The frame is then measured in its new mode like a first measurement:
 when it is opened or converted (the automatic retype converts the open photo
-through `processNegative`), or in its export. "These are positives" only
+through `processNegative`), or in its export. "These are B&W slides" only
 converts the open photo again: `remeasureExpiredAfterRetype` measures the
 first frame of the new mode once it has settled, with its 16-bit plane, and
 Studio is busy until then. A semantic colour pass still running when the

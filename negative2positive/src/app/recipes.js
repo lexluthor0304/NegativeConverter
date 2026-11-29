@@ -28,7 +28,9 @@ export const RECIPE_KEYS = Object.freeze([
   'expiredEnabled', 'expiredLevels', 'expiredNeutralize', 'expiredCrossover',
   'expiredBrightness', 'expiredContrast', 'expiredUnevenFog', 'expiredLocalContrast',
   // Dynamic range compression (pipeline/dynamicRange.js).
-  'drcAmount', 'drcDetail', 'drcShadows', 'drcHighlights', 'drcLocalContrast', 'drcSaturation'
+  'drcAmount', 'drcDetail', 'drcShadows', 'drcHighlights', 'drcLocalContrast', 'drcSaturation',
+  // A black-and-white positive (filmTypeOverride.js isMonochromePositive).
+  'positiveMonochrome'
 ]);
 
 export const RECIPE_TAG_KEYS = Object.freeze(['stock', 'lab', 'scanner', 'note']);

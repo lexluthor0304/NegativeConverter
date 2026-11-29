@@ -339,7 +339,7 @@ function installOldStep3() {
         vec3 hsl = rgbToHsl(c);
         float s = hsl.y * u_sat;
         if (u_vib >= 0.0) {
-          s += (1.0 - s) * u_vib;
+          s *= 1.0 + u_vib * (1.0 - s); // vibrance scales saturation: greys stay grey
         } else {
           s *= (1.0 + u_vib);
         }
