@@ -76,6 +76,11 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     // pale gold on black (Ektar 100, Commons "Color print film strip 03").
     letteringColor: '#ecd18b',
     dx: [95, 7],
+    // Ektar 100 prints 95-11 (decoded on David Stoessel's 2015 roll, frame
+    // 19, its frame number and parity agreeing; the DX database's "Kodak
+    // EKTAR 100"). ColorPlus 200 and Pro Image 100 draw the database's
+    // numbers (79-7, 78-9): no roll found shows both tracks of their bars.
+    dxByStock: { 'KODAK EKTAR 100': [95, 11], 'KODAK 200-8': [79, 7], 'KODAK PRO 100': [78, 9] },
     dxEnabled: true,
     anchorPerf: 1.5,
     dxGeometry: { moduleMm: 0.405, rowMm: 1.08 },
@@ -1025,7 +1030,7 @@ const KNOWN_EDGE_PRINTS = [
 
 const STYLE_RULES = [
   // Kodak's colour negative films; its B&W, chromogenic B&W, slide and cine films are not confirmed.
-  { id: 'kodakBw', words: ['TRI-X', 'TRI X', '400TX', 'T-MAX', 'TMAX', 'TMX', 'TMY'], not: [] },
+  { id: 'kodakBw', words: ['TRI-X', 'TRI X', '400TX', 'T-MAX', 'TMAX', 'TMX', 'TMY', 'TMZ', 'P3200'], not: [] },
   { id: 'kodakSlide', words: ['EKTACHROME E100', 'KODAK E100', 'EKTACHROME 100', 'ELITE CHROME'], not: [] },
   { id: 'kodakColor', words: ['ULTRA MAX', 'ULTRAMAX', 'PORTRA', 'EKTAR', 'GOLD', 'COLORPLUS', 'COLOR PLUS', 'PRO IMAGE', 'KODACOLOR', 'VERICOLOR', 'GC400', 'GC 400', 'KODAK 200', 'KODAK 400'], not: ['TRI-X', 'TRI X', 'T-MAX', 'TMAX', 'BW400', 'T400CN', 'VISION', 'CHROME', 'CINESTILL', 'LOMOGRAPHY'] },
   { id: 'ilfordDelta', words: ['DELTA 100', 'DELTA 400', 'DELTA 3200', 'DELTA100', 'DELTA400', 'DELTA3200', 'ILFORD DELTA', ' DELTA '], not: ['KENTMERE'] },
