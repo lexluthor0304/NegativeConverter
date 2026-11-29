@@ -1389,7 +1389,9 @@ function paintStyledEdgeMarkings(data, metrics, edge, style) {
   const halfMarks = edge.frameNumberEnabled && edge.halfFrameMarksEnabled;
   for (const slot of slots) {
     for (const element of style.elements) {
-      const x = slot.x + element.at * pitch;
+      // A stock that prints a marking somewhere else (Fujicolor C200's "200").
+      const at = element.atByStock?.[String(edge.text).trim().toUpperCase()] ?? element.at;
+      const x = slot.x + at * pitch;
       // Nothing a style prints is longer than 30 mm.
       if (x > metrics.outputWidth || x < -30 * sX) continue;
       // A marking printed every other frame.

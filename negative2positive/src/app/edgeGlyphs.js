@@ -125,6 +125,15 @@ function three(w, t, middle, from, arm = 0.33) {
     middle === 1 ? line(l + (r - l) * from, M, r, M) : thinLine(l + (r - l) * from, M, r, M, middle)];
 }
 
+// A rounded rectangle (corner radius `rr` of the cap height on the stroke's
+// centre line), drawn as four straight sides and four quarter arcs.
+function roundedBox(w, t, rr = 0.16) {
+  const { l, r, T, B } = chamfered(w, t);
+  const k = Math.min(rr, (r - l) / 2, (B - T) / 2);
+  return [line(l + k, T, r - k, T), line(l + k, B, r - k, B), line(l, T + k, l, B - k), line(r, T + k, r, B - k),
+    arc(l + k, T + k, k, k, 180, 270), arc(r - k, T + k, k, k, 270, 360), arc(r - k, B - k, k, k, 0, 90), arc(l + k, B - k, k, k, 90, 180)];
+}
+
 function chamfered(w, t, c = 0.2) {
   const l = t, r = w - t, T = t, B = 1 - t;
   return { l, r, T, B, M: 0.5, c: Math.min(c, (r - l) / 2) };
@@ -144,7 +153,7 @@ const GRID = {
   L: [0.84, (w, t) => { const { l, r, T, B } = chamfered(w, t); return path([l, T], [l, B], [r, B]); }],
   M: [1.0, (w, t) => { const { l, r, T, B } = chamfered(w, t); return [...path([l, B], [l, T], [w / 2, 0.62], [r, T], [r, B])]; }],
   N: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); return path([l, B], [l, T], [r, B], [r, T]); }],
-  O: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t, 0.16); return path([l + c, T], [r - c, T], [r, T + c], [r, B - c], [r - c, B], [l + c, B], [l, B - c], [l, T + c], [l + c, T]); }],
+  O: [0.9, (w, t) => roundedBox(w, t)],
   P: [0.9, (w, t) => { const { l, r, T, B, M, c } = chamfered(w, t, 0.16); return path([l, B], [l, T], [r - c, T], [r, T + c], [r, M - c + 0.04], [r - c, M + 0.04], [l, M + 0.04]); }],
   Q: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t, 0.24); return [...path([l + c, T], [r - c, T], [r, T + c], [r, B - c], [r - c, B], [l + c, B], [l, B - c], [l, T + c], [l + c, T]), line(w * 0.6, 0.7, r, B)]; }],
   R: [0.9, (w, t) => { const { l, r, T, B, M, c } = chamfered(w, t, 0.16); return [...path([l, B], [l, T], [r - c, T], [r, T + c], [r, M - c + 0.04], [r - c, M + 0.04], [l, M + 0.04]), line(r - c - 0.04, M + 0.04, r, B)]; }],
@@ -156,9 +165,12 @@ const GRID = {
   X: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); return [line(l, T, r, B), line(r, T, l, B)]; }],
   Y: [0.9, (w, t) => { const { l, r, T, B, M } = chamfered(w, t); return [...path([l, T], [w / 2, M], [r, T]), line(w / 2, M, w / 2, B)]; }],
   Z: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); return path([l, T], [r, T], [l, B], [r, B]); }],
-  0: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t, 0.16); return path([l + c, T], [r - c, T], [r, T + c], [r, B - c], [r - c, B], [l + c, B], [l, B - c], [l, T + c], [l + c, T]); }],
+  // Fujifilm's 0 and O: rounded rectangles, the counter a tall rectangle
+  // (Pro 400H 2013, X-TRA 400 2012, C200: the heavy frame numbers too).
+  0: [0.9, (w, t) => roundedBox(w, t)],
   1: [0.62, (w, t) => { const x = w - t - 0.06; return [line(x, t, x, 1 - t), line(x, t, t, 0.3)]; }],
-  2: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t); return path([l, T + c], [l + c, T], [r - c, T], [r, T + c], [r, 0.42], [l, B], [r, B]); }],
+  // Fujifilm's 2, 6 and 9 have round bowls (Pro 400H "29", C200 "26").
+  2: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); const cx = w / 2, rx = (r - l) / 2, cy = T + 0.24; return [arc(cx, cy, rx, 0.24, 180, 360), line(r, cy, r, 0.46), line(r, 0.46, l, B - t * 0.3), line(l, B, r, B)]; }],
   // The 3 of Fujifilm's and Harman's print (Agfa Vista 2015, Delta 400 2015):
   // full top and bottom bars whose left ends drop and rise as short arms (to
   // a third of the height), a straight right side, and a thinner middle bar
@@ -167,10 +179,10 @@ const GRID = {
   4: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); const x = w * 0.68; return [line(x, T, x, B), ...path([x, T], [l, 0.68], [r, 0.68])]; }],
   // The 5's left side stays open below its middle bar (a 6 is closed there).
   5: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t, 0.18); return path([r, T], [l, T], [l, 0.42], [r - c, 0.42], [r, 0.42 + c], [r, B - c], [r - c, B], [l + c * 0.4, B]); }],
-  6: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t, 0.18); return path([r - c * 0.4, T], [l + c, T], [l, T + c], [l, B - c], [l + c, B], [r - c, B], [r, B - c], [r, 0.48 + c], [r - c, 0.48], [l, 0.48]); }],
+  6: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); const cx = w / 2, rx = (r - l) / 2, ry = (B - 0.44) / 2, cy = 0.44 + ry, k = 0.2; return [arc(cx, cy, rx, ry, 0, 360), line(l, cy, l, T + k), arc(l + k, T + k, k, k, 180, 270), line(l + k, T, r - t, T)]; }],
   7: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); return path([l, T + 0.12], [l, T], [r, T], [r, 0.34], [w * 0.45, B]); }],
   8: [0.9, (w, t) => { const { l, r, T, B, M, c } = chamfered(w, t, 0.16); return [...path([l + c, T], [r - c, T], [r, T + c], [r, M - c], [r - c, M], [l + c, M], [l, M - c], [l, T + c], [l + c, T]), ...path([l + c, M], [l, M + c], [l, B - c], [l + c, B], [r - c, B], [r, B - c], [r, M + c], [r - c, M])]; }],
-  9: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t, 0.18); return path([l + c * 0.4, B], [r - c, B], [r, B - c], [r, T + c], [r - c, T], [l + c, T], [l, T + c], [l, 0.52 - c], [l + c, 0.52], [r, 0.52]); }],
+  9: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); const cx = w / 2, rx = (r - l) / 2, ry = (0.56 - T) / 2, cy = T + ry, k = 0.2; return [arc(cx, cy, rx, ry, 0, 360), line(r, cy, r, B - k), arc(r - k, B - k, k, k, 0, 90), line(r - k, B, l + t, B)]; }],
   // Ⅲ is Fujichrome's roman three in RDPⅢ: three stems between two bars.
   'Ⅲ': [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); return [line(l, T, r, T), line(l, B, r, B), line(l, T, l, B), line(w / 2, T, w / 2, B), line(r, T, r, B)]; }],
   // Ⅱ is Acros II's roman two: two stems between two bars.
@@ -192,6 +204,10 @@ const GRID = {
 // keeps the narrow 1 without a foot (Superia X-TRA 2012, Vista 2019).
 const HARMAN = {
   ...GRID,
+  // Harman keeps square bowls (Delta, HP5 Plus, RPX).
+  2: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t); return path([l, T + c], [l + c, T], [r - c, T], [r, T + c], [r, 0.42], [l, B], [r, B]); }],
+  6: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t, 0.18); return path([r - c * 0.4, T], [l + c, T], [l, T + c], [l, B - c], [l + c, B], [r - c, B], [r, B - c], [r, 0.48 + c], [r - c, 0.48], [l, 0.48]); }],
+  9: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t, 0.18); return path([l + c * 0.4, B], [r - c, B], [r, B - c], [r, T + c], [r - c, T], [l + c, T], [l, T + c], [l, 0.52 - c], [l + c, 0.52], [r, 0.52]); }],
   1: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); const x = l + (r - l) * 0.55; return [line(x, T, x, B), line(x, T, l, 0.42), line(l, B, r, B)]; }],
   // Harman's 3: the middle bar as thick as the others, from a third of the
   // width, short arms (Rollei RPX 2016, Delta 400 2015).

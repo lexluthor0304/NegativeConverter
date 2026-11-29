@@ -106,7 +106,8 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     // The number sits 0.41 of a pitch past a hole's left edge.
     anchorPerf: 1.41,
     // HP5's bars stand apart (thin bars with gaps), unlike Kodak's solid blocks.
-    dxGeometry: { moduleMm: 0.405, rowMm: 1.15, barFill: 0.9 },
+    // Harman's DX module 0.422-0.427 mm (HP5 Plus 2021 and 2026, Delta 400 2015).
+    dxGeometry: { moduleMm: 0.424, rowMm: 1.15, barFill: 0.9 },
     elements: Object.freeze([
       { kind: 'text', edge: 'top', at: -1.27, from: [0.66, 1.91], glyphs: 'harman', stroke: 0.17, tracking: 0.22, wordSpace: 1.0 },
       { kind: 'code', edge: 'top', at: 3.66, from: [0.95, 1.91], glyphs: 'harman', stroke: 0.17, tracking: 0.18, suffixScale: 0.72 },
@@ -152,7 +153,8 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     // The number sits 0.37-0.39 of a pitch past a hole's left edge.
     anchorPerf: 1.38,
     // Neighbouring bars run together into solid blocks, as Kodak's do.
-    dxGeometry: { moduleMm: 0.405, rowMm: 1.15 },
+    // Harman's DX module 0.422-0.427 mm (HP5 Plus 2021 and 2026, Delta 400 2015).
+    dxGeometry: { moduleMm: 0.424, rowMm: 1.15 },
     elements: Object.freeze([
       // After a number divisible by three: "DELTA 400" at +0.84, "PROFESSIONAL" from +4.42 to +7.58.
       { kind: 'text', edge: 'top', at: 0.84, every: 3, onNumber: 0, words: [0, 2], from: [0.26, 1.67], glyphs: 'harman', stroke: 0.15, letterWidth: 0.82, digitWidth: 0.75, tracking: 0.23, wordSpace: 0.93 },
@@ -233,6 +235,9 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     letteringColor: '#ecd18b',
     // The database's FUJICOLOR 200 code; not read off these films' bars.
     dx: [8, 1],
+    // Fujifilm 400's bars decode 95-7 (2024 roll, frame 26, parity agreeing: the
+    // same number as Kodak Ultra Max 400); Fujifilm 200's were not readable.
+    dxByStock: { 'FUJI 400': [95, 7] },
     dxEnabled: true,
     // 0.13 and 0.45 of a pitch past a hole on the two scans.
     anchorPerf: 1.3,
@@ -294,9 +299,14 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     alternates: {},
     letteringColor: '#f0d75a',
     dx: [24, 3],
+    // Decoded from the bars: Superia 200 39-1 (2013 roll, frame 15, both codes,
+    // parity agreeing). C200's and Pro 400H's bars were not readable.
+    dxByStock: { 'S-200': [39, 1] },
     dxEnabled: true,
     anchorPerf: 1.35,
-    dxGeometry: { moduleMm: 0.405, rowMm: 1.08 },
+    // Fujifilm's printer sets the DX code wider than Kodak's: module 0.444-0.460
+    // mm on four rolls (Superia 200, X-TRA 400, Pro 400H, Vista 200; Kodak 0.40-0.41).
+    dxGeometry: { moduleMm: 0.455, rowMm: 1.08 },
     // Stripes by stock: across the film relative to the middle of the
     // perforation row (positive toward the picture), along it on `on` of
     // every `period` perforations from the frame number.
@@ -332,9 +342,13 @@ export const EDGE_MARKING_STYLES = Object.freeze([
       // to 1.90 (C200), "nA" 0.35-1.54 and 0.54-1.75, the stock code 0.73-1.68
       // and 0.94-1.85.
       { kind: 'number', edge: 'top', at: 0, from: [0.3, 1.78], glyphs: 'grid', stroke: 0.24, tracking: 0.1, digitWidth: 0.83 },
-      { kind: 'text', edge: 'top', at: 1.75, from: [0.85, 1.78], glyphs: 'grid', stroke: 0.15, tracking: 0.16, wordSpace: 0.8 },
-      { kind: 'halfNumber', edge: 'top', at: 4.06, from: [0.52, 1.72], glyphs: 'grid', stroke: 0.25, tracking: 0.12, digitWidth: 0.95 },
-      { kind: 'label', edge: 'top', at: 6.0, from: [0.85, 1.78], glyphs: 'grid', stroke: 0.15, value: 'FUJI', tracking: 0.16, always: true },
+      // The stock code where each stock prints it (perforations after the number,
+      // measured against the numbers on the same scans): C200 2.01, Pro 400H 1.61.
+      { kind: 'text', edge: 'top', at: 1.75, atByStock: { '200': 2.01, 'PRO400H': 1.61 }, from: [0.85, 1.78], glyphs: 'grid', stroke: 0.17, tracking: 0.16, wordSpace: 0.8 },
+      { kind: 'halfNumber', edge: 'top', at: 4.06, from: [0.52, 1.72], glyphs: 'grid', stroke: 0.2, tracking: 0.12, digitWidth: 0.95 },
+      // "FUJI" 5.94 perforations after the number on the Pro 400H roll, 0.19 earlier than
+      // the 6.0 measured before against the stock code's place.
+      { kind: 'label', edge: 'top', at: 5.9, from: [0.85, 1.78], glyphs: 'grid', stroke: 0.17, value: 'FUJI', tracking: 0.16, always: true },
       // The DX edge's number 0.18-1.68 mm, "nA" 0.26-1.40 with the arrow at its middle.
       { kind: 'number', edge: 'bottom', at: 0, from: [0.18, 1.68], glyphs: 'grid', stroke: 0.24, tracking: 0.1, digitWidth: 0.8 },
       { kind: 'dx', edge: 'bottom', at: 0.59, half: false },
@@ -404,7 +418,8 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     dxEnabled: true,
     // The numbers 0.56 (2015) and 0.39 (2019) of a pitch past a hole's left edge.
     anchorPerf: 1.47,
-    dxGeometry: { moduleMm: 0.405, rowMm: 1.08 },
+    // Fujifilm's DX module, 0.454-0.460 mm on both rolls (code 14.1-14.3 mm long).
+    dxGeometry: { moduleMm: 0.455, rowMm: 1.08 },
     stripes: {
       // A red line through the middle of the perforation row, continuous, and
       // two green lines 0.69 mm either side of it, on for four perforations
@@ -418,11 +433,12 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     elements: Object.freeze([
       { kind: 'stripes' },
       // 2.30 and 2.35 perforations past a hole on the two rolls.
-      { kind: 'text', edge: 'top', at: 1.85, from: [0.74, 1.68], glyphs: 'grid', stroke: 0.16, tracking: 0.15, digitWidth: 0.92, letterWidth: 1.0 },
-      { kind: 'code', edge: 'top', at: 5.9, every: 4, onNumber: 2, from: [0.76, 1.68], glyphs: 'grid', stroke: 0.16, tracking: 0.15, digitWidth: 0.92 },
-      { kind: 'label', edge: 'top', at: 5.9, every: 4, onNumber: 0, always: true, value: 'CA24', from: [0.76, 1.68], glyphs: 'grid', stroke: 0.16, tracking: 0.15, digitWidth: 0.92 },
+      // Stroke widths measured on the 2015 roll: text 0.17-0.22 mm, numbers 0.48-0.58 mm.
+      { kind: 'text', edge: 'top', at: 1.85, from: [0.74, 1.68], glyphs: 'grid', stroke: 0.2, tracking: 0.15, digitWidth: 0.92, letterWidth: 1.0 },
+      { kind: 'code', edge: 'top', at: 5.9, every: 4, onNumber: 2, from: [0.76, 1.68], glyphs: 'grid', stroke: 0.2, tracking: 0.15, digitWidth: 0.92 },
+      { kind: 'label', edge: 'top', at: 5.9, every: 4, onNumber: 0, always: true, value: 'CA24', from: [0.76, 1.68], glyphs: 'grid', stroke: 0.2, tracking: 0.15, digitWidth: 0.92 },
       { kind: 'label', edge: 'top', at: 6.0, every: 4, onNumber: 3, always: true, value: '36', from: [1.16, 1.71], glyphs: 'grid', stroke: 0.2, tracking: 0.15, digitWidth: 0.92 },
-      { kind: 'number', edge: 'bottom', at: 0, from: [0.26, 1.87], glyphs: 'grid', stroke: 0.23, tracking: 0.12, digitWidth: 0.86 },
+      { kind: 'number', edge: 'bottom', at: 0, from: [0.26, 1.87], glyphs: 'grid', stroke: 0.3, tracking: 0.12, digitWidth: 0.86 },
       { kind: 'dx', edge: 'bottom', at: 0.57, half: false },
       { kind: 'arrow', edge: 'bottom', at: 3.77, from: [0.61, 1.48], lengthMm: 1.38, shaftMm: 0.3, headMm: 0.6 },
       { kind: 'halfNumber', edge: 'bottom', at: 4.08, from: [0.52, 1.71], glyphs: 'grid', stroke: 0.24, tracking: 0.12, digitWidth: 0.78 },
@@ -520,14 +536,14 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     anchorPerf: 1.43,
     dxGeometry: { moduleMm: 0.405, rowMm: 1.08 },
     elements: Object.freeze([
-      { kind: 'number', edge: 'top', at: 0, from: [0.1, 1.75], glyphs: 'harman', stroke: 0.16, tracking: 0.14, digitWidth: 0.84 },
+      { kind: 'number', edge: 'top', at: 0, from: [0.1, 1.75], glyphs: 'harman', stroke: 0.22, tracking: 0.14, digitWidth: 0.84 },
       // The name and the emulsion code take turns: the name after odd
       // numbers, the code after even ones (27 and 26 on the 2025 roll, 27 on
       // the 2023 one; the 2021 roll has them the other way round).
       { kind: 'text', edge: 'top', at: 1.80, parity: 'odd', from: [0.53, 1.78], glyphs: 'harman', stroke: 0.14, letterWidth: 0.89, tracking: 0.34, wordSpace: 0.8, brandGap: 1.9, digitWidth: 0.8 },
       { kind: 'code', edge: 'top', at: 3.65, parity: 'even', from: [0.82, 1.78], glyphs: 'harman', stroke: 0.15, tracking: 0.18, digitWidth: 0.8, suffixScale: 0.72 },
       // Measured on the 2025 roll: 0.09 (cut by the scan) to 1.75 mm, "27" 3.08 mm long.
-      { kind: 'number', edge: 'bottom', at: 0, from: [0.1, 1.75], glyphs: 'harman', stroke: 0.16, tracking: 0.14, digitWidth: 0.84 },
+      { kind: 'number', edge: 'bottom', at: 0, from: [0.1, 1.75], glyphs: 'harman', stroke: 0.22, tracking: 0.14, digitWidth: 0.84 },
       { kind: 'triangle', edge: 'bottom', at: 3.83, from: [0.3, 1.22], lengthMm: 1.6, steps: HARMAN_WEDGE },
       { kind: 'halfNumber', edge: 'bottom', at: 4.20, from: [0.42, 1.41], glyphs: 'harman', stroke: 0.18, tracking: 0.12, digitWidth: 0.79 }
     ])
@@ -636,7 +652,7 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     elements: Object.freeze([
       { kind: 'text', edge: 'top', at: -1.56, from: [0.31, 1.71], glyphs: 'harman', stroke: 0.16, letterWidth: 0.83, digitWidth: 0.83, tracking: 0.3, wordSpace: 1.0 },
       { kind: 'code', edge: 'top', at: 3.47, from: [0.47, 1.47], glyphs: 'harman', stroke: 0.16, digitWidth: 0.83, tracking: 0.25, suffixScale: 0.72 },
-      { kind: 'number', edge: 'bottom', at: 0, from: [0.09, 1.75], glyphs: 'harman', stroke: 0.24, tracking: 0.14, digitWidth: 0.92 },
+      { kind: 'number', edge: 'bottom', at: 0, from: [0.09, 1.75], glyphs: 'harman', stroke: 0.31, tracking: 0.14, digitWidth: 0.92 },
       // The wedge and "nA" centred on the number (800T 2025: 0.53-1.57 mm).
       { kind: 'triangle', edge: 'bottom', at: 3.76, from: [0.56, 1.48], lengthMm: 1.6, steps: HARMAN_WEDGE },
       { kind: 'halfNumber', edge: 'bottom', at: 4.14, from: [0.52, 1.52], glyphs: 'harman', stroke: 0.2, tracking: 0.12, digitWidth: 0.79 }
@@ -810,8 +826,7 @@ export function applyEdgeMarkingStyle(settings = {}, styleId) {
   next.frameNumberEnabled = true;
   next.halfFrameMarksEnabled = true;
   next.dxEnabled = id === EDGE_STYLE_AUTO ? true : style.dxEnabled;
-  next.dx1 = style.dx[0];
-  next.dx2 = style.dx[1];
+  [next.dx1, next.dx2] = edgeStyleDx(style, style.text);
   next.fontStyle = 'edgePixel';
   return next;
 }
