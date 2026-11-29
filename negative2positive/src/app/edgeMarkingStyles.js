@@ -125,7 +125,9 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     // "3879-11" after 11 (2019), XP2 Super "4151-11" after 2 (2020) and "1416"
     // after 5 (2009), Ortho Plus "4034-12" after 2 and 8 and "4759-11" (2026),
     // SFX 200 "5159-12" (2024) and "2149" after 11 (2013).
-    codes: { 'ILFORD HP5 PLUS': '5051-11', 'ILFORD FP4 PLUS': '3803-11', 'ILFORD PAN F PLUS': '3879-11', 'ILFORD XP2 SUPER': ['4151-11', '1416'], 'ILFORD ORTHO PLUS': ['4034-12', '4759-11'], 'ILFORD SFX 200': ['5159-12', '2149'] },
+    // HP5 Plus: "4133-12" (Dante Candal 2026) and "5166-12" (Jay Smith 2025)
+    // as well, read on the rectified strips; the first is drawn without a roll.
+    codes: { 'ILFORD HP5 PLUS': ['5051-11', '4133-12', '5166-12'], 'ILFORD FP4 PLUS': '3803-11', 'ILFORD PAN F PLUS': '3879-11', 'ILFORD XP2 SUPER': ['4151-11', '1416'], 'ILFORD ORTHO PLUS': ['4034-12', '4759-11'], 'ILFORD SFX 200': ['5159-12', '2149'] },
     // A black-and-white negative's print is dense silver: white in a positive.
     letteringColor: '#ffffff',
     inkDensity: 1,
@@ -609,8 +611,13 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     text: 'K 400',
     stocks: ['K 400', 'KENTMERE PAN 400', 'K 100', 'KENTMERE PAN 200'],
     alternates: {},
-    // The newest readable code of each stock (K 100 2025, PAN 200 2025, K 400 2020).
-    codes: { 'K 100': '5598-11', 'KENTMERE PAN 200': '3956-12', 'K 400': '4552-11' },
+    // The codes read on the rolls, one drawn per roll (the first without a
+    // roll): K 400 "4552-11" (2020), then, read again on the images here,
+    // "5815-12" (cheshyrski Andre 2026, after 20), "5736-12" (Brian Crawford
+    // 2026), "5922-12" (bugboii 2025, after 5), "3884-12" (CromulentEmbiggensJG
+    // 2025, after 23), "2061" (Barnaby Nutt 2014, after 11); KENTMERE PAN 400
+    // "4715-12" (Ōsaki 2026); K 100 2025, PAN 200 2025.
+    codes: { 'K 100': '5598-11', 'KENTMERE PAN 200': '3956-12', 'K 400': ['4552-11', '5815-12', '5736-12', '5922-12', '3884-12', '2061'], 'KENTMERE PAN 400': '4715-12' },
     letteringColor: '#ffffff',
     inkDensity: 1,
     dx: [109, 9],
