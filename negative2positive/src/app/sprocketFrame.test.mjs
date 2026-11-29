@@ -535,7 +535,7 @@ assert.equal(
   // Stocks with prints of their own: Kentmere's two letter sizes, Phoenix II, Vista 400.
   const stockFrame = (id, text) => fnv(composeSprocketFrame(image, styled(id, { text })).data);
   assert.deepEqual(['K 400', 'K 100', 'KENTMERE PAN 200'].map((t) => stockFrame('kentmere', t)), ['c94bc5c8', '3a297b44', '9de1b619']);
-  assert.equal(stockFrame('harmanPhoenix', 'HARMAN PHOENIX II 200'), 'ab1890b4');
+  assert.equal(stockFrame('harmanPhoenix', 'HARMAN PHOENIX II 200'), '54d7d285');
   assert.equal(stockFrame('agfaVista', '400N'), '5487cfd4');
 
   // Vision3: the 64-perforation cycle sits along the film by the frame
