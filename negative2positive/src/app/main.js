@@ -40,6 +40,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { computeZoomGeometry, clampPanValues } from './zoomGeometry.js';
     import { showToast, readingTimeMs } from '../ui/toast.js';
     import { writeDesktopBlob } from './desktopExportWriter.js';
+    import { parseVersion, shouldCheckNow, bannerDecision, serializeDismissal, parseDismissal, SCHEDULE_TICK_MS } from './desktopUpdateSchedule.js';
     import { normalizeAngleDegrees, applyRotationToImageData, mirrorImageDataHorizontal, applyGeometryChainToImageData, rotatedDimensions, sanitizeCropRect, planGeometry, renderGeometry, geometryCounters } from './imageGeometry.js';
     import { createGeometryPool, yieldToEventLoop } from './geometryPool.js';
     import { analyzeFrameInWorker, createAutoFrameWorkerPool, warmUpAutoFrameWorker, runAnalysisInWorker } from './autoFrameWorkerClient.js';
@@ -366,9 +367,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       letteringColor: 'sprocketLetteringColorInput',
       overexposureColor: 'sprocketGlowColorInput'
     });
-    const DESKTOP_UPDATE_LAST_CHECK_TS_KEY = 'nc_desktop_update_last_check_ts';
-    const DESKTOP_UPDATE_LAST_SEEN_LATEST_KEY = 'nc_desktop_update_last_seen_latest';
-    const DESKTOP_UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
+    // The version "Later" snoozed and when (desktopUpdateSchedule.js).
+    const DESKTOP_UPDATE_DISMISSED_KEY = 'nc_desktop_update_dismissed';
     const DESKTOP_UPDATE_FETCH_TIMEOUT_MS = 5000;
     // Only the release bucket serves latest.json (the release workflows upload
     // it there, scripts/check-updater-manifest.mjs); the site has no copy.
@@ -529,7 +529,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       latestVersion: '',
       // From get_desktop_update_capability: whether this build may replace itself.
       capability: null,
-      installing: false
+      installing: false,
+      // This session's checks (desktopUpdateSchedule.js shouldCheckNow).
+      checking: null,
+      lastAttemptAt: null,
+      lastSuccessAt: null
     };
 
     // --- In-app modal dialogs -------------------------------------------
@@ -1823,25 +1827,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       }
     }
 
-    function parseSemver(value) {
-      if (typeof value !== 'string') return null;
-      const normalized = value.trim().replace(/^v/i, '');
-      const match = normalized.match(/^(\d+)\.(\d+)\.(\d+)$/);
-      if (!match) return null;
-      return {
-        normalized,
-        major: Number(match[1]),
-        minor: Number(match[2]),
-        patch: Number(match[3])
-      };
-    }
-
-    function compareSemver(a, b) {
-      if (a.major !== b.major) return a.major - b.major;
-      if (a.minor !== b.minor) return a.minor - b.minor;
-      return a.patch - b.patch;
-    }
-
     function updateDesktopUpdateBannerText() {
       const body = document.getElementById('desktopUpdateBody');
       if (!body) return;
@@ -1871,17 +1856,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       banner.style.display = 'none';
     }
 
-    function shouldSkipDesktopUpdateCheck() {
-      const raw = safeStorageGet(DESKTOP_UPDATE_LAST_CHECK_TS_KEY);
-      const lastCheck = Number(raw);
-      if (!Number.isFinite(lastCheck) || lastCheck <= 0) return false;
-      return (Date.now() - lastCheck) < DESKTOP_UPDATE_CHECK_INTERVAL_MS;
-    }
-
-    function markDesktopUpdateChecked() {
-      safeStorageSet(DESKTOP_UPDATE_LAST_CHECK_TS_KEY, String(Date.now()));
-    }
-
     async function fetchLatestDesktopVersion() {
       let lastError = null;
       for (const url of DESKTOP_UPDATE_MANIFEST_URLS) {
@@ -1893,7 +1867,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           const payload = await response.json();
           const fromVersion = typeof payload.version === 'string' ? payload.version : '';
           const fromTag = typeof payload.tag === 'string' ? payload.tag : '';
-          const parsed = parseSemver(fromVersion) || parseSemver(fromTag);
+          const parsed = parseVersion(fromVersion) || parseVersion(fromTag);
           if (!parsed) throw new Error('invalid version in latest.json');
           return parsed.normalized;
         } catch (err) {
@@ -1990,29 +1964,98 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
 
     installDesktopExternalLinkHandler();
 
-    async function checkDesktopUpdate(options = {}) {
-      if (!hasPlatformCapability('updater')) return;
-      const force = Boolean(options.force);
-      if (!force && shouldSkipDesktopUpdateCheck()) return;
-
-      try {
-        const currentRaw = await window.__TAURI__.core.invoke('get_app_version');
-        const currentParsed = parseSemver(String(currentRaw || ''));
-        if (!currentParsed) return;
-
-        const latest = await fetchLatestDesktopVersion();
-        const latestParsed = parseSemver(latest);
-        if (!latestParsed) return;
-
-        if (compareSemver(latestParsed, currentParsed) > 0) {
-          safeStorageSet(DESKTOP_UPDATE_LAST_SEEN_LATEST_KEY, latestParsed.normalized);
-          showDesktopUpdateBanner(currentParsed.normalized, latestParsed.normalized);
+    // One check: the running version against latest.json. Resolves
+    // { status: 'available' | 'snoozed' | 'up-to-date' | 'failed', current,
+    // latest }; never throws. A manual check (the menu) shows the banner even
+    // for a version "Later" snoozed.
+    function checkDesktopUpdate({ manual = false } = {}) {
+      if (!hasPlatformCapability('updater')) return Promise.resolve({ status: 'failed' });
+      if (desktopUpdateState.checking) return desktopUpdateState.checking;
+      desktopUpdateState.lastAttemptAt = Date.now();
+      const run = (async () => {
+        try {
+          const currentRaw = await window.__TAURI__.core.invoke('get_app_version');
+          const current = parseVersion(String(currentRaw || ''));
+          if (!current) throw new Error(`unreadable app version ${currentRaw}`);
+          const latest = parseVersion(await fetchLatestDesktopVersion());
+          if (!latest) throw new Error('unreadable latest version');
+          desktopUpdateState.lastSuccessAt = Date.now();
+          // The banner is busy with an install that started meanwhile.
+          if (desktopUpdateState.installing) return { status: 'available', current: current.normalized, latest: latest.normalized };
+          const decision = bannerDecision({
+            current,
+            latest,
+            dismissal: parseDismissal(safeStorageGet(DESKTOP_UPDATE_DISMISSED_KEY)),
+            now: Date.now(),
+            manual
+          });
+          if (decision === 'show') showDesktopUpdateBanner(current.normalized, latest.normalized);
+          else if (decision === 'up-to-date' && desktopUpdateState.visible) hideDesktopUpdateBanner();
+          return {
+            status: decision === 'show' ? 'available' : decision,
+            current: current.normalized,
+            latest: latest.normalized
+          };
+        } catch (err) {
+          console.info('Desktop update check failed:', err);
+          return { status: 'failed' };
         }
-      } catch (err) {
-        console.info('Desktop update check skipped:', err);
+      })();
+      desktopUpdateState.checking = run;
+      return run.finally(() => {
+        if (desktopUpdateState.checking === run) desktopUpdateState.checking = null;
+      });
+    }
+
+    // At start and then whenever the schedule says so: on a timer while the
+    // app is open and when its window comes back. Quiet: the banner is the
+    // only thing it can show.
+    function maybeCheckDesktopUpdate() {
+      if (!shouldCheckNow({
+        now: Date.now(),
+        lastAttemptAt: desktopUpdateState.lastAttemptAt,
+        lastSuccessAt: desktopUpdateState.lastSuccessAt,
+        inFlight: Boolean(desktopUpdateState.checking),
+        installing: desktopUpdateState.installing
+      })) return;
+      void checkDesktopUpdate();
+    }
+
+    // The Studio menu's "Check for updates": the banner when there is one,
+    // otherwise a short notice either way.
+    async function checkDesktopUpdateFromMenu() {
+      if (desktopUpdateState.installing) return;
+      const entry = document.getElementById('studioMenuCheckUpdate');
+      if (entry) entry.disabled = true;
+      const checking = showToast(getLocalizedText('desktopUpdateCheckRunning', 'Checking for updates…'));
+      try {
+        const result = await checkDesktopUpdate({ manual: true });
+        checking?.dismiss();
+        if (result.status === 'available' || result.status === 'snoozed') {
+          // An automatic check in flight decided before the click: show it now.
+          if (!desktopUpdateState.visible && result.status === 'snoozed') showDesktopUpdateBanner(result.current, result.latest);
+          return;
+        }
+        if (result.status === 'up-to-date') {
+          showToast(getInterpolatedText('desktopUpdateUpToDate', { version: result.current }, `You’re up to date (version ${result.current}).`));
+          return;
+        }
+        showToast(getLocalizedText('desktopUpdateCheckFailed', 'Could not check for updates. Check your internet connection and try again.'), 6000);
       } finally {
-        markDesktopUpdateChecked();
+        if (entry) entry.disabled = false;
       }
+    }
+
+    function mountDesktopUpdateMenuEntry() {
+      const entry = document.getElementById('studioMenuCheckUpdate');
+      if (!entry || !hasPlatformCapability('updater')) return;
+      entry.textContent = getLocalizedText('desktopUpdateCheckMenu', 'Check for updates');
+      entry.hidden = false;
+      entry.addEventListener('click', () => {
+        const menu = document.getElementById('studioMenu');
+        if (menu) menu.open = false;
+        void checkDesktopUpdateFromMenu();
+      });
     }
 
     function formatMegabytes(bytes) {
@@ -2179,14 +2222,21 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       }
       if (laterBtn) {
         laterBtn.addEventListener('click', () => {
+          // Snoozes this version (a day, across restarts); a newer one shows.
+          if (desktopUpdateState.latestVersion) {
+            safeStorageSet(DESKTOP_UPDATE_DISMISSED_KEY, serializeDismissal(desktopUpdateState.latestVersion, Date.now()));
+          }
           hideDesktopUpdateBanner();
         });
       }
-      loadDesktopUpdateCapability().finally(() => {
-        checkDesktopUpdate().catch((err) => {
-          console.info('Desktop update check failed:', err);
-        });
+      // Off the start-up path: the capability and the fetch run in the
+      // background, and every start checks.
+      loadDesktopUpdateCapability().finally(maybeCheckDesktopUpdate);
+      setInterval(maybeCheckDesktopUpdate, SCHEDULE_TICK_MS);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') maybeCheckDesktopUpdate();
       });
+      window.addEventListener('focus', maybeCheckDesktopUpdate);
     }
 
     // A store app updates through its store: no banner, no manifest fetch (#298).
@@ -32457,6 +32507,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     document.getElementById('flatFieldEnabled')?.addEventListener('change', (event) => setFlatFieldForCurrent(event.target.checked));
 
     queueMicrotask(mountLearningUI);
+    queueMicrotask(mountDesktopUpdateMenuEntry);
     queueMicrotask(mountDisplayCacheUI);
     // The store's index, so a switch can tell a stored photo at once (#249).
     queueMicrotask(() => { void displayProxyStore?.load(); });
