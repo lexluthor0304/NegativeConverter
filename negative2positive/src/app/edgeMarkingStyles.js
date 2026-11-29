@@ -118,12 +118,16 @@ export const EDGE_MARKING_STYLES = Object.freeze([
       // The emulsion code after the numbers that leave 2 over three (HP5 Plus
       // after 35 in 2021 and 26 in 2026; none after 36, nor after 6 and 7 on FP4
       // Plus 2026), Harman's rhythm on Delta, Kentmere, Acros II and Phoenix.
-      { kind: 'code', edge: 'top', at: 3.66, every: 3, onNumber: 2, from: [0.95, 1.91], glyphs: 'harman', stroke: 0.17, tracking: 0.18, suffixScale: 0.72 },
+      // 3.45-3.66 perforations after the number on four rolls (2023-2026), its
+      // digits 0.64-0.68 mm from the edge at the top (2023, 2025).
+      { kind: 'code', edge: 'top', at: 3.55, every: 3, onNumber: 2, from: [0.66, 1.76], glyphs: 'harman', stroke: 0.17, tracking: 0.18, suffixScale: 0.72 },
       // 0.12-1.74 (FP4 Plus 2026) and 0.05-1.82 (HP5 Plus 2025, Reddit tistatos).
       { kind: 'number', edge: 'bottom', at: 0, from: [0.12, 1.76], glyphs: 'harman', stroke: 0.19, tracking: 0.14, digitWidth: 0.82 },
       { kind: 'dx', edge: 'bottom', at: 0.84, half: false },
       { kind: 'triangle', edge: 'bottom', at: 3.83, from: [0.72, 1.6], lengthMm: 1.6, steps: HARMAN_WEDGE },
-      { kind: 'halfNumber', edge: 'bottom', at: 4.21, from: [0.68, 1.68], glyphs: 'harman', stroke: 0.2, tracking: 0.14, digitWidth: 0.95 },
+      // Half-frame digits 1.02 mm tall, 0.86 mm wide, stems 0.22 mm; the wedge
+      // 1.54 x 0.92 mm (HP5 Plus 2023, stantheman1976, 189 px/mm).
+      { kind: 'halfNumber', edge: 'bottom', at: 4.21, from: [0.68, 1.68], glyphs: 'harman', stroke: 0.2, tracking: 0.14, digitWidth: 0.86 },
       { kind: 'dx', edge: 'bottom', at: 4.94, half: true }
     ])
   }),
@@ -486,8 +490,12 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     // "KENTMERE PAN 200" (Flickr 54654134262, 2025; 55206260686, 2026; Reddit,
     // florian-sdr, 2025). The emulsion code after the numbers that leave 2 over
     // three (after 8, 11, 14, 17, 20 and 26 on six rolls; not after 13, 24, 25).
-    text: 'KENTMERE PAN 400',
-    stocks: ['KENTMERE PAN 400', 'K 400', 'K 100', 'KENTMERE PAN 200'],
+    // "K 400" is the default: 16 of the 20 Kentmere 400 rolls seen print it,
+    // dated 2014 to November 2026; "KENTMERE PAN 400" appears on four rolls of
+    // 2025-2026, between K 400 rolls of the same months, so it has not taken over
+    // (docs/film-edge-rendering.md, sixth pass).
+    text: 'K 400',
+    stocks: ['K 400', 'KENTMERE PAN 400', 'K 100', 'KENTMERE PAN 200'],
     alternates: {},
     // The newest readable code of each stock (K 100 2025, PAN 200 2025, K 400 2020).
     codes: { 'K 100': '5598-11', 'KENTMERE PAN 200': '3956-12', 'K 400': '4552-11' },
@@ -500,8 +508,10 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     dxGeometry: { moduleMm: 0.405, rowMm: 1.15, barFill: 0.9 },
     elements: Object.freeze([
       // "K 100" (2025): letters 1.08 mm wide, digits 1.10 at a 1.34 mm pitch,
-      // 1.32 mm between the K and the speed, cap 1.27 mm (0.58-1.85).
-      { kind: 'text', edge: 'top', at: -1.35, exceptStocks: ['KENTMERE PAN 400', 'KENTMERE PAN 200'], from: [0.58, 1.85], glyphs: 'harman', stroke: 0.17, letterWidth: 0.945, digitWidth: 0.87, tracking: 0.19, wordSpace: 1.04 },
+      // 1.32 mm between the K and the speed; cap 1.38 mm, 0.42-1.80 (K 400,
+      // Nutt 2014; the K 100 strip, 0.58-1.85, is a less certain fit).
+      // 1.31-1.47 perforations before the number on four K 400 rolls (2014-2024).
+      { kind: 'text', edge: 'top', at: -1.4, exceptStocks: ['KENTMERE PAN 400', 'KENTMERE PAN 200'], from: [0.42, 1.8], glyphs: 'harman', stroke: 0.17, letterWidth: 0.945, digitWidth: 0.87, tracking: 0.19, wordSpace: 1.04 },
       // "KENTMERE PAN 200" (2025, sharpest): cap 1.47 mm (0.40-1.90), letters
       // 1.17 mm at a 1.38 mm pitch, 1.2 mm between words, starting at a hole's
       // left edge, the hole before the number's: 1.37 perforations before the
@@ -514,7 +524,9 @@ export const EDGE_MARKING_STYLES = Object.freeze([
       { kind: 'code', edge: 'top', at: 3.5, every: 3, onNumber: 2, from: [0.6, 1.63], glyphs: 'harman', stroke: 0.19, digitWidth: 0.9, tracking: 0.17, suffixScale: 0.72 },
       // Harman's DX-edge number is 1.7 mm tall (Delta 400 and Rollei RPX scans that show
       // the film edge: 0.04-1.75, 0.03-1.78); its top measured here at 1.91.
-      { kind: 'number', edge: 'bottom', at: 0, from: [0.2, 1.91], glyphs: 'harman', stroke: 0.22, tracking: 0.14, digitWidth: 0.82 },
+      // Numbers 0.07-1.82 mm, digits 1.38-1.43 mm wide, stems about 0.33 mm
+      // (K 400, Barnaby Nutt 2014, rectified at 40 px/mm, residual 0.01 mm).
+      { kind: 'number', edge: 'bottom', at: 0, from: [0.08, 1.8], glyphs: 'harman', stroke: 0.19, tracking: 0.14, digitWidth: 0.82 },
       // Harman's longer wedge with a needle, as on AgfaPhoto APX.
       { kind: 'triangle', edge: 'bottom', at: 3.83, from: [0.72, 1.6], lengthMm: 1.6, steps: HARMAN_WEDGE },
       { kind: 'halfNumber', edge: 'bottom', at: 4.21, from: [0.68, 1.68], glyphs: 'harman', stroke: 0.2, tracking: 0.14, digitWidth: 0.95 }
@@ -834,7 +846,7 @@ const KNOWN_EDGE_PRINTS = [
   { words: ['HP5'], text: 'ILFORD HP5 PLUS' },
   { words: ['PROVIA 100F', 'RDP III', 'RDPIII'], text: 'FUJI RDPIII' },
   { words: ['ACROS II', 'ACROS 2', 'ACROSII'], text: 'FUJI 100 ACROS II' },
-  { words: ['KENTMERE 400', 'KENTMERE PAN 400'], text: 'KENTMERE PAN 400' },
+  { words: ['KENTMERE 400', 'KENTMERE PAN 400'], text: 'K 400' },
   { words: ['KENTMERE 100', 'KENTMERE PAN 100'], text: 'K 100' },
   { words: ['KENTMERE 200', 'KENTMERE PAN 200'], text: 'KENTMERE PAN 200' },
   { words: ['FUJIFILM 200', 'FUJI 200'], text: 'FUJI 200' },
