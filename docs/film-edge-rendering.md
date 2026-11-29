@@ -598,12 +598,9 @@ re-checked on the images here.
   `kodakSlide_EBX_vs_EBX_MarcusButler2010` sits later than the film is that
   roll; not changed. The small manufacturing dots in "KO.DAK" are not drawn
   (as for Kodak colour negative).
-- Kodak Pro Image 100 ("KODAK PRO 100": yorgolee 2020, Horror-Safe9312 2026)
-  and T-Max P3200 ("KODAK P3200TMZ": chrodo7 2022, danasiaraven 2013) are
-  stocks of kodakColor and kodakBw, the wordings read on the images; no
-  comparison image yet (the 2026 Pro Image photograph did not rectify: its
-  top row of holes was not found), and Pro Image's DX number is not decoded,
-  so it draws the style's 95-7 like the other Kodak colour stocks.
+- Kodak Pro Image 100 ("KODAK PRO 100") and T-Max P3200 ("KODAK
+  P3200TMZ") are stocks of kodakColor and kodakBw; compared in the eighth
+  pass.
 - Ortho Plus's place rests on one roll measured (two strips); Strindberg's
   2026 roll is bent across the film and agrees on the wording and the
   name-to-code gap only.
@@ -644,6 +641,25 @@ its letters are checked on the Kemplen strips, where the phase is that roll's.
 No comparison for RPX 25: the cyanotype's holes are too faint to rectify from,
 so its wording, rhythm (14 perforations) and code-to-name gap are read on the
 picture by eye.
+
+**Kodak Ektar 100, ColorPlus 200, Pro Image 100 and T-Max P3200 re-checked**
+(rolls of `codex-refs5/`, rectified; comparisons
+`kodakColor_vs_Ektar100_DavidStoessel2015`,
+`kodakColor_vs_ColorPlus200_Mabbom2010`,
+`kodakColor_vs_ProImage100_yorgolee2020`,
+`kodakBw_vs_P3200TMZ_chrodo7_2022`, each with `_rebates`)
+
+| Stock | Rolls | Found | Changed |
+|---|---|---|---|
+| Ektar 100 | David Stoessel 2015 (measured), Brian Copeland 2015, Neal Wellons 2018, Frédéric Klein 2011 | "KODAK EKTAR 100" after every number on all four, never turned round; the name 1.78 perforations after the number (drawn 1.78); the number 0.28 of a pitch past a hole (Ultra Max 0.50, LoMit's Ektar 0.78-0.86: the roll's); DX 95-11 decoded on Stoessel's frame 19 (frame 19, no A, parity agreeing), the database's "Kodak EKTAR 100" | DX 95-11 (was Ultra Max's 95-7) |
+| ColorPlus 200 | Mabbom 2010 (measured), Horror_Safe9312 2026, Born_Air_5626 2026, dr-professor-patrick 2025 | "200-8 KODAK" after odd numbers, "KODAK 200-8" after even ones on the three that show the name (33/34, 10/11, 4/5), as drawn; bars cut at the film edge on every roll | DX 79-7, the database's (was 95-7) |
+| Pro Image 100 | yorgolee 2020 (measured), Horror_Safe9312 2026, Michael Adam 2022, 303geek 2024 | "KODAK PRO 100" after every number, not turned round; places as drawn to 0.05 perforation; the outer bar track is cut on all four rolls, so the DX number is not read | DX 78-9, the database's (was 95-7) |
+| T-Max P3200 | chrodo7 2022 (measured), danasiaraven 2013 | "KODAK P3200TMZ" after every number, no DX bars on either roll (as drawn); text 0.07 perforation later than the film, "nA" 0.25 later on one frame | Auto now maps "P3200" and "TMZ" names |
+
+The 2026 Pro Image photograph (Horror_Safe9312) still does not rectify: its
+upper row of holes lies over bright picture and is not found; yorgolee's roll
+was used instead. Portra and Gold 200 still draw Ultra Max's 95-7: no bars
+decoded for them yet.
 
 **Not drawn, measured for the next pass**
 
