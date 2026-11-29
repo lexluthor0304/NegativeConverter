@@ -546,6 +546,9 @@ assert.equal(
     assert.equal(dxRail('ILFORD ORTHO PLUS', true), dxRail('ILFORD ORTHO PLUS', false), 'Ortho Plus: no DX code');
     assert.notEqual(dxRail('ILFORD HP5 PLUS', true), dxRail('ILFORD HP5 PLUS', false));
   }
+  // Elite Chrome EB-3, EBX and ED-3: Ektachrome's places in heavier strokes.
+  assert.deepEqual(['KODAK EB-3', 'KODAK EBX', 'KODAK ED-3'].map((t) => stockFrame('kodakSlide', t)), ['e9a08fa1', '2de0b4d0', '7e4e7328']);
+  assert.equal(stockFrame('kodakSlide', 'KODAK E100'), '03dc8ccb', 'Ektachrome keeps its weight');
   // Velvia 50 and 100: Provia's layout, their numbers nearer the hole before them.
   assert.deepEqual(['FUJI RVP50', 'FUJI RVP100'].map((t) => stockFrame('fujiSlide', t)), ['084ddf5a', 'b352e2ba']);
   {

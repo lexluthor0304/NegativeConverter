@@ -342,6 +342,10 @@ for (const capPx of [13, 22, 40]) {
   assert.ok(column('2', 0.12, 0.45, 0.62).min < 0.2, `gridChrome 2 open on the left at ${capPx} px`);
   assert.ok(column('6', 0.5, 0.55, 0.75).min < 0.2 && column('9', 0.5, 0.25, 0.45).min < 0.2, `gridChrome 6 and 9 bowls open at ${capPx} px`);
 }
+assert.equal(edgeTextForFilmName('Kodak Elite Chrome Extra Color 100'), 'KODAK EBX');
+assert.equal(edgeTextForFilmName('Kodak Elite Chrome 200'), 'KODAK ED-3');
+assert.equal(edgeTextForFilmName('Kodak Elite Chrome 100'), 'KODAK EB-3');
+assert.equal(edgeStyleForFilmName('Kodak Elite Chrome Extra Color 100'), 'kodakSlide');
 assert.equal(edgeTextForFilmName('Fujichrome Velvia 50'), 'FUJI RVP50');
 assert.equal(edgeTextForFilmName('Fujichrome Velvia 100 Professional'), 'FUJI RVP100');
 assert.notEqual(edgeTextForFilmName('Fujichrome Velvia 100F'), 'FUJI RVP100', 'Velvia 100F is another film');
