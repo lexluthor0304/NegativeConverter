@@ -185,7 +185,7 @@ vec3 step3Colour(vec3 c) {
     vec3 hsl = rgbToHsl(c);
     float s = hsl.y;
     if (u_vib >= 0.0) {
-      s += (1.0 - s) * u_vib;
+      s *= 1.0 + u_vib * (1.0 - s);
     } else {
       s *= (1.0 + u_vib);
     }
@@ -731,7 +731,7 @@ void main() {
     vec3 hsl = rgbToHsl(c);
     float s = hsl.y;
     if (u_vib >= 0.0) {
-      s += (1.0 - s) * u_vib;
+      s *= 1.0 + u_vib * (1.0 - s);
     } else {
       s *= (1.0 + u_vib);
     }

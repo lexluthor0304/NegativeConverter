@@ -287,7 +287,9 @@ export function applyAdjustmentsToPixels(inputData, outputData, pixelCount, para
         }
 
         s *= satFactor;
-        if (vibFactor >= 0) s += (1 - s) * vibFactor;
+        // Vibrance boosts muted colours most and leaves greys grey: a saturation
+        // floor (s += (1 - s) * vibrance) turned every neutral pixel red.
+        if (vibFactor >= 0) s *= 1 + vibFactor * (1 - s);
         else s *= (1 + vibFactor);
         if (s < 0) s = 0; else if (s > 1) s = 1;
 
