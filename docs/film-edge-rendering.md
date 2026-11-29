@@ -687,6 +687,87 @@ number phase on Ben Joyce's roll (0.81) is the roll's, as recorded.
   name edge as well; a selectable older stock once the set exists.
 - Agfa Superpan (Ruud Welten 2014, "67032601"): the older print too.
 
+### Ninth pass: Fomapan 200, SFX 200, older Kodak prints, strip gaps (2026-11-29)
+
+Rolls from `codex-refs5/` and `codex-refs3/`, each read on the image and
+counted by photographer; strips rectified from their own holes
+(`.cache/edge-styles/rect/`, residuals 0.014-0.085 mm). Comparisons in
+`.cache/edge-styles/compare/` (film above, ours below, aligned on the hole
+before the number, each with `_rebates`).
+
+**Fomapan 200 keeps the older Foma print.** The fifth pass took the print of
+the 2014-2018 Fomapan 200 rolls for an older one. A 2026 roll shows the same
+print, so it is Fomapan 200's own (Fomapan 100 and Action 400 carried it
+until about 2020, then changed to the print drawn for them):
+
+| Roll | Read on the film |
+|---|---|
+| web-rettung 2013 (Flickr 8910618156, contact sheet, rectified at 10 px/mm) | batch "0089", "FOMAPAN", "200", the next batch; numbers 6-16 |
+| Phil Chapman 2014 (Flickr 12769532864, scan, 20 px/mm, residual 0.014 mm) | "200", batch "0110"; numbers 21-26 |
+| Gergő Demjén 2017 (Flickr 32884485193) | batch "0110"; numbers 70-72 |
+| oburrozurra 2020 (Flickr 51913784371) | batch "012…"; numbers 13-15 |
+| Entire-Face-8864 2026 (Reddit, phone photo, rectified, 0.049 mm) | "…MAPAN", "200", batch "0123"; numbers 87, 88, 1-7 |
+
+| Marking | Measured | Drawn (`fomapan`, stock "FOMAPAN 200") |
+|---|---|---|
+| numbers | 3.48-3.59 perforations after an even number, 4.43-4.54 after an odd one (2013, 2014, 2017, 2026); even numbers 0.61-0.66 of a pitch past a hole, odd ones 0.12-0.15 (2014); 0.62-1.88 mm from the edge, digits 0.75 mm wide and 0.05 apart, stems 0.25 mm | anchor 1.64, odd numbers 0.5 earlier (`oddNumberShiftByStock`), grotesk, digit width 0.59, stroke 0.17 |
+| group | batch to name 12.72, name to speed 14.27, speed to the next batch 13.0 perforations (2013, the one roll that shows a whole cycle: 40.0); speed to batch 12.9-13.2 on 2013, 2014 and 2026 | `cyclePerf: 40`, the 2026 roll's phase (speed 0.68 perforation after number 1) |
+| name | "FOMAPAN", letters 3.35 mm (0.705 perforation) apart, 21.2 mm long (2013) | letter pitch 0.705, band 0.55-1.70 mm |
+| speed | digits 0.70-0.73 perforation apart, 0.55-1.70 mm, 0.75-0.85 mm wide (2013, 2014, 2026) | pitch 0.71 |
+| batch | digits 2.0-2.06 perforations apart (2013, 2014, 2017, 2020, 2026); "0123" 2026, "0110" 2014 and 2017, "0089" 2013 | pitch 2.03, one code per roll |
+
+The group is not locked to the numbers: the speed starts 0.68 perforation
+after number 1 on the 2026 roll and 0.4 before number 13 on the 2013 sheet,
+so the drawn phase is the 2026 roll's (as Rollei Retro draws Kemplen's).
+Inferred: the name's height (as tall as the digits within the soft 2013
+sheet's blur; no sharp image of it). The 40-perforation cycle rests on one
+roll's whole cycle and three rolls' partial ones. The roll numbering wraps
+after 88 on the 2026 roll (88, then 1); the drawn numbers count on from the
+photo's. One roll identified as Fomapan 200 (RKE_nord 2018, a 35 mm strip
+in a Pouva Start) prints the 100/400 layout instead (numbers 3.98 and 3.92
+apart, "FOMAPAN" 11.5 mm long): not followed. Comparisons:
+`fomapan_200_vs_Fomapan200_PhilChapman2014`, `fomapan_200_vs_Fomapan200_EntireFace2026`.
+
+**Ilford SFX 200** (`ilford`, stock "ILFORD SFX 200"): rmarvin4095 2013
+(Flickr 9043744572, both rails, rectified 20 px/mm) and Jean-Marc Célinan
+2024 (Flickr 53455563001, one rail). HP5 Plus's layout: the name every
+frame, 1.37 perforations before the number (2013; drawn), the code 4.9
+perforations after the name's start on both rolls ("2149" after 11 in 2013,
+"5159-12" in 2024, Harman's small suffix); number 12 at 0.39 of a pitch, as
+HP5 Plus. DX 108-7 decoded on the 2013 roll's frame 12 (frame number,
+parity agreeing; module 0.417 mm): one roll. The 2010 "ILFORD SFX" print
+with a widely spaced "6 3 3 8" (kelly onassis, contact sheet) is older, not
+drawn. Comparison `ilford_SFX200_vs_SFX200_rmarvin2013` (the bars match
+module for module).
+
+**Older Kodak prints**
+
+- Kodacolor Gold 200's "GOLD 200-6" after even numbers and "200-6 KODAK"
+  after odd ones (avezink 2009, rectified at 15 px/mm: the text 1.60
+  perforations after the number, drawn for the stock; Brian Crawford 2017,
+  Kodacolor Gold 200, "GOLD" after 2): a stock of `kodakColor`, Auto's text
+  for "Kodacolor Gold 200". Kodak's layout otherwise (number, "nA" over an
+  arrow, DX). Comparison `kodakColor_Gold200-6_vs_KodacolorGold200_avezink2009`;
+  the film's letters look a little heavier than drawn at this 15 px/mm.
+- Kodak Gold 400 (HullyGulley 2011, jimrie 2019) and Max 400
+  (Horror_Safe9312 2026) print "KODAK GC 400" / "GC 400 KODAK" as Ultra
+  Max does (checked on the three images): Auto now draws that for them.
+- One roll each, not drawn: Kodacolor Gold 100 "GOLD 100-5" / "100-5
+  KODAK" (Tony Kemplen 2023, with a green line through the upper holes),
+  Max Versatility 400 "GC 400-8" (katy.wang 2011).
+
+**CineStill 50D**: the one roll of CineStill's own print (LeopardExtension1146
+2026, redscaled, mirrored) shows "CINESTILL 50D" starting about 1.05
+perforations after the number on the other edge and the number about 0.98
+of a pitch past a hole (read on the unrectified scan: its rebate is as dark
+as the holes), where the 800T/400D print drawn for it has -1.56 and 0.58.
+One roll does not settle it; `cineStill` still draws 50D at 800T's places.
+The 2016 rolls (Edward Vincent; Aram Hăvărneanu) carry Kodak's 5203 KeyKode,
+the Vision3 print. Needed: a second 50D roll of CineStill's print.
+
+**Contact-sheet strips** draw 1.7 mm between frames (see the film strips
+section): `strip_gap_before_2mm_kodak.png` and `strip_gap_after_1.7mm_kodak.png`.
+
 ### What each style rests on
 
 Measured means read off the reference images in perforation units (pitch
@@ -1359,9 +1440,15 @@ contact sheet lays the roll out as a lab cuts it: strips of six frames
 120 and panoramic layouts keep the grid (with a border per frame when ticked).
 
 - Geometry (`sprocketFrame.js`, `filmStripGeometry` / `composeFilmStripAsync`):
-  pictures in 36 × 24 mm windows eight perforations (38 mm) apart, so 2 mm of
-  film between frames and the cut half-way between two frames; half-frame
-  pictures 18 × 24 mm, four perforations (19 mm) apart. The perforations run
+  frames eight perforations (38 mm) apart, the cut half-way between two
+  frames; a 3:2 picture is the camera's exposure, 36.3 × 24.2 mm
+  (`STRIP_PICTURE_HEIGHT_MM`), so 1.7 mm of film lies between pictures, the
+  median that real strips show (see the neighbouring frames below; since the
+  ninth pass, before it 2 mm). The pictures keep their pixels: only the film
+  around them is drawn 0.8 % smaller than at 24 mm. The custom border's
+  strips (every setting saved before styles) keep 36 × 24 mm windows and
+  2 mm gaps, byte for byte; half-frame pictures 18 × 24 mm, four
+  perforations (19 mm) apart, as before (no half-frame gap measured). The perforations run
   through the whole strip at one pitch; the film base, the holes, the edge
   markings, DX and overexposed perforations are drawn once over the whole
   strip with the border panel's settings, never by joining single borders.
@@ -1476,6 +1563,7 @@ film runs on past the picture to the photo before and the photo after.
   first), 1.1-1.7 s once they are cached; Export All of four frames 7.4 s
   without, 10.6 s with (8.4 s again with the cache).
 - Contact sheets set their own frames side by side and ignore the switch.
-  Their strips still draw the 2 mm of the pitch (38 mm less a 36 mm window)
-  between frames, where this mode draws the measured 1.7 mm (#366).
+  Since the ninth pass their strips draw the same 1.7 mm, keeping the
+  frames eight perforations apart (the picture taken as 36.3 × 24.2 mm),
+  where this mode keeps the photo at 24 mm and its neighbours 37.7 mm away.
   Comparison with a real strip: `.cache/edge-styles/neighbours/compare_real_strip_DSC_8800_vs_ours.jpg`.
