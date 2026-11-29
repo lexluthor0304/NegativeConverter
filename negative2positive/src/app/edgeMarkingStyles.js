@@ -119,7 +119,8 @@ export const EDGE_MARKING_STYLES = Object.freeze([
       // after 35 in 2021 and 26 in 2026; none after 36, nor after 6 and 7 on FP4
       // Plus 2026), Harman's rhythm on Delta, Kentmere, Acros II and Phoenix.
       { kind: 'code', edge: 'top', at: 3.66, every: 3, onNumber: 2, from: [0.95, 1.91], glyphs: 'harman', stroke: 0.17, tracking: 0.18, suffixScale: 0.72 },
-      { kind: 'number', edge: 'bottom', at: 0, from: [0.15, 1.71], glyphs: 'harman', stroke: 0.19, tracking: 0.14, digitWidth: 0.82 },
+      // 0.12-1.74 (FP4 Plus 2026) and 0.05-1.82 (HP5 Plus 2025, Reddit tistatos).
+      { kind: 'number', edge: 'bottom', at: 0, from: [0.12, 1.76], glyphs: 'harman', stroke: 0.19, tracking: 0.14, digitWidth: 0.82 },
       { kind: 'dx', edge: 'bottom', at: 0.84, half: false },
       { kind: 'triangle', edge: 'bottom', at: 3.83, from: [0.72, 1.6], lengthMm: 1.6, steps: HARMAN_WEDGE },
       { kind: 'halfNumber', edge: 'bottom', at: 4.21, from: [0.68, 1.68], glyphs: 'harman', stroke: 0.2, tracking: 0.14, digitWidth: 0.95 },
@@ -503,8 +504,11 @@ export const EDGE_MARKING_STYLES = Object.freeze([
       { kind: 'text', edge: 'top', at: -1.35, exceptStocks: ['KENTMERE PAN 400', 'KENTMERE PAN 200'], from: [0.58, 1.85], glyphs: 'harman', stroke: 0.17, letterWidth: 0.945, digitWidth: 0.87, tracking: 0.19, wordSpace: 1.04 },
       // "KENTMERE PAN 200" (2025, sharpest): cap 1.47 mm (0.40-1.90), letters
       // 1.17 mm at a 1.38 mm pitch, 1.2 mm between words, starting at a hole's
-      // left edge; its place to the numbers differs between rolls (1.3-1.6
-      // perforations before the number on two, 4.1 on a third).
+      // left edge, the hole before the number's: 1.37 perforations before the
+      // number on Tony Kemplen's PAN 400 roll (2026), 1.40 on Dave Whenham's
+      // (Flickr 54976254013, 2025), 1.60 on the PAN 200 roll. One PAN 400 roll
+      // (Reddit tinklewinkle69, 2026) starts it two holes earlier (3.7):
+      // not followed.
       { kind: 'text', edge: 'top', at: -1.38, onlyStocks: ['KENTMERE PAN 400', 'KENTMERE PAN 200'], from: [0.42, 1.88], glyphs: 'harman', stroke: 0.16, letterWidth: 0.9, digitWidth: 0.75, tracking: 0.15, wordSpace: 0.85 },
       // "3956-12" 3.4 perforations after 8 (2025), "5598-11" 3.6 after 14 (2025).
       { kind: 'code', edge: 'top', at: 3.5, every: 3, onNumber: 2, from: [0.6, 1.63], glyphs: 'harman', stroke: 0.19, digitWidth: 0.9, tracking: 0.17, suffixScale: 0.72 },
@@ -740,7 +744,10 @@ export const EDGE_MARKING_STYLES = Object.freeze([
       { kind: 'text', edge: 'top', at: -2.44, atByStock: { 'HARMAN PHOENIX II 200': -2.72 }, from: [0.36, 1.82], glyphs: 'harmanSerif', romanNumerals: false, stroke: 0.16, letterWidth: 0.83, digitWidth: 0.745, tracking: 0.2, wordSpace: 0.94 },
       // "5673-11" 3.47 perforations after 2, "4216-12" 3.45 after 8 (Sama).
       { kind: 'code', edge: 'top', at: 3.46, every: 3, onNumber: 2, from: [0.62, 1.68], glyphs: 'harmanSerif', stroke: 0.19, digitWidth: 0.82, tracking: 0.18, suffixScale: 0.72 },
-      { kind: 'number', edge: 'bottom', at: 0, from: [0.15, 1.65], glyphs: 'harmanSerif', stroke: 0.25, digitWidth: 0.93, tracking: 0.14 },
+      // Numbers 0.08-1.78 mm (Phoenix 200: 0.10-1.81 on Sama's strip, 0.04-1.75 on
+      // TankCoffee's; Phoenix II 0.02-1.76), digits 1.38-1.42 mm wide, stems
+      // about 0.32 mm, a fifth of the width.
+      { kind: 'number', edge: 'bottom', at: 0, from: [0.08, 1.78], glyphs: 'harmanSerif', stroke: 0.19, digitWidth: 0.82, tracking: 0.14 },
       { kind: 'dx', edge: 'bottom', at: 0.75, half: false },
       { kind: 'triangle', edge: 'bottom', at: 3.74, from: [0.46, 1.5], lengthMm: 1.6, steps: HARMAN_WEDGE },
       { kind: 'halfNumber', edge: 'bottom', at: 4.12, from: [0.46, 1.5], glyphs: 'harmanSerif', stroke: 0.22, digitWidth: 0.81, tracking: 0.2 },
