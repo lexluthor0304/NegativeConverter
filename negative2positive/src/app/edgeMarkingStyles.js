@@ -463,6 +463,43 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     ])
   }),
   Object.freeze({
+    id: 'rolleiRetro',
+    labelKey: 'filmEdgeStyleRolleiRetro',
+    brand: 'ROLLEI',
+    filmKind: 'bw',
+    // Rollei's films not made by Harman (Retro 400S, Superpan 200, RPX 25),
+    // as printed since about 2020: "ROLLEI RETRO 400S" and a roll code in
+    // digits 4.55 mm apart on one edge, on a cycle of their own (the name
+    // every 14 perforations, the code every 28), not locked to the frames; the number, a solid
+    // triangle and "nA" on the other; no DX code. Retro 400S: Tony Kemplen
+    // 2023 (Flickr 53285472263, four strips), Jim Hair 2026 (55149510049),
+    // Jack Landau 2024 (54026076564); Superpan 200: Dave Whenham 2022
+    // (52198111654), Ian Simpson 2025 (54800911987), Jean-Marc Celinan 2023
+    // (53302780078); RPX 25: Howard Sandler 2026 (55473259816), Gerardo
+    // Bonomo 2020 (gerardobonomo.it).
+    text: 'ROLLEI RETRO 400S',
+    stocks: ['ROLLEI RETRO 400S', 'ROLLEI SUPERPAN 200', 'ROLLEI RPX 25'],
+    alternates: {},
+    codes: { 'ROLLEI RETRO 400S': ['8054', '5052', '3526'], 'ROLLEI SUPERPAN 200': ['5021'], 'ROLLEI RPX 25': ['1498'] },
+    letteringColor: '#ffffff',
+    inkDensity: 1,
+    dx: [0, 0],
+    dxEnabled: false,
+    // The numbers 0.70-0.83 of a pitch past a hole (Kemplen 2023).
+    anchorPerf: 1.78,
+    dxGeometry: { moduleMm: 0.405, rowMm: 1.08 },
+    elements: Object.freeze([
+      // The name every 14 perforations, the code every second time, 2.65
+      // perforations before Kemplen's number 3 and 5.15 before a name
+      // (Superpan 4.99, RPX 25 about 5.5).
+      { kind: 'code', edge: 'top', at: 21.35, cyclePerf: 28, from: [0.24, 1.78], glyphs: 'grotesk', stroke: 0.17, digitWidth: 0.64, pitchPerf: 0.958 },
+      { kind: 'text', edge: 'top', at: 12.5, atByStock: { 'ROLLEI SUPERPAN 200': 12.34, 'ROLLEI RPX 25': 12.85 }, cyclePerf: 14, from: [0.27, 1.8], glyphs: 'grotesk', stroke: 0.17, letterWidth: 0.9, tracking: 0.16, wordSpace: 0.5, digitWidth: 0.64 },
+      { kind: 'number', edge: 'bottom', at: 0, from: [0.43, 1.86], glyphs: 'grotesk', stroke: 0.16, digitWidth: 0.68 },
+      { kind: 'triangle', edge: 'bottom', at: 3.36, from: [0.70, 1.66], lengthMm: 1.45 },
+      { kind: 'halfNumber', edge: 'bottom', at: 3.86, from: [0.67, 1.65], glyphs: 'grotesk', stroke: 0.2, digitWidth: 0.68 }
+    ])
+  }),
+  Object.freeze({
     id: 'agfaVista',
     labelKey: 'filmEdgeStyleAgfaVista',
     brand: 'AGFA',
@@ -900,7 +937,7 @@ const STYLE_BY_ID = new Map(EDGE_MARKING_STYLES.map((style) => [style.id, style]
 // Every id a setting may hold.
 export const EDGE_STYLE_IDS = Object.freeze([EDGE_STYLE_AUTO, ...EDGE_MARKING_STYLES.map((style) => style.id), EDGE_STYLE_CUSTOM]);
 // The ids the dropdown lists, in order.
-export const EDGE_STYLE_MENU = Object.freeze([EDGE_STYLE_AUTO, 'kodakColor', 'kodakBw', 'kodakSlide', 'ilford', 'ilfordDelta', 'kentmere', 'agfaApx', 'agfaVista', 'rolleiRpx', 'bergger', 'fomapan', 'fujiColor', 'fujifilmUs', 'fujiSlide', 'fujiAcros', 'kodakVision3', 'cineStill', 'harmanPhoenix', EDGE_STYLE_PLAIN, EDGE_STYLE_CUSTOM]);
+export const EDGE_STYLE_MENU = Object.freeze([EDGE_STYLE_AUTO, 'kodakColor', 'kodakBw', 'kodakSlide', 'ilford', 'ilfordDelta', 'kentmere', 'agfaApx', 'agfaVista', 'rolleiRpx', 'rolleiRetro', 'bergger', 'fomapan', 'fujiColor', 'fujifilmUs', 'fujiSlide', 'fujiAcros', 'kodakVision3', 'cineStill', 'harmanPhoenix', EDGE_STYLE_PLAIN, EDGE_STYLE_CUSTOM]);
 export const EDGE_STYLE_LABEL_KEYS = Object.freeze({
   [EDGE_STYLE_AUTO]: 'filmEdgeStyleAuto',
   [EDGE_STYLE_CUSTOM]: 'filmEdgeStyleCustom',
@@ -966,6 +1003,9 @@ const KNOWN_EDGE_PRINTS = [
   { words: ['VISTA 200', 'VISTA PLUS 200', 'VISTAPLUS 200', 'VISTA+ 200'], text: '200N' },
   { words: ['VISTA 400', 'VISTA PLUS 400', 'VISTAPLUS 400', 'VISTA+ 400'], text: '400N' },
   { words: ['RPX 100', 'RPX100'], text: 'ROLLEI RPX 100' },
+  { words: ['RETRO 400S', 'RETRO400S', 'RETRO 400 S'], text: 'ROLLEI RETRO 400S' },
+  { words: ['SUPERPAN 200', 'SUPERPAN200', 'SUPERPAN'], text: 'ROLLEI SUPERPAN 200' },
+  { words: ['RPX 25', 'RPX25'], text: 'ROLLEI RPX 25' },
   { words: ['RPX 400', 'RPX400'], text: 'ROLLEI RPX 400' },
   { words: ['APX 100', 'APX100'], text: 'AGFAPHOTO APX 100' },
   { words: ['APX 400', 'APX400'], text: 'AGFAPHOTO APX 400' },
@@ -997,6 +1037,7 @@ const STYLE_RULES = [
   { id: 'kodakVision3', words: ['VISION3', 'VISION 3', '5219', '5207', '5203', '5213'], not: ['CINESTILL'] },
   { id: 'agfaApx', words: ['APX 100', 'APX 400', 'APX100', 'APX400', 'AGFAPHOTO APX', 'AGFA APX'], not: ['PROFESSIONAL'] },
   { id: 'agfaVista', words: ['VISTA 200', 'VISTA PLUS 200', 'VISTAPLUS 200', 'VISTA+ 200', 'VISTA 400', 'VISTA PLUS 400', 'VISTAPLUS 400', 'VISTA+ 400'], not: [] },
+  { id: 'rolleiRetro', words: ['RETRO 400S', 'RETRO400S', 'RETRO 400 S', 'SUPERPAN', 'RPX 25', 'RPX25'], not: [] },
   { id: 'rolleiRpx', words: ['RPX 100', 'RPX 400', 'RPX100', 'RPX400'], not: [] },
   { id: 'bergger', words: ['BERGGER', 'PANCRO 400', 'PANCRO400'], not: [] },
   { id: 'fomapan', words: ['FOMAPAN', 'FOMA '], not: ['RETROPAN', 'ORTHO'] },

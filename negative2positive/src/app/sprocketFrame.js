@@ -1290,6 +1290,21 @@ function isOnRepeat(element, slot) {
   return ((count % element.every) + element.every) % element.every === (element.onNumber ?? 0);
 }
 
+// Where a marking falls beside one numbered frame, in perforations from its
+// number. Most markings are locked to the numbers: once, at `at`. A film
+// that prints its name and code on cycles of its own (Rollei Retro: the
+// name every 14 perforations, the code every 28: `cyclePerf`) has them at
+// `at` + k cycles along the film from frame 0's number, eight perforations
+// a frame; the frame draws those that start within its eight.
+function cycleOffsets(element, slot, at) {
+  const cycle = element.cyclePerf;
+  if (!cycle) return [at];
+  const base = 8 * Math.round(slot.count ?? slot.number);
+  const offsets = [];
+  for (let k = Math.ceil((base - at) / cycle); at + k * cycle < base + 8; k++) offsets.push(at + k * cycle - base);
+  return offsets;
+}
+
 // The words `[from, to)` of a text, for a style that prints them apart.
 function textWords(text, element) {
   if (!element.words) return text;
@@ -1419,139 +1434,141 @@ function paintStyledEdgeMarkings(data, metrics, edge, style) {
     for (const element of style.elements) {
       // A stock that prints a marking somewhere else (Fujicolor C200's "200").
       const at = element.atByStock?.[String(edge.text).trim().toUpperCase()] ?? element.at;
-      const x = slot.x + at * pitch;
-      // Nothing a style prints is longer than 30 mm.
-      if (x > metrics.outputWidth || x < -30 * sX) continue;
-      // A marking printed every other frame.
-      if (element.parity && (Math.abs(slot.number) % 2 === 0) !== (element.parity === 'even')) continue;
-      if (!isOnRepeat(element, slot)) continue;
-      // A marking only some stocks print, or that some stocks print otherwise
-      // (Kentmere's "K 400" and "KENTMERE PAN 400" in letters of two sizes).
-      if (element.onlyStocks || element.exceptStocks) {
-        const stock = String(edge.text || '').trim().toUpperCase();
-        if (element.onlyStocks && !element.onlyStocks.includes(stock)) continue;
-        if (element.exceptStocks?.includes(stock)) continue;
-      }
-      switch (element.kind) {
-        case 'number':
-          if (edge.frameNumberEnabled) styledText(data, metrics, edge, element, String(slot.number), x, fill, cache);
-          break;
-        case 'halfNumber':
-          if (halfMarks) styledText(data, metrics, edge, element, `${slot.number}A`, x, fill, cache);
-          break;
-        case 'code': {
-          // An emulsion code printed with the text, when the style knows it for
-          // this text; one of several where rolls differ, the same on a whole roll.
-          const code = edgeStyleCode(style, edge.text, edge.rollSeed);
-          if (edge.textEnabled && code) styledText(data, metrics, edge, element, textWords(code, element), x, fill, cache);
-          break;
+      for (const offset of cycleOffsets(element, slot, at)) {
+        const x = slot.x + offset * pitch;
+        // Nothing a style prints is longer than 30 mm.
+        if (x > metrics.outputWidth || x < -30 * sX) continue;
+        // A marking printed every other frame.
+        if (element.parity && (Math.abs(slot.number) % 2 === 0) !== (element.parity === 'even')) continue;
+        if (!isOnRepeat(element, slot)) continue;
+        // A marking only some stocks print, or that some stocks print otherwise
+        // (Kentmere's "K 400" and "KENTMERE PAN 400" in letters of two sizes).
+        if (element.onlyStocks || element.exceptStocks) {
+          const stock = String(edge.text || '').trim().toUpperCase();
+          if (element.onlyStocks && !element.onlyStocks.includes(stock)) continue;
+          if (element.exceptStocks?.includes(stock)) continue;
         }
-        case 'stripes': {
-          // Coloured lines along the perforation rows (Fujicolor), by stock.
-          // They are brand marks: shown with the text switch.
-          const stripes = edge.textEnabled ? style.stripes?.[String(edge.text).trim().toUpperCase()] || [] : [];
-          const sY = metrics.filmEdgePxPerMmY;
-          for (const stripe of stripes) {
-            const rects = [];
-            for (const row of stripe.rows) {
-              const middle = (row === 'top' ? metrics.topY : metrics.bottomY) + metrics.holeHeight / 2;
-              const centre = middle + (row === 'top' ? 1 : -1) * stripe.offsetMm * sY;
-              const height = Math.max(1, stripe.widthMm * sY);
-              for (let k = 0; k * stripe.period < 8; k++) {
-                const a = slot.x + (stripe.on[0] + k * stripe.period) * pitch, b = slot.x + (stripe.on[1] + k * stripe.period) * pitch;
-                if (b < 0 || a > metrics.outputWidth) continue;
-                rects.push([a, centre - height / 2, b - a, height]);
-              }
-            }
-            paintMarkingRectangles(data, metrics, rects, sanitizeColor(stripe.color, fill));
-          }
-          break;
-        }
-        case 'keyNumber': {
-          // Kodak's KeyKode key number: the roll's prefix (the text), a count
-          // that goes up by one every cycle, then the element's suffix
-          // ("•", "+32 •"). A brand print: shown with the text switch.
-          if (!edge.textEnabled || !String(edge.text || '').trim()) break;
-          const base = style.keyCounts?.[String(edge.text).trim().toUpperCase()] ?? 0;
-          const count = String(((base + (slot.count ?? slot.number)) % 10000 + 10000) % 10000).padStart(4, '0');
-          styledText(data, metrics, edge, element, `${String(edge.text).trim()} ${count}${element.suffix || ''}`, x, fill, cache);
-          break;
-        }
-        case 'barcode': {
-          // A machine-readable bar code beside the key number, drawn with
-          // the DX switch: bars and spaces of one to four modules from a
-          // pattern seeded by the text and count (not a decodable code).
-          if (!edge.dxEnabled) break;
-          const { top, height } = styledBand(metrics, element);
-          const modules = element.modules ?? 123, length = element.lengthPerf * pitch, unit = length / modules;
-          let seed = 2166136261;
-          for (const ch of `${edge.text}|${slot.count ?? slot.number}|${element.at}`) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619);
-          const rects = [];
-          let m = 0, bar = true;
-          while (m < modules) {
-            seed = Math.imul(seed ^ (seed >>> 15), 2246822519) >>> 0;
-            const width = Math.min(modules - m, 1 + (seed % 4));
-            if (bar) rects.push([x + m * unit, top, width * unit, height]);
-            m += width; bar = !bar;
-          }
-          paintMarkingRectangles(data, metrics, rects, fill);
-          break;
-        }
-        case 'dash': {
-          // Kodak's frame-index hyphen.
-          if (!edge.frameNumberEnabled) break;
-          const { top, height } = styledBand(metrics, element);
-          paintMarkingRectangles(data, metrics, [[x, top, element.lengthMm * sX, Math.max(1, height)]], fill);
-          break;
-        }
-        case 'label':
-          if (element.always ? edge.textEnabled : halfMarks) styledText(data, metrics, edge, element, element.value, x, fill, cache);
-          break;
-        case 'text':
-          if (edge.textEnabled) styledText(data, metrics, edge, element, textWords(edgeTextForFrame(style, edge.text, slot.number), element), x, fill, cache, style.brand);
-          break;
-        case 'dx':
-          if (edge.dxEnabled) styledDx(data, metrics, edge, style, x, slot.number, element.half);
-          break;
-        case 'arrow': {
-          if (!halfMarks) break;
-          // Kodak: a thin shaft and a solid head, pointing to the higher numbers.
-          const { top, height } = styledBand(metrics, element);
-          const length = element.lengthMm * sX, head = Math.min(length, element.headMm * sX);
-          const shaft = Math.max(1, element.shaftMm * metrics.filmEdgePxPerMmY);
-          const middle = top + height / 2;
-          paintMarkingRectangles(data, metrics, [[x, middle - shaft / 2, length - head * 0.9, shaft]], fill);
-          paintExposedTriangle(data, metrics, { x: x + length - head, y: top }, { x: x + length, y: middle }, { x: x + length - head, y: top + height }, fill);
-          break;
-        }
-        case 'triangle': {
-          if (!halfMarks) break;
-          // Ilford: a solid triangle pointing to the higher numbers.
-          const { top, height } = styledBand(metrics, element);
-          const length = element.lengthMm * sX;
-          if (element.steps) {
-            // Harman's wedge: blocks of falling height, centred on one line,
-            // each `lengthMm / steps` long, the last one the needle's start.
-            const step = length / element.steps.length, middle = top + height / 2;
-            paintMarkingRectangles(data, metrics, element.steps.map((f, i) => [x + i * step, middle - height * f / 2, step, Math.max(1, height * f)]), fill);
+        switch (element.kind) {
+          case 'number':
+            if (edge.frameNumberEnabled) styledText(data, metrics, edge, element, String(slot.number), x, fill, cache);
+            break;
+          case 'halfNumber':
+            if (halfMarks) styledText(data, metrics, edge, element, `${slot.number}A`, x, fill, cache);
+            break;
+          case 'code': {
+            // An emulsion code printed with the text, when the style knows it for
+            // this text; one of several where rolls differ, the same on a whole roll.
+            const code = edgeStyleCode(style, edge.text, edge.rollSeed);
+            if (edge.textEnabled && code) styledText(data, metrics, edge, element, textWords(code, element), x, fill, cache);
             break;
           }
-          paintExposedTriangle(data, metrics, { x, y: top }, { x: x + length, y: top + height / 2 }, { x, y: top + height }, fill);
-          // AgfaPhoto APX: a thin needle runs on from the tip.
-          if (element.needleMm) {
-            const needle = Math.max(1, element.needleWidthMm * metrics.filmEdgePxPerMmY);
-            paintMarkingRectangles(data, metrics, [[x + length * 0.8, top + height / 2 - needle / 2, length * 0.2 + element.needleMm * sX, needle]], fill);
+          case 'stripes': {
+            // Coloured lines along the perforation rows (Fujicolor), by stock.
+            // They are brand marks: shown with the text switch.
+            const stripes = edge.textEnabled ? style.stripes?.[String(edge.text).trim().toUpperCase()] || [] : [];
+            const sY = metrics.filmEdgePxPerMmY;
+            for (const stripe of stripes) {
+              const rects = [];
+              for (const row of stripe.rows) {
+                const middle = (row === 'top' ? metrics.topY : metrics.bottomY) + metrics.holeHeight / 2;
+                const centre = middle + (row === 'top' ? 1 : -1) * stripe.offsetMm * sY;
+                const height = Math.max(1, stripe.widthMm * sY);
+                for (let k = 0; k * stripe.period < 8; k++) {
+                  const a = slot.x + (stripe.on[0] + k * stripe.period) * pitch, b = slot.x + (stripe.on[1] + k * stripe.period) * pitch;
+                  if (b < 0 || a > metrics.outputWidth) continue;
+                  rects.push([a, centre - height / 2, b - a, height]);
+                }
+              }
+              paintMarkingRectangles(data, metrics, rects, sanitizeColor(stripe.color, fill));
+            }
+            break;
           }
-          break;
+          case 'keyNumber': {
+            // Kodak's KeyKode key number: the roll's prefix (the text), a count
+            // that goes up by one every cycle, then the element's suffix
+            // ("•", "+32 •"). A brand print: shown with the text switch.
+            if (!edge.textEnabled || !String(edge.text || '').trim()) break;
+            const base = style.keyCounts?.[String(edge.text).trim().toUpperCase()] ?? 0;
+            const count = String(((base + (slot.count ?? slot.number)) % 10000 + 10000) % 10000).padStart(4, '0');
+            styledText(data, metrics, edge, element, `${String(edge.text).trim()} ${count}${element.suffix || ''}`, x, fill, cache);
+            break;
+          }
+          case 'barcode': {
+            // A machine-readable bar code beside the key number, drawn with
+            // the DX switch: bars and spaces of one to four modules from a
+            // pattern seeded by the text and count (not a decodable code).
+            if (!edge.dxEnabled) break;
+            const { top, height } = styledBand(metrics, element);
+            const modules = element.modules ?? 123, length = element.lengthPerf * pitch, unit = length / modules;
+            let seed = 2166136261;
+            for (const ch of `${edge.text}|${slot.count ?? slot.number}|${element.at}`) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619);
+            const rects = [];
+            let m = 0, bar = true;
+            while (m < modules) {
+              seed = Math.imul(seed ^ (seed >>> 15), 2246822519) >>> 0;
+              const width = Math.min(modules - m, 1 + (seed % 4));
+              if (bar) rects.push([x + m * unit, top, width * unit, height]);
+              m += width; bar = !bar;
+            }
+            paintMarkingRectangles(data, metrics, rects, fill);
+            break;
+          }
+          case 'dash': {
+            // Kodak's frame-index hyphen.
+            if (!edge.frameNumberEnabled) break;
+            const { top, height } = styledBand(metrics, element);
+            paintMarkingRectangles(data, metrics, [[x, top, element.lengthMm * sX, Math.max(1, height)]], fill);
+            break;
+          }
+          case 'label':
+            if (element.always ? edge.textEnabled : halfMarks) styledText(data, metrics, edge, element, element.value, x, fill, cache);
+            break;
+          case 'text':
+            if (edge.textEnabled) styledText(data, metrics, edge, element, textWords(edgeTextForFrame(style, edge.text, slot.number), element), x, fill, cache, style.brand);
+            break;
+          case 'dx':
+            if (edge.dxEnabled) styledDx(data, metrics, edge, style, x, slot.number, element.half);
+            break;
+          case 'arrow': {
+            if (!halfMarks) break;
+            // Kodak: a thin shaft and a solid head, pointing to the higher numbers.
+            const { top, height } = styledBand(metrics, element);
+            const length = element.lengthMm * sX, head = Math.min(length, element.headMm * sX);
+            const shaft = Math.max(1, element.shaftMm * metrics.filmEdgePxPerMmY);
+            const middle = top + height / 2;
+            paintMarkingRectangles(data, metrics, [[x, middle - shaft / 2, length - head * 0.9, shaft]], fill);
+            paintExposedTriangle(data, metrics, { x: x + length - head, y: top }, { x: x + length, y: middle }, { x: x + length - head, y: top + height }, fill);
+            break;
+          }
+          case 'triangle': {
+            if (!halfMarks) break;
+            // Ilford: a solid triangle pointing to the higher numbers.
+            const { top, height } = styledBand(metrics, element);
+            const length = element.lengthMm * sX;
+            if (element.steps) {
+              // Harman's wedge: blocks of falling height, centred on one line,
+              // each `lengthMm / steps` long, the last one the needle's start.
+              const step = length / element.steps.length, middle = top + height / 2;
+              paintMarkingRectangles(data, metrics, element.steps.map((f, i) => [x + i * step, middle - height * f / 2, step, Math.max(1, height * f)]), fill);
+              break;
+            }
+            paintExposedTriangle(data, metrics, { x, y: top }, { x: x + length, y: top + height / 2 }, { x, y: top + height }, fill);
+            // AgfaPhoto APX: a thin needle runs on from the tip.
+            if (element.needleMm) {
+              const needle = Math.max(1, element.needleWidthMm * metrics.filmEdgePxPerMmY);
+              paintMarkingRectangles(data, metrics, [[x + length * 0.8, top + height / 2 - needle / 2, length * 0.2 + element.needleMm * sX, needle]], fill);
+            }
+            break;
+          }
+          case 'outlineArrow': {
+            if (!halfMarks) break;
+            const { height } = styledBand(metrics, element);
+            if (height >= 1) styledShape(data, metrics, element, x, fill, fujiOutlineArrow, element.lengthMm * sX / height);
+            break;
+          }
+          default:
+            break;
         }
-        case 'outlineArrow': {
-          if (!halfMarks) break;
-          const { height } = styledBand(metrics, element);
-          if (height >= 1) styledShape(data, metrics, element, x, fill, fujiOutlineArrow, element.lengthMm * sX / height);
-          break;
-        }
-        default:
-          break;
       }
     }
   }
