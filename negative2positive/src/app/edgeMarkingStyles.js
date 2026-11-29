@@ -275,10 +275,10 @@ export const EDGE_MARKING_STYLES = Object.freeze([
       // 53 px/mm), 0.37 mm on the cross-processed EB-3 roll (aprilpo 2012);
       // drawn 0.30 of the cap (0.35 mm), Ektachrome's 0.24.
       ...KODAK_NUMBERING.filter((element) => element.kind !== 'dx').flatMap((element) => (element.kind === 'number' || element.kind === 'halfNumber'
-        ? [{ ...element, exceptStocks: ELITE_CHROME }, { ...element, onlyStocks: ELITE_CHROME, stroke: 0.3 }]
+        ? [{ ...element, exceptStocks: ELITE_CHROME }, { ...element, onlyStocks: ELITE_CHROME, stroke: 0.27 }]
         : [element])),
       { kind: 'text', edge: 'top', at: 1.84, exceptStocks: ELITE_CHROME, from: [0.42, 1.58], glyphs: 'grotesk', stroke: 0.24, tracking: 0.21, wordSpace: 0.65, brandGap: 1.1, digitWidth: 0.72 },
-      { kind: 'text', edge: 'top', at: 1.84, onlyStocks: ELITE_CHROME, from: [0.42, 1.58], glyphs: 'grotesk', stroke: 0.3, tracking: 0.21, wordSpace: 0.65, brandGap: 1.1, digitWidth: 0.72 }
+      { kind: 'text', edge: 'top', at: 1.84, onlyStocks: ELITE_CHROME, from: [0.42, 1.58], glyphs: 'grotesk', stroke: 0.28, tracking: 0.21, wordSpace: 0.65, brandGap: 1.1, digitWidth: 0.72 }
     ])
   }),
   Object.freeze({
