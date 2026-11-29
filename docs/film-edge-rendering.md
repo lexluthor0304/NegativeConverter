@@ -610,6 +610,58 @@ re-checked on the images here.
 - Pan F Plus's and XP2 Super's number phases (0.49-0.60) are later than
   HP5 Plus's drawn 0.41, within the spread HP5 Plus rolls show (0.41-0.55).
 
+### Eighth pass: Rollei Retro and Superpan (2026-11-29)
+
+Rollei's films that Harman does not make print another layout from RPX 100
+and 400, and since about 2020 one shared by three stocks. Measured on strips
+rectified from their own holes (residuals 0.006-0.012 mm). Comparisons in
+`.cache/edge-styles/compare/`: `rolleiRetro_vs_Retro400S_TonyKemplen2023_strip1`
+to `_strip4` (four consecutive strips of one roll, frames 2A-10, film above,
+ours below, aligned on the hole before the number; each with `_rebates`) and
+`rolleiRetro_vs_Superpan200_DaveWhenham2022`.
+
+**New style `rolleiRetro`** (label "Rollei Retro / Superpan")
+
+| Stock | Rolls (photographer, date) | Read on the film |
+|---|---|---|
+| "ROLLEI RETRO 400S" | Tony Kemplen 2023 (measured), Jim Hair 2026 (contact sheet, 6 px/mm), Jack Landau 2024 (letters clipped) | codes 3526, 8054, 5052 |
+| "ROLLEI SUPERPAN 200" | Dave Whenham 2022 (measured), Jean-Marc Célinan 2023 (name only), Ian Simpson 2025 (lower halves of the letters) | code 5021 |
+| "ROLLEI RPX 25" | Howard Sandler 2026 (cyanotype, about 11 px/mm), Gerardo Bonomo 2020 ("…5 1 1  ROLLEI", the rest outside the print) | code 1498 (the 1 faint) |
+
+| Marking | Measured | Drawn |
+|---|---|---|
+| name | 0.27-1.80 mm from the edge (cap 1.5), a plain grotesk, 20.8 mm long ("ROLLEI RETRO 400S"), stems 0.30 | grotesk, stroke 0.17, letters 0.9 wide |
+| name rhythm | every 14.00 perforations (Kemplen: four strips over 56 perforations agree to 0.05; Hair, Sandler about 14), so not locked to the frames: the name moves 2 perforations back every frame | `cyclePerf: 14`, the phase of Kemplen's roll |
+| code | every second name (Hair 2026 shows name, name, code; Kemplen's strip 2 has none where a 14-perforation code would be), digits 4.55 mm apart left edge to left edge (not the hole pitch), 0.24-1.78 mm, 5.15 perforations before a name (Superpan 4.99, RPX 25 about 5.5) | `cyclePerf: 28`, `pitchPerf: 0.958`, one code per roll |
+| number | 0.43-1.86 mm, 0.70-0.83 of a pitch past a hole; printed fainter than the rest | anchor 1.78; the faintness not drawn |
+| triangle | solid, 1.45 mm long, 0.70-1.66 mm, 3.36 perforations after the number (Superpan 3.32-3.38) | as measured |
+| "nA" | 0.67-1.65 mm, 3.86 after the number (both rolls) | as measured |
+| DX code | none | none |
+
+The name's place to the numbers is the roll's (it drifts by 2 perforations a
+frame), so the Superpan comparison shows its name elsewhere than the film's;
+its letters are checked on the Kemplen strips, where the phase is that roll's.
+No comparison for RPX 25: the cyanotype's holes are too faint to rectify from,
+so its wording, rhythm (14 perforations) and code-to-name gap are read on the
+picture by eye.
+
+**Not drawn, measured for the next pass**
+
+- Retro 80S prints an older layout on all three rolls found (gauthierdumonde
+  2013, Ignasi Montserrat i Quevedo 2016 cyanotype, Recent_Star_8502 2025):
+  "RETRO 80S" without "ROLLEI", an eight-digit code ("67139502" 2013 and 2016,
+  "87139502" 2025), letters and digits at a fixed 1.30 mm pitch, cap 1.6 mm.
+  Locked to the frames every four numbers (2013 roll, 20 px/mm after
+  rectifying): the code 0.06 perforations before 7, 11, 31 (n mod 4 = 3), the
+  name 12.35 and 22.7 perforations after the code; the number 1.75 mm tall,
+  0.04 of a pitch past a hole, the triangle 3.79 and "nA" 4.16 perforations
+  after it. Its letters are square, monospaced, unlike any set drawn: needs a
+  sharp scan of the name to draw the set.
+- The older Retro 400S print (Rocco Carnevale 2013, X Y 2014): "RETRO 400S",
+  "67031301", the same square monospaced letters, and the frame numbers on the
+  name edge as well; a selectable older stock once the set exists.
+- Agfa Superpan (Ruud Welten 2014, "67032601"): the older print too.
+
 ### What each style rests on
 
 Measured means read off the reference images in perforation units (pitch
@@ -1019,8 +1071,8 @@ HP5 Plus prints in 2021 and 2026 (number phase, wedge, "nA", the emulsion code
   (8 and 32), the only rule that fits all six rolls. Four more rolls checked
   (Lars Holte 2014–2015, Mark 2025) show no code where their frames are
   visible. "-11" at 0.72 of the digits' height (1.0 / 0.72 mm on the 2016 roll). The 2023 scan cuts the film's
-  edges; the band heights are the 2016 roll's. Rollei RPX 25 was not seen and
-  is not mapped. Comparisons: `rolleiRpx_vs_RPX400_Johan2016.png`,
+  edges; the band heights are the 2016 roll's. Rollei RPX 25 is not printed
+  in this layout: it is a stock of `rolleiRetro` (eighth pass). Comparisons: `rolleiRpx_vs_RPX400_Johan2016.png`,
   `rolleiRpx_vs_RPX400_NeilSeager2023.png`, `rolleiRpx_vs_RPX100_Johan2015.png`.
 
 **Agfa Vista 200 (`agfaVista`)** — Agfa Vista plus 200, the last print (to 2019)
@@ -1252,10 +1304,8 @@ drawn:
   "400N" with stripes, Agfa Vista 400's print. Not drawn.
 - Harman Phoenix 200 and II: drawn since the fourth pass (see Harman Phoenix).
 - Leads from `codex-refs5/` (2026-11-29) not measured yet, with the rolls the
-  report lists (not yet verified on the images): Rollei Retro 400S (six; the
-  2013-2014 rolls print "RETRO 400S" with "67031…", the 2024 roll "ROLLEI RETRO
-  400S" with spaced digits: two prints), Retro 80S (one with the name),
-  Superpan 200 (Dave Whenham 2022 sharp, Ian Simpson 2025 clipped), Lomography
+  report lists (not yet verified on the images): Rollei Retro 80S and the
+  older Retro 400S print (see the eighth pass), Lomography
   Color Negative 100 / 400 / 800 of 2010-2013 ("100 87-3", "400 87-7" and
   "87-13", "800 87-10", with red "+" and dots: one print across five to six
   rolls each, unlike the 2019 and 2024-2025 rolls), Lady Grey ("B&W 400", two
