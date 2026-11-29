@@ -299,6 +299,21 @@ for (const capPx of [13, 22, 40]) {
   assert.ok(column('2', 0.12, 0.45, 0.62).min < 0.2, `grid 2 open on the left at ${capPx} px`);
   assert.ok(column('0', 0.5, 0.35, 0.65).max < 0.2 && column('8', 0.5, 0.45, 0.55).min > 0.8, `grid 0 open in the middle, 8 barred, at ${capPx} px`);
 }
+// Harman's number 3 at the number weight (Phoenix 200 2025): arms to about
+// a fifth of the height, so both counters are open on the left; the middle
+// bar starts well in from the left. Its U has a flat bottom (HP5 Plus 2021
+// "PLUS"), not the grid set's V-like chamfers.
+for (const capPx of [13, 22, 40]) {
+  const g = rasterizeEdgeGlyph('harman', '3', { capPx, stroke: 0.19 });
+  const at = (fx, fy) => g.mask[(g.originY + Math.min(capPx - 1, Math.round(capPx * fy))) * g.width + g.originX + Math.round(g.advance * fx)];
+  assert.ok(at(0.12, 0.38) < 0.3 && at(0.12, 0.62) < 0.3, `harman 3 open on the left above and below the middle at ${capPx} px`);
+  assert.ok(at(0.2, 0.5) < 0.3 && at(0.7, 0.5) > 0.7, `harman 3 middle bar from the right, clear of the left at ${capPx} px`);
+}
+{
+  const u = rasterizeEdgeGlyph('harman', 'U', { capPx: 40, stroke: 0.12 });
+  const bottom = (fx) => u.mask[(u.originY + 38) * u.width + u.originX + Math.round(u.advance * fx)];
+  assert.ok(bottom(0.25) > 0.7 && bottom(0.75) > 0.7, 'harman U: a flat bottom');
+}
 // Harman's 1: the stem at the middle, a short flag, a foot (Kentmere K 100 2025).
 {
   const g = rasterizeEdgeGlyph('harman', '1', { capPx: 40, stroke: 0.17 });

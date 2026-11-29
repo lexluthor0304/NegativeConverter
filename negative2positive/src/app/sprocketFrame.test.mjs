@@ -451,22 +451,22 @@ assert.equal(
   const styled = (id, extra = {}) => ({ edgeMarkings: { ...applyEdgeMarkingStyle(E, id), frameNumber: 31, ...extra } });
   const pinnedStyles = {
     kodakColor: '1269x1167:eced2f14',
-    ilford: '1269x1167:d18c4009',
-    ilfordDelta: '1269x1167:e49b5393',
+    ilford: '1269x1167:41f168ad',
+    ilfordDelta: '1269x1167:1e9cb1a3',
     kodakBw: '1269x1167:d420f5ba',
     kodakSlide: '1269x1167:03dc8ccb',
     fujiColor: '1269x1167:959de673',
     fujiSlide: '1269x1167:23fa2e3d',
-    fujiAcros: '1269x1167:6b26ef8f',
+    fujiAcros: '1269x1167:564fc973',
     fomapan: '1269x1167:49ad92ee',
-    agfaApx: '1269x1167:5103f806',
-    rolleiRpx: '1269x1167:8f2ff5b3',
+    agfaApx: '1269x1167:044c7810',
+    rolleiRpx: '1269x1167:9a2a1180',
     agfaVista: '1269x1167:9a970722',
     kodakVision3: '1269x1167:41960e7f',
-    cineStill: '1269x1167:391a063f',
+    cineStill: '1269x1167:5a55ce29',
     fujifilmUs: '1269x1167:5287127b',
-    kentmere: '1269x1167:c7af03aa',
-    harmanPhoenix: '1269x1167:0b7abfb4',
+    kentmere: '1269x1167:ab177b32',
+    harmanPhoenix: '1269x1167:8e59d582',
     plain: '1269x1167:01d5229c'
   };
   const plainFrame = composeSprocketFrame(image, { edgeMarkings: { ...E } });
@@ -534,8 +534,8 @@ assert.equal(
 
   // Stocks with prints of their own: Kentmere's two letter sizes, Phoenix II, Vista 400.
   const stockFrame = (id, text) => fnv(composeSprocketFrame(image, styled(id, { text })).data);
-  assert.deepEqual(['K 400', 'K 100', 'KENTMERE PAN 200'].map((t) => stockFrame('kentmere', t)), ['c94bc5c8', '3a297b44', '9de1b619']);
-  assert.equal(stockFrame('harmanPhoenix', 'HARMAN PHOENIX II 200'), '54d7d285');
+  assert.deepEqual(['K 400', 'K 100', 'KENTMERE PAN 200'].map((t) => stockFrame('kentmere', t)), ['0e9d9970', '34c4ca34', 'c9fd3f30']);
+  assert.equal(stockFrame('harmanPhoenix', 'HARMAN PHOENIX II 200'), '276950ba');
   assert.equal(stockFrame('agfaVista', '400N'), '5487cfd4');
 
   // Vision3: the 64-perforation cycle sits along the film by the frame
@@ -641,7 +641,7 @@ assert.equal(
   const apx = { edgeMarkings: { ...applyEdgeMarkingStyle(E, 'agfaApx') }, windowHeight };
   const apxStrip = composeFilmStrip(pictures, apx);
   assert.notEqual(fnv(composeFilmStrip(pictures.map((p) => ({ ...p, number: p.number + 1 })), apx).data), fnv(apxStrip.data), 'name and code change places with the numbers');
-  assert.equal(fnv(apxStrip.data), 'ae5c0ea9', 'APX strip pinned');
+  assert.equal(fnv(apxStrip.data), 'd0266361', 'APX strip pinned');
   // Ilford Delta's text edge repeats every three frames with the numbers:
   // along a strip each frame by its own number, so the line falls after
   // every number divisible by three.
@@ -650,7 +650,7 @@ assert.equal(
   assert.notEqual(fnv(composeFilmStrip(pictures.map((p) => ({ ...p, number: p.number + 1 })), delta).data), fnv(deltaStrip.data), 'the cycle moves with the numbers');
   const deltaRail = (strip) => fnv(strip.data.subarray(0, Math.round(geometry.pxPerMm * 2) * strip.width * 4));
   assert.equal(deltaRail(composeFilmStrip(pictures.map((p) => ({ ...p, number: p.number + 3 })), delta)), deltaRail(deltaStrip), 'three numbers on, the same text edge');
-  assert.equal(fnv(deltaStrip.data), 'e9765d92', 'Delta strip pinned');
+  assert.equal(fnv(deltaStrip.data), '86b742d5', 'Delta strip pinned');
   // Agfa Vista 200 prints its code after even numbers and the roll length
   // after the numbers that leave 3 over 4: along a strip by each frame's number.
   const vista = { edgeMarkings: { ...applyEdgeMarkingStyle(E, 'agfaVista') }, windowHeight };
@@ -666,7 +666,7 @@ assert.equal(
   assert.notEqual(deltaRail(composeFilmStrip(rpxPictures.map((p) => ({ ...p, number: p.number + 4 })), rpx)), deltaRail(rpxStrip), 'four numbers on, the code is elsewhere');
   assert.notEqual(deltaRail(composeFilmStrip(rpxPictures.map((p) => ({ ...p, number: p.number + 16 })), rpx)), deltaRail(rpxStrip), 'not after 24');
   assert.equal(deltaRail(composeFilmStrip(rpxPictures.map((p) => ({ ...p, number: p.number + 24 })), rpx)), deltaRail(rpxStrip), '24 numbers on, the same text edge');
-  assert.equal(fnv(rpxStrip.data), '97e5e3c0', 'RPX strip pinned');
+  assert.equal(fnv(rpxStrip.data), 'f8ee6713', 'RPX strip pinned');
   // Harman's emulsion code after the numbers that leave 2 over three
   // (Kentmere, Phoenix, Ilford, Acros II): three numbers on, the same text edge.
   for (const id of ['kentmere', 'harmanPhoenix', 'ilford', 'fujiAcros']) {
@@ -675,8 +675,8 @@ assert.equal(
     assert.equal(deltaRail(composeFilmStrip(pictures.map((p) => ({ ...p, number: p.number + 3 })), film)), deltaRail(base), `${id}: three numbers on, the same text edge`);
     assert.notEqual(deltaRail(composeFilmStrip(pictures.map((p) => ({ ...p, number: p.number + 1 })), film)), deltaRail(base), `${id}: the code moves with the numbers`);
   }
-  assert.equal(fnv(composeFilmStrip(pictures, { edgeMarkings: { ...applyEdgeMarkingStyle(E, 'kentmere') }, windowHeight }).data), '1d565f20', 'Kentmere strip pinned');
-  assert.equal(fnv(composeFilmStrip(pictures, { edgeMarkings: { ...applyEdgeMarkingStyle(E, 'harmanPhoenix') }, windowHeight }).data), '3d2d2ca2', 'Phoenix strip pinned');
+  assert.equal(fnv(composeFilmStrip(pictures, { edgeMarkings: { ...applyEdgeMarkingStyle(E, 'kentmere') }, windowHeight }).data), '0379bfe4', 'Kentmere strip pinned');
+  assert.equal(fnv(composeFilmStrip(pictures, { edgeMarkings: { ...applyEdgeMarkingStyle(E, 'harmanPhoenix') }, windowHeight }).data), '8317f97e', 'Phoenix strip pinned');
   // Kodak Vision3's cycle is 64 perforations: along a strip it runs on
   // unbroken from the first picture's place on the film (its frame number,
   // eight perforations a frame), whatever the later pictures' numbers.
