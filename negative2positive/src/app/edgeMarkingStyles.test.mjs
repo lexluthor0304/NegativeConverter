@@ -156,6 +156,48 @@ assert.equal(edgeTextForFilmName('Ilford HP5 PLUS 400 HP5+ (white box)'), 'ILFOR
   assert.equal(edgeStyleCode(ilfordStyle, 'ILFORD ORTHO PLUS'), '4034-12');
   assert.ok(ilfordStyle.elements.filter((e) => e.kind === 'dx').every((e) => e.exceptStocks.includes('ILFORD ORTHO PLUS')));
   assert.equal(edgeTextForFilmName('Kentmere Pan 400 Film'), 'K 400', 'a Kentmere name is not Pan F');
+  // SFX 200 (2013 and 2024 rolls): HP5 Plus's layout, DX 108-7 decoded on frame 12.
+  assert.equal(edgeStyleForFilmName('Ilford SFX 200'), 'ilford');
+  assert.equal(edgeTextForFilmName('Ilford SFX 200'), 'ILFORD SFX 200');
+  assert.deepEqual(edgeStyleDx(ilfordStyle, 'ILFORD SFX 200'), [108, 7]);
+  assert.equal(edgeStyleCode(ilfordStyle, 'ILFORD SFX 200'), '5159-12');
+}
+// Lucky SHD 100: the name every frame, the number and a plain "nA", no DX.
+{
+  const lucky = edgeMarkingStyle('luckyShd');
+  assert.equal(edgeStyleForFilmName('Lucky SHD 100'), 'luckyShd');
+  assert.equal(edgeTextForFilmName('Lucky SHD100'), 'LUCKY SHD100 NEW');
+  assert.equal(edgeStyleForFilmName('Lucky SHD 400'), null, 'SHD 400 prints another layout');
+  assert.equal(lucky.dxEnabled, false);
+  assert.deepEqual(lucky.elements.map((e) => e.kind), ['text', 'number', 'halfNumber']);
+  assert.ok(EDGE_STYLE_MENU.includes('luckyShd'));
+}
+// Lomography Color Negative 100 and 800 (current print, Kodak's printer):
+// "100-2" every frame, "CN 800-1" turned round after odd numbers.
+{
+  const lomo = edgeMarkingStyle('lomography');
+  assert.equal(edgeStyleForFilmName('Lomography Color Negative 100'), 'lomography');
+  assert.equal(edgeTextForFilmName('Lomography Color Negative 800 CN800'), 'CN 800-1');
+  assert.equal(edgeStyleForFilmName('Lomography Color Negative 400 CN400'), null, 'CN 400 not settled');
+  assert.equal(edgeStyleForFilmName('Lomography Lady Grey 400'), null);
+  assert.equal(edgeTextForFrame(lomo, 'CN 800-1', 16), 'CN 800-1');
+  assert.equal(edgeTextForFrame(lomo, 'CN 800-1', 17), '800-1 CN');
+  assert.equal(edgeTextForFrame(lomo, '100-2', 17), '100-2');
+  assert.deepEqual(edgeStyleDx(lomo, 'CN 800-1'), [87, 10]);
+  assert.equal(edgeTextForFilmName('Kodak Portra 160'), 'KODAK PORTRA 160');
+}
+// Older Kodak prints: Kodacolor Gold 200's "GOLD 200-6" / "200-6 KODAK";
+// Gold 400 and Max 400 print Ultra Max's "KODAK GC 400".
+{
+  const kodak = edgeMarkingStyle('kodakColor');
+  assert.equal(edgeTextForFilmName('Kodak Kodacolor Gold 200'), 'GOLD 200-6');
+  assert.equal(edgeTextForFilmName('Kodak Gold 200'), 'KODAK GB 200-7');
+  assert.equal(edgeTextForFrame(kodak, 'GOLD 200-6', 16), 'GOLD 200-6');
+  assert.equal(edgeTextForFrame(kodak, 'GOLD 200-6', 15), '200-6 KODAK');
+  assert.equal(edgeTextForFilmName('Kodak Gold 400'), 'KODAK GC 400');
+  assert.equal(edgeStyleForFilmName('Kodak Max 400'), 'kodakColor');
+  assert.equal(edgeTextForFilmName('Kodak Max 400'), 'KODAK GC 400');
+  assert.equal(edgeStyleForFilmName('Kodak T-Max 400'), 'kodakBw');
 }
 // Agfa Vista 200's and 400's last print (coated by Fujifilm): its own style,
 // "200N" / "400N", each stock with its own codes and stripes.
@@ -282,7 +324,17 @@ assert.ok(!edgeMarkingStyle('ilford').stocks.some((stock) => stock.includes('DEL
 const ilford = edgeMarkingStyle('ilford');
 assert.equal(ilford.dxEnabled, true);
 assert.ok(ilford.elements.some((element) => element.kind === 'dx') && ilford.elements.some((element) => element.kind === 'triangle'));
-assert.equal(ilford.codes['ILFORD HP5 PLUS'], '5051-11');
+assert.equal(edgeStyleCode(ilford, 'ILFORD HP5 PLUS'), '5051-11', 'without a roll, the first code');
+// Codes read on several rolls: one per roll, every frame of it the same.
+assert.deepEqual(ilford.codes['ILFORD HP5 PLUS'], ['5051-11', '4133-12', '5166-12']);
+{
+  const kent = edgeMarkingStyle('kentmere');
+  assert.equal(edgeStyleCode(kent, 'K 400'), '4552-11');
+  assert.equal(edgeStyleCode(kent, 'KENTMERE PAN 400'), '4715-12');
+  const picked = new Set(['roll A 2025', 'roll B 2026', 'roll C', 'roll D', 'roll E', 'roll F', 'roll G', 'roll H'].map((seed) => edgeStyleCode(kent, 'K 400', seed)));
+  assert.ok(picked.size >= 3 && [...picked].every((code) => kent.codes['K 400'].includes(code)));
+  assert.equal(edgeStyleCode(kent, 'K 400', 'roll A 2025'), edgeStyleCode(kent, 'K 400', 'roll A 2025'));
+}
 assert.equal(ilford.letteringColor, '#ffffff');
 // Kodak black-and-white and slide films print no DX code.
 for (const id of ['kodakBw', 'kodakSlide']) assert.ok(!edgeMarkingStyle(id).elements.some((element) => element.kind === 'dx'), id);
@@ -427,8 +479,19 @@ assert.equal(resolveAutoEdgeStyle({ filmNames: ['FOMAPAN'] }).style, 'fomapan');
 assert.equal(foma.numberEvery, 4);
 assert.equal(foma.dxEnabled, false);
 assert.ok(!foma.elements.some((element) => ['dx', 'halfNumber', 'arrow', 'triangle'].includes(element.kind)));
-for (const element of foma.elements.filter((e) => e.edge === 'top')) assert.deepEqual([element.every, element.onNumber], [24, 3]);
-assert.deepEqual(foma.elements.filter((e) => e.pitchPerf).map((e) => e.pitchPerf), [1.04, 1.65]);
+for (const element of foma.elements.filter((e) => e.edge === 'top' && !e.onlyStocks)) assert.deepEqual([element.every, element.onNumber], [24, 3]);
+assert.deepEqual(foma.elements.filter((e) => e.pitchPerf && !e.onlyStocks).map((e) => e.pitchPerf), [1.04, 1.65]);
+// Fomapan 200 keeps its own print (2013-2026 rolls): numbers 3.5 and 4.5
+// perforations apart in turn, the name, speed and batch every 40 perforations.
+const foma200 = foma.elements.filter((e) => e.onlyStocks?.includes('FOMAPAN 200'));
+assert.ok(foma.elements.filter((e) => !e.onlyStocks).every((e) => e.exceptStocks?.includes('FOMAPAN 200')));
+assert.deepEqual(foma200.map((e) => e.kind), ['number', 'text', 'text', 'code']);
+assert.ok(foma200.filter((e) => e.edge === 'top').every((e) => e.cyclePerf === 40));
+assert.deepEqual(foma200.filter((e) => e.pitchPerf).map((e) => e.pitchPerf), [0.705, 0.71, 2.03]);
+assert.equal(foma.oddNumberShiftByStock['FOMAPAN 200'], -0.5);
+assert.equal(edgeStyleAnchor(foma, 'FOMAPAN 200'), 1.64);
+assert.equal(edgeStyleCode(foma, 'FOMAPAN 200'), '0123');
+assert.equal(edgeTextForFilmName('Fomapan 200 Creative'), 'FOMAPAN 200');
 assert.equal(foma.codes['FOMAPAN 100'], '0216');
 assert.equal(applyEdgeMarkingStyle({}, 'fomapan').dxEnabled, false);
 

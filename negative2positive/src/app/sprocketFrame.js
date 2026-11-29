@@ -198,9 +198,12 @@ export function getSprocketFrameMetrics(width, height, options = {}) {
   // Input is always landscape at this point (portrait images are pre-rotated by the caller).
   const sy = sourceHeight;
   // 画面の縦横比で穴を伸ばさない。パノラマではピッチを保って穴の数を増やす。
-  const imagePxPerMmX = sy / spec.stillFrameHeightMm;
-  const filmEdgeBandMm = (spec.filmWidthMm - spec.stillFrameHeightMm) / 2;
-  const physicalBandHeight = Math.round(sy * filmEdgeBandMm / spec.stillFrameHeightMm);
+  // The picture is the camera's gate, 24 mm tall, unless the caller says
+  // otherwise (a contact-sheet strip: 24.2, see filmStripGeometry).
+  const pictureHeightMm = Number(options.pictureHeightMm) > 0 ? Number(options.pictureHeightMm) : spec.stillFrameHeightMm;
+  const imagePxPerMmX = sy / pictureHeightMm;
+  const filmEdgeBandMm = (spec.filmWidthMm - pictureHeightMm) / 2;
+  const physicalBandHeight = Math.round(sy * filmEdgeBandMm / pictureHeightMm);
   const filmSideMargin = clamp(
     Math.round(imagePxPerMmX * 1.0),
     8,
@@ -1277,8 +1280,15 @@ export function styledFrameSlots(metrics, edge, style) {
   const reachBack = (9 + Math.max(0, farthest - 8)) * metrics.pitch, reach = 9 * metrics.pitch;
   const first = Math.floor((0 - reachBack - anchor) / slotPitch);
   const last = Math.ceil((metrics.outputWidth + reach - anchor) / slotPitch);
+  // A film whose odd numbers sit nearer the even ones before them than after
+  // (Fomapan 200: 3.5 and 4.5 perforations in turn, `oddNumberShiftByStock`).
+  const shift = style.oddNumberShiftByStock?.[String(edge.text || '').trim().toUpperCase()] ?? 0;
+  const perfOf = (count) => every * count + (shift && Math.abs(count) % 2 === 1 ? shift : 0);
   const slots = [];
-  for (let k = first; k <= last; k++) slots.push({ x: anchor + k * slotPitch, number: clampInt(first0 + k, 0, 99), count: first0 + k });
+  for (let k = first; k <= last; k++) {
+    const count = first0 + k;
+    slots.push({ x: anchor + (perfOf(count) - every * first0) * metrics.pitch, number: clampInt(count, 0, 99), count, perf: perfOf(count), nextPerf: perfOf(count + 1) });
+  }
   return slots;
 }
 
@@ -1293,15 +1303,17 @@ function isOnRepeat(element, slot) {
 // Where a marking falls beside one numbered frame, in perforations from its
 // number. Most markings are locked to the numbers: once, at `at`. A film
 // that prints its name and code on cycles of its own (Rollei Retro: the
-// name every 14 perforations, the code every 28: `cyclePerf`) has them at
-// `at` + k cycles along the film from frame 0's number, eight perforations
-// a frame; the frame draws those that start within its eight.
+// name every 14 perforations, the code every 28; Fomapan 200's group every
+// 40: `cyclePerf`) has them at `at` + k cycles along the film from number
+// 0's place; a slot draws those that start between its number and the next
+// (eight perforations a frame, or the film's own number pitch).
 function cycleOffsets(element, slot, at) {
   const cycle = element.cyclePerf;
   if (!cycle) return [at];
-  const base = 8 * Math.round(slot.count ?? slot.number);
+  const base = slot.perf ?? 8 * Math.round(slot.count ?? slot.number);
+  const end = slot.nextPerf ?? base + 8;
   const offsets = [];
-  for (let k = Math.ceil((base - at) / cycle); at + k * cycle < base + 8; k++) offsets.push(at + k * cycle - base);
+  for (let k = Math.ceil((base - at) / cycle); at + k * cycle < end; k++) offsets.push(at + k * cycle - base);
   return offsets;
 }
 
@@ -1426,7 +1438,7 @@ function paintStyledEdgeMarkings(data, metrics, edge, style) {
   const slots = !metrics.filmFrames
     ? styledFrameSlots(metrics, edge, style)
     : style.numberEvery
-      ? styledFrameSlots(metrics, { frameNumber: metrics.filmFrames[1].number }, style)
+      ? styledFrameSlots(metrics, { frameNumber: metrics.filmFrames[1].number, text: edge.text }, style)
       : metrics.filmFrames.map((frame) => ({ x: frame.x + edgeStyleAnchor(style, edge.text) * metrics.pitch, number: clampInt(frame.number, 0, 99) }));
   const cache = new Map();
   const halfMarks = edge.frameNumberEnabled && edge.halfFrameMarksEnabled;
@@ -1897,27 +1909,39 @@ export async function composeSprocketFrameAsync(imageData, options = {}, { budge
 //
 // A cut strip of a 135 roll: several pictures on one continuous film, the
 // perforations running through from end to end, the edge markings repeating
-// with the frames and each frame carrying its own number. Pictures sit in
-// 36 × 24 mm windows eight perforations (38 mm) apart, so 2 mm of film
-// between them and half of that at each cut; half-frame pictures in
-// 18 × 24 mm windows four perforations (19 mm) apart. The film's own
-// printing does not change with the camera: on a half-frame strip the
-// numbers still come every eight perforations, "nA" between them.
+// with the frames and each frame carrying its own number. Frames sit eight
+// perforations (38 mm) apart, as the camera winds them; a 3:2 picture fills
+// the camera's exposure, 36.3 × 24.2 mm, so 1.7 mm of film lies between
+// pictures (the median of eleven gaps on eight rectified rolls, 1.4-2.05 mm;
+// docs/film-edge-rendering.md) and half of that at each cut. The custom
+// border (settings saved before styles) keeps its 36 × 24 mm windows and
+// 2 mm gaps; half-frame pictures sit in 18 × 24 mm windows four perforations
+// (19 mm) apart. The film's own printing does not change with the camera: on
+// a half-frame strip the numbers still come every eight perforations, "nA"
+// between them.
+export const STRIP_PICTURE_HEIGHT_MM = 24.2;
 
-/** Window and pitch of a strip whose pictures are `windowHeight` pixels (24 mm) tall. */
-export function filmStripGeometry(count, { windowHeight, halfFrame = false } = {}) {
+/**
+ * Window and pitch of a strip whose pictures are `windowHeight` pixels tall
+ * (24.2 mm, or 24 mm for half-frames and for the custom border, `legacy`).
+ */
+export function filmStripGeometry(count, { windowHeight, halfFrame = false, legacy = false, pictureHeightMm: asked } = {}) {
   const height = Math.max(8, Math.round(Number(windowHeight) || 0));
-  const pxPerMm = height / THIRTY_FIVE_MM_SPROCKET_SPEC.stillFrameHeightMm;
-  const probe = getSprocketFrameMetrics(Math.round(height * 1.5), height, { edgeMarkings: { textEnabled: true } });
+  // `pictureHeightMm` sets the picture's height on the film outright (24
+  // draws a strip at the single-photo border's scale).
+  const pictureHeightMm = Number(asked) > 0 ? Number(asked) : halfFrame || legacy ? THIRTY_FIVE_MM_SPROCKET_SPEC.stillFrameHeightMm : STRIP_PICTURE_HEIGHT_MM;
+  const pxPerMm = height / pictureHeightMm;
+  const probe = getSprocketFrameMetrics(Math.round(height * 1.5), height, { edgeMarkings: { textEnabled: true }, pictureHeightMm });
   const perforations = halfFrame ? 4 : 8;
   const framePitch = perforations * probe.pitch;
-  const windowWidth = Math.round((halfFrame ? 18 : 36) * pxPerMm);
+  // A 3:2 window whatever the film's scale: 36 × 24 or 36.3 × 24.2 mm.
+  const windowWidth = Math.round((halfFrame ? 18 : 36) * height / THIRTY_FIVE_MM_SPROCKET_SPEC.stillFrameHeightMm);
   const frames = Math.max(1, Math.round(count) || 1);
-  return { pxPerMm, pitch: probe.pitch, perforations, framePitch, windowWidth, windowHeight: height, frames, interiorWidth: (frames - 1) * framePitch + windowWidth };
+  return { pxPerMm, pictureHeightMm, pitch: probe.pitch, perforations, framePitch, windowWidth, windowHeight: height, frames, interiorWidth: (frames - 1) * framePitch + windowWidth };
 }
 
 function filmStripMetrics(geometry, edge) {
-  const metrics = getSprocketFrameMetrics(geometry.interiorWidth, geometry.windowHeight, { edgeMarkings: { ...edge, neighbourFrames: false } });
+  const metrics = getSprocketFrameMetrics(geometry.interiorWidth, geometry.windowHeight, { edgeMarkings: { ...edge, neighbourFrames: false }, pictureHeightMm: geometry.pictureHeightMm });
   // The cut falls in the middle of the film between two frames.
   metrics.sideMargin = Math.max(1, Math.round((geometry.framePitch - geometry.windowWidth) / 2));
   metrics.outputWidth = metrics.sourceWidth + metrics.sideMargin * 2;
@@ -1973,7 +1997,10 @@ function* createFilmStripSteps(pictures, options = {}) {
   if (!Array.isArray(pictures) || !pictures.length) throw new Error('A film strip needs at least one picture.');
   const edge = getComposeEdgeMarkings(options);
   const halfFrame = Boolean(options.halfFrame);
-  const geometry = filmStripGeometry(pictures.length, { windowHeight: options.windowHeight, halfFrame });
+  // The custom border (and every setting saved before styles) keeps the
+  // strip it drew before; a brand style draws the measured gap.
+  const legacy = !edgeMarkingStyle(edge.style === EDGE_STYLE_AUTO ? EDGE_STYLE_PLAIN : edge.style);
+  const geometry = filmStripGeometry(pictures.length, { windowHeight: options.windowHeight, halfFrame, legacy, pictureHeightMm: options.pictureHeightMm });
   const metrics = filmStripMetrics(geometry, edge);
   metrics.edgeOverexposureStrength = edge.overexposureStrength;
   metrics.edgeOverexposed = edge.overexposedSprockets;

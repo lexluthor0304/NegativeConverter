@@ -65,12 +65,15 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     // Pro Image 100 prints "KODAK PRO 100" after every frame (Flickr 49480268962,
     // yorgolee 2020; Reddit Horror-Safe9312 2026; read on 53937379115, 2024, and
     // 51814137806, 2022).
-    stocks: ['KODAK GC 400', 'KODAK PORTRA 160', 'KODAK PORTRA 400', 'KODAK PORTRA 800-3', 'KODAK GB 200-7', 'KODAK 200-8', 'KODAK EKTAR 100', 'KODAK PRO 100'],
+    // The older Kodacolor Gold 200 print, for old rolls: "GOLD 200-6" after
+    // even numbers, "200-6 KODAK" after odd ones (Flickr 3575992680, avezink
+    // 2009; "GOLD" after 2 on 38752306241, Brian Crawford 2017).
+    stocks: ['KODAK GC 400', 'KODAK PORTRA 160', 'KODAK PORTRA 400', 'KODAK PORTRA 800-3', 'KODAK GB 200-7', 'KODAK 200-8', 'KODAK EKTAR 100', 'KODAK PRO 100', 'GOLD 200-6'],
     // Ultra Max, Gold 200 and ColorPlus turn their text round on every other
     // frame: "KODAK GC 400" after an even number, "GC 400 KODAK" after an
     // odd one (frames 21, 30, 31, 35, 36 of the Ultra Max strips; 17/18 of
     // Gold 200, 5/12 of ColorPlus). Ektar and Portra do not.
-    alternates: { 'KODAK GC 400': 'GC 400 KODAK', 'KODAK GB 200-7': 'GB 200-7 KODAK', 'KODAK 200-8': '200-8 KODAK' },
+    alternates: { 'KODAK GC 400': 'GC 400 KODAK', 'KODAK GB 200-7': 'GB 200-7 KODAK', 'KODAK 200-8': '200-8 KODAK', 'GOLD 200-6': '200-6 KODAK' },
     alternateOn: 'odd',
     // A corrected positive of Kodak colour negative rebate shows the print
     // pale gold on black (Ektar 100, Commons "Color print film strip 03").
@@ -86,8 +89,9 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     dxGeometry: { moduleMm: 0.405, rowMm: 1.08 },
     elements: Object.freeze([
       ...KODAK_NUMBERING,
-      // The brand text follows the number by 1.37 perforations of space.
-      { kind: 'text', edge: 'top', at: 1.78, from: [0.42, 1.58], glyphs: 'grotesk', stroke: 0.24, tracking: 0.21, wordSpace: 0.65, brandGap: 1.1, digitWidth: 0.72 }
+      // The brand text follows the number by 1.37 perforations of space; the
+      // older Gold 200 print's 1.60 after it (avezink 2009, rectified).
+      { kind: 'text', edge: 'top', at: 1.78, atByStock: { 'GOLD 200-6': 1.6 }, from: [0.42, 1.58], glyphs: 'grotesk', stroke: 0.24, tracking: 0.21, wordSpace: 0.65, brandGap: 1.1, digitWidth: 0.72 }
     ])
   }),
   Object.freeze({
@@ -111,14 +115,19 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     // 52833981971, Michael Khan 2023) and Ortho Plus (two 2026 rolls, Reddit
     // mndcee and Strindberg) print the same layout with their own names;
     // Ortho Plus prints no DX code and sets its longer name earlier, with the
-    // code straight after it.
-    stocks: ['ILFORD HP5 PLUS', 'ILFORD FP4 PLUS', 'ILFORD PAN F PLUS', 'ILFORD XP2 SUPER', 'ILFORD ORTHO PLUS'],
+    // code straight after it. SFX 200 (Flickr 9043744572, rmarvin4095 2013;
+    // 53455563001, Jean-Marc Célinan 2024) prints its name every frame with
+    // the code 4.9 perforations after the name's start, as HP5 Plus does.
+    stocks: ['ILFORD HP5 PLUS', 'ILFORD FP4 PLUS', 'ILFORD PAN F PLUS', 'ILFORD XP2 SUPER', 'ILFORD ORTHO PLUS', 'ILFORD SFX 200'],
     alternates: {},
     // The emulsion code printed after the text (read on the references; a
     // list where rolls differ, newest first, one drawn per roll): Pan F Plus
     // "3879-11" after 11 (2019), XP2 Super "4151-11" after 2 (2020) and "1416"
-    // after 5 (2009), Ortho Plus "4034-12" after 2 and 8 and "4759-11" (2026).
-    codes: { 'ILFORD HP5 PLUS': '5051-11', 'ILFORD FP4 PLUS': '3803-11', 'ILFORD PAN F PLUS': '3879-11', 'ILFORD XP2 SUPER': ['4151-11', '1416'], 'ILFORD ORTHO PLUS': ['4034-12', '4759-11'] },
+    // after 5 (2009), Ortho Plus "4034-12" after 2 and 8 and "4759-11" (2026),
+    // SFX 200 "5159-12" (2024) and "2149" after 11 (2013).
+    // HP5 Plus: "4133-12" (Dante Candal 2026) and "5166-12" (Jay Smith 2025)
+    // as well, read on the rectified strips; the first is drawn without a roll.
+    codes: { 'ILFORD HP5 PLUS': ['5051-11', '4133-12', '5166-12'], 'ILFORD FP4 PLUS': '3803-11', 'ILFORD PAN F PLUS': '3879-11', 'ILFORD XP2 SUPER': ['4151-11', '1416'], 'ILFORD ORTHO PLUS': ['4034-12', '4759-11'], 'ILFORD SFX 200': ['5159-12', '2149'] },
     // A black-and-white negative's print is dense silver: white in a positive.
     letteringColor: '#ffffff',
     inkDensity: 1,
@@ -127,8 +136,9 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     // fitzhughfella 2009, frame 13; the DX database's 1756).
     dx: [109, 9],
     // Pan F Plus 109-13 (frame 1 of 2009, frame 7 of 2024), XP2 Super 110-4
-    // (frames 5-8 of 2009, 3 and 3A of 2023), the frame number and parity agreeing.
-    dxByStock: { 'ILFORD HP5 PLUS': [109, 9], 'ILFORD FP4 PLUS': [109, 12], 'ILFORD PAN F PLUS': [109, 13], 'ILFORD XP2 SUPER': [110, 4] },
+    // (frames 5-8 of 2009, 3 and 3A of 2023), the frame number and parity
+    // agreeing; SFX 200 108-7 (2013 roll, frame 12; one roll).
+    dxByStock: { 'ILFORD HP5 PLUS': [109, 9], 'ILFORD FP4 PLUS': [109, 12], 'ILFORD PAN F PLUS': [109, 13], 'ILFORD XP2 SUPER': [110, 4], 'ILFORD SFX 200': [108, 7] },
     dxEnabled: true,
     // The number sits 0.41 of a pitch past a hole's left edge.
     anchorPerf: 1.41,
@@ -147,8 +157,9 @@ export const EDGE_MARKING_STYLES = Object.freeze([
       // "ILFORD XP2 SUPER" starts 1.38-1.39 perforations before the number on
       // all three rolls; "ILFORD ORTHO PLUS" (22.3 mm) 1.55 and 1.59 (mndcee
       // 2026, frames 2 and 8), its code 1.4 mm after it. Pan F Plus 1.26 and
-      // 1.40 (2019, 2024): HP5's place.
-      { kind: 'text', edge: 'top', at: -1.27, atByStock: { 'ILFORD XP2 SUPER': -1.38, 'ILFORD ORTHO PLUS': -1.57 }, from: [0.38, 1.83], glyphs: 'harman', stroke: 0.12, letterWidth: 0.84, digitWidth: 0.76, tracking: 0.19, wordSpace: 0.94 },
+      // 1.40 (2019, 2024): HP5's place. "ILFORD SFX 200" 1.37 before 12
+      // (rmarvin4095 2013, rectified).
+      { kind: 'text', edge: 'top', at: -1.27, atByStock: { 'ILFORD XP2 SUPER': -1.38, 'ILFORD ORTHO PLUS': -1.57, 'ILFORD SFX 200': -1.37 }, from: [0.38, 1.83], glyphs: 'harman', stroke: 0.12, letterWidth: 0.84, digitWidth: 0.76, tracking: 0.19, wordSpace: 0.94 },
       // The emulsion code after the numbers that leave 2 over three (HP5 Plus
       // after 35 in 2021 and 26 in 2026; none after 36, nor after 6 and 7 on FP4
       // Plus 2026), Harman's rhythm on Delta, Kentmere, Acros II and Phoenix.
@@ -279,6 +290,44 @@ export const EDGE_MARKING_STYLES = Object.freeze([
         : [element])),
       { kind: 'text', edge: 'top', at: 1.84, exceptStocks: ELITE_CHROME, from: [0.42, 1.58], glyphs: 'grotesk', stroke: 0.24, tracking: 0.21, wordSpace: 0.65, brandGap: 1.1, digitWidth: 0.72 },
       { kind: 'text', edge: 'top', at: 1.84, onlyStocks: ELITE_CHROME, from: [0.42, 1.58], glyphs: 'grotesk', stroke: 0.28, tracking: 0.21, wordSpace: 0.65, brandGap: 1.1, digitWidth: 0.72 }
+    ])
+  }),
+  Object.freeze({
+    id: 'lomography',
+    labelKey: 'filmEdgeStyleLomography',
+    brand: 'CN',
+    filmKind: 'color',
+    // Lomography Color Negative as sold since about 2015, printed by Kodak's
+    // printer: Kodak's numbering ("nA" over an arrow, DX bars) with a stock
+    // code where Kodak puts its name. Color Negative 100 prints "100-2"
+    // after every number (Reddit kwmcmillan 2018; Flickr 54759359252 and two
+    // more frames of Fulvio Casiraghi's 2024-2025 roll, captioned 400 but
+    // reading "100-2"); Color Negative 800 prints "CN 800-1" after even numbers
+    // and "800-1 CN" after odd ones, as Kodak turns "KODAK GC 400" round
+    // (Reddit dictaitor 2024, frames 16-17; Flickr 33865059304, photosby_leelee
+    // 2017). The 2010-2013 rolls print another line ("100 87-3", "800 87-10"
+    // with red crosses and dots), not drawn; Color Negative 400's current
+    // line ("400-3") is on one roll.
+    text: '100-2',
+    stocks: ['100-2', 'CN 800-1'],
+    alternates: { 'CN 800-1': '800-1 CN' },
+    alternateOn: 'odd',
+    letteringColor: '#ecd18b',
+    // The DX database's numbers (Lomography CN100 1403, CN800 1402): the
+    // outer bar track is cut on both 100-2 rolls and the 800 scan's bars did
+    // not decode.
+    dx: [87, 11],
+    dxByStock: { '100-2': [87, 11], 'CN 800-1': [87, 10] },
+    dxEnabled: true,
+    // The number 0.76 of a pitch past a hole (Casiraghi, rectified).
+    anchorPerf: 1.76,
+    dxGeometry: { moduleMm: 0.405, rowMm: 1.08 },
+    elements: Object.freeze([
+      ...KODAK_NUMBERING,
+      // "100-2" 1.87 perforations after the number, 5.05 mm long, 0.35-1.55
+      // mm from the edge with the number (Casiraghi 2025, rectified at 20
+      // px/mm, residual 0.008 mm); 1.85 after 25 and 26 by eye.
+      { kind: 'text', edge: 'top', at: 1.87, from: [0.4, 1.56], glyphs: 'grotesk', stroke: 0.24, tracking: 0.21, wordSpace: 0.65, brandGap: 1.1, digitWidth: 0.72 }
     ])
   }),
   Object.freeze({
@@ -600,8 +649,13 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     text: 'K 400',
     stocks: ['K 400', 'KENTMERE PAN 400', 'K 100', 'KENTMERE PAN 200'],
     alternates: {},
-    // The newest readable code of each stock (K 100 2025, PAN 200 2025, K 400 2020).
-    codes: { 'K 100': '5598-11', 'KENTMERE PAN 200': '3956-12', 'K 400': '4552-11' },
+    // The codes read on the rolls, one drawn per roll (the first without a
+    // roll): K 400 "4552-11" (2020), then, read again on the images here,
+    // "5815-12" (cheshyrski Andre 2026, after 20), "5736-12" (Brian Crawford
+    // 2026), "5922-12" (bugboii 2025, after 5), "3884-12" (CromulentEmbiggensJG
+    // 2025, after 23), "2061" (Barnaby Nutt 2014, after 11); KENTMERE PAN 400
+    // "4715-12" (Ōsaki 2026); K 100 2025, PAN 200 2025.
+    codes: { 'K 100': '5598-11', 'KENTMERE PAN 200': '3956-12', 'K 400': ['4552-11', '5815-12', '5736-12', '5922-12', '3884-12', '2061'], 'KENTMERE PAN 400': '4715-12' },
     letteringColor: '#ffffff',
     inkDensity: 1,
     dx: [109, 9],
@@ -675,6 +729,41 @@ export const EDGE_MARKING_STYLES = Object.freeze([
       // The wedge 1.53 mm long, 0.38-1.25 mm; "26A" 0.35-1.35 mm (2024).
       { kind: 'triangle', edge: 'bottom', at: 3.83, from: [0.38, 1.25], lengthMm: 1.6, steps: HARMAN_WEDGE },
       { kind: 'halfNumber', edge: 'bottom', at: 4.21, from: [0.35, 1.35], glyphs: 'harman', stroke: 0.2, digitWidth: 0.8, tracking: 0.18 }
+    ])
+  }),
+  Object.freeze({
+    id: 'luckyShd',
+    labelKey: 'filmEdgeStyleLuckyShd',
+    brand: 'LUCKY',
+    filmKind: 'bw',
+    // Lucky SHD 100 (China Lucky Film): "LUCKY SHD100 NEW" every frame on one
+    // edge; on the other the number and, 3.8 perforations on, "nA" with no
+    // wedge or arrow; no DX code. Flickr 6793842861 (Syahri Ahmad 2012) and
+    // 5330871541 (zen 2011), both rectified from their holes; 3592406956
+    // (Malik Yasin 2009, numbers only). Small images (12-18 px/mm): heights
+    // are good to about 0.15 mm.
+    text: 'LUCKY SHD100 NEW',
+    stocks: ['LUCKY SHD100 NEW'],
+    alternates: {},
+    letteringColor: '#ffffff',
+    inkDensity: 1,
+    dx: [0, 0],
+    dxEnabled: false,
+    // The numbers 0.63 (2012) and 0.56 (2011) of a pitch past a hole (0.83 on
+    // the 2009 roll).
+    anchorPerf: 1.6,
+    dxGeometry: { moduleMm: 0.405, rowMm: 1.08 },
+    elements: Object.freeze([
+      // The name 1.76 perforations after the number on the 2012 roll and 0.6
+      // on the 2011 one (the place is the roll's; the newer roll's is drawn),
+      // 18.2 mm long, a plain bold sans, about 0.6-1.95 mm from the edge.
+      { kind: 'text', edge: 'top', at: 1.76, from: [0.6, 1.95], glyphs: 'grotesk', stroke: 0.2, letterWidth: 0.86, digitWidth: 0.78, tracking: 0.14, wordSpace: 0.55 },
+      // Numbers 0.63-1.97 mm, the 9 1.08 mm wide (2009 scan, 47 px/mm), just
+      // clear of the holes; 0.50-1.97 on the 2011 roll.
+      { kind: 'number', edge: 'bottom', at: 0, from: [0.58, 1.95], glyphs: 'grotesk', stroke: 0.2, digitWidth: 0.8, tracking: 0.1 },
+      // "nA" 3.76 (2012) and 3.80 (2011) perforations after the number (3.55
+      // on the 2009 roll), a little smaller: 0.63-1.83, 0.83-1.97, 0.78-1.9.
+      { kind: 'halfNumber', edge: 'bottom', at: 3.78, from: [0.72, 1.92], glyphs: 'grotesk', stroke: 0.2, digitWidth: 0.8, tracking: 0.1 }
     ])
   }),
   Object.freeze({
@@ -762,14 +851,20 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     // perforations on one edge, counting on along the roll, no "A", arrow or
     // DX code; on the other edge, once every 24 numbers, the name in widely
     // set capitals, the speed one digit per perforation and a batch number
-    // one digit per 1.65 perforations. Rolls of 2012-2020 print thinner,
-    // narrower numbers and set the name twice as wide: not drawn.
+    // one digit per 1.65 perforations. Fomapan 200 is printed otherwise on
+    // every roll seen, 2013 to 2026 (the print Fomapan 100 and Action 400
+    // carried until about 2020): thin narrow numbers 3.5 and 4.5
+    // perforations apart in turn, and every 40 perforations, not locked to
+    // the numbers, the name in letters 0.705 perforations apart, the speed
+    // and the batch number (Flickr 8910618156, web-rettung 2013;
+    // 12769532864, Phil Chapman 2014; 32884485193, Gergő Demjén 2017;
+    // 51913784371, oburrozurra 2020; Reddit Entire-Face-8864, 2026).
     text: 'FOMAPAN 100',
     stocks: ['FOMAPAN 100', 'FOMAPAN 200', 'FOMAPAN 400'],
     alternates: {},
-    // The batch numbers of the two reference rolls (100: Fat Films Lab,
-    // 400: the Pentax 17 roll); Fomapan 200's current print was not seen.
-    codes: { 'FOMAPAN 100': '0216', 'FOMAPAN 400': '0116' },
+    // The batch numbers of the reference rolls (100: Fat Films Lab, 400: the
+    // Pentax 17 roll; 200: 2026, 2014 and 2017, 2013), one per roll.
+    codes: { 'FOMAPAN 100': '0216', 'FOMAPAN 400': '0116', 'FOMAPAN 200': ['0123', '0110', '0089'] },
     letteringColor: '#ffffff',
     inkDensity: 1,
     dx: [87, 3],
@@ -777,14 +872,32 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     numberEvery: 4,
     // The numbers start 0.70 of a pitch past a hole's left edge (all three rolls).
     anchorPerf: 1.7,
+    // Fomapan 200: the even numbers 0.61-0.66 of a pitch past a hole, the
+    // odd ones 0.12-0.15, half a perforation earlier (Chapman 2014, rectified;
+    // 3.48-3.59 and 4.43-4.54 perforations apart on the 2013, 2014 and 2026 rolls).
+    anchorByStock: { 'FOMAPAN 200': 1.64 },
+    oddNumberShiftByStock: { 'FOMAPAN 200': -0.5 },
     dxGeometry: { moduleMm: 0.405, rowMm: 1.08 },
     elements: Object.freeze([
-      { kind: 'number', edge: 'bottom', at: 0, from: [0.70, 1.86], glyphs: 'grotesk', stroke: 0.22, digitWidth: 0.8, tracking: 0.15 },
+      { kind: 'number', edge: 'bottom', at: 0, exceptStocks: ['FOMAPAN 200'], from: [0.70, 1.86], glyphs: 'grotesk', stroke: 0.22, digitWidth: 0.8, tracking: 0.15 },
       // From the number that leaves 3 over 24: the name 1.25 perforations
       // after it, the speed at 13.65, the batch number at 26.1 (Fat Films Lab roll).
-      { kind: 'text', edge: 'top', at: 1.25, every: 24, onNumber: 3, words: [0, 1], from: [0.52, 1.82], glyphs: 'grotesk', stroke: 0.17, letterWidth: 0.82, tracking: 0.51, digitWidth: 0.7 },
-      { kind: 'text', edge: 'top', at: 13.65, every: 24, onNumber: 3, words: [1], from: [0.52, 1.82], glyphs: 'grotesk', stroke: 0.19, digitWidth: 0.7, pitchPerf: 1.04 },
-      { kind: 'code', edge: 'top', at: 26.1, every: 24, onNumber: 3, from: [0.52, 1.82], glyphs: 'grotesk', stroke: 0.19, digitWidth: 0.7, pitchPerf: 1.65 }
+      { kind: 'text', edge: 'top', at: 1.25, every: 24, onNumber: 3, exceptStocks: ['FOMAPAN 200'], words: [0, 1], from: [0.52, 1.82], glyphs: 'grotesk', stroke: 0.17, letterWidth: 0.82, tracking: 0.51, digitWidth: 0.7 },
+      { kind: 'text', edge: 'top', at: 13.65, every: 24, onNumber: 3, exceptStocks: ['FOMAPAN 200'], words: [1], from: [0.52, 1.82], glyphs: 'grotesk', stroke: 0.19, digitWidth: 0.7, pitchPerf: 1.04 },
+      { kind: 'code', edge: 'top', at: 26.1, every: 24, onNumber: 3, exceptStocks: ['FOMAPAN 200'], from: [0.52, 1.82], glyphs: 'grotesk', stroke: 0.19, digitWidth: 0.7, pitchPerf: 1.65 },
+      // Fomapan 200: digits 0.75 mm wide, 0.05 apart, 0.62-1.88 mm from the
+      // edge, stems 0.25 mm (Chapman 2014).
+      { kind: 'number', edge: 'bottom', at: 0, onlyStocks: ['FOMAPAN 200'], from: [0.62, 1.88], glyphs: 'grotesk', stroke: 0.17, digitWidth: 0.59, tracking: 0.04 },
+      // The group every 40.0 perforations (web-rettung 2013: batch to name
+      // 12.72, name to speed 14.27, speed to the next batch 13.0); the speed
+      // 13.0-13.2 before the batch on the 2014 and 2026 rolls too. Speed
+      // digits 0.70-0.73 perforations apart, 0.55-1.70 mm, 0.75-0.85 mm wide;
+      // batch digits 2.03 apart; name letters 0.705 apart (21.2 mm), as tall
+      // as the digits within the 2013 sheet's blur. The phase of the 2026
+      // roll (the speed 0.68 perforation after its number 1).
+      { kind: 'text', edge: 'top', at: 29.91, cyclePerf: 40, onlyStocks: ['FOMAPAN 200'], words: [0, 1], from: [0.55, 1.7], glyphs: 'grotesk', stroke: 0.17, letterWidth: 0.85, pitchPerf: 0.705 },
+      { kind: 'text', edge: 'top', at: 4.18, cyclePerf: 40, onlyStocks: ['FOMAPAN 200'], words: [1], from: [0.55, 1.7], glyphs: 'grotesk', stroke: 0.19, digitWidth: 0.7, pitchPerf: 0.71 },
+      { kind: 'code', edge: 'top', at: 17.35, cyclePerf: 40, onlyStocks: ['FOMAPAN 200'], from: [0.55, 1.7], glyphs: 'grotesk', stroke: 0.19, digitWidth: 0.7, pitchPerf: 2.03 }
     ])
   }),
   Object.freeze({
@@ -936,13 +1049,16 @@ export const LEFT_OUT_BRANDS = Object.freeze([
   'KODAK BW400CN', 'CINESTILL BWXX',
   'AGFA VISTA 100', 'AGFA VISTA 800', 'LOMOGRAPHY'
 ]);
+// Lomography's own colour negatives 100 and 800 have a style since the ninth
+// pass; its other films (400, Lady Grey, Earl Grey, Metropolis, Potsdam,
+// Berlin) are still left out.
 
 const STYLE_BY_ID = new Map(EDGE_MARKING_STYLES.map((style) => [style.id, style]));
 
 // Every id a setting may hold.
 export const EDGE_STYLE_IDS = Object.freeze([EDGE_STYLE_AUTO, ...EDGE_MARKING_STYLES.map((style) => style.id), EDGE_STYLE_CUSTOM]);
 // The ids the dropdown lists, in order.
-export const EDGE_STYLE_MENU = Object.freeze([EDGE_STYLE_AUTO, 'kodakColor', 'kodakBw', 'kodakSlide', 'ilford', 'ilfordDelta', 'kentmere', 'agfaApx', 'agfaVista', 'rolleiRpx', 'rolleiRetro', 'bergger', 'fomapan', 'fujiColor', 'fujifilmUs', 'fujiSlide', 'fujiAcros', 'kodakVision3', 'cineStill', 'harmanPhoenix', EDGE_STYLE_PLAIN, EDGE_STYLE_CUSTOM]);
+export const EDGE_STYLE_MENU = Object.freeze([EDGE_STYLE_AUTO, 'kodakColor', 'kodakBw', 'kodakSlide', 'ilford', 'ilfordDelta', 'kentmere', 'agfaApx', 'agfaVista', 'lomography', 'rolleiRpx', 'rolleiRetro', 'bergger', 'fomapan', 'luckyShd', 'fujiColor', 'fujifilmUs', 'fujiSlide', 'fujiAcros', 'kodakVision3', 'cineStill', 'harmanPhoenix', EDGE_STYLE_PLAIN, EDGE_STYLE_CUSTOM]);
 export const EDGE_STYLE_LABEL_KEYS = Object.freeze({
   [EDGE_STYLE_AUTO]: 'filmEdgeStyleAuto',
   [EDGE_STYLE_CUSTOM]: 'filmEdgeStyleCustom',
@@ -973,7 +1089,11 @@ const KNOWN_EDGE_PRINTS = [
   { words: ['PORTRA 160'], text: 'KODAK PORTRA 160' },
   { words: ['PORTRA 400'], text: 'KODAK PORTRA 400' },
   { words: ['PORTRA 800'], text: 'KODAK PORTRA 800-3' },
+  { words: ['KODACOLOR GOLD 200', 'GOLD 200-6'], text: 'GOLD 200-6' },
   { words: ['GOLD 200', 'GB 200', 'GB200'], text: 'KODAK GB 200-7' },
+  // Kodak Gold 400 (HullyGulley 2011, jimrie 2019) and Max 400
+  // (Horror_Safe9312 2026) print Ultra Max's "KODAK GC 400".
+  { words: ['GOLD 400', ' MAX 400'], text: 'KODAK GC 400' },
   { words: ['COLORPLUS', 'COLOR PLUS'], text: 'KODAK 200-8' },
   { words: ['P3200', 'TMAX 3200', 'T-MAX 3200', 'TMZ'], text: 'KODAK P3200TMZ' },
   { words: ['PRO IMAGE', 'PROIMAGE'], text: 'KODAK PRO 100' },
@@ -988,6 +1108,7 @@ const KNOWN_EDGE_PRINTS = [
   { words: ['PAN F PLUS', 'PAN F 50', 'PANF'], text: 'ILFORD PAN F PLUS' },
   { words: ['ORTHO PLUS'], text: 'ILFORD ORTHO PLUS' },
   { words: ['XP2'], text: 'ILFORD XP2 SUPER' },
+  { words: ['SFX'], text: 'ILFORD SFX 200' },
   { words: ['DELTA 100', 'DELTA100'], text: 'DELTA 100 PROFESSIONAL' },
   { words: ['DELTA 400', 'DELTA400'], text: 'DELTA 400 PROFESSIONAL' },
   { words: ['DELTA 3200', 'DELTA3200'], text: 'DELTA 3200 PROFESSIONAL' },
@@ -1023,6 +1144,9 @@ const KNOWN_EDGE_PRINTS = [
   { words: ['VISION3 250D', 'VISION 3 250D', '5207'], text: 'EN 18 1402' },
   { words: ['VISION3 50D', 'VISION 3 50D', '5203'], text: 'ER 04 8812' },
   { words: ['BERGGER PANCRO', 'PANCRO 400', 'PANCRO400'], text: 'BERGGER Pancro400' },
+  { words: ['SHD 100', 'SHD100'], text: 'LUCKY SHD100 NEW' },
+  { words: ['LOMOGRAPHY COLOR NEGATIVE 100', 'LOMOGRAPHY COLOUR NEGATIVE 100', 'LOMOGRAPHY CN100', 'LOMOGRAPHY CN 100', 'LOMO CN 100'], text: '100-2' },
+  { words: ['LOMOGRAPHY COLOR NEGATIVE 800', 'LOMOGRAPHY COLOUR NEGATIVE 800', 'LOMOGRAPHY CN800', 'LOMOGRAPHY CN 800', 'LOMO CN 800'], text: 'CN 800-1' },
   { words: ['FOMAPAN 100'], text: 'FOMAPAN 100' },
   { words: ['FOMAPAN 200'], text: 'FOMAPAN 200' },
   { words: ['FOMAPAN 400', 'ACTION 400'], text: 'FOMAPAN 400' }
@@ -1032,13 +1156,14 @@ const STYLE_RULES = [
   // Kodak's colour negative films; its B&W, chromogenic B&W, slide and cine films are not confirmed.
   { id: 'kodakBw', words: ['TRI-X', 'TRI X', '400TX', 'T-MAX', 'TMAX', 'TMX', 'TMY', 'TMZ', 'P3200'], not: [] },
   { id: 'kodakSlide', words: ['EKTACHROME E100', 'KODAK E100', 'EKTACHROME 100', 'ELITE CHROME'], not: [] },
-  { id: 'kodakColor', words: ['ULTRA MAX', 'ULTRAMAX', 'PORTRA', 'EKTAR', 'GOLD', 'COLORPLUS', 'COLOR PLUS', 'PRO IMAGE', 'KODACOLOR', 'VERICOLOR', 'GC400', 'GC 400', 'KODAK 200', 'KODAK 400'], not: ['TRI-X', 'TRI X', 'T-MAX', 'TMAX', 'BW400', 'T400CN', 'VISION', 'CHROME', 'CINESTILL', 'LOMOGRAPHY'] },
+  { id: 'kodakColor', words: ['ULTRA MAX', 'ULTRAMAX', ' MAX 400', 'PORTRA', 'EKTAR', 'GOLD', 'COLORPLUS', 'COLOR PLUS', 'PRO IMAGE', 'KODACOLOR', 'VERICOLOR', 'GC400', 'GC 400', 'KODAK 200', 'KODAK 400'], not: ['TRI-X', 'TRI X', 'T-MAX', 'TMAX', 'BW400', 'T400CN', 'VISION', 'CHROME', 'CINESTILL', 'LOMOGRAPHY'] },
   { id: 'ilfordDelta', words: ['DELTA 100', 'DELTA 400', 'DELTA 3200', 'DELTA100', 'DELTA400', 'DELTA3200', 'ILFORD DELTA', ' DELTA '], not: ['KENTMERE'] },
   { id: 'ilford', words: ['ILFORD', 'HP5', 'FP4', 'PAN F', 'XP2', 'SFX', 'ORTHO PLUS'], not: ['KENTMERE'] },
   { id: 'kentmere', words: ['KENTMERE'], not: [] },
   { id: 'fujiColor', words: ['SUPERIA 200', 'S-200', 'PRO 400H', 'PRO400H', 'FUJICOLOR C200', 'FUJICOLOR C 200', ' C200 ', ' C200,', 'C200 135', 'X-TRA 400', 'XTRA 400', 'X-TRA400', 'XTRA400'], not: ['X-TRA 800', 'XTRA 800', 'X-TRA800', 'AGFA', 'HDC', 'KODAK'] },
   { id: 'cineStill', words: ['CINESTILL'], not: ['BWXX', 'DOUBLE-X'] },
   { id: 'harmanPhoenix', words: ['PHOENIX'], not: [] },
+  { id: 'lomography', words: ['LOMOGRAPHY COLOR NEGATIVE 100', 'LOMOGRAPHY COLOR NEGATIVE 800', 'LOMOGRAPHY COLOUR NEGATIVE 100', 'LOMOGRAPHY COLOUR NEGATIVE 800', 'LOMOGRAPHY CN100', 'LOMOGRAPHY CN800', 'LOMOGRAPHY CN 100', 'LOMOGRAPHY CN 800', 'LOMO CN 100', 'LOMO CN 800'], not: ['F²', 'F2', 'CP100', 'REDSCALE', 'LOMOCHROME', 'X-PRO', 'XPRO', 'SLIDE'] },
   { id: 'kodakVision3', words: ['VISION3', 'VISION 3', '5219', '5207', '5203', '5213'], not: ['CINESTILL'] },
   { id: 'agfaApx', words: ['APX 100', 'APX 400', 'APX100', 'APX400', 'AGFAPHOTO APX', 'AGFA APX'], not: ['PROFESSIONAL'] },
   { id: 'agfaVista', words: ['VISTA 200', 'VISTA PLUS 200', 'VISTAPLUS 200', 'VISTA+ 200', 'VISTA 400', 'VISTA PLUS 400', 'VISTAPLUS 400', 'VISTA+ 400'], not: [] },
@@ -1046,6 +1171,8 @@ const STYLE_RULES = [
   { id: 'rolleiRpx', words: ['RPX 100', 'RPX 400', 'RPX100', 'RPX400'], not: [] },
   { id: 'bergger', words: ['BERGGER', 'PANCRO 400', 'PANCRO400'], not: [] },
   { id: 'fomapan', words: ['FOMAPAN', 'FOMA '], not: ['RETROPAN', 'ORTHO'] },
+  // Lucky SHD 100 only: SHD 400 prints another layout (numbers on both edges, one roll).
+  { id: 'luckyShd', words: ['SHD 100', 'SHD100'], not: [] },
   { id: 'fujifilmUs', words: ['FUJIFILM 200', 'FUJIFILM 400', 'FUJI 200', 'FUJI 400'], not: ['400H', 'PRO 400', 'SUPERIA', 'X-TRA', 'XTRA', 'NATURA', 'PRESS'] },
   { id: 'fujiAcros', words: ['ACROS II', 'ACROS 2', 'ACROSII'], not: [] },
   { id: 'fujiSlide', words: ['FUJICHROME', 'VELVIA', 'PROVIA', 'ASTIA', 'SENSIA', 'RDP', 'RVP', 'RXP'], not: [] }

@@ -98,7 +98,7 @@ word; where the film's row is empty or cut, that scan cuts the edge).
 
 `sprocketEdge.style` is one of `auto`, `kodakColor`, `kodakBw`, `kodakSlide`,
 `ilford`, `ilfordDelta`, `kentmere`, `agfaApx`, `agfaVista`, `rolleiRpx`, `bergger`, `fomapan`, `fujiColor`, `fujifilmUs`, `fujiSlide`, `fujiAcros`, `kodakVision3`,
-`cineStill`, `harmanPhoenix`, `plain`, `custom`. A setting without it (a project, photo snapshot, history
+`cineStill`, `harmanPhoenix`, `luckyShd`, `lomography`, `plain`, `custom`. A setting without it (a project, photo snapshot, history
 step or interrupted batch job saved before styles) and any unknown id are
 `custom`: the border drawn before, byte for byte (`sprocketFrame.test.mjs`
 pins it). A new session starts on `auto`. The layout, letters and marks come
@@ -687,6 +687,176 @@ number phase on Ben Joyce's roll (0.81) is the roll's, as recorded.
   name edge as well; a selectable older stock once the set exists.
 - Agfa Superpan (Ruud Welten 2014, "67032601"): the older print too.
 
+### Ninth pass: Fomapan 200, SFX 200, older Kodak prints, strip gaps (2026-11-29)
+
+Rolls from `codex-refs5/` and `codex-refs3/`, each read on the image and
+counted by photographer; strips rectified from their own holes
+(`.cache/edge-styles/rect/`, residuals 0.014-0.085 mm). Comparisons in
+`.cache/edge-styles/compare/` (film above, ours below, aligned on the hole
+before the number, each with `_rebates`).
+
+**Fomapan 200 keeps the older Foma print.** The fifth pass took the print of
+the 2014-2018 Fomapan 200 rolls for an older one. A 2026 roll shows the same
+print, so it is Fomapan 200's own (Fomapan 100 and Action 400 carried it
+until about 2020, then changed to the print drawn for them):
+
+| Roll | Read on the film |
+|---|---|
+| web-rettung 2013 (Flickr 8910618156, contact sheet, rectified at 10 px/mm) | batch "0089", "FOMAPAN", "200", the next batch; numbers 6-16 |
+| Phil Chapman 2014 (Flickr 12769532864, scan, 20 px/mm, residual 0.014 mm) | "200", batch "0110"; numbers 21-26 |
+| Gergő Demjén 2017 (Flickr 32884485193) | batch "0110"; numbers 70-72 |
+| oburrozurra 2020 (Flickr 51913784371) | batch "012…"; numbers 13-15 |
+| Entire-Face-8864 2026 (Reddit, phone photo, rectified, 0.049 mm) | "…MAPAN", "200", batch "0123"; numbers 87, 88, 1-7 |
+
+| Marking | Measured | Drawn (`fomapan`, stock "FOMAPAN 200") |
+|---|---|---|
+| numbers | 3.48-3.59 perforations after an even number, 4.43-4.54 after an odd one (2013, 2014, 2017, 2026); even numbers 0.61-0.66 of a pitch past a hole, odd ones 0.12-0.15 (2014); 0.62-1.88 mm from the edge, digits 0.75 mm wide and 0.05 apart, stems 0.25 mm | anchor 1.64, odd numbers 0.5 earlier (`oddNumberShiftByStock`), grotesk, digit width 0.59, stroke 0.17 |
+| group | batch to name 12.72, name to speed 14.27, speed to the next batch 13.0 perforations (2013, the one roll that shows a whole cycle: 40.0); speed to batch 12.9-13.2 on 2013, 2014 and 2026 | `cyclePerf: 40`, the 2026 roll's phase (speed 0.68 perforation after number 1) |
+| name | "FOMAPAN", letters 3.35 mm (0.705 perforation) apart, 21.2 mm long (2013) | letter pitch 0.705, band 0.55-1.70 mm |
+| speed | digits 0.70-0.73 perforation apart, 0.55-1.70 mm, 0.75-0.85 mm wide (2013, 2014, 2026) | pitch 0.71 |
+| batch | digits 2.0-2.06 perforations apart (2013, 2014, 2017, 2020, 2026); "0123" 2026, "0110" 2014 and 2017, "0089" 2013 | pitch 2.03, one code per roll |
+
+The group is not locked to the numbers: the speed starts 0.68 perforation
+after number 1 on the 2026 roll and 0.4 before number 13 on the 2013 sheet,
+so the drawn phase is the 2026 roll's (as Rollei Retro draws Kemplen's).
+Inferred: the name's height (as tall as the digits within the soft 2013
+sheet's blur; no sharp image of it). The 40-perforation cycle rests on one
+roll's whole cycle and three rolls' partial ones. The roll numbering wraps
+after 88 on the 2026 roll (88, then 1); the drawn numbers count on from the
+photo's. One roll identified as Fomapan 200 (RKE_nord 2018, a 35 mm strip
+in a Pouva Start) prints the 100/400 layout instead (numbers 3.98 and 3.92
+apart, "FOMAPAN" 11.5 mm long): not followed. Comparisons:
+`fomapan_200_vs_Fomapan200_PhilChapman2014`, `fomapan_200_vs_Fomapan200_EntireFace2026`.
+
+**Ilford SFX 200** (`ilford`, stock "ILFORD SFX 200"): rmarvin4095 2013
+(Flickr 9043744572, both rails, rectified 20 px/mm) and Jean-Marc Célinan
+2024 (Flickr 53455563001, one rail). HP5 Plus's layout: the name every
+frame, 1.37 perforations before the number (2013; drawn), the code 4.9
+perforations after the name's start on both rolls ("2149" after 11 in 2013,
+"5159-12" in 2024, Harman's small suffix); number 12 at 0.39 of a pitch, as
+HP5 Plus. DX 108-7 decoded on the 2013 roll's frame 12 (frame number,
+parity agreeing; module 0.417 mm): one roll. The 2010 "ILFORD SFX" print
+with a widely spaced "6 3 3 8" (kelly onassis, contact sheet) is older, not
+drawn. Comparison `ilford_SFX200_vs_SFX200_rmarvin2013` (the bars match
+module for module).
+
+**Older Kodak prints**
+
+- Kodacolor Gold 200's "GOLD 200-6" after even numbers and "200-6 KODAK"
+  after odd ones (avezink 2009, rectified at 15 px/mm: the text 1.60
+  perforations after the number, drawn for the stock; Brian Crawford 2017,
+  Kodacolor Gold 200, "GOLD" after 2): a stock of `kodakColor`, Auto's text
+  for "Kodacolor Gold 200". Kodak's layout otherwise (number, "nA" over an
+  arrow, DX). Comparison `kodakColor_Gold200-6_vs_KodacolorGold200_avezink2009`;
+  the film's letters look a little heavier than drawn at this 15 px/mm.
+- Kodak Gold 400 (HullyGulley 2011, jimrie 2019) and Max 400
+  (Horror_Safe9312 2026) print "KODAK GC 400" / "GC 400 KODAK" as Ultra
+  Max does (checked on the three images): Auto now draws that for them.
+- One roll each, not drawn: Kodacolor Gold 100 "GOLD 100-5" / "100-5
+  KODAK" (Tony Kemplen 2023, with a green line through the upper holes),
+  Max Versatility 400 "GC 400-8" (katy.wang 2011).
+
+**CineStill 50D**: the one roll of CineStill's own print (LeopardExtension1146
+2026, redscaled, mirrored) shows "CINESTILL 50D" starting about 1.05
+perforations after the number on the other edge and the number about 0.98
+of a pitch past a hole (read on the unrectified scan: its rebate is as dark
+as the holes), where the 800T/400D print drawn for it has -1.56 and 0.58.
+One roll does not settle it; `cineStill` still draws 50D at 800T's places.
+The 2016 rolls (Edward Vincent; Aram Hăvărneanu) carry Kodak's 5203 KeyKode,
+the Vision3 print. Needed: a second 50D roll of CineStill's print.
+
+**Lucky SHD 100** (new style `luckyShd`, "Lucky SHD 100"): "LUCKY SHD100
+NEW" every frame on one edge; the number and, 3.8 perforations on, a plain
+"nA" (no wedge, no arrow) on the other; no DX. Rolls: Syahri Ahmad 2012
+(Flickr 6793842861) and zen 2011 (5330871541), both rectified from their
+holes at 15 px/mm (residuals 0.023 and 0.014 mm), and Malik Yasin 2009
+(3592406956, numbers only, 47 px/mm unrectified).
+
+| Marking | 2012 | 2011 | 2009 | Drawn |
+|---|---|---|---|---|
+| number phase past a hole | 0.63 | 0.56 | 0.83 | anchor 1.6 |
+| "nA" after the number | 3.76 | 3.80 | 3.55 | 3.78 |
+| number band (mm from the edge) | - | 0.50-1.97 | 0.63-1.97, the 9 1.08 mm wide | 0.58-1.95 |
+| "nA" band | 0.83-1.97 | 0.63-1.83 | 0.78-1.9 | 0.72-1.92 |
+| name | 1.76 perforations after the number, 18.2 mm | 0.6 after the number | - | 1.76, grotesk |
+
+The name's place to the numbers differs by 1.2 perforations between the two
+rolls, so it is the roll's (the newer roll's is drawn), as on Rollei Retro.
+The images are small: heights are good to about 0.2 mm (the name reads
+0.13-1.33 mm on the 2012 roll and 0.5-2.0 on the 2011 one; drawn 0.6-1.95).
+Not drawn: SHD 400 (yesssanderson 2026 prints "2 LUCKY 3", numbers on the
+name edge too; Dave Gratton 2009 numbers only), so Auto maps SHD 100 only.
+Comparisons: `luckyShd_vs_SHD100_SyahriAhmad2012`, `luckyShd_vs_SHD100_zen2011`.
+
+**Lomography Color Negative 100 and 800** (new style `lomography`): the
+current rolls come off Kodak's printer, Kodak's numbering and DX bars with a
+stock line where Kodak puts its name.
+
+| Stock | Rolls | Read on the film | Drawn |
+|---|---|---|---|
+| "100-2" | kwmcmillan 2018 (Reddit, "Lomo 100"), Fulvio Casiraghi 2024-25 (Flickr 54759359252 rectified at 20 px/mm, residual 0.008 mm, and two more frames; captioned Color Negative 400) | "100-2" after every number, 1.85-1.87 perforations after it, 5.05 mm long, 0.35-1.55 mm with the number; the number 0.76 of a pitch past a hole | text at 1.87, anchor 1.76 |
+| "CN 800-1" | dictaitor 2024 (frames 16-17), photosby_leelee 2017 | "CN 800-1" after 16, "800-1 CN" after 17: turned round on odd numbers as Kodak's "KODAK GC 400" | `alternates`, as Kodak |
+
+DX: the database's numbers (CN100 1403 = 87-11, CN800 1402 = 87-10); both
+100-2 rolls cut the outer track and the 800 scan's bars did not decode (its
+holes rectify badly: a desaturated print with the rebate as dark as the
+holes). The 2010-2013 print ("100 87-3", "400 87-7" and "87-13", "800
+87-10": the DX number itself, with red crosses and dots between the holes)
+is on five to six rolls a stock but would need the cross-and-dot marks
+measured; Color Negative 400's current line "400-3" is on one roll
+(stantheman1976 2023) while Casiraghi's roll captioned 400 reads "100-2", so
+CN 400 stays unmapped. Comparison `lomography_100-2_vs_CN_FulvioCasiraghi2025`
+(the outer bar track and the arrows are cut on the film).
+
+**Codes per roll, read again on the images**: Kentmere K 400 "5815-12"
+(cheshyrski Andre 2026, after 20), "5736-12" (Brian Crawford 2026),
+"5922-12" (bugboii 2025, after 5), "3884-12" (CromulentEmbiggensJG 2025,
+after 23), with "4552-11" (drawn without a roll) and "2061" (Nutt 2014);
+KENTMERE PAN 400 "4715-12" (Ōsaki 2026; it had none); HP5 Plus "4133-12"
+(Dante Candal 2026) and "5166-12" (Jay Smith 2025) with "5051-11". Not
+re-checked, so not listed: HP5 Plus "5251-11" (stantheman1976 2023),
+Kentmere "4404-11", "4008-11", "5415-12", "5432-12" (codex-refs4 report).
+
+**Read, not drawn**
+
+- Lucky Color 200: the 2009-2012 rolls (Benson Chong 2009, marigold.t
+  2009, Santi Navarro 2012) share three green lines through each hole row,
+  arrows under "nA" and DX bars, but only one shows the name ("LUCKY SUPER
+  NEW 20…") and one the code ("B903"); the 2026 roll (gorille-rotatif) is
+  the relaunched print, "LUCKY", "C 200" and numbers on the name edge. Each
+  wording on one roll.
+- Konica VX: "KONICA MINOLTA … VX100-S" (Dirk HR Spennemann 2010) and
+  "KONICA" (ana 2009): two wordings, one roll each; Centuria "CENTURIA200"
+  on one roll (Daz 2011) plus Leon Lee 2018 without the name.
+- CineStill BwXX: Kodak's cine edge (key numbers "KE 30 …" with the dot and
+  bar code, frame-index hyphens, "EASTMAN 5222 …") with CineStill's
+  "CINESTILL BwXX" and small frame numbers "16A", "17" on two phone photos
+  (Arkazox 2026, Illustrious-Active-8 2025, both bent and in perspective).
+  How often the name repeats and where the frame numbers sit against the
+  64-perforation cycle need a flat scan of a longer strip; Double-X 5222
+  respooled by others (SBA73 2021, Yu Pong 2013, David Leb 2019) shows only
+  the cine edge. Not drawn; no lower-case w added.
+
+**Kodak (grotesk) letters at six times**: `glyphs_grotesk_kodak_ninth_x6.png`
+(with its `.tsv`) cuts every word of the Ektar (Stoessel 2015), ColorPlus
+(Mabbom 2010), Pro Image (yorgolee 2020), P3200 (chrodo7 2022) and
+Lomography 100-2 (Casiraghi 2025) rolls out beside ours. No letter or digit
+of another shape was found (K, O, D, A, E, T, R, P, 1, 0, 9, 3, 5, 6 and
+"nA" with its arrow); the film's text strokes look a little lighter than
+ours on the Pro Image roll, which the sheet's stroke column cannot measure
+(it reads our cap across the holes): not changed. Bergger's capitals and
+1, 3, 5, 8, 9: no sharper Pancro frame than TropicalPunch's 2024 roll was
+found, so not re-drawn.
+
+**Web searches for second rolls** (one each, general web search): Adox CHS
+100 II, Ferrania P30, Shanghai GP3 and ORWO UN54 turned up no rebate image
+(a Photrio thread says GP3's 35 mm pilot batch carries ORWO's rebate, not
+GP3's); the other single-roll stocks and the DX searches were not done this
+pass.
+
+**Contact-sheet strips** draw 1.7 mm between frames (see the film strips
+section): `strip_gap_before_2mm_kodak.png` and `strip_gap_after_1.7mm_kodak.png`.
+
 ### What each style rests on
 
 Measured means read off the reference images in perforation units (pitch
@@ -1150,7 +1320,8 @@ HP5 Plus prints in 2021 and 2026 (number phase, wedge, "nA", the emulsion code
   4 4" with red crosses, Flickr 4746476621). Comparisons:
   `agfaVista_vs_Vista200_TonyKemplen2015.png`, `agfaVista_vs_Vista200_UllaM2021.png`.
 
-**Fomapan (`fomapan`)** — current print (from 2021), Fomapan 100 and 400
+**Fomapan (`fomapan`)** — current print (from 2021), Fomapan 100 and 400;
+Fomapan 200's own print in the ninth pass
 
 - References (kept locally, not in the repository): Fomapan 100 negatives on
   [Fat Films Lab](https://fatfilms.co.uk/products/new-b-w-film-developing)
@@ -1193,9 +1364,8 @@ HP5 Plus prints in 2021 and 2026 (number phase, wedge, "nA", the emulsion code
   batch 1.3 earlier; the Fat Films positions are drawn. The 24-number period
   rests on one roll's two names and the three rolls' agreement, not on a
   longer run. Letters are the `grotesk` set narrowed, not traced; the batch
-  number is the reference roll's ("0216" for 100, "0116" for 400, nothing
-  for 200, whose current print was not seen; Fomapan 200 gets this layout
-  with its name). The number at the photo is the panel's frame number, then
+  number is the reference roll's ("0216" for 100, "0116" for 400). Fomapan
+  200 prints the older layout to this day and draws it (ninth pass). The number at the photo is the panel's frame number, then
   one more every four perforations; which hole of the frame it falls on
   depends on the camera (1.7 drawn: the Fat Films camera put it 1.9 after
   the picture's edge).
@@ -1322,11 +1492,12 @@ drawn:
 - Kentmere 100 and 200: drawn since the fourth pass (see Kentmere).
 - Kodak Elite Chrome Extra Color ("KODAK EBX") and Elite Chrome 200
   ("KODAK ED-3"): drawn since the seventh pass (stocks of `kodakSlide`).
-- Lomography Color Negative: the rolls found do not agree on a print. Three
-  2024–2025 Sprocket Rocket frames captioned Color Negative 400 (Flickr
-  54653426700, 54574027321, 54701015860, Fulvio Casiraghi) read "100-2"
-  after each number, a Kodak-like line; a 2019 roll (48835939438) reads
-  "400N" with stripes, Agfa Vista 400's print. Not drawn.
+- Lomography Color Negative: 100 ("100-2") and 800 ("CN 800-1") are drawn
+  since the ninth pass (`lomography`). Still out: Color Negative 400 (three
+  2024–2025 frames captioned 400, Flickr 54653426700, 54574027321,
+  54701015860, Fulvio Casiraghi, read "100-2"; stantheman1976's 2023 roll
+  "400-3"; a 2019 roll, 48835939438, "400N" with stripes, Agfa Vista 400's
+  print) and the 2010-2013 print.
 - Harman Phoenix 200 and II: drawn since the fourth pass (see Harman Phoenix).
 - Leads from `codex-refs5/` (2026-11-29) not measured yet, with the rolls the
   report lists (not yet verified on the images): Rollei Retro 80S and the
@@ -1359,9 +1530,15 @@ contact sheet lays the roll out as a lab cuts it: strips of six frames
 120 and panoramic layouts keep the grid (with a border per frame when ticked).
 
 - Geometry (`sprocketFrame.js`, `filmStripGeometry` / `composeFilmStripAsync`):
-  pictures in 36 × 24 mm windows eight perforations (38 mm) apart, so 2 mm of
-  film between frames and the cut half-way between two frames; half-frame
-  pictures 18 × 24 mm, four perforations (19 mm) apart. The perforations run
+  frames eight perforations (38 mm) apart, the cut half-way between two
+  frames; a 3:2 picture is the camera's exposure, 36.3 × 24.2 mm
+  (`STRIP_PICTURE_HEIGHT_MM`), so 1.7 mm of film lies between pictures, the
+  median that real strips show (see the neighbouring frames below; since the
+  ninth pass, before it 2 mm). The pictures keep their pixels: only the film
+  around them is drawn 0.8 % smaller than at 24 mm. The custom border's
+  strips (every setting saved before styles) keep 36 × 24 mm windows and
+  2 mm gaps, byte for byte; half-frame pictures 18 × 24 mm, four
+  perforations (19 mm) apart, as before (no half-frame gap measured). The perforations run
   through the whole strip at one pitch; the film base, the holes, the edge
   markings, DX and overexposed perforations are drawn once over the whole
   strip with the border panel's settings, never by joining single borders.
@@ -1476,6 +1653,7 @@ film runs on past the picture to the photo before and the photo after.
   first), 1.1-1.7 s once they are cached; Export All of four frames 7.4 s
   without, 10.6 s with (8.4 s again with the cache).
 - Contact sheets set their own frames side by side and ignore the switch.
-  Their strips still draw the 2 mm of the pitch (38 mm less a 36 mm window)
-  between frames, where this mode draws the measured 1.7 mm (#366).
+  Since the ninth pass their strips draw the same 1.7 mm, keeping the
+  frames eight perforations apart (the picture taken as 36.3 × 24.2 mm),
+  where this mode keeps the photo at 24 mm and its neighbours 37.7 mm away.
   Comparison with a real strip: `.cache/edge-styles/neighbours/compare_real_strip_DSC_8800_vs_ours.jpg`.

@@ -469,6 +469,8 @@ assert.equal(
     kentmere: '1269x1167:afa4559f',
     harmanPhoenix: '1269x1167:8e59d582',
     bergger: '1269x1167:90aab8c8',
+    luckyShd: '1269x1167:5248209b',
+    lomography: '1269x1167:dc390589',
     plain: '1269x1167:01d5229c'
   };
   const plainFrame = composeSprocketFrame(image, { edgeMarkings: { ...E } });
@@ -515,6 +517,17 @@ assert.equal(
   assert.notEqual(topRail(fomaFrame(51)), topRail(fomaFrame(51, { textEnabled: false })), 'the name is printed after 51');
   assert.equal(topRail(fomaFrame(63)), topRail(fomaFrame(63, { textEnabled: false })), 'nothing of the group is near 63');
   assert.notEqual(topRail(fomaFrame(53)), topRail(fomaFrame(53, { textEnabled: false })), 'the speed is printed after 54');
+  // Fomapan 200: odd numbers half a perforation earlier (3.5 then 4.5
+  // apart), the name, speed and batch every 40 perforations along the film.
+  const foma200Slots = styledFrameSlots(fm, { frameNumber: 24, text: 'FOMAPAN 200' }, foma);
+  const gap = (n) => (foma200Slots.find((slot) => slot.number === n + 1).x - foma200Slots.find((slot) => slot.number === n).x) / fm.pitch;
+  assert.ok(Math.abs(gap(24) - 3.5) < 1e-9 && Math.abs(gap(25) - 4.5) < 1e-9);
+  assert.ok(Math.abs(foma200Slots.find((slot) => slot.number === 24).x - (fm.frameStartX + 1.64 * fm.pitch)) < 1e-9);
+  assert.ok(foma200Slots.every((slot) => Math.abs(slot.nextPerf - slot.perf - (slot.count % 2 ? 4.5 : 3.5)) < 1e-9));
+  const foma200 = (number, extra = {}) => composeSprocketFrame(image, styled('fomapan', { text: 'FOMAPAN 200', frameNumber: number, ...extra }));
+  assert.equal(topRail(foma200(4)), topRail(foma200(14)), 'the group repeats every 40 perforations');
+  assert.notEqual(topRail(foma200(4)), topRail(foma200(6)));
+  assert.equal(fnv(foma200(24).data), '2363bb88', 'Fomapan 200 frame pinned');
 
   // Ilford Delta: the text edge repeats every three frames, locked to the
   // numbers: "DELTA 400 PROFESSIONAL" after 30, nothing after 31, "ILFORD"
@@ -620,11 +633,17 @@ assert.equal(
   const pictures = [1, 2, 3, 4, 5, 6].map((n) => ({ imageData: picture(n), number: n + 9 }));
   const kodak = { edgeMarkings: { ...applyEdgeMarkingStyle(E, 'kodakColor') }, windowHeight };
   const strip = composeFilmStrip(pictures, kodak);
-  // Frames eight perforations apart, 2 mm of film between pictures.
+  // Frames eight perforations apart, 1.7 mm of film between pictures (the
+  // custom border's strip keeps 2 mm); at a page's size (459 px pictures on
+  // A4) the gap comes out within a pixel of that.
   assert.equal(geometry.framePitch, 8 * geometry.pitch);
+  const a4 = filmStripGeometry(6, { windowHeight: 459 }), a4Legacy = filmStripGeometry(6, { windowHeight: 459, legacy: true });
+  assert.equal(a4.windowWidth, a4Legacy.windowWidth, 'the picture keeps its pixels');
+  assert.ok(Math.abs((a4.framePitch - a4.windowWidth) / a4.pxPerMm - 1.7) < 1 / a4.pxPerMm * 4, `1.7 mm between pictures (${((a4.framePitch - a4.windowWidth) / a4.pxPerMm).toFixed(2)})`);
+  assert.ok(Math.abs((a4Legacy.framePitch - a4Legacy.windowWidth) / a4Legacy.pxPerMm - 2) < 1 / a4Legacy.pxPerMm * 4);
   assert.equal(strip.windows.length, 6);
   for (let i = 1; i < 6; i++) assert.equal(strip.windows[i].x - strip.windows[i - 1].x, geometry.framePitch);
-  assert.ok(Math.abs((geometry.framePitch - geometry.windowWidth) / geometry.pxPerMm - 2) < 0.5, 'a 2 mm gap between frames (the pitch is a whole number of pixels)');
+
   assert.equal(strip.width, 6 * geometry.framePitch, 'the cuts fall half-way between frames');
   // Each window holds its picture's pixels unchanged.
   strip.windows.forEach((window, i) => {
@@ -650,7 +669,7 @@ assert.equal(
   assert.notEqual(fnv(composeFilmStrip(pictures, custom).data), fnv(composeFilmStrip(pictures.map((p, i) => (i === 2 ? { ...p, number: 50 } : p)), custom).data));
   // Pinned, and the same composed in slices.
   const pinnedStrips = {
-    kodakStrip: '2e39f3c4',
+    kodakStrip: '925ba90d',
     customStrip: '05e05db1',
     halfStrip: 'cf909192'
   };
@@ -678,7 +697,7 @@ assert.equal(
   assert.notEqual(fnv(composeFilmStrip(fomaPictures.map((p, i) => (i === 0 ? { ...p, number: 25 } : p)), foma).data), fnv(fomaStrip.data));
   const fomaOff = composeFilmStrip(fomaPictures, { ...foma, edgeMarkings: { ...foma.edgeMarkings, textEnabled: false } });
   assert.notEqual(fnv(fomaOff.data), fnv(fomaStrip.data), 'the strip from 24 carries the group after 27');
-  assert.equal(fnv(fomaStrip.data), '971113c5', 'fomapan strip pinned');
+  assert.equal(fnv(fomaStrip.data), '9a0e2699', 'fomapan strip pinned');
   const fomaHalf = composeFilmStrip([1, 2, 3, 4, 5].map((n) => ({ imageData: picture(n, halfGeometry.windowWidth, windowHeight), number: n + 47 })), { ...foma, halfFrame: true });
   assert.equal(fnv(fomaHalf.data), '79a361b8', 'fomapan half-frame strip pinned');
   // AgfaPhoto APX prints its name after odd numbers and its emulsion code
@@ -686,7 +705,7 @@ assert.equal(
   const apx = { edgeMarkings: { ...applyEdgeMarkingStyle(E, 'agfaApx') }, windowHeight };
   const apxStrip = composeFilmStrip(pictures, apx);
   assert.notEqual(fnv(composeFilmStrip(pictures.map((p) => ({ ...p, number: p.number + 1 })), apx).data), fnv(apxStrip.data), 'name and code change places with the numbers');
-  assert.equal(fnv(apxStrip.data), 'd0266361', 'APX strip pinned');
+  assert.equal(fnv(apxStrip.data), 'f82cb47e', 'APX strip pinned');
   // Ilford Delta's text edge repeats every three frames with the numbers:
   // along a strip each frame by its own number, so the line falls after
   // every number divisible by three.
@@ -695,14 +714,14 @@ assert.equal(
   assert.notEqual(fnv(composeFilmStrip(pictures.map((p) => ({ ...p, number: p.number + 1 })), delta).data), fnv(deltaStrip.data), 'the cycle moves with the numbers');
   const deltaRail = (strip) => fnv(strip.data.subarray(0, Math.round(geometry.pxPerMm * 2) * strip.width * 4));
   assert.equal(deltaRail(composeFilmStrip(pictures.map((p) => ({ ...p, number: p.number + 3 })), delta)), deltaRail(deltaStrip), 'three numbers on, the same text edge');
-  assert.equal(fnv(deltaStrip.data), '86b742d5', 'Delta strip pinned');
+  assert.equal(fnv(deltaStrip.data), 'a359b7e1', 'Delta strip pinned');
   // Agfa Vista 200 prints its code after even numbers and the roll length
   // after the numbers that leave 3 over 4: along a strip by each frame's number.
   const vista = { edgeMarkings: { ...applyEdgeMarkingStyle(E, 'agfaVista') }, windowHeight };
   const vistaStrip = composeFilmStrip(pictures, vista);
   assert.notEqual(deltaRail(composeFilmStrip(pictures.map((p) => ({ ...p, number: p.number + 2 })), vista)), deltaRail(vistaStrip), 'two numbers on, the roll length moves');
   assert.equal(deltaRail(composeFilmStrip(pictures.map((p) => ({ ...p, number: p.number + 4 })), vista)), deltaRail(vistaStrip), 'four numbers on, the same text edge');
-  assert.equal(fnv(vistaStrip.data), '31da07f0', 'Vista strip pinned');
+  assert.equal(fnv(vistaStrip.data), 'a461a4f3', 'Vista strip pinned');
   // Rollei RPX prints its emulsion code after the numbers that leave 8 over
   // 24: a strip of 7-12 carries it after 8, the same strip 24 numbers on again.
   const rpx = { edgeMarkings: { ...applyEdgeMarkingStyle(E, 'rolleiRpx') }, windowHeight };
@@ -711,7 +730,7 @@ assert.equal(
   assert.notEqual(deltaRail(composeFilmStrip(rpxPictures.map((p) => ({ ...p, number: p.number + 4 })), rpx)), deltaRail(rpxStrip), 'four numbers on, the code is elsewhere');
   assert.notEqual(deltaRail(composeFilmStrip(rpxPictures.map((p) => ({ ...p, number: p.number + 16 })), rpx)), deltaRail(rpxStrip), 'not after 24');
   assert.equal(deltaRail(composeFilmStrip(rpxPictures.map((p) => ({ ...p, number: p.number + 24 })), rpx)), deltaRail(rpxStrip), '24 numbers on, the same text edge');
-  assert.equal(fnv(rpxStrip.data), 'f8ee6713', 'RPX strip pinned');
+  assert.equal(fnv(rpxStrip.data), '2a6e328c', 'RPX strip pinned');
   // Harman's emulsion code after the numbers that leave 2 over three
   // (Kentmere, Phoenix, Ilford, Acros II): three numbers on, the same text edge.
   for (const id of ['kentmere', 'harmanPhoenix', 'ilford', 'fujiAcros']) {
@@ -720,8 +739,8 @@ assert.equal(
     assert.equal(deltaRail(composeFilmStrip(pictures.map((p) => ({ ...p, number: p.number + 3 })), film)), deltaRail(base), `${id}: three numbers on, the same text edge`);
     assert.notEqual(deltaRail(composeFilmStrip(pictures.map((p) => ({ ...p, number: p.number + 1 })), film)), deltaRail(base), `${id}: the code moves with the numbers`);
   }
-  assert.equal(fnv(composeFilmStrip(pictures, { edgeMarkings: { ...applyEdgeMarkingStyle(E, 'kentmere') }, windowHeight }).data), 'a4612487', 'Kentmere strip pinned');
-  assert.equal(fnv(composeFilmStrip(pictures, { edgeMarkings: { ...applyEdgeMarkingStyle(E, 'harmanPhoenix') }, windowHeight }).data), '8317f97e', 'Phoenix strip pinned');
+  assert.equal(fnv(composeFilmStrip(pictures, { edgeMarkings: { ...applyEdgeMarkingStyle(E, 'kentmere') }, windowHeight }).data), 'dba2c371', 'Kentmere strip pinned');
+  assert.equal(fnv(composeFilmStrip(pictures, { edgeMarkings: { ...applyEdgeMarkingStyle(E, 'harmanPhoenix') }, windowHeight }).data), '167a2597', 'Phoenix strip pinned');
   // Kodak Vision3's cycle is 64 perforations: along a strip it runs on
   // unbroken from the first picture's place on the film (its frame number,
   // eight perforations a frame), whatever the later pictures' numbers.
@@ -730,7 +749,7 @@ assert.equal(
   const visionStrip = composeFilmStrip(visionPictures, vision);
   assert.equal(fnv(composeFilmStrip(visionPictures.map((p, i) => (i === 4 ? { ...p, number: 2 } : p)), vision).data), fnv(visionStrip.data), 'the cycle follows the film, not the later numbers');
   assert.notEqual(fnv(composeFilmStrip(visionPictures.map((p, i) => (i === 0 ? { ...p, number: 31 } : p)), vision).data), fnv(visionStrip.data), 'the first picture places the cycle');
-  assert.equal(fnv(visionStrip.data), '2ae47e90', 'Vision3 strip pinned');
+  assert.equal(fnv(visionStrip.data), '3f8077b5', 'Vision3 strip pinned');
   // A short last strip; a portrait picture turned a quarter clockwise into
   // its window; a square one fitted inside, never stretched.
   assert.deepEqual(fitPictureInWindow(400, 600, 180, 120), { rotate: true, x: 0, y: 0, width: 180, height: 120 });
@@ -831,7 +850,9 @@ assert.equal(
   assert.equal(own.x - slots.find((slot) => slot.number === 17).x, 8 * km.pitch);
   const kodakFramed = composeSprocketFrame(main, { edgeMarkings: kodak, neighbourFrames: { previous: before, next: after } });
   // Where the markings fall: the same places as on a strip of the three
-  // frames numbered 17, 18 and 19 (the film base differs, the print does not).
+  // frames numbered 17, 18 and 19 drawn at the same scale (the film base
+  // differs, the print does not; a contact sheet's strip takes its pictures
+  // as 24.2 mm tall).
   const { composeFilmStrip } = await import('./sprocketFrame.js');
   const inkMask = (frame, blank, left, width) => {
     const mask = [];
@@ -843,7 +864,7 @@ assert.equal(
   };
   const unmarked = { ...kodak, textEnabled: false, frameNumberEnabled: false, dxEnabled: false };
   const single = inkMask(kodakFramed, composeSprocketFrame(main, { edgeMarkings: unmarked, neighbourFrames: { previous: before, next: after } }), 0, km.outputWidth);
-  const three = (edge) => composeFilmStrip([17, 18, 19].map((number, i) => ({ imageData: [before, main, after][i], number })), { edgeMarkings: edge, windowHeight: H });
+  const three = (edge) => composeFilmStrip([17, 18, 19].map((number, i) => ({ imageData: [before, main, after][i], number })), { edgeMarkings: edge, windowHeight: H, pictureHeightMm: 24 });
   const strip = three(kodak);
   const middle = strip.windows[1].x - km.sideMargin;
   const stripMask = inkMask(strip, three(unmarked), middle, km.outputWidth);
