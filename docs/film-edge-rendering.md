@@ -97,7 +97,7 @@ word; where the film's row is empty or cut, that scan cuts the edge).
 
 `sprocketEdge.style` is one of `auto`, `kodakColor`, `kodakBw`, `kodakSlide`,
 `ilford`, `ilfordDelta`, `kentmere`, `agfaApx`, `agfaVista`, `rolleiRpx`, `fomapan`, `fujiColor`, `fujifilmUs`, `fujiSlide`, `fujiAcros`, `kodakVision3`,
-`cineStill`, `plain`, `custom`. A setting without it (a project, photo snapshot, history
+`cineStill`, `harmanPhoenix`, `plain`, `custom`. A setting without it (a project, photo snapshot, history
 step or interrupted batch job saved before styles) and any unknown id are
 `custom`: the border drawn before, byte for byte (`sprocketFrame.test.mjs`
 pins it). A new session starts on `auto`. The layout, letters and marks come
@@ -198,8 +198,8 @@ Changed where the film differs by more than about 15 %:
 
 | Style | Marking | Film | Ours before | Ours after |
 |---|---|---|---|---|
-| fujiColor | stock code, "FUJI" | 0.13-0.16 (Pro 400H, C200, X-TRA 400) | 0.14 | 0.16 |
-| fujiColor | top "nA" | 0.26 (Pro 400H, C200) | 0.30 | 0.24 |
+| fujiColor | stock code, "FUJI" | 0.13-0.16, mean 0.15 (Pro 400H, C200, X-TRA 400) | 0.14 | 0.15 (fourth pass; the third drew 0.16) |
+| fujiColor | top "nA" | 0.26 (Pro 400H, C200) | 0.30 | 0.26 (fourth pass; the third drew 0.24) |
 | fujiColor | numbers | 0.37-0.47 | 0.36 | unchanged (within 15 % of the mean) |
 | agfaVista | "200N", codes | 0.17-0.22 (2015) | 0.15 | 0.19 |
 | agfaVista | DX-edge number | 0.48-0.58 (2015) | 0.37 | 0.48 |
@@ -213,9 +213,120 @@ Changed where the film differs by more than about 15 %:
 
 Not settled: stroke widths on the soft or cut scans (HP5 Plus, Kentmere,
 Acros II, Fomapan, Vision3, the bottom rebates of the Kodak and Delta scans,
-where the bars run into the numbers); Kodak's text sits about 0.15 mm closer
-to the film edge than its number on one Ultra Max frame (DSC_8798: text
-0.24-1.49 mm, number 0.41-1.57), not seen on a second roll, not changed.
+where the bars run into the numbers). The 0.15 mm by which Kodak's text seemed
+closer to the edge than its number on DSC_8798 was the measurement: the fourth
+pass rectified all three Ultra Max strips from their holes and found text and
+number in one band on each (see below).
+
+### Fourth pass: photographs that show both film edges (2026-11-29)
+
+A new set of 88 photographs (most of them strips on a light table, taken
+2011-2026) shows the physical film edge where earlier scans cut it. Each strip
+was rectified from its own perforations before measuring: the hole centres
+are fitted to the KS grid (pitch 4.75 mm, hole 1.98 x 2.80 mm, outer hole edge
+2.01 mm from the film edge, film 34.98 mm) with a polynomial along the film and
+a linear term across it, which takes out perspective, lens distortion and
+curl (residuals 0.01-0.2 mm, given per strip below); mirrored strips are
+flipped. Heights are from the edge seen in the picture, positions along the
+film in perforations from the frame number. Comparison images (film above,
+ours below, aligned on the hole before the number) are named
+`<style>_vs_<film>_<photographer><year>.png` with a `_rebates` crop; the
+rectified strips are in `.cache/edge-styles/rect/`. Screens from the running Studio
+(DSC_8800 with each touched style): `.cache/edge-styles/screens/<style>_DSC_8800_screen.png`.
+
+| Style | Quantity | Film (rolls) | Before | After |
+|---|---|---|---|---|
+| kentmere | wording | "KENTMERE PAN 400" (tinklewinkle69 2026, Tony Kemplen 2026), "K 400" (Meredith 2020, de Jong 2024, two 2025 rolls), "K 100" (three rolls 2024-2026), "KENTMERE PAN 200" (three rolls 2025-2026) | "K 400" only | four stocks; "KENTMERE PAN 400" is the default (the newest rolls) |
+| kentmere | "K nnn" letters | K 100 2025: K 1.08 mm, digits 1.10 at 1.34 mm, 1.32 mm after the K, cap 1.27 (0.58-1.85) | K-gap 0.7 mm, digit gap 0.44, cap 1.25 (0.66-1.91) | as measured |
+| kentmere | "KENTMERE PAN" letters | cap 1.47 (0.40-1.90; PAN 400 0.40-1.85), letters 1.17 mm at 1.37-1.38, 1.2 mm between words | none | cap 1.46, as measured |
+| kentmere | emulsion code | after 8, 11, 14, 17, 20, 26 (six rolls), not after 13, 24, 25: n mod 3 = 2, 3.4-3.6 perforations on | not drawn | drawn, "5598-11" (K 100), "3956-12" (PAN 200), "4552-11" (K 400) |
+| ilford | text | cap 1.45, 0.33-1.78 (HP5 Plus 2021) and 0.40-1.86 (FP4 Plus 2026), letters 1.0-1.17 mm at 1.38, 1.36 mm word gaps, "ILFORD HP5 PLUS" 19.17 mm, stems 0.14-0.21 | cap 1.25 (0.66-1.91), stroke 0.21 mm | 0.38-1.83, stroke 0.17 mm, 19.16 mm |
+| ilford | DX-edge number | 0.17-1.65 (2021), 0.12-1.74 (2026), stems about 0.3 | 0.20-1.91, 0.38 mm | 0.15-1.71, 0.30 mm |
+| ilford | emulsion code | after 35 (2021), 26 (2026); none after 36 (2021), 6 and 7 (FP4 2026) | every frame | n mod 3 = 2 |
+| fujiAcros | text | 0.47-1.75 (Rizla5468 2026), 0.55-1.85 (zonder696 2026) | 0.66-1.91 | 0.51-1.80 |
+| fujiAcros | number / "nA" | 0.04-1.75 on both / about 0.45-1.4 | 0.20-1.91 / 0.68-1.68 | 0.04-1.75 / 0.45-1.40 |
+| fujiAcros | emulsion code | after 8 (2022), 35 (2026), 00 (2026, "…-12") | after n mod 24 = 8 (RPX's rule; 35 contradicts it) | n mod 3 = 2 |
+| agfaVista | "400N" | "400N" every frame, roll code after n mod 4 = 2 ("H70" 2017 on 2, 6, 10; "H74" 2022 on 6), "CH25" after 0, 4, 8, 12, the roll length after 3, 7, 11 (rpavich 2017, a whole roll; Mark Cassino 2022) | not drawn | a stock of the style |
+| harmanPhoenix | new style | Phoenix 200: Valentín Sama 2025, TankCoffee 2026; Phoenix II: Sama 2025, Ray Duffill 2026 | not drawn | drawn (below) |
+| harman sets | digit 1 | stem at the middle, a short flag down to 0.3 of the height, a foot (K 100 2025, Delta 400 2015, "-11" 2017) | flag to 0.42, stem at 0.55 | as on the film |
+| fujiColor | "FUJI", stock code / top "nA" strokes | 0.13-0.16 (mean 0.15) / 0.26 mm | 0.16 / 0.24 | 0.15 / 0.26 |
+
+Harman's emulsion code is now one rule on every film it prints that was seen
+with frame numbers: after the numbers that leave 2 over three, about 3.5
+perforations on. It is what Delta does (its "ILFORD" and code two numbers
+after the line) and holds on Kentmere, Phoenix, Ilford Plus and Acros II.
+Rollei RPX keeps its own rule (after 8 and 32, but not after 20 on one 2015
+roll, which n mod 3 = 2 would draw), AgfaPhoto APX its parity rule, CineStill
+its code on every frame: none of the three was re-checked here.
+
+Checked and not changed:
+
+- Kodak's text band (A3). On the three Ultra Max strips rectified at 40 px/mm
+  (residual 0.004 mm) text and number share one band: DSC_8800 text
+  0.39-1.59, number 0.39-1.56; DSC_8798 0.46-1.66 and 0.46-1.61; DSC_8806
+  0.41-1.61 and 0.41-1.59 mm (drawn 0.42-1.58 for both). The earlier 0.15 mm
+  on DSC_8798 came from measuring on the unrectified frame. Portra 160 (Sara
+  Joelsson 2015) and Gold 200 (Johan 2021) cut the film's top edge, so their
+  heights are not measured; their wordings sit 1.83 and 1.88 perforations
+  after the number (drawn 1.78). Both now appear on the Kodak character sheet
+  (`glyphs_grotesk_kodak_x6.png`; P, R, T, B and "-7" were missing). On the
+  Portra roll "KODAK PORTRA 160" looks 5-10 % shorter than drawn; one roll,
+  with the top of the letters cut: not changed.
+- Fujifilm's round digits at preview size: 2, 6, 9 and 0 read as such next
+  to the film at about 25 px cap (`glyphs_grid_round_digits_preview_size_x2.png`);
+  a test checks them at 13, 22 and 40 px (6 open at the upper right where 8
+  is closed, 9 open at the lower left, 2 open on the left, 0 open).
+- Delta 100's DX: 109-15 again on a 2022 roll (Revolutionary-Pen852; frames
+  18A to 21A decode in sequence), the third roll. Delta 3200's 108-10 still
+  rests on one roll: the 2024 strips beside a ruler are about 7 px/mm, too
+  small for 0.42 mm modules, and the 2012 and 2020 photographs were not
+  decoded.
+- Phoenix 200 decodes 105-1 on both rolls (frames 3, 3A and 4).
+
+Where the rolls disagree, and what is drawn:
+
+- Kentmere's "KENTMERE PAN" name is set by the holes (it starts at a hole's
+  left edge on all three rolls) but not by the numbers: 1.60 (PAN 200 2025),
+  1.29-1.43 and once 0.6 (PAN 400, Kemplen 2026) and 4.1 (PAN 400,
+  tinklewinkle69 2026) perforations before the next number. Drawn at 1.38,
+  K 400's place. Which of the two Kentmere 400 prints is current is settled
+  only by date: the two newest rolls (2026) print "KENTMERE PAN 400", 2025
+  rolls and a 2026 lith print still "K 400".
+- Vista 400's "CH25" and its stripes rest on the 2017 roll (Cassino's frames
+  show no number that leaves 0 over 4, and its exposure covers the rebate):
+  Superia X-TRA 400's stripes are drawn, the red band from the hole before
+  the number. The DX number is the database's (628 = 39-4, shared with
+  Superia 400): neither roll's bars could be read (the 2017 contact print is
+  14 px/mm).
+- Acros II heights come from two 2026 photographs of low contrast (one a
+  photograph of a screen); the values agree within 0.1 mm, finer than that
+  is not claimed.
+
+Still out after this pass, and what each lacks:
+
+- Lomography Color Negative: the 2013 (100-2), 2014 (400-3) and 2025 (100-2
+  on a roll labelled 400) photographs still disagree; needs rolls whose stock
+  the rebate itself confirms.
+- Kodak Elite Chrome EB-3 and EBX: one photographer each again (aprilpo 2012,
+  tomhusa 2021); ED-3: none.
+- RPX 25 (Howard Sandler 2026, "ROLLEI RPX 25" and "4 9 8" set wide, a blue
+  contact print): one roll. The 2011 "RPX 400 GERMANY" print (Francesco
+  Moscato) is older than every "ROLLEI RPX 400" roll drawn (2015-2023) and is
+  recorded as superseded.
+- One photograph each, so not drawn: Astia ("FUJI RA", 2011), Velvia 50
+  (2026), Velvia 100 ("FUJI RVP100", 2026), Centuria (2018, the name outside
+  the picture), ProImage 100 ("KODAK PRO 100", 2025), Kodak P3200 (2024, a
+  fragment), Adox CHS, Color Mission, HR-50 and Silvermax, ORWO N74 and
+  Wolfen NC500, Ferrania P30 (2017, the early Alpha), Shanghai GP3 (2023),
+  Lucky Color (2026), CineStill 50D (one roll with Kodak's 5203 KeyKode, the
+  Vision3 print), Fomapan 200 (2026, no name in the picture), SFX 200 (2010).
+- Two rolls, read but not measured this pass (the next candidates): Pan F
+  Plus (2009, 2024), XP2 Super (2009, 2026), Ortho Plus (two 2026 rolls),
+  Bergger Pancro 400 (2022, 2024, "BERGGER Pancro400"), CineStill BwXX (2025,
+  2026, a "KE 30" cine sequence). Kodak Ektar (Jankymeister 2024, two rolls
+  compared) agrees with what is drawn; Gold 200 reads "GB 200-7" on Johan's
+  2021 roll (checked; the collection's report lists two more rolls). The 1992 Gold prints
+  ("GOLD 200-2"/"KODAK 5096", "KODAK 200-4") are older prints, not drawn.
 
 ### What each style rests on
 
@@ -286,9 +397,12 @@ contact sheet of 2004 (Kyppi archive, V.-P. Suhonen) shows the same DX code and 
   mm from the edge; the half-frame DX code from +4.94 to +7.75. The bars
   reach from the edge to the perforations and stand apart (thin bars).
   Square, stepped capitals (drawn with the `grid` set). Print white.
-- Approximate: both modern scans cut the film edge off, so cap heights and
-  the lower ends of numbers, wedge and bars are inferred (text cap 1.25 mm
-  from its length; number cap about 1.45 mm); the wedge's height; the DX
+- Heights and letters (fourth pass, HP5 Plus 2021 and FP4 Plus 2026, both
+  film edges shown): text 0.38-1.83 mm, letters 1.0-1.17 mm at 1.38, numbers
+  0.15-1.71; the emulsion code after the numbers that leave 2 over three (see
+  the fourth pass). Comparisons `ilford_vs_HP5Plus_carameiised2021.png`,
+  `ilford_FP4_vs_FP4Plus_lrochfort2026.png`.
+- Approximate: the wedge's height and the code's band; the DX
   number drawn is HP5 Plus's database code (109-9), not read off the bars;
   the letters are the chamfered `grid` set, the film's are stepped.
 - The earlier look of this style (heavy round letters, no DX code, from a
@@ -359,24 +473,39 @@ HP5 Plus prints in 2021 and 2026 (number phase, wedge, "nA", the emulsion code
   `ilfordDelta_vs_Delta3200_SeanDawson2011.png`, `ilfordDelta_vs_Delta100_BrianMurphy2010.png`
   (each with a `_rebates` crop that stacks the two rebates).
 
-**Kentmere 400 (`kentmere`)**
+**Kentmere (`kentmere`)** — Kentmere 100, 200 and 400
 
-- References (Flickr, kept locally): [50147214998](https://www.flickr.com/photos/mawphotography/50147214998/)
-  (Meredith, 2020) and [54516734427](https://www.flickr.com/photos/184561795@N02/54516734427/)
-  (Jan de Jong, 2024); the collection's 52139196485 (2022) is likely the
-  same photographer as the first.
+- References: K 400: Flickr [50147214998](https://www.flickr.com/photos/mawphotography/50147214998/)
+  (Meredith, 2020), [54516734427](https://www.flickr.com/photos/184561795@N02/54516734427/)
+  (Jan de Jong, 2024), two 2025 Reddit rolls (Suspicious_Jury4452,
+  CromulentEmbiggensJG), lith prints of 2026 (Flickr 55548663777, 55665388926);
+  KENTMERE PAN 400: Reddit tinklewinkle69 (2026) and Flickr
+  [55671590191](https://www.flickr.com/photo.gne?id=55671590191) (Tony Kemplen,
+  2026); K 100: Reddit ephemeral88 (2024), Bravob2 (2025), JonSoup (2026);
+  KENTMERE PAN 200: Flickr 54654134262 (David M Jones, 2025), 55206260686
+  (Matt Howard, 2026), Reddit florian-sdr (2025, the sharpest, 76 px/mm).
 - Measured: Ilford's current layout, as Harman prints it for its own
-  brands: the number on the DX edge only, 0.40 and 0.36 of a pitch past a
-  hole (Ilford 0.41); a wedge at +3.83 and "nA" at +4.21 on both rolls
-  (Ilford 3.83 and 4.21); "K 400" on the other edge every frame at −1.31 and
-  −1.39 (Ilford's text −1.27), 6.5 mm long; no DX code. Print white.
-- Approximate: band heights and letter sizes are Ilford's (both scans cut
-  the edges); the wedge is drawn with a needle as on AgfaPhoto APX, the
-  film's is stepped. Left out: the emulsion code ("4552-11" after 17 on one
-  roll, "5601…" after 26 on the other, nothing after 25): its rhythm was not
-  seen. Kentmere 100 and 200 were not seen and are not mapped; the older
-  "KENTMERE PAN 400" print is not drawn. Comparisons:
-  `kentmere_vs_K400_dejong2024.png`, `kentmere_vs_K400_Meredith2020.png`.
+  brands: the number on the DX edge only, 0.36-0.40 of a pitch past a hole
+  (0.61 on the PAN 200 roll); a wedge at +3.83 and "nA" at +4.21; no DX code.
+  The name every frame on the other edge in one of two prints: "K 400" / "K
+  100", cap 1.27 mm (0.58-1.85), letters 1.08 mm, digits 1.10 at a 1.34 mm
+  pitch and 1.32 mm between the K and the speed, 1.35 perforations before the
+  number; or "KENTMERE PAN 400" / "KENTMERE PAN 200" in bigger letters, cap
+  1.47 (0.40-1.90), letters 1.17 mm at 1.37-1.38, 1.2 mm between words, about
+  20.5-21 mm long, starting at a hole's left edge. The emulsion code ("5598-11",
+  "3956-12", "4552-11"; 0.57-1.63 mm, "-11" smaller) 3.4-3.6 perforations
+  after the numbers that leave 2 over three. Print white.
+- Drawn: "KENTMERE PAN 400" by default and for films named Kentmere 400 or
+  Pan 400 (the newest rolls print it), "K 400" as a stock, "K 100" for
+  Kentmere 100, "KENTMERE PAN 200" for Kentmere 200. Each print has its own
+  text element (`onlyStocks` / `exceptStocks`).
+- Approximate: the KENTMERE PAN name's place to the numbers differs between
+  rolls (1.3-1.6 perforations before the number on two, 4.1 on a third); it
+  is drawn at K 400's place. No "KENTMERE PAN 100" print was seen. The
+  stepped (dot-matrix) diagonals of the film's letters are drawn smooth.
+  Comparisons: `kentmere_vs_K400_dejong2024.png`, `kentmere_vs_K400_Meredith2020.png`,
+  `kentmere_vs_K100_bravob2_2025.png`, `kentmere_vs_Pan200_florian2025.png`,
+  `kentmere_vs_Pan400_tinklewinkle2026.png`.
 
 **Kodak black and white (`kodakBw`)** — Tri-X, T-Max
 
@@ -533,13 +662,14 @@ HP5 Plus prints in 2021 and 2026 (number phase, wedge, "nA", the emulsion code
 - Emulsion code (2026-11-29): "4486-12" 3.0 perforations before the name and
   just after 8 on a 2022 roll (Zheng, Flickr 51973902654 and 51974179820), and
   "4030-11" in the same place on a 2023 roll (Tony Webster, 53164905623, the
-  number not in the picture), as Rollei RPX prints its own. Drawn with RPX's
-  rhythm (after the numbers that leave 8 over 24) and the 2023 code; the
-  rhythm itself is not confirmed on Acros II.
-- Approximate: none of the 16 Acros II frames found (four rolls, 2022–2025)
-  shows either film edge: every scan cuts through or just outside the text, so
-  the heights of the text, numbers, wedge and "nA" are not measured (drawn as
-  Harman's printer prints them on Delta and RPX, where the edge shows); the
+  number not in the picture), as Rollei RPX prints its own. Since the fourth
+  pass drawn after the numbers that leave 2 over three (after 35 on Rizla5468's
+  2026 roll, "5836-11", and after 00 on zonder696's, "…-12", as well as after
+  8), with the 2023 code.
+- Heights (fourth pass): two 2026 rolls on Reddit (Rizla5468, zonder696)
+  show both film edges: the name 0.47-1.75 and 0.55-1.85 mm, the numbers
+  0.04-1.75, "nA" about 0.45-1.4 (low-contrast photographs, within 0.1 mm).
+- Approximate: on the four earlier rolls (2022–2025) the
   numbers are faint on the 2024 scan and not legible on the others. The older
   Neopan 100 Acros (to 2018) is not mapped.
   Comparisons: `fujiAcros_vs_AcrosII_TonyWebster2023.png`,
@@ -651,8 +781,11 @@ HP5 Plus prints in 2021 and 2026 (number phase, wedge, "nA", the emulsion code
   lines' phase is the 2015 roll's (the 2019 roll shows a green run 3.5
   perforations long on one frame only, not enough to place it); letters are
   the `grid` set.
-- Left out: Vista plus 400 (one roll seen, Flickr 9648652404, 2013, "400N"
-  with stripes: one image), Vista 100 and 800, and the earlier Agfa prints
+- Vista plus 400 ("400N", fourth pass): rpavich 2017 (Flickr 32883738873,
+  a whole 24-exposure roll contact-printed) and Mark Cassino 2022 (Flickr
+  52367718174): the same cycle with "H70" / "H74", "CH25" and "24";
+  `agfaVista_400N_vs_Vista400_rpavich2017.png`.
+- Left out: Vista 100 and 800, and the earlier Agfa prints
   ("AGFA VISTA 400-C", green triangles between the holes, 2010–2014; "N A 0 3
   4 4" with red crosses, Flickr 4746476621). Comparisons:
   `agfaVista_vs_Vista200_TonyKemplen2015.png`, `agfaVista_vs_Vista200_UllaM2021.png`.
@@ -783,6 +916,38 @@ negative respooled for still cameras)
   is drawn. The code is drawn for 800T only; 400D's and 50D's were not
   readable. CineStill BWXX is not mapped (not seen).
 
+**Harman Phoenix (`harmanPhoenix`)** — Phoenix 200 (2023) and Phoenix II 200 (2025)
+
+- References: Phoenix 200: [Valentín Sama](https://valentinsama.blogspot.com/2025/08/harman-phoenix-ii-ciertos-avances.html)
+  (2025, the top strip of his comparison) and Reddit TankCoffee (2026);
+  Phoenix II: Sama's middle strip (2025) and Ray Duffill (Flickr
+  [55025927357](https://www.flickr.com/photos/hedonblog/55025927357/),
+  55027003863, 55026822436, 2026). Kept locally.
+- Measured (Sama's strips rectified at 25 px/mm, residual 0.02 mm; TankCoffee
+  0.06 mm): the DX edge is Harman's: the number 0.55-0.59 of a pitch past a
+  hole (both stocks, both rolls), 0.15-1.65 mm, digits 1.40 mm wide; a DX code
+  from +0.75 (module 0.43 mm, two rows of about 1 mm from the edge to the
+  holes), the wedge at +3.73-3.75, "nA" at +4.12-4.13 (0.46-1.50 mm), the
+  half-frame code from +4.76. The other edge: "HARMAN PHOENIX 200" every frame,
+  2.44 perforations before the number on both Phoenix 200 rolls ("HARMAN
+  PHOENIX II 200" 2.80 before on Sama's strip and 2.64 on Duffill's, drawn
+  2.72: both names centred on the number), cap 1.45
+  (0.36-1.82), letters 1.08 mm at a 1.37 mm pitch, 1.36 mm between words, the I
+  with serifs and Phoenix II's "II" as two of them; the emulsion code
+  ("5673-11", "4216-12", bold digits, the suffix smaller) 3.45-3.47 after 2
+  and 8 on Sama's strips, after 14 and 20 on Duffill's, not after 3 and 4 on
+  TankCoffee's: n mod 3 = 2. DX decoded: Phoenix 200 105-1 (frames 3, 3A, 4,
+  both rolls), Phoenix II 105-3 (frame 9, one roll). The print is blue on the
+  negative and pale yellow in a positive (Duffill: 254, 252, 175).
+- Approximate: Phoenix II's DX number rests on Sama's strip (Duffill's
+  scans cut the bars; they agree on the name, its place, the code "4116-11"
+  3.6 perforations after 20 and the rhythm); the film's
+  wedge is drawn as Harman's stepped one; the "-11" on Phoenix 200 is
+  underlined on the film, not drawn. Comparisons:
+  `harmanPhoenix_vs_Phoenix200_ValentinSama2025.png`,
+  `harmanPhoenix_vs_Phoenix200_TankCoffee2026.png`,
+  `harmanPhoenix_vs_PhoenixII_ValentinSama2025.png`.
+
 **Unbranded (`plain`)**: Kodak's numbering (numbers, arrows, measured as
 above) without text or DX code, for re-spooled and rebranded rolls.
 
@@ -793,16 +958,8 @@ was gathered on 2026-11-28; from it Ilford current production, Kodak B&W,
 Kodak E100 and the Kodak colour negative wordings were measured. Still not
 drawn:
 
-- Agfa Vista plus 400 and the earlier Vista prints: see Agfa Vista 200 above.
-- Kentmere 200 (sold since 2024): two rolls (Flickr 54654134262, David M
-  Jones, 2025; 55206260686, Matt Howard, 2026) read "KENTMERE PAN 200" every
-  frame, starting just past a hole's left edge as Kentmere 400's "K 400" does,
-  and the 2025 roll shows Kentmere 400's wedge and "nA" places; but the text
-  is 4.43 perforations long on one and 3.65 on the other, so the two are not
-  the same print (or one scan misleads), and the 2026 roll's numbers are not
-  legible. Not drawn; comparisons `leftout_kentmere200_vs_*.png`.
-- Kentmere 100: the scans found (Flickr 53823248777, 2024; 54421037829 and
-  54936143077, 2025) are cropped through the perforations.
+- The earlier Vista prints and Vista 100 / 800: see Agfa Vista 200 above.
+- Kentmere 100 and 200: drawn since the fourth pass (see Kentmere).
 - Kodak Elite Chrome Extra Color ("KODAK EBX") and Elite Chrome 200
   ("KODAK ED-3"): two images each now (EBX: Flickr 51773958401 and
   51648845970; ED-3: 2121131989 and 2286456008), but each pair is one
@@ -813,9 +970,7 @@ drawn:
   54653426700, 54574027321, 54701015860, Fulvio Casiraghi) read "100-2"
   after each number, a Kodak-like line; a 2019 roll (48835939438) reads
   "400N" with stripes, Agfa Vista 400's print. Not drawn.
-- Harman Phoenix II: one roll seen ("HARMAN PHOENIX II 200" with "4116-11", a DX code and wedges on the other edge,
-  yellow print; Flickr 55025927357, 55026822436, 55027003863, Ray Duffill,
-  2026); Phoenix 200 (2023): no rebate seen. Not drawn until a second roll.
+- Harman Phoenix 200 and II: drawn since the fourth pass (see Harman Phoenix).
 
 ### Adding a style
 
