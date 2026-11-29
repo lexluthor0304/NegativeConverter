@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
   EDGE_MARKING_STYLES, EDGE_STYLE_IDS, EDGE_STYLE_MENU, EDGE_STYLE_LABEL_KEYS, LEFT_OUT_BRANDS,
-  applyEdgeMarkingStyle, edgeMarkingStyle, edgeStyleDx, edgeStyleForFilmName, edgeTextForFilmName, edgeTextForFrame,
+  applyEdgeMarkingStyle, edgeMarkingStyle, edgeStyleDx, edgeStyleCode, edgeStyleAnchor, edgeStyleForFilmName, edgeTextForFilmName, edgeTextForFrame,
   normalizeEdgeStyleId, resolveAutoEdgeStyle
 } from './edgeMarkingStyles.js';
 import { EDGE_GLYPH_SETS, hasEdgeGlyphs, rasterizeEdgeGlyph, edgeGlyphText } from './edgeGlyphs.js';
@@ -143,6 +143,20 @@ assert.equal(edgeTextForFilmName('Kodak ULTRA MAX 400 Film GC400'), 'KODAK GC 40
 assert.equal(edgeTextForFilmName('Kodak EKTAR 100'), 'KODAK EKTAR 100');
 assert.equal(edgeTextForFilmName('FUJICHROME PROVIA 100F RDP III Professional RDPIII'), 'FUJI RDPIII');
 assert.equal(edgeTextForFilmName('Ilford HP5 PLUS 400 HP5+ (white box)'), 'ILFORD HP5 PLUS');
+// Pan F Plus, XP2 Super and Ortho Plus: Ilford's layout with their own prints.
+{
+  const ilfordStyle = edgeMarkingStyle('ilford');
+  assert.equal(edgeTextForFilmName('Ilford Pan F Plus 50'), 'ILFORD PAN F PLUS');
+  assert.equal(edgeTextForFilmName('Ilford XP2 Super 400'), 'ILFORD XP2 SUPER');
+  assert.equal(edgeTextForFilmName('Ilford Ortho Plus 80'), 'ILFORD ORTHO PLUS');
+  assert.equal(edgeStyleForFilmName('Ilford Ortho Plus 80'), 'ilford');
+  assert.deepEqual(edgeStyleDx(ilfordStyle, 'ILFORD PAN F PLUS'), [109, 13]);
+  assert.deepEqual(edgeStyleDx(ilfordStyle, 'ILFORD XP2 SUPER'), [110, 4]);
+  assert.equal(edgeStyleCode(ilfordStyle, 'ILFORD PAN F PLUS'), '3879-11');
+  assert.equal(edgeStyleCode(ilfordStyle, 'ILFORD ORTHO PLUS'), '4034-12');
+  assert.ok(ilfordStyle.elements.filter((e) => e.kind === 'dx').every((e) => e.exceptStocks.includes('ILFORD ORTHO PLUS')));
+  assert.equal(edgeTextForFilmName('Kentmere Pan 400 Film'), 'K 400', 'a Kentmere name is not Pan F');
+}
 // Agfa Vista 200's and 400's last print (coated by Fujifilm): its own style,
 // "200N" / "400N", each stock with its own codes and stripes.
 assert.equal(edgeStyleForFilmName('Agfa Vista plus 200'), 'agfaVista');
@@ -152,7 +166,12 @@ assert.equal(edgeTextForFilmName('AgfaPhoto Vista Plus 400'), '400N');
 {
   const vista = edgeMarkingStyle('agfaVista');
   assert.deepEqual(edgeStyleDx(vista, '400N'), [39, 4]);
-  assert.equal(vista.codes['400N'], 'H74');
+  assert.equal(edgeStyleCode(vista, '400N'), 'H74');
+  // One roll code per roll: the newest without a seed, the seed's choice otherwise.
+  assert.equal(edgeStyleCode(vista, '200N'), 'C80');
+  assert.equal(edgeStyleCode(vista, '200N', 'b'), 'C63');
+  assert.equal(edgeStyleCode(vista, '200N', 'b'), edgeStyleCode(vista, '200n ', 'b'));
+  assert.equal(edgeStyleCode(vista, 'NONE', 'b'), '');
   const label = (value) => vista.elements.find((e) => e.value === value);
   assert.deepEqual([label('CA24').onlyStocks, label('CH25').onlyStocks], [['200N'], ['400N']]);
   // Superia X-TRA 400's stripes: a continuous green line, a red band on four perforations of eight.
@@ -168,7 +187,18 @@ assert.equal(edgeTextForFilmName('AgfaPhoto Vista Plus 400'), '400N');
 // Rollei RPX: Harman's layout with its own wording and a serifed I.
 assert.equal(edgeStyleForFilmName('Rollei RPX 400'), 'rolleiRpx');
 assert.equal(edgeTextForFilmName('Rollei RPX 100'), 'ROLLEI RPX 100');
-assert.equal(edgeStyleForFilmName('Rollei RPX 25'), null, 'RPX 25 not seen');
+// Rollei's films not made by Harman: their own style, the name and code on cycles of their own.
+assert.equal(edgeStyleForFilmName('Rollei RPX 25'), 'rolleiRetro');
+assert.equal(edgeTextForFilmName('Rollei RPX 25'), 'ROLLEI RPX 25');
+assert.equal(edgeStyleForFilmName('Rollei Retro 400S'), 'rolleiRetro');
+assert.equal(edgeTextForFilmName('Rollei Superpan 200'), 'ROLLEI SUPERPAN 200');
+assert.equal(edgeStyleForFilmName('Rollei Retro 80S'), null, 'Retro 80S prints the older layout, not drawn');
+{
+  const retro = edgeMarkingStyle('rolleiRetro');
+  assert.deepEqual(retro.elements.filter((e) => e.cyclePerf).map((e) => [e.kind, e.cyclePerf]), [['code', 28], ['text', 14]]);
+  assert.equal(edgeStyleCode(retro, 'ROLLEI RETRO 400S'), '8054');
+  assert.ok(hasEdgeGlyphs('grotesk', 'ROLLEI SUPERPAN 200 5021'));
+}
 assert.ok(hasEdgeGlyphs('harmanSerif', 'ROLLEI RPX 400 3205-11'));
 // Fujifilm Acros II: Harman's layout, "FUJI 100 ACROS Ⅱ" with a roman two.
 assert.equal(edgeStyleForFilmName('Fujifilm Neopan 100 Acros II'), 'fujiAcros');
@@ -308,6 +338,44 @@ for (const capPx of [13, 22, 40]) {
   assert.ok(column('2', 0.12, 0.45, 0.62).min < 0.2, `grid 2 open on the left at ${capPx} px`);
   assert.ok(column('0', 0.5, 0.35, 0.65).max < 0.2 && column('8', 0.5, 0.45, 0.55).min > 0.8, `grid 0 open in the middle, 8 barred, at ${capPx} px`);
 }
+// Fujichrome's angular digits (Velvia 50 2011, Velvia 100 2015) at the
+// number weight: the same openings as Fujicolor's round ones.
+for (const capPx of [13, 22, 40]) {
+  const column = (char, fx, from, to) => {
+    const g = rasterizeEdgeGlyph('gridChrome', char, { capPx, stroke: 0.24, widthScale: 1.05 });
+    const x = g.originX + Math.round(g.advance * fx);
+    let min = 1, max = 0;
+    for (let y = Math.round(capPx * from); y <= Math.round(capPx * to); y++) { const v = g.mask[(g.originY + y) * g.width + x]; min = Math.min(min, v); max = Math.max(max, v); }
+    return { min, max };
+  };
+  assert.ok(column('6', 0.88, 0.2, 0.36).min < 0.2 && column('8', 0.88, 0.2, 0.36).min > 0.8, `gridChrome 6 open at the upper right, 8 closed, at ${capPx} px`);
+  assert.ok(column('9', 0.12, 0.64, 0.8).min < 0.2, `gridChrome 9 open at the lower left at ${capPx} px`);
+  assert.ok(column('2', 0.12, 0.45, 0.62).min < 0.2, `gridChrome 2 open on the left at ${capPx} px`);
+  assert.ok(column('6', 0.5, 0.55, 0.75).min < 0.2 && column('9', 0.5, 0.25, 0.45).min < 0.2, `gridChrome 6 and 9 bowls open at ${capPx} px`);
+}
+assert.equal(edgeStyleForFilmName('Bergger Pancro 400'), 'bergger');
+assert.equal(edgeTextForFilmName('Bergger Pancro 400'), 'BERGGER Pancro400');
+assert.equal(edgeStyleCode(edgeMarkingStyle('bergger'), 'BERGGER Pancro400'), '4013-12');
+// Bergger's lower case: as wide as the capitals, an x-height of 0.70 of the cap.
+for (const char of 'ancro') {
+  const g = rasterizeEdgeGlyph('grotesk', char, { capPx: 40, stroke: 0.17, widthScale: 0.88 });
+  let top = g.height;
+  for (let y = 0; y < g.height && top === g.height; y++) for (let x = 0; x < g.width; x++) if (g.mask[y * g.width + x] > 0.5) { top = y; break; }
+  assert.ok(Math.abs(top - g.originY - 12) <= 1.5, `grotesk ${char}: x-height 0.70 of the cap (top at ${top - g.originY} px of 40)`);
+}
+assert.equal(edgeTextForFilmName('Kodak Pro Image 100'), 'KODAK PRO 100');
+assert.equal(edgeStyleForFilmName('Kodak Pro Image 100'), 'kodakColor');
+assert.equal(edgeTextForFilmName('Kodak T-Max P3200'), 'KODAK P3200TMZ');
+assert.equal(edgeStyleForFilmName('Kodak T-Max P3200'), 'kodakBw');
+assert.equal(edgeTextForFilmName('Kodak Elite Chrome Extra Color 100'), 'KODAK EBX');
+assert.equal(edgeTextForFilmName('Kodak Elite Chrome 200'), 'KODAK ED-3');
+assert.equal(edgeTextForFilmName('Kodak Elite Chrome 100'), 'KODAK EB-3');
+assert.equal(edgeStyleForFilmName('Kodak Elite Chrome Extra Color 100'), 'kodakSlide');
+assert.equal(edgeTextForFilmName('Fujichrome Velvia 50'), 'FUJI RVP50');
+assert.equal(edgeTextForFilmName('Fujichrome Velvia 100 Professional'), 'FUJI RVP100');
+assert.notEqual(edgeTextForFilmName('Fujichrome Velvia 100F'), 'FUJI RVP100', 'Velvia 100F is another film');
+assert.equal(edgeStyleAnchor(edgeMarkingStyle('fujiSlide'), 'FUJI RVP50'), 0.1);
+assert.equal(edgeStyleAnchor(edgeMarkingStyle('fujiSlide'), 'FUJI RDPIII'), 0.65);
 // Harman's number 3 at the number weight (Phoenix 200 2025): arms to about
 // a fifth of the height, so both counters are open on the left; the middle
 // bar starts well in from the left. Its U has a flat bottom (HP5 Plus 2021
@@ -460,4 +528,11 @@ for (const [set, glyphs] of Object.entries(EDGE_GLYPH_SETS)) {
   assert.equal(hasEdgeGlyphs(set, '中文'), false, 'CJK falls back to the pixel font');
 }
 
+{
+  // Kodak colour negative: Ektar 100's own DX number (decoded on film), ColorPlus's and Pro Image's from the database.
+  const kodak = edgeMarkingStyle('kodakColor');
+  assert.deepEqual(['KODAK EKTAR 100', 'KODAK 200-8', 'KODAK PRO 100', 'KODAK GC 400'].map((t) => edgeStyleDx(kodak, t)), [[95, 11], [79, 7], [78, 9], [95, 7]]);
+  assert.equal(edgeStyleForFilmName('Kodak Professional T-Max P3200'), 'kodakBw');
+  assert.equal(edgeStyleForFilmName('Kodak P3200 TMZ'), 'kodakBw');
+}
 console.log('edgeMarkingStyles.test.mjs passed');

@@ -101,6 +101,14 @@ const GROTESK = {
   7: [0.7, (w, t) => [line(t, t, w - t, t), line(w - t, t, w * 0.36, 1 - t)]],
   8: [0.72, (w, t) => [arc(w / 2, 0.27, w / 2 - t - 0.03, 0.27 - t / 2, 0, 360), arc(w / 2, 0.735, w / 2 - t, 0.265 - t / 2, 0, 360)]],
   9: [0.72, (w, t) => [arc(w / 2, 0.34, w / 2 - t, 0.34 - t, 0, 360), arc(w / 2, 0.48, w / 2 - t, 0.52 - t, 0, 138)]],
+  // Lower case, for a film that prints its name in mixed case (Bergger's
+  // "Pancro400", 2017 and 2024): a typewriter-like sans, x-height 0.70 of the
+  // cap, letters as wide as the capitals; a two-storey a, an r with a foot.
+  a: [0.86, (w, t) => [arc(w / 2, 0.52, w / 2 - t, 0.22 - t, 200, 360), line(w - t, 0.52, w - t, 1 - t), arc(w * 0.48, 0.775, w * 0.48 - t, 0.225 - t, 0, 360)]],
+  c: [0.86, (w, t) => [arc(w / 2, 0.65, w / 2 - t, 0.35 - t, 40, 320)]],
+  n: [0.86, (w, t) => [line(t, 0.3 + t, t, 1 - t), arc(w / 2, 0.56, w / 2 - t, 0.26 - t, 180, 360), line(w - t, 0.56, w - t, 1 - t)]],
+  o: [0.86, (w, t) => [arc(w / 2, 0.65, w / 2 - t, 0.35 - t, 0, 360)]],
+  r: [0.86, (w, t) => { const x = w * 0.36; return [line(x, 0.3 + t, x, 1 - t), arc(w * 0.68, 0.58, w * 0.32 - t / 2, 0.28 - t, 180, 320), line(t, 1 - t, w * 0.72, 1 - t)]; }],
   '-': [0.5, (w, t) => [line(t, 0.56, w - t, 0.56)]],
   '.': [0.3, (w, t) => [line(w / 2, 1 - t, w / 2, 1 - t)]],
   '/': [0.56, (w, t) => [line(t, 1 - t, w - t, t)]],
@@ -139,7 +147,10 @@ function chamfered(w, t, c = 0.2) {
   return { l, r, T, B, M: 0.5, c: Math.min(c, (r - l) / 2) };
 }
 const GRID = {
-  A: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t, 0.3); return [...path([l, B], [l, T + c], [l + c, T], [r - c, T], [r, T + c], [r, B]), line(l, 0.58, r, 0.58)]; }],
+  // A flat top between its shoulders at every weight (Velvia 50 "21A",
+  // Provia "9A"): the cut is at most a quarter of the inner width, so the top
+  // bar never shrinks to a point where two square-ended diagonals stick out.
+  A: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); const c = Math.min(0.3, (r - l) * 0.25); return [...path([l, B], [l, T + c], [l + c, T], [r - c, T], [r, T + c], [r, B]), line(l, 0.58, r, 0.58)]; }],
   B: [0.9, (w, t) => { const { l, r, T, B, M, c } = chamfered(w, t, 0.16); return [...path([l, T], [r - c, T], [r, T + c], [r, M - c], [r - c, M], [l, M]), ...path([r - c, M], [r, M + c], [r, B - c], [r - c, B], [l, B], [l, T])]; }],
   C: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t); return path([r, T + c * 0.6], [r - c, T], [l + c, T], [l, T + c], [l, B - c], [l + c, B], [r - c, B], [r, B - c * 0.6]); }],
   D: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t, 0.26); return path([l, T], [r - c, T], [r, T + c], [r, B - c], [r - c, B], [l, B], [l, T]); }],
@@ -280,13 +291,25 @@ const HARMAN_SERIF = {
   I: [0.9, (w, t) => { const { l, r, T, B } = chamfered(w, t); const m = (r - l) * 0.22; return [line(w / 2, T, w / 2, B), line(l + m, T, r - m, T), line(l + m, B, r - m, B)]; }]
 };
 
-export const EDGE_GLYPH_SETS = Object.freeze({ grotesk: GROTESK, grid: GRID, harman: HARMAN, harmanSerif: HARMAN_SERIF });
+// Fujichrome (Provia, Velvia): the grid letters, but its digits keep 45-degree
+// cuts where Fujicolor's are round: a 2 with a flat top that runs down its
+// right side before the diagonal, a 6 and a 9 with square bowls that take
+// six tenths of the height (Velvia 50 "20", "21", "22", 2011;
+// Velvia 100 "36", 2015; Provia 100F "9", 2009).
+const GRID_CHROME = {
+  ...GRID,
+  2: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t, 0.18); return path([l, T + c], [l + c, T], [r - c, T], [r, T + c], [r, 0.42], [l, 0.78], [l, B], [r, B]); }],
+  6: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t, 0.16); return path([r, T], [l + c, T], [l, T + c], [l, B - c], [l + c, B], [r - c, B], [r, B - c], [r, 0.4 + c], [r - c, 0.4], [l, 0.4]); }],
+  9: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t, 0.16); return path([l, B], [r - c, B], [r, B - c], [r, T + c], [r - c, T], [l + c, T], [l, T + c], [l, 0.6 - c], [l + c, 0.6], [r, 0.6]); }]
+};
+
+export const EDGE_GLYPH_SETS = Object.freeze({ grotesk: GROTESK, grid: GRID, gridChrome: GRID_CHROME, harman: HARMAN, harmanSerif: HARMAN_SERIF });
 
 // The glyph set's own spelling of a text: Fujichrome writes the "III" of
 // RDPIII as one roman numeral.
 export function edgeGlyphText(set, text) {
   const upper = String(text || '').toUpperCase();
-  return set === 'grid' || set === 'harman' || set === 'harmanSerif' ? upper.replace(/III(?=$|[^A-Z])/g, 'Ⅲ').replace(/(^|\s)II(?=$|[^A-Z])/g, '$1Ⅱ') : upper;
+  return set === 'grid' || set === 'gridChrome' || set === 'harman' || set === 'harmanSerif' ? upper.replace(/III(?=$|[^A-Z])/g, 'Ⅲ').replace(/(^|\s)II(?=$|[^A-Z])/g, '$1Ⅱ') : upper;
 }
 
 export function hasEdgeGlyphs(set, text) {

@@ -81,7 +81,8 @@ read as a mirrored E. The test checks the middle bar and the upper counter at
 comparisons: `glyph3_vs_*_x6.png`, at preview size
 `glyph3_preview_size_Vista2015_Delta2015.png`.
 
-Three sets since 2026-11-29: `grid` (Fujifilm's own print: Fujicolor,
+Three sets since 2026-11-29 (four since the seventh pass, which splits off
+`gridChrome` for Fujichrome's angular digits): `grid` (Fujifilm's own print: Fujicolor,
 Fujichrome, Vista, Vision3), `harman` (the printer Harman uses for Ilford,
 Kentmere, AgfaPhoto, CineStill, Acros II; `harmanSerif` adds Rollei RPX's
 serifed I) and `grotesk` (Kodak, Fomapan, Fujifilm 200/400). `harman` differs
@@ -96,7 +97,7 @@ word; where the film's row is empty or cut, that scan cuts the edge).
 ### Settings and compatibility
 
 `sprocketEdge.style` is one of `auto`, `kodakColor`, `kodakBw`, `kodakSlide`,
-`ilford`, `ilfordDelta`, `kentmere`, `agfaApx`, `agfaVista`, `rolleiRpx`, `fomapan`, `fujiColor`, `fujifilmUs`, `fujiSlide`, `fujiAcros`, `kodakVision3`,
+`ilford`, `ilfordDelta`, `kentmere`, `agfaApx`, `agfaVista`, `rolleiRpx`, `bergger`, `fomapan`, `fujiColor`, `fujifilmUs`, `fujiSlide`, `fujiAcros`, `kodakVision3`,
 `cineStill`, `harmanPhoenix`, `plain`, `custom`. A setting without it (a project, photo snapshot, history
 step or interrupted batch job saved before styles) and any unknown id are
 `custom`: the border drawn before, byte for byte (`sprocketFrame.test.mjs`
@@ -494,6 +495,197 @@ rolls, is 0.08 perforation later than drawn (1.25), within the spread of the
 numbers' own phase (0.41 on the 2021/2026 rolls, 0.55 on these): not changed.
 Kentmere prints no bars (none drawn); Phoenix's decoded 105-1 / 105-3 are
 drawn with their own 0.43 mm module.
+
+### Seventh pass: Ilford Pan F / XP2 / Ortho, Velvia, Elite Chrome, Bergger (2026-11-29)
+
+Measured on the rolls of `codex-refs3/` (two per stock) and of
+`codex-refs5/` (2026-11-29, up to six new rolls per stock), each strip
+rectified from its own holes (residuals 0.005-0.10 mm). Rolls are counted by
+photographer; dates are those of the photograph (taken or posted). Comparison
+images (film above, ours below, aligned on the hole before the number; each
+with `_rebates`) in `.cache/edge-styles/compare/`:
+`ilford_PanF_vs_PanFPlus_theradRussian2024`,
+`ilford_XP2_vs_XP2Super_MichaelKhan2023`,
+`ilford_Ortho_vs_OrthoPlus_mndcee2026_frames1-2` and `_frames7-8`,
+`fujiSlide_RVP50_vs_Velvia50_dy2011`,
+`fujiSlide_RVP100_vs_Velvia100_BillyAtmowidjaja2015`,
+`kodakSlide_EBX_vs_EBX_MarcusButler2010`,
+`bergger_vs_Pancro400_TropicalPunch2024`; DX module by module:
+`dx_aligned_PanFPlus_109-13_frame7_theradRussian2024.png`. The Studio with
+Bergger on DSC_8800: `.cache/edge-styles/screens/bergger_DSC_8800_screen.png`.
+
+**New stocks and the new style**
+
+| Style / stock | Rolls | Measured | Drawn |
+|---|---|---|---|
+| `ilford` "ILFORD PAN F PLUS" | Melissa Alicia 2009 (contact sheet), Jason Miller 2019 (print), theradRussian3 2024 (light table) | name 1.26 (2019) and 1.40 (2024) perforations before the number; code "3879-11" 3.62 after 11 (2019), none after 6 and 7 (2024); DX 109-13 on 2009 frame 1 and 2024 frame 7 (frame, A flag, parity agreeing); numbers 0.49 and 0.60 of a pitch past a hole | HP5 Plus's places, DX 109-13, code 3879-11 |
+| `ilford` "ILFORD XP2 SUPER" | kelly onassis 2009 (contact sheet, frames 0-25), Mel Buckpitt 2020, Michael Khan 2023 | name 1.38-1.39 before the number on all three; code "1416" 3.44 after 5 (2009), "4151-11" 3.50 after 2 (2020); DX 110-4 on 2009 frames 5-8 and 2023 frames 3, 3A | name at -1.38, DX 110-4, codes 4151-11 / 1416 (one per roll) |
+| `ilford` "ILFORD ORTHO PLUS" | mndcee 2026 (two strips), Strindberg 2026 | no DX code on either; name (22.3 mm) 1.55 / 1.59 before 2 and 8, code 1.4 mm after it at 3.44 ("4034-12" after 2 and 8, none after 1 and 7); Strindberg: same wording, "4759-11" 1.38 mm after the name | name at -1.57, code at 3.44, no bars, codes 4034-12 / 4759-11 |
+| `fujiSlide` "FUJI RVP50" | Karen Francisco 2011, dy 2011 (golfpunkgirl 2010 prints the older "FUJI RVP") | Provia's layout: name 3.23 after the number, "36", outlined arrow, "nA"; numbers 0.10 and 0.12 of a pitch past a hole | numbers at 0.10 (`anchorByStock`); name every frame |
+| `fujiSlide` "FUJI RVP100" | matt gilley 2007, shoegazer 2007, Billy Atmowidjaja 2015, nathand1204 2026 | name 3.0-3.2 after the number; numbers 0.07, 0.11 (and 0.26, blurred) past a hole | as Velvia 50 |
+| `kodakSlide` "KODAK EBX" | Marcus Butler 2010, sobetion 2012, Josh Chen 2012, hodachrome 2012 | code after every frame, 1.76 after the number; "KODAK" stems 0.38 mm, bars 0.26 mm on a 1.19 mm cap (2010, 53 px/mm); numbers 0.12 of a pitch past a hole | Ektachrome's places, strokes 0.30 of the cap |
+| `kodakSlide` "KODAK ED-3" | Darlene 2007, No Stone Unturned 2017 (both small) | code after every frame | as EBX |
+| `kodakSlide` "KODAK EB-3" | Ben Joyce 2018, Red Kiwi 2012, Daz 2012 (new), benbenbenbenben, aprilpo | code after every frame, as heavy as EBX | strokes 0.30 (were 0.24; 0.27 / 0.28 since the eighth pass) |
+| `bergger` (new) | TropicalPunch 2024, Stefano 2017 (measured); rrrrrrddt 2022, Chuck Baker 2020 (read) | see below | see below |
+
+Bergger Pancro 400 is printed in Harman's layout with its own name font:
+
+| Marking | TropicalPunch 2024 | Stefano 2017 | Drawn |
+|---|---|---|---|
+| "BERGGER" start | 1.38 perforations before the number | 1.33 | -1.36 |
+| "Pancro400" start | 0.85 after | 0.89 | 0.87 |
+| letter pitch | 1.36 mm, letters 0.9-1.1 mm wide, lower case as wide as the capitals | 1.36 | fixed pitch 0.2863 perforation |
+| capitals / lower case | 0.35-1.75 mm from the edge, x-height 0.97 mm (0.70), stems 0.20-0.27 | - | grotesk with new a, c, n, o, r, stroke 0.17 |
+| code | "4013-12" at 3.63, after 26 and 20 | "4008" at 3.66, after 17 and 20 (Chuck Baker 2020 also "4008") | 3.64, n mod 3 = 2, one per roll |
+| numbers | round, 0.05-1.70 mm, digits 1.37-1.40 wide, stems 0.40, bars 0.25; 0.33 of a pitch past a hole | - | grotesk, stroke 0.2, anchor 1.33 |
+| wedge / "nA" | 1.53 mm long at 3.83, 0.38-1.25 mm / at 4.21, 0.35-1.35 mm, Harman's square digits | at 3.97 (with the wedge) | Harman's wedge and digits |
+
+Inferred, not measured: the shapes of Bergger's B, E, R, G and P (drawn
+with the grotesk capitals at Bergger's weight), its 1, 3, 5, 8, 9 (no frame
+with them seen sharp); the stepped wedge (the scans are too soft to see the
+steps; Harman prints it stepped on every sharp roll).
+
+**Letters**
+
+- Fujichrome's digits keep 45-degree cuts where Fujicolor's 2, 6 and 9 are
+  round (Velvia 50 "20", "21", "22" of 2011, Velvia 100 "36" of 2015, Provia
+  "9" of 2009): a new set, `gridChrome`, draws `fujiSlide`. Its number strokes
+  measure 0.19-0.21 of the cap across and 0.25-0.28 down on two Velvia rolls:
+  drawn 0.24 (was 0.28, which closed the 6's and 9's bowls at preview size).
+  Provia's own strokes were not re-measured.
+- The grid set's A: the cut of its shoulders was 0.3 of the cap whatever the
+  width, so at the number weight the top bar shrank to nothing and two square
+  stroke ends stood above it (a horned "Ă" in "21A", "9A", Fujicolor's and
+  Vista's "nA"). The cut is now at most a quarter of the inner width: a flat
+  top, as on every film printed by Fujifilm.
+
+**DX numbers confirmed on a second roll** (decoded on the bars, frame number,
+A flag and parity agreeing with the printed frame):
+
+| Stock | New roll | Decoded | Drawn |
+|---|---|---|---|
+| Delta 3200 | Jay Versluis 2010, frame 27 | 108-10 | 108-10 (now two rolls) |
+| FP4 Plus | fitzhughfella 2009, frame 13 | 109-12 | 109-12 (two rolls) |
+| Vista plus 400 | Joseph Hix 2016, frame 6A | 39-4 | 39-4 (the database's number; now read on film) |
+| Fujifilm 200 | SennaLuna 2026, frame 3A only | 96-14 (one code; the frame-4 code does not fit) | 8-1 (the database's FUJICOLOR 200), not changed: one code of one roll |
+
+Not decodable from the images found: Superia 200 (Rolf F. 2009, 9 px a
+module), Phoenix II (Mark O'Brien 2025, a sleeve photographed at 13 px/mm),
+Delta 3200 (Rob Salmon 2008, the crop cuts the outer track), Fujifilm 400
+(Dave Palumbo 2023; not tried).
+
+**Codes, one per roll.** Where real rolls print different codes for one stock,
+`codes` lists them, newest first; `edgeStyleCode(style, text, rollSeed)`
+picks one per roll from the roll's name and date (FNV-1a), the first when no
+roll is named, so the pinned frames are unchanged. Listed: Agfa Vista 200
+C80 / C63, Vista 400 H74 / H70 / H72 (Hix 2016, read here), XP2 Super, Ortho
+Plus, Bergger. Kentmere's and HP5 Plus's codes stay single: the other codes
+in the sixth pass's table were read by the collection's report and not
+re-checked on the images here.
+
+**Still differing from the film**
+
+- Velvia's emulsion line ("RVP50-5…" after 22 on dy's roll, "RV…" after 22 on
+  shoegazer's) is not drawn: Karen Francisco's roll prints "FUJI RVP50" after
+  20 and 21, Billy Atmowidjaja's "FUJI RVP…" after 36, so it follows no parity,
+  and no image shows its digits.
+- Elite Chrome's number phase is the roll's, not the style's: the top number
+  sits 0.12 (EBX, Marcus Butler 2010), 0.43 (EBX, Josh Chen 2012), about 0.46
+  (EB-3, Red Kiwi 2012), about 0.62 (EBX, hodachrome 2012) and 0.81 (EB-3, Ben
+  Joyce 2018) of a pitch past a hole (the last three on bright skies, read on
+  the rectified strips by eye). The drawn 0.35 (Ektachrome E100) lies inside
+  that spread, so the quarter perforation by which
+  `kodakSlide_EBX_vs_EBX_MarcusButler2010` sits later than the film is that
+  roll; not changed. The small manufacturing dots in "KO.DAK" are not drawn
+  (as for Kodak colour negative).
+- Kodak Pro Image 100 ("KODAK PRO 100") and T-Max P3200 ("KODAK
+  P3200TMZ") are stocks of kodakColor and kodakBw; compared in the eighth
+  pass.
+- Ortho Plus's place rests on one roll measured (two strips); Strindberg's
+  2026 roll is bent across the film and agrees on the wording and the
+  name-to-code gap only.
+- Pan F Plus's and XP2 Super's number phases (0.49-0.60) are later than
+  HP5 Plus's drawn 0.41, within the spread HP5 Plus rolls show (0.41-0.55).
+
+### Eighth pass: Rollei Retro and Superpan (2026-11-29)
+
+Rollei's films that Harman does not make print another layout from RPX 100
+and 400, and since about 2020 one shared by three stocks. Measured on strips
+rectified from their own holes (residuals 0.006-0.012 mm). Comparisons in
+`.cache/edge-styles/compare/`: `rolleiRetro_vs_Retro400S_TonyKemplen2023_strip1`
+to `_strip4` (four consecutive strips of one roll, frames 2A-10, film above,
+ours below, aligned on the hole before the number; each with `_rebates`) and
+`rolleiRetro_vs_Superpan200_DaveWhenham2022`.
+
+**New style `rolleiRetro`** (label "Rollei Retro / Superpan")
+
+| Stock | Rolls (photographer, date) | Read on the film |
+|---|---|---|
+| "ROLLEI RETRO 400S" | Tony Kemplen 2023 (measured), Jim Hair 2026 (contact sheet, 6 px/mm), Jack Landau 2024 (letters clipped) | codes 3526, 8054, 5052 |
+| "ROLLEI SUPERPAN 200" | Dave Whenham 2022 (measured), Jean-Marc Célinan 2023 (name only), Ian Simpson 2025 (lower halves of the letters) | code 5021 |
+| "ROLLEI RPX 25" | Howard Sandler 2026 (cyanotype, about 11 px/mm), Gerardo Bonomo 2020 ("…5 1 1  ROLLEI", the rest outside the print) | code 1498 (the 1 faint) |
+
+| Marking | Measured | Drawn |
+|---|---|---|
+| name | 0.27-1.80 mm from the edge (cap 1.5), a plain grotesk, 20.8 mm long ("ROLLEI RETRO 400S"), stems 0.30 | grotesk, stroke 0.17, letters 0.9 wide |
+| name rhythm | every 14.00 perforations (Kemplen: four strips over 56 perforations agree to 0.05; Hair, Sandler about 14), so not locked to the frames: the name moves 2 perforations back every frame | `cyclePerf: 14`, the phase of Kemplen's roll |
+| code | every second name (Hair 2026 shows name, name, code; Kemplen's strip 2 has none where a 14-perforation code would be), digits 4.55 mm apart left edge to left edge (not the hole pitch), 0.24-1.78 mm, 5.15 perforations before a name (Superpan 4.99, RPX 25 about 5.5) | `cyclePerf: 28`, `pitchPerf: 0.958`, one code per roll |
+| number | 0.43-1.86 mm, 0.70-0.83 of a pitch past a hole; printed fainter than the rest | anchor 1.78; the faintness not drawn |
+| triangle | solid, 1.45 mm long, 0.70-1.66 mm, 3.36 perforations after the number (Superpan 3.32-3.38) | as measured |
+| "nA" | 0.67-1.65 mm, 3.86 after the number (both rolls) | as measured |
+| DX code | none | none |
+
+The name's place to the numbers is the roll's (it drifts by 2 perforations a
+frame), so the Superpan comparison shows its name elsewhere than the film's;
+its letters are checked on the Kemplen strips, where the phase is that roll's.
+No comparison for RPX 25: the cyanotype's holes are too faint to rectify from,
+so its wording, rhythm (14 perforations) and code-to-name gap are read on the
+picture by eye.
+
+**Kodak Ektar 100, ColorPlus 200, Pro Image 100 and T-Max P3200 re-checked**
+(rolls of `codex-refs5/`, rectified; comparisons
+`kodakColor_vs_Ektar100_DavidStoessel2015`,
+`kodakColor_vs_ColorPlus200_Mabbom2010`,
+`kodakColor_vs_ProImage100_yorgolee2020`,
+`kodakBw_vs_P3200TMZ_chrodo7_2022`, each with `_rebates`)
+
+| Stock | Rolls | Found | Changed |
+|---|---|---|---|
+| Ektar 100 | David Stoessel 2015 (measured), Brian Copeland 2015, Neal Wellons 2018, Frédéric Klein 2011 | "KODAK EKTAR 100" after every number on all four, never turned round; the name 1.78 perforations after the number (drawn 1.78); the number 0.28 of a pitch past a hole (Ultra Max 0.50, LoMit's Ektar 0.78-0.86: the roll's); DX 95-11 decoded on Stoessel's frame 19 (frame 19, no A, parity agreeing), the database's "Kodak EKTAR 100" | DX 95-11 (was Ultra Max's 95-7) |
+| ColorPlus 200 | Mabbom 2010 (measured), Horror_Safe9312 2026, Born_Air_5626 2026, dr-professor-patrick 2025 | "200-8 KODAK" after odd numbers, "KODAK 200-8" after even ones on the three that show the name (33/34, 10/11, 4/5), as drawn; bars cut at the film edge on every roll | DX 79-7, the database's (was 95-7) |
+| Pro Image 100 | yorgolee 2020 (measured), Horror_Safe9312 2026, Michael Adam 2022, 303geek 2024 | "KODAK PRO 100" after every number, not turned round; places as drawn to 0.05 perforation; the outer bar track is cut on all four rolls, so the DX number is not read | DX 78-9, the database's (was 95-7) |
+| T-Max P3200 | chrodo7 2022 (measured), danasiaraven 2013 | "KODAK P3200TMZ" after every number, no DX bars on either roll (as drawn); text 0.07 perforation later than the film, "nA" 0.25 later on one frame | Auto now maps "P3200" and "TMZ" names |
+
+The 2026 Pro Image photograph (Horror_Safe9312) still does not rectify: its
+upper row of holes lies over bright picture and is not found; yorgolee's roll
+was used instead. Portra and Gold 200 still draw Ultra Max's 95-7: no bars
+decoded for them yet.
+
+**Elite Chrome EB-3 on three more rolls** (Ben Joyce 2018, Red Kiwi
+Photography 2012, Daz 2012; comparison `kodakSlide_EB3_vs_EB3_BenJoyce2018`):
+"KODAK EB-3" after every number on all three, as drawn. At the seventh
+pass's stroke (0.30 of the cap, the same across and down) the 6 of "26"
+closed to a slit and read as 8 at preview size; the film's stems are heavier
+than its bars (0.38 and 0.26 mm on EBX), so a single stroke can only be a
+compromise: numbers now 0.27, the name 0.28, and the 6 stays open. The
+number phase on Ben Joyce's roll (0.81) is the roll's, as recorded.
+
+**Not drawn, measured for the next pass**
+
+- Retro 80S prints an older layout on all three rolls found (gauthierdumonde
+  2013, Ignasi Montserrat i Quevedo 2016 cyanotype, Recent_Star_8502 2025):
+  "RETRO 80S" without "ROLLEI", an eight-digit code ("67139502" 2013 and 2016,
+  "87139502" 2025), letters and digits at a fixed 1.30 mm pitch, cap 1.6 mm.
+  Locked to the frames every four numbers (2013 roll, 20 px/mm after
+  rectifying): the code 0.06 perforations before 7, 11, 31 (n mod 4 = 3), the
+  name 12.35 and 22.7 perforations after the code; the number 1.75 mm tall,
+  0.04 of a pitch past a hole, the triangle 3.79 and "nA" 4.16 perforations
+  after it. Its letters are square, monospaced, unlike any set drawn: needs a
+  sharp scan of the name to draw the set.
+- The older Retro 400S print (Rocco Carnevale 2013, X Y 2014): "RETRO 400S",
+  "67031301", the same square monospaced letters, and the frame numbers on the
+  name edge as well; a selectable older stock once the set exists.
+- Agfa Superpan (Ruud Welten 2014, "67032601"): the older print too.
 
 ### What each style rests on
 
@@ -904,8 +1096,8 @@ HP5 Plus prints in 2021 and 2026 (number phase, wedge, "nA", the emulsion code
   (8 and 32), the only rule that fits all six rolls. Four more rolls checked
   (Lars Holte 2014–2015, Mark 2025) show no code where their frames are
   visible. "-11" at 0.72 of the digits' height (1.0 / 0.72 mm on the 2016 roll). The 2023 scan cuts the film's
-  edges; the band heights are the 2016 roll's. Rollei RPX 25 was not seen and
-  is not mapped. Comparisons: `rolleiRpx_vs_RPX400_Johan2016.png`,
+  edges; the band heights are the 2016 roll's. Rollei RPX 25 is not printed
+  in this layout: it is a stock of `rolleiRetro` (eighth pass). Comparisons: `rolleiRpx_vs_RPX400_Johan2016.png`,
   `rolleiRpx_vs_RPX400_NeilSeager2023.png`, `rolleiRpx_vs_RPX100_Johan2015.png`.
 
 **Agfa Vista 200 (`agfaVista`)** — Agfa Vista plus 200, the last print (to 2019)
@@ -1129,16 +1321,26 @@ drawn:
 - The earlier Vista prints and Vista 100 / 800: see Agfa Vista 200 above.
 - Kentmere 100 and 200: drawn since the fourth pass (see Kentmere).
 - Kodak Elite Chrome Extra Color ("KODAK EBX") and Elite Chrome 200
-  ("KODAK ED-3"): two images each now (EBX: Flickr 51773958401 and
-  51648845970; ED-3: 2121131989 and 2286456008), but each pair is one
-  photographer's, probably one roll; EBX's text sits 1.81 perforations after
-  the number, as the style draws. They keep this layout with their trade name.
+  ("KODAK ED-3"): drawn since the seventh pass (stocks of `kodakSlide`).
 - Lomography Color Negative: the rolls found do not agree on a print. Three
   2024–2025 Sprocket Rocket frames captioned Color Negative 400 (Flickr
   54653426700, 54574027321, 54701015860, Fulvio Casiraghi) read "100-2"
   after each number, a Kodak-like line; a 2019 roll (48835939438) reads
   "400N" with stripes, Agfa Vista 400's print. Not drawn.
 - Harman Phoenix 200 and II: drawn since the fourth pass (see Harman Phoenix).
+- Leads from `codex-refs5/` (2026-11-29) not measured yet, with the rolls the
+  report lists (not yet verified on the images): Rollei Retro 80S and the
+  older Retro 400S print (see the eighth pass), Lomography
+  Color Negative 100 / 400 / 800 of 2010-2013 ("100 87-3", "400 87-7" and
+  "87-13", "800 87-10", with red "+" and dots: one print across five to six
+  rolls each, unlike the 2019 and 2024-2025 rolls), Lady Grey ("B&W 400", two
+  rolls 2012), Earl Grey (numbers only), Lucky SHD 100 ("LUCKY SHD100 NEW",
+  three small images), Konica VX (two rolls, two wordings), older Kodak Gold
+  ("200-6 KODAK" / "GOLD 200-6", "100-5": one roll each), Kodak Max ("GC
+  400-8", one roll), ProImage 100, CineStill 50D and BwXX / Double-X 5222
+  (Kodak's cine "KE" key numbers; CineStill's own "CINESTILL BwXX" in a
+  humanist sans on two rolls, needing a lower-case w), Fomapan 200 (2014-2018
+  rolls: the older print), Foma Ortho 400 (one roll).
 
 ### Adding a style
 

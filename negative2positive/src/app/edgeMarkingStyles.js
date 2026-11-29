@@ -42,6 +42,9 @@ const KODAK_NUMBERING = Object.freeze([
   { kind: 'dx', edge: 'bottom', at: 4.6, half: true }
 ]);
 
+// Kodak Elite Chrome's stocks, printed heavier than Ektachrome E100.
+const ELITE_CHROME = Object.freeze(['KODAK EB-3', 'KODAK EBX', 'KODAK ED-3']);
+
 // Harman's half-frame wedge, on every film it prints (Ilford, Kentmere,
 // AgfaPhoto, CineStill, Rollei RPX, Acros II): five blocks of 0.32 mm along
 // the film, falling in height, the last a short needle into the "nA"
@@ -59,7 +62,10 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     text: 'KODAK GC 400',
     // Read on the rebates: Portra prints its name (800 with "-3"), Gold 200
     // "GB 200-7", ColorPlus "200-8" (two references each, Flickr).
-    stocks: ['KODAK GC 400', 'KODAK PORTRA 160', 'KODAK PORTRA 400', 'KODAK PORTRA 800-3', 'KODAK GB 200-7', 'KODAK 200-8', 'KODAK EKTAR 100'],
+    // Pro Image 100 prints "KODAK PRO 100" after every frame (Flickr 49480268962,
+    // yorgolee 2020; Reddit Horror-Safe9312 2026; read on 53937379115, 2024, and
+    // 51814137806, 2022).
+    stocks: ['KODAK GC 400', 'KODAK PORTRA 160', 'KODAK PORTRA 400', 'KODAK PORTRA 800-3', 'KODAK GB 200-7', 'KODAK 200-8', 'KODAK EKTAR 100', 'KODAK PRO 100'],
     // Ultra Max, Gold 200 and ColorPlus turn their text round on every other
     // frame: "KODAK GC 400" after an even number, "GC 400 KODAK" after an
     // odd one (frames 21, 30, 31, 35, 36 of the Ultra Max strips; 17/18 of
@@ -70,6 +76,11 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     // pale gold on black (Ektar 100, Commons "Color print film strip 03").
     letteringColor: '#ecd18b',
     dx: [95, 7],
+    // Ektar 100 prints 95-11 (decoded on David Stoessel's 2015 roll, frame
+    // 19, its frame number and parity agreeing; the DX database's "Kodak
+    // EKTAR 100"). ColorPlus 200 and Pro Image 100 draw the database's
+    // numbers (79-7, 78-9): no roll found shows both tracks of their bars.
+    dxByStock: { 'KODAK EKTAR 100': [95, 11], 'KODAK 200-8': [79, 7], 'KODAK PRO 100': [78, 9] },
     dxEnabled: true,
     anchorPerf: 1.5,
     dxGeometry: { moduleMm: 0.405, rowMm: 1.08 },
@@ -94,17 +105,30 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     // 2004, 2008 and 2018 scans) print heavier round letters and no DX code;
     // that print is not drawn.
     text: 'ILFORD HP5 PLUS',
-    stocks: ['ILFORD HP5 PLUS', 'ILFORD FP4 PLUS'],
+    // Pan F Plus (2009 contact sheet, Melissa Alicia; Flickr 33974795398,
+    // Jason Miller 2019; 2024 strip, Reddit theradRussian3), XP2 Super (Flickr
+    // 4936435459, kelly onassis 2009; 49767423482, Mel Buckpitt 2020;
+    // 52833981971, Michael Khan 2023) and Ortho Plus (two 2026 rolls, Reddit
+    // mndcee and Strindberg) print the same layout with their own names;
+    // Ortho Plus prints no DX code and sets its longer name earlier, with the
+    // code straight after it.
+    stocks: ['ILFORD HP5 PLUS', 'ILFORD FP4 PLUS', 'ILFORD PAN F PLUS', 'ILFORD XP2 SUPER', 'ILFORD ORTHO PLUS'],
     alternates: {},
-    // The emulsion code printed after the text (read on the references).
-    codes: { 'ILFORD HP5 PLUS': '5051-11', 'ILFORD FP4 PLUS': '3803-11' },
+    // The emulsion code printed after the text (read on the references; a
+    // list where rolls differ, newest first, one drawn per roll): Pan F Plus
+    // "3879-11" after 11 (2019), XP2 Super "4151-11" after 2 (2020) and "1416"
+    // after 5 (2009), Ortho Plus "4034-12" after 2 and 8 and "4759-11" (2026).
+    codes: { 'ILFORD HP5 PLUS': '5051-11', 'ILFORD FP4 PLUS': '3803-11', 'ILFORD PAN F PLUS': '3879-11', 'ILFORD XP2 SUPER': ['4151-11', '1416'], 'ILFORD ORTHO PLUS': ['4034-12', '4759-11'] },
     // A black-and-white negative's print is dense silver: white in a positive.
     letteringColor: '#ffffff',
     inkDensity: 1,
     // Decoded from the bars: HP5 Plus 109-9 (2023, 2025, 2026 rolls, frames 12,
-    // 2 and 2A); FP4 Plus 109-12 (2026 roll, frame 7; the DX database's 1756).
+    // 2 and 2A); FP4 Plus 109-12 (2026 roll, frame 7; Flickr 3778293844,
+    // fitzhughfella 2009, frame 13; the DX database's 1756).
     dx: [109, 9],
-    dxByStock: { 'ILFORD HP5 PLUS': [109, 9], 'ILFORD FP4 PLUS': [109, 12] },
+    // Pan F Plus 109-13 (frame 1 of 2009, frame 7 of 2024), XP2 Super 110-4
+    // (frames 5-8 of 2009, 3 and 3A of 2023), the frame number and parity agreeing.
+    dxByStock: { 'ILFORD HP5 PLUS': [109, 9], 'ILFORD FP4 PLUS': [109, 12], 'ILFORD PAN F PLUS': [109, 13], 'ILFORD XP2 SUPER': [110, 4] },
     dxEnabled: true,
     // The number sits 0.41 of a pitch past a hole's left edge.
     anchorPerf: 1.41,
@@ -120,22 +144,28 @@ export const EDGE_MARKING_STYLES = Object.freeze([
       // from the edge, letters 1.0-1.17 mm wide at a 1.38 mm pitch, 1.36 mm
       // between words ("ILFORD HP5 PLUS" 19.17 mm), stems 0.14-0.21 mm; the
       // number 0.17-1.65 and 0.12-1.74 mm, stems about 0.3 mm.
-      { kind: 'text', edge: 'top', at: -1.27, from: [0.38, 1.83], glyphs: 'harman', stroke: 0.12, letterWidth: 0.84, digitWidth: 0.76, tracking: 0.19, wordSpace: 0.94 },
+      // "ILFORD XP2 SUPER" starts 1.38-1.39 perforations before the number on
+      // all three rolls; "ILFORD ORTHO PLUS" (22.3 mm) 1.55 and 1.59 (mndcee
+      // 2026, frames 2 and 8), its code 1.4 mm after it. Pan F Plus 1.26 and
+      // 1.40 (2019, 2024): HP5's place.
+      { kind: 'text', edge: 'top', at: -1.27, atByStock: { 'ILFORD XP2 SUPER': -1.38, 'ILFORD ORTHO PLUS': -1.57 }, from: [0.38, 1.83], glyphs: 'harman', stroke: 0.12, letterWidth: 0.84, digitWidth: 0.76, tracking: 0.19, wordSpace: 0.94 },
       // The emulsion code after the numbers that leave 2 over three (HP5 Plus
       // after 35 in 2021 and 26 in 2026; none after 36, nor after 6 and 7 on FP4
       // Plus 2026), Harman's rhythm on Delta, Kentmere, Acros II and Phoenix.
       // 3.45-3.66 perforations after the number on four rolls (2023-2026), its
       // digits 0.64-0.68 mm from the edge at the top (2023, 2025).
-      { kind: 'code', edge: 'top', at: 3.55, every: 3, onNumber: 2, from: [0.66, 1.76], glyphs: 'harman', stroke: 0.17, tracking: 0.18, suffixScale: 0.72 },
+      // Ortho Plus: 3.44 after 2 and after 8 (mndcee 2026), none after 1 and 7.
+      { kind: 'code', edge: 'top', at: 3.55, atByStock: { 'ILFORD ORTHO PLUS': 3.44 }, every: 3, onNumber: 2, from: [0.66, 1.76], glyphs: 'harman', stroke: 0.17, tracking: 0.18, suffixScale: 0.72 },
       // 0.12-1.74 (FP4 Plus 2026) and 0.05-1.82 (HP5 Plus 2025, Reddit tistatos).
       { kind: 'number', edge: 'bottom', at: 0, from: [0.12, 1.76], glyphs: 'harman', stroke: 0.19, tracking: 0.14, digitWidth: 0.82 },
-      { kind: 'dx', edge: 'bottom', at: 0.84, half: false },
+      // Ortho Plus prints no bars; its numbers, wedge and "nA" stay in place.
+      { kind: 'dx', edge: 'bottom', at: 0.84, half: false, exceptStocks: ['ILFORD ORTHO PLUS'] },
       { kind: 'triangle', edge: 'bottom', at: 3.83, from: [0.72, 1.6], lengthMm: 1.6, steps: HARMAN_WEDGE },
       // Half-frame digits 1.02 mm tall, 0.86 mm wide, stems 0.22 mm; the wedge
       // 1.54 x 0.92 mm (HP5 Plus 2023, stantheman1976, 189 px/mm).
       { kind: 'halfNumber', edge: 'bottom', at: 4.21, from: [0.68, 1.68], glyphs: 'harman', stroke: 0.2, tracking: 0.14, digitWidth: 0.86 },
       // The half-frame code 3.96-3.99 perforations after the frame's (2025, 2026).
-      { kind: 'dx', edge: 'bottom', at: 4.82, half: true }
+      { kind: 'dx', edge: 'bottom', at: 4.82, half: true, exceptStocks: ['ILFORD ORTHO PLUS'] }
     ])
   }),
   Object.freeze({
@@ -164,7 +194,7 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     // Decoded from the bars (frame number, A flag and parity agreeing):
     // Delta 400 109-8 (2015 roll, frames 12, 12A, 13A); Delta 100 109-15
     // (2010 roll, frame 25; 2016 roll, frame 29); Delta 3200 108-10 (2011
-    // roll, frame 30A; the only Delta 3200 roll whose second track shows).
+    // roll, frame 30A; Flickr 4475335173, Jay Versluis 2010, frame 27).
     dx: [109, 8],
     dxByStock: { 'DELTA 400 PROFESSIONAL': [109, 8], 'DELTA 100 PROFESSIONAL': [109, 15], 'DELTA 3200 PROFESSIONAL': [108, 10] },
     dxEnabled: true,
@@ -198,7 +228,9 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     // mark_snaps 2018; 400-2TMY, Flickr 2021): Kodak's numbering, text 1.76
     // perforations after the number, "nA" over an arrow, and no DX code.
     text: 'KODAK 400TX',
-    stocks: ['KODAK 400TX', 'KODAK 100TMX', 'KODAK 400-2TMY'],
+    // T-Max P3200 prints "KODAK P3200TMZ" after every frame (Reddit chrodo7
+    // 2022; Flickr 8598407457, danasiaraven 2013, a contact sheet).
+    stocks: ['KODAK 400TX', 'KODAK 100TMX', 'KODAK 400-2TMY', 'KODAK P3200TMZ'],
     alternates: {},
     letteringColor: '#ffffff',
     inkDensity: 1,
@@ -223,9 +255,14 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     // E100" after the number, "nA" over an arrow, no DX code; cream print on
     // the black rebate of a slide.
     text: 'KODAK E100',
-    // Elite Chrome 100 (discontinued 2012) prints "KODAK EB-3" in the same
-    // places (Flickr 29871209888, benbenbenbenben; 8727226118, aprilpo).
-    stocks: ['KODAK E100', 'KODAK EB-3'],
+    // Elite Chrome (discontinued 2012) prints its code in the same places,
+    // every frame, in heavier strokes: "KODAK EB-3" (Elite Chrome 100; Flickr
+    // 29871209888 and 42837852315, Ben Joyce; 7373609970, Red Kiwi 2012;
+    // 7186167921, Daz 2012; 8727226118, aprilpo), "KODAK EBX" (Extra Color
+    // 100; 5163595923, Marcus Butler 2010; 9421013909, sobetion 2012;
+    // 6862198701, Josh Chen 2012; 6874751124, hodachrome 2012), "KODAK ED-3"
+    // (Elite Chrome 200; 2121131989, Darlene 2007; 34155230631, 2017).
+    stocks: ['KODAK E100', 'KODAK EB-3', 'KODAK EBX', 'KODAK ED-3'],
     alternates: {},
     letteringColor: '#efd9a4',
     dx: [95, 7],
@@ -233,8 +270,15 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     anchorPerf: 1.35,
     dxGeometry: { moduleMm: 0.405, rowMm: 1.08 },
     elements: Object.freeze([
-      ...KODAK_NUMBERING.filter((element) => element.kind !== 'dx'),
-      { kind: 'text', edge: 'top', at: 1.84, from: [0.42, 1.58], glyphs: 'grotesk', stroke: 0.24, tracking: 0.21, wordSpace: 0.65, brandGap: 1.1, digitWidth: 0.72 }
+      // Elite Chrome's text and numbers are heavier than Ektachrome's: "KODAK"
+      // stems 0.38 mm and bars 0.26 on a 1.19 mm cap (EBX, Marcus Butler 2010,
+      // 53 px/mm), 0.37 mm on the cross-processed EB-3 roll (aprilpo 2012);
+      // drawn 0.30 of the cap (0.35 mm), Ektachrome's 0.24.
+      ...KODAK_NUMBERING.filter((element) => element.kind !== 'dx').flatMap((element) => (element.kind === 'number' || element.kind === 'halfNumber'
+        ? [{ ...element, exceptStocks: ELITE_CHROME }, { ...element, onlyStocks: ELITE_CHROME, stroke: 0.27 }]
+        : [element])),
+      { kind: 'text', edge: 'top', at: 1.84, exceptStocks: ELITE_CHROME, from: [0.42, 1.58], glyphs: 'grotesk', stroke: 0.24, tracking: 0.21, wordSpace: 0.65, brandGap: 1.1, digitWidth: 0.72 },
+      { kind: 'text', edge: 'top', at: 1.84, onlyStocks: ELITE_CHROME, from: [0.42, 1.58], glyphs: 'grotesk', stroke: 0.28, tracking: 0.21, wordSpace: 0.65, brandGap: 1.1, digitWidth: 0.72 }
     ])
   }),
   Object.freeze({
@@ -277,7 +321,15 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     // Provia 100F prints "FUJI RDPⅢ" and, on the next frame, "RDPⅢ-043"
     // (stock code and emulsion number; John Elson's strips on Commons, 2009).
     text: 'FUJI RDPIII',
-    stocks: ['FUJI RDPIII'],
+    // Velvia 50 prints "FUJI RVP50" (Flickr 6339965699, Karen Francisco 2011;
+    // 6590759483, dy 2011), Velvia 100 "FUJI RVP100" (485586047, matt gilley
+    // 2007; 407934634, shoegazer 2007; 49632062448, Billy Atmowidjaja 2015;
+    // Reddit nathand1204 2026), 3.2 perforations after the number as Provia
+    // does. Their emulsion line ("RVP50-5…", "RV…") comes after some frames
+    // but not on a parity: after 22 on dy's roll, never after 20 and 21 on
+    // Karen Francisco's; its digits were not readable. The name is drawn on
+    // every frame.
+    stocks: ['FUJI RDPIII', 'FUJI RVP50', 'FUJI RVP100'],
     alternates: { 'FUJI RDPIII': 'RDPIII-043' },
     alternateOn: 'even',
     // Slide film: the rebate is black and the print amber (mean of the three strips).
@@ -286,16 +338,20 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     // No DX barcode on the rebate of these strips.
     dxEnabled: false,
     anchorPerf: 0.65,
+    // Velvia's numbers sit 0.07-0.12 of a pitch past a hole's left edge on four
+    // rolls (2007-2015; 0.26 on a fifth, blurred), where Provia's sit 0.65.
+    anchorByStock: { 'FUJI RVP50': 0.1, 'FUJI RVP100': 0.1 },
     dxGeometry: { moduleMm: 0.405, rowMm: 1.08 },
     elements: Object.freeze([
-      // The same bold number on both edges, at the same place.
-      { kind: 'number', edge: 'top', at: 0, from: [0.06, 1.74], glyphs: 'grid', stroke: 0.28, digitWidth: 0.95, tracking: 0.12 },
-      { kind: 'text', edge: 'top', at: 3.2, from: [0.77, 1.70], glyphs: 'grid', stroke: 0.14, tracking: 0.2, wordSpace: 1.8, digitWidth: 0.9 },
-      { kind: 'number', edge: 'bottom', at: 0, from: [0.26, 1.87], glyphs: 'grid', stroke: 0.28, digitWidth: 0.95, tracking: 0.12 },
+      // The same bold number on both edges, at the same place. Strokes 0.19-0.21
+      // of the cap across, 0.25-0.28 down (Velvia 50 2011, Velvia 100 2015): 0.24.
+      { kind: 'number', edge: 'top', at: 0, from: [0.06, 1.74], glyphs: 'gridChrome', stroke: 0.24, digitWidth: 0.95, tracking: 0.12 },
+      { kind: 'text', edge: 'top', at: 3.2, from: [0.77, 1.70], glyphs: 'gridChrome', stroke: 0.14, tracking: 0.2, wordSpace: 1.8, digitWidth: 0.9 },
+      { kind: 'number', edge: 'bottom', at: 0, from: [0.26, 1.87], glyphs: 'gridChrome', stroke: 0.24, digitWidth: 0.95, tracking: 0.12 },
       // Half a frame on: a small "36" (the roll length), an outlined arrow, "nA".
-      { kind: 'label', edge: 'bottom', at: 3.02, from: [0.39, 0.90], glyphs: 'grid', stroke: 0.2, value: '36', digitWidth: 0.9, tracking: 0.12 },
+      { kind: 'label', edge: 'bottom', at: 3.02, from: [0.39, 0.90], glyphs: 'gridChrome', stroke: 0.2, value: '36', digitWidth: 0.9, tracking: 0.12 },
       { kind: 'outlineArrow', edge: 'bottom', at: 3.31, from: [0.45, 1.61], lengthMm: 2.57, stroke: 0.14 },
-      { kind: 'halfNumber', edge: 'bottom', at: 3.9, from: [0.45, 1.67], glyphs: 'grid', stroke: 0.28, digitWidth: 0.95, tracking: 0.12 }
+      { kind: 'halfNumber', edge: 'bottom', at: 3.9, from: [0.45, 1.67], glyphs: 'gridChrome', stroke: 0.24, digitWidth: 0.95, tracking: 0.12 }
     ])
   }),
   Object.freeze({
@@ -412,6 +468,43 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     ])
   }),
   Object.freeze({
+    id: 'rolleiRetro',
+    labelKey: 'filmEdgeStyleRolleiRetro',
+    brand: 'ROLLEI',
+    filmKind: 'bw',
+    // Rollei's films not made by Harman (Retro 400S, Superpan 200, RPX 25),
+    // as printed since about 2020: "ROLLEI RETRO 400S" and a roll code in
+    // digits 4.55 mm apart on one edge, on a cycle of their own (the name
+    // every 14 perforations, the code every 28), not locked to the frames; the number, a solid
+    // triangle and "nA" on the other; no DX code. Retro 400S: Tony Kemplen
+    // 2023 (Flickr 53285472263, four strips), Jim Hair 2026 (55149510049),
+    // Jack Landau 2024 (54026076564); Superpan 200: Dave Whenham 2022
+    // (52198111654), Ian Simpson 2025 (54800911987), Jean-Marc Celinan 2023
+    // (53302780078); RPX 25: Howard Sandler 2026 (55473259816), Gerardo
+    // Bonomo 2020 (gerardobonomo.it).
+    text: 'ROLLEI RETRO 400S',
+    stocks: ['ROLLEI RETRO 400S', 'ROLLEI SUPERPAN 200', 'ROLLEI RPX 25'],
+    alternates: {},
+    codes: { 'ROLLEI RETRO 400S': ['8054', '5052', '3526'], 'ROLLEI SUPERPAN 200': ['5021'], 'ROLLEI RPX 25': ['1498'] },
+    letteringColor: '#ffffff',
+    inkDensity: 1,
+    dx: [0, 0],
+    dxEnabled: false,
+    // The numbers 0.70-0.83 of a pitch past a hole (Kemplen 2023).
+    anchorPerf: 1.78,
+    dxGeometry: { moduleMm: 0.405, rowMm: 1.08 },
+    elements: Object.freeze([
+      // The name every 14 perforations, the code every second time, 2.65
+      // perforations before Kemplen's number 3 and 5.15 before a name
+      // (Superpan 4.99, RPX 25 about 5.5).
+      { kind: 'code', edge: 'top', at: 21.35, cyclePerf: 28, from: [0.24, 1.78], glyphs: 'grotesk', stroke: 0.17, digitWidth: 0.64, pitchPerf: 0.958 },
+      { kind: 'text', edge: 'top', at: 12.5, atByStock: { 'ROLLEI SUPERPAN 200': 12.34, 'ROLLEI RPX 25': 12.85 }, cyclePerf: 14, from: [0.27, 1.8], glyphs: 'grotesk', stroke: 0.17, letterWidth: 0.9, tracking: 0.16, wordSpace: 0.5, digitWidth: 0.64 },
+      { kind: 'number', edge: 'bottom', at: 0, from: [0.43, 1.86], glyphs: 'grotesk', stroke: 0.16, digitWidth: 0.68 },
+      { kind: 'triangle', edge: 'bottom', at: 3.36, from: [0.70, 1.66], lengthMm: 1.45 },
+      { kind: 'halfNumber', edge: 'bottom', at: 3.86, from: [0.67, 1.65], glyphs: 'grotesk', stroke: 0.2, digitWidth: 0.68 }
+    ])
+  }),
+  Object.freeze({
     id: 'agfaVista',
     labelKey: 'filmEdgeStyleAgfaVista',
     brand: 'AGFA',
@@ -435,13 +528,16 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     stocks: ['200N', '400N'],
     alternates: {},
     // The roll code of the newest roll (200N 2019: "C80", 2015: "C63"; 400N 2022: "H74").
-    codes: { '200N': 'C80', '400N': 'H74' },
+    // One per roll (edgeStyleCode), newest first.
+    // 400N: "H72" on Joseph Hix's 2016 roll as well.
+    codes: { '200N': ['C80', 'C63'], '400N': ['H74', 'H70', 'H72'] },
     // The yellow of the print in the 2015 roll's positive.
     letteringColor: '#fbf352',
     // Decoded from the bars of the 2015 roll (frames 2, 2A, 3, 3A).
     dx: [39, 1],
-    // Vista plus 400: the database's number (628, shared with Superia X-TRA
-    // 400); its bars were not readable on either roll.
+    // Vista plus 400: 39-4 decoded on Flickr 26107987765 (Joseph Hix 2016,
+    // frame 6A, parity agreeing), the database's number (628, shared with
+    // Superia X-TRA 400).
     dxByStock: { '200N': [39, 1], '400N': [39, 4] },
     dxEnabled: true,
     // The numbers 0.56 (2015) and 0.39 (2019) of a pitch past a hole's left edge.
@@ -537,6 +633,48 @@ export const EDGE_MARKING_STYLES = Object.freeze([
       // Harman's longer wedge with a needle, as on AgfaPhoto APX.
       { kind: 'triangle', edge: 'bottom', at: 3.83, from: [0.72, 1.6], lengthMm: 1.6, steps: HARMAN_WEDGE },
       { kind: 'halfNumber', edge: 'bottom', at: 4.21, from: [0.68, 1.68], glyphs: 'harman', stroke: 0.2, tracking: 0.14, digitWidth: 0.95 }
+    ])
+  }),
+  Object.freeze({
+    id: 'bergger',
+    labelKey: 'filmEdgeStyleBergger',
+    brand: 'BERGGER',
+    filmKind: 'bw',
+    // Bergger Pancro 400: Harman's layout (the name every frame before the
+    // number, the code after the numbers that leave 2 over three, the wedge
+    // and "nA" half a frame on, no DX code) with the name in its own
+    // typewriter-like sans, in mixed case, one letter every 1.36 mm, and round
+    // frame numbers. Measured on Reddit TropicalPunch (2024, frames 20-33) and
+    // Flickr 37147267123 (Stefano 2017, frames 16-20); read on Reddit
+    // rrrrrrddt (2022) and Flickr 50098555092 (Chuck Baker 2020).
+    text: 'BERGGER Pancro400',
+    stocks: ['BERGGER Pancro400'],
+    alternates: {},
+    // "4013-12" after 26 and 20 (2024), "4008" after 17 and 20 (2017; 2020).
+    codes: { 'BERGGER PANCRO400': ['4013-12', '4008'] },
+    letteringColor: '#ffffff',
+    inkDensity: 1,
+    dx: [0, 0],
+    dxEnabled: false,
+    // 0.33 and 0.32 of a pitch past a hole's left edge (2024, frames 26 and 27).
+    anchorPerf: 1.33,
+    dxGeometry: { moduleMm: 0.405, rowMm: 1.08 },
+    elements: Object.freeze([
+      // "BERGGER" from 1.38 (2024) and 1.33 (2017) perforations before the
+      // number, "Pancro400" from 0.85 and 0.89 after it, letters 1.0-1.1 mm
+      // wide at a 1.36 mm pitch; capitals 0.35-1.75 mm from the edge (1.37 mm),
+      // the lower case 0.97 mm tall, stems 0.20-0.27 mm.
+      { kind: 'text', edge: 'top', at: -1.36, words: [0, 1], mixedCase: true, pitchPerf: 0.2863, from: [0.38, 1.75], glyphs: 'grotesk', stroke: 0.17, letterWidth: 0.88, digitWidth: 0.8 },
+      { kind: 'text', edge: 'top', at: 0.87, words: [1], mixedCase: true, pitchPerf: 0.2863, from: [0.38, 1.75], glyphs: 'grotesk', stroke: 0.17, letterWidth: 0.88, digitWidth: 0.8 },
+      // The code 3.63 (2024) and 3.66 (2017) perforations after the number,
+      // its digits 0.68-1.72 mm from the edge, Harman's "-12" smaller.
+      { kind: 'code', edge: 'top', at: 3.64, every: 3, onNumber: 2, from: [0.68, 1.72], glyphs: 'harman', stroke: 0.2, digitWidth: 0.84, tracking: 0.18, suffixScale: 0.72 },
+      // Round numbers, digits 1.37-1.40 mm wide, 0.30 mm apart, 0.05-1.70 mm
+      // from the edge, stems about 0.4 mm and bars 0.25 (2024).
+      { kind: 'number', edge: 'bottom', at: 0, from: [0.05, 1.68], glyphs: 'grotesk', stroke: 0.2, digitWidth: 0.85, tracking: 0.18 },
+      // The wedge 1.53 mm long, 0.38-1.25 mm; "26A" 0.35-1.35 mm (2024).
+      { kind: 'triangle', edge: 'bottom', at: 3.83, from: [0.38, 1.25], lengthMm: 1.6, steps: HARMAN_WEDGE },
+      { kind: 'halfNumber', edge: 'bottom', at: 4.21, from: [0.35, 1.35], glyphs: 'harman', stroke: 0.2, digitWidth: 0.8, tracking: 0.18 }
     ])
   }),
   Object.freeze({
@@ -804,7 +942,7 @@ const STYLE_BY_ID = new Map(EDGE_MARKING_STYLES.map((style) => [style.id, style]
 // Every id a setting may hold.
 export const EDGE_STYLE_IDS = Object.freeze([EDGE_STYLE_AUTO, ...EDGE_MARKING_STYLES.map((style) => style.id), EDGE_STYLE_CUSTOM]);
 // The ids the dropdown lists, in order.
-export const EDGE_STYLE_MENU = Object.freeze([EDGE_STYLE_AUTO, 'kodakColor', 'kodakBw', 'kodakSlide', 'ilford', 'ilfordDelta', 'kentmere', 'agfaApx', 'agfaVista', 'rolleiRpx', 'fomapan', 'fujiColor', 'fujifilmUs', 'fujiSlide', 'fujiAcros', 'kodakVision3', 'cineStill', 'harmanPhoenix', EDGE_STYLE_PLAIN, EDGE_STYLE_CUSTOM]);
+export const EDGE_STYLE_MENU = Object.freeze([EDGE_STYLE_AUTO, 'kodakColor', 'kodakBw', 'kodakSlide', 'ilford', 'ilfordDelta', 'kentmere', 'agfaApx', 'agfaVista', 'rolleiRpx', 'rolleiRetro', 'bergger', 'fomapan', 'fujiColor', 'fujifilmUs', 'fujiSlide', 'fujiAcros', 'kodakVision3', 'cineStill', 'harmanPhoenix', EDGE_STYLE_PLAIN, EDGE_STYLE_CUSTOM]);
 export const EDGE_STYLE_LABEL_KEYS = Object.freeze({
   [EDGE_STYLE_AUTO]: 'filmEdgeStyleAuto',
   [EDGE_STYLE_CUSTOM]: 'filmEdgeStyleCustom',
@@ -837,12 +975,19 @@ const KNOWN_EDGE_PRINTS = [
   { words: ['PORTRA 800'], text: 'KODAK PORTRA 800-3' },
   { words: ['GOLD 200', 'GB 200', 'GB200'], text: 'KODAK GB 200-7' },
   { words: ['COLORPLUS', 'COLOR PLUS'], text: 'KODAK 200-8' },
+  { words: ['P3200', 'TMAX 3200', 'T-MAX 3200', 'TMZ'], text: 'KODAK P3200TMZ' },
+  { words: ['PRO IMAGE', 'PROIMAGE'], text: 'KODAK PRO 100' },
   { words: ['TRI-X', 'TRI X', '400TX'], text: 'KODAK 400TX' },
   { words: ['T-MAX 100', 'TMAX 100', '100TMX', 'T-MAX 100'], text: 'KODAK 100TMX' },
   { words: ['T-MAX 400', 'TMAX 400', '400TMY', 'T-MAX 400'], text: 'KODAK 400-2TMY' },
   { words: ['E100', 'EKTACHROME 100'], text: 'KODAK E100' },
+  { words: ['EXTRA COLOR', 'EBX'], text: 'KODAK EBX' },
+  { words: ['ELITE CHROME 200', 'ED-3', 'ED200'], text: 'KODAK ED-3' },
   { words: ['ELITE CHROME 100', 'EB-3', 'EB100'], text: 'KODAK EB-3' },
   { words: ['FP4'], text: 'ILFORD FP4 PLUS' },
+  { words: ['PAN F PLUS', 'PAN F 50', 'PANF'], text: 'ILFORD PAN F PLUS' },
+  { words: ['ORTHO PLUS'], text: 'ILFORD ORTHO PLUS' },
+  { words: ['XP2'], text: 'ILFORD XP2 SUPER' },
   { words: ['DELTA 100', 'DELTA100'], text: 'DELTA 100 PROFESSIONAL' },
   { words: ['DELTA 400', 'DELTA400'], text: 'DELTA 400 PROFESSIONAL' },
   { words: ['DELTA 3200', 'DELTA3200'], text: 'DELTA 3200 PROFESSIONAL' },
@@ -852,6 +997,8 @@ const KNOWN_EDGE_PRINTS = [
   { words: ['X-TRA 400', 'XTRA 400', 'X-TRA400', 'XTRA400'], text: 'S-400' },
   { words: ['HP5'], text: 'ILFORD HP5 PLUS' },
   { words: ['PROVIA 100F', 'RDP III', 'RDPIII'], text: 'FUJI RDPIII' },
+  { words: ['VELVIA 50', 'RVP50', 'RVP 50'], text: 'FUJI RVP50' },
+  { words: ['VELVIA 100 ', 'RVP100 ', 'RVP 100 '], text: 'FUJI RVP100' },
   { words: ['ACROS II', 'ACROS 2', 'ACROSII'], text: 'FUJI 100 ACROS II' },
   { words: ['KENTMERE 400', 'KENTMERE PAN 400'], text: 'K 400' },
   { words: ['KENTMERE 100', 'KENTMERE PAN 100'], text: 'K 100' },
@@ -861,6 +1008,9 @@ const KNOWN_EDGE_PRINTS = [
   { words: ['VISTA 200', 'VISTA PLUS 200', 'VISTAPLUS 200', 'VISTA+ 200'], text: '200N' },
   { words: ['VISTA 400', 'VISTA PLUS 400', 'VISTAPLUS 400', 'VISTA+ 400'], text: '400N' },
   { words: ['RPX 100', 'RPX100'], text: 'ROLLEI RPX 100' },
+  { words: ['RETRO 400S', 'RETRO400S', 'RETRO 400 S'], text: 'ROLLEI RETRO 400S' },
+  { words: ['SUPERPAN 200', 'SUPERPAN200', 'SUPERPAN'], text: 'ROLLEI SUPERPAN 200' },
+  { words: ['RPX 25', 'RPX25'], text: 'ROLLEI RPX 25' },
   { words: ['RPX 400', 'RPX400'], text: 'ROLLEI RPX 400' },
   { words: ['APX 100', 'APX100'], text: 'AGFAPHOTO APX 100' },
   { words: ['APX 400', 'APX400'], text: 'AGFAPHOTO APX 400' },
@@ -872,6 +1022,7 @@ const KNOWN_EDGE_PRINTS = [
   { words: ['VISION3 500T', 'VISION 3 500T', '5219'], text: 'EJ 07 7020' },
   { words: ['VISION3 250D', 'VISION 3 250D', '5207'], text: 'EN 18 1402' },
   { words: ['VISION3 50D', 'VISION 3 50D', '5203'], text: 'ER 04 8812' },
+  { words: ['BERGGER PANCRO', 'PANCRO 400', 'PANCRO400'], text: 'BERGGER Pancro400' },
   { words: ['FOMAPAN 100'], text: 'FOMAPAN 100' },
   { words: ['FOMAPAN 200'], text: 'FOMAPAN 200' },
   { words: ['FOMAPAN 400', 'ACTION 400'], text: 'FOMAPAN 400' }
@@ -879,7 +1030,7 @@ const KNOWN_EDGE_PRINTS = [
 
 const STYLE_RULES = [
   // Kodak's colour negative films; its B&W, chromogenic B&W, slide and cine films are not confirmed.
-  { id: 'kodakBw', words: ['TRI-X', 'TRI X', '400TX', 'T-MAX', 'TMAX', 'TMX', 'TMY'], not: [] },
+  { id: 'kodakBw', words: ['TRI-X', 'TRI X', '400TX', 'T-MAX', 'TMAX', 'TMX', 'TMY', 'TMZ', 'P3200'], not: [] },
   { id: 'kodakSlide', words: ['EKTACHROME E100', 'KODAK E100', 'EKTACHROME 100', 'ELITE CHROME'], not: [] },
   { id: 'kodakColor', words: ['ULTRA MAX', 'ULTRAMAX', 'PORTRA', 'EKTAR', 'GOLD', 'COLORPLUS', 'COLOR PLUS', 'PRO IMAGE', 'KODACOLOR', 'VERICOLOR', 'GC400', 'GC 400', 'KODAK 200', 'KODAK 400'], not: ['TRI-X', 'TRI X', 'T-MAX', 'TMAX', 'BW400', 'T400CN', 'VISION', 'CHROME', 'CINESTILL', 'LOMOGRAPHY'] },
   { id: 'ilfordDelta', words: ['DELTA 100', 'DELTA 400', 'DELTA 3200', 'DELTA100', 'DELTA400', 'DELTA3200', 'ILFORD DELTA', ' DELTA '], not: ['KENTMERE'] },
@@ -891,7 +1042,9 @@ const STYLE_RULES = [
   { id: 'kodakVision3', words: ['VISION3', 'VISION 3', '5219', '5207', '5203', '5213'], not: ['CINESTILL'] },
   { id: 'agfaApx', words: ['APX 100', 'APX 400', 'APX100', 'APX400', 'AGFAPHOTO APX', 'AGFA APX'], not: ['PROFESSIONAL'] },
   { id: 'agfaVista', words: ['VISTA 200', 'VISTA PLUS 200', 'VISTAPLUS 200', 'VISTA+ 200', 'VISTA 400', 'VISTA PLUS 400', 'VISTAPLUS 400', 'VISTA+ 400'], not: [] },
+  { id: 'rolleiRetro', words: ['RETRO 400S', 'RETRO400S', 'RETRO 400 S', 'SUPERPAN', 'RPX 25', 'RPX25'], not: [] },
   { id: 'rolleiRpx', words: ['RPX 100', 'RPX 400', 'RPX100', 'RPX400'], not: [] },
+  { id: 'bergger', words: ['BERGGER', 'PANCRO 400', 'PANCRO400'], not: [] },
   { id: 'fomapan', words: ['FOMAPAN', 'FOMA '], not: ['RETROPAN', 'ORTHO'] },
   { id: 'fujifilmUs', words: ['FUJIFILM 200', 'FUJIFILM 400', 'FUJI 200', 'FUJI 400'], not: ['400H', 'PRO 400', 'SUPERIA', 'X-TRA', 'XTRA', 'NATURA', 'PRESS'] },
   { id: 'fujiAcros', words: ['ACROS II', 'ACROS 2', 'ACROSII'], not: [] },
@@ -922,6 +1075,29 @@ export function edgeTextForFilmName(name, styleId = edgeStyleForFilmName(name)) 
     .trim();
   if (!style?.brand || words.startsWith(style.brand)) return words.slice(0, 48);
   return `${style.brand} ${words.replace(/^(KODAK|ILFORD|FUJIFILM|FUJI)\s+/, '')}`.slice(0, 48);
+}
+
+/**
+ * The code a style prints with one of its stocks (an emulsion code, Vista's
+ * roll code), or ''. Where rolls print different codes, `codes` lists those
+ * read on real rolls, newest first, and one roll draws one of them: the first
+ * with no roll named, otherwise the one the roll's name and date pick (FNV-1a
+ * of `rollSeed`), so every frame of a roll carries the same code.
+ */
+export function edgeStyleCode(style, text, rollSeed = '') {
+  const codes = style?.codes?.[String(text || '').trim().toUpperCase()];
+  if (!codes) return '';
+  if (!Array.isArray(codes)) return codes;
+  const seed = String(rollSeed || '');
+  if (!seed || codes.length < 2) return codes[0] || '';
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i++) hash = Math.imul(hash ^ seed.charCodeAt(i), 16777619);
+  return codes[(hash >>> 0) % codes.length];
+}
+
+/** Where a stock's main number sits to the holes (`anchorPerf`; Velvia's differs from Provia's). */
+export function edgeStyleAnchor(style, text) {
+  return style?.anchorByStock?.[String(text || '').trim().toUpperCase()] ?? style?.anchorPerf ?? 0;
 }
 
 /** The DX number a style draws for one of its stocks (Delta 100, 400 and 3200 differ). */
