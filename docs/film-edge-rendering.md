@@ -285,11 +285,14 @@ Checked and not changed:
 
 Where the rolls disagree, and what is drawn:
 
-- Kentmere's "KENTMERE PAN" name is set by the holes (it starts at a hole's
-  left edge on all three rolls) but not by the numbers: 1.60 (PAN 200 2025),
-  1.29-1.43 and once 0.6 (PAN 400, Kemplen 2026) and 4.1 (PAN 400,
-  tinklewinkle69 2026) perforations before the next number. Drawn at 1.38,
-  K 400's place. Which of the two Kentmere 400 prints is current is settled
+- Kentmere's "KENTMERE PAN" name starts at a hole's left edge on every roll,
+  the hole before the number's on three: 1.37 (PAN 400, Tony Kemplen 2026,
+  frames 24-26), 1.40 (PAN 400, Dave Whenham 2025, Flickr 54976254013, found
+  in the fifth pass) and 1.60 (PAN 200, florian-sdr 2025) perforations before
+  the number. Drawn at 1.38, the two PAN 400 rolls. The fourth roll
+  (tinklewinkle69 2026) starts it two holes earlier, 3.7 before the number:
+  an outlier, not followed, so `kentmere_vs_Pan400_tinklewinkle2026.png` shows
+  the name 2.3 perforations later than that film. Which of the two Kentmere 400 prints is current is settled
   only by date: the two newest rolls (2026) print "KENTMERE PAN 400", 2025
   rolls and a 2026 lith print still "K 400".
 - Vista 400's "CH25" and its stripes rest on the 2017 roll (Cassino's frames
@@ -327,6 +330,48 @@ Still out after this pass, and what each lacks:
   compared) agrees with what is drawn; Gold 200 reads "GB 200-7" on Johan's
   2021 roll (checked; the collection's report lists two more rolls). The 1992 Gold prints
   ("GOLD 200-2"/"KODAK 5096", "KODAK 200-4") are older prints, not drawn.
+
+### Fifth pass: Harman's number weight and letter corners (2026-11-29)
+
+The sharpest Harman numbers seen, Valentín Sama's Phoenix 200 and Phoenix II
+strips (2025) rectified again at 50 px/mm (residual 0.02-0.04 mm), set
+against ours one digit at a time, film above, ours below, on the same mm scale
+and aligned on the film's left ink: `glyph_harman_digit<n>_vs_<film>_x6.png`
+(2-5 Phoenix 200, 6-9 Phoenix II, 1 and 2 HP5 Plus 2025, tistatos), letters
+`glyph_harman_letter<L>_vs_HP5Plus_carameiised2021_x6.png` (L, O, D, U, S) and
+`glyph_harmanSerif_letter<L>_vs_Phoenix200_Sama2025_x6.png` (O, A, R).
+
+| What | Film | Before | After |
+|---|---|---|---|
+| Phoenix number band | 0.10-1.81 (Phoenix 200, Sama), 0.04-1.75 (TankCoffee), 0.02-1.76 (Phoenix II): cap 1.71 | 0.15-1.65 (cap 1.50, 12 % short) | 0.08-1.78 |
+| Phoenix number stroke | stems about 0.32 mm, a fifth of the 1.40 mm width | 0.375 mm | 0.32 mm |
+| Ilford number band | 0.12-1.74 (FP4 Plus 2026), 0.05-1.82 (HP5 Plus 2025) | 0.15-1.71 | 0.12-1.76 |
+| Harman 3 | arms to a fifth of the height, counters open on the left, the middle bar from 0.38 of the width, round corners | arms to a quarter plus the stroke, square-cut corners: counters closed to slits, read as a boxed 3 | as on the film |
+| Harman 2, 5, 6, 9 | small round corners; the 2's right side down to the middle before it turns | 45-degree cuts, the 2 turning at 0.42 | round corners, the 2 at 0.46; the 5's top-left corner stays square |
+| Harman 7 | no arm on the left, upright from below the middle | a short left arm, one diagonal to the foot | as on the film |
+| Harman 8 | the upper bowl narrower than the lower | equal bowls | the upper bowl inset 0.07 of the width each side |
+| Harman U | flat bottom, small corners (HP5 Plus "PLUS") | large chamfers, read as a V ("PLVS") | round corners of 0.1 of the cap |
+| Harman D, S | small round corners, the S's ends turning in short | large chamfers, the S's ends as diagonal flicks | as on the film |
+| Harman A | shoulders cut (Phoenix "HARMAN") | a chamfer whose ends stood above the bar ("Ă") | round shoulders of 0.22 |
+| Harman C, G, J | not seen sharp on film | large chamfers | drawn with the U's and S's corners (the same printer); not checked against a film letter |
+
+The 4 matched already. No 0 at the number weight was sharp enough to compare
+(none on the Phoenix strips); it keeps Delta 400's rounded rectangle. The 1 keeps the K 100 shape:
+the HP5 2025 "1" is blurred by the strip's curl and is not sharper evidence.
+Other Harman styles' number strokes (Delta, Kentmere, APX, CineStill, RPX,
+Acros II) come from their own scans and were not changed; their numbers take
+the new shapes. The corners are drawn as quarter arcs (`roundPath` in
+`edgeGlyphs.js`), the grid set keeps its 45-degree cuts.
+
+Tools (`scripts/edge-film/`, Python 3 with numpy, OpenCV and Pillow; read
+the photographs where they are, write nothing into the repository):
+`rect.py` rectifies one strip from four approximate hole centres (or film
+corners) and its detected holes, with a `.json` of the hole columns;
+`grid.py` draws a labelled pixel grid to read those points; `rv.py` shows a
+rebate with a mm grid; `box.py` and `segs.py` measure the print in a box
+(extent in mm from the film edge and in perforations past a hole, stems,
+letter columns); `tile.py` (with `glyph.mjs`) sets a film character above
+ours on the same mm scale.
 
 ### What each style rests on
 
@@ -481,7 +526,8 @@ HP5 Plus prints in 2021 and 2026 (number phase, wedge, "nA", the emulsion code
   CromulentEmbiggensJG), lith prints of 2026 (Flickr 55548663777, 55665388926);
   KENTMERE PAN 400: Reddit tinklewinkle69 (2026) and Flickr
   [55671590191](https://www.flickr.com/photo.gne?id=55671590191) (Tony Kemplen,
-  2026); K 100: Reddit ephemeral88 (2024), Bravob2 (2025), JonSoup (2026);
+  2026), Flickr [54976254013](https://www.flickr.com/photo.gne?id=54976254013) (Dave Whenham, 2025;
+  the name 1.40 before 20, the code after 20); K 100: Reddit ephemeral88 (2024), Bravob2 (2025), JonSoup (2026);
   KENTMERE PAN 200: Flickr 54654134262 (David M Jones, 2025), 55206260686
   (Matt Howard, 2026), Reddit florian-sdr (2025, the sharpest, 76 px/mm).
 - Measured: Ilford's current layout, as Harman prints it for its own
@@ -499,9 +545,9 @@ HP5 Plus prints in 2021 and 2026 (number phase, wedge, "nA", the emulsion code
   Pan 400 (the newest rolls print it), "K 400" as a stock, "K 100" for
   Kentmere 100, "KENTMERE PAN 200" for Kentmere 200. Each print has its own
   text element (`onlyStocks` / `exceptStocks`).
-- Approximate: the KENTMERE PAN name's place to the numbers differs between
-  rolls (1.3-1.6 perforations before the number on two, 4.1 on a third); it
-  is drawn at K 400's place. No "KENTMERE PAN 100" print was seen. The
+- Approximate: the KENTMERE PAN name sits 1.37 and 1.40 perforations before
+  the number on two PAN 400 rolls (Kemplen 2026, Whenham 2025) and is drawn
+  there; one 2026 roll (tinklewinkle69) puts it 3.7 before, not followed. No "KENTMERE PAN 100" print was seen. The
   stepped (dot-matrix) diagonals of the film's letters are drawn smooth.
   Comparisons: `kentmere_vs_K400_dejong2024.png`, `kentmere_vs_K400_Meredith2020.png`,
   `kentmere_vs_K100_bravob2_2025.png`, `kentmere_vs_Pan200_florian2025.png`,
