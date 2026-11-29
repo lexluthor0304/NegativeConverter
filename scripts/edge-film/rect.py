@@ -36,17 +36,17 @@ def H_to(dst_mm):
 dst = H_to(np.array([[0, 0], [Lmm, 0], [Lmm, FW], [0, FW]], np.float32))
 H0 = cv2.getPerspectiveTransform(src, dst)
 W, Ht = int(round(Lmm * ppmm)), int(round((FW + 2 * MARGIN) * ppmm))
-r0 = cv2.warpPerspective(g, H0, (W, Ht), flags=cv2.INTER_LINEAR)
+r0 = cv2.warpPerspective(g, H0, (W, Ht), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=-1)
 def holes(r):
     found = []
     for row, cy in (('top', EDGE2HOLE + HH / 2), ('bottom', FW - EDGE2HOLE - HH / 2)):
         pad = float(opt('--pad', 0.8))
         y0 = int((MARGIN + cy - HH / 2 - pad) * ppmm); y1 = int((MARGIN + cy + HH / 2 + pad) * ppmm)
         band = r[max(0, y0):y1].copy()
-        if (band > 0).any(): band[band <= 0] = np.median(band[band > 0])
+        if (band >= 0).any(): band[band < 0] = np.median(band[band >= 0])  # outside the photograph
         med = np.median(band)
         ext = np.percentile(band, 99) if pol == 'bright' else np.percentile(band, 1)
-        thr = (med + ext) / 2
+        thr = float(opt('--thr')) if opt('--thr') else (med + ext) / 2
         m = (band > thr) if pol == 'bright' else (band < thr)
         m = cv2.morphologyEx(m.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
         n, lab, st, cen = cv2.connectedComponentsWithStats(m)
