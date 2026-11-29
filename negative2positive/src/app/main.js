@@ -1,4 +1,4 @@
-import { applyAutomaticFilmType, applyFilmTypeOverride, applyInterpretationPatch, filmInterpretationChanged, sanitizeFilmTypeOverride, withoutFilmTypeAnalysis } from './filmTypeOverride.js';
+import { applyAutomaticFilmType, applyFilmTypeOverride, applyInterpretationPatch, filmEdgeChoice, filmInterpretationChanged, filmTypeChoiceOf, filmTypeFieldsOfChoice, isMonochromeFilm, isMonochromePositive, sanitizeFilmTypeOverride, withoutFilmTypeAnalysis } from './filmTypeOverride.js';
 import { decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget, ROLL_MONOCHROME } from './rollFilmType.js';
 import { createPhotoSessionCache, backingBuffers } from './photoSessionCache.js';
 import { displayProxyKey, displayPlaneHash } from './displayProxy.js';
@@ -850,7 +850,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (!stateReady) return false;
       return state.currentStep >= 3
         && usesSilverCoreConversion(state)
-        && sanitizePresetType(state.filmType || 'color') !== 'bw';
+        && !isMonochromeFilm(state);
     }
 
 
@@ -1035,7 +1035,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     }
 
     function consoleColorKeysEnabled() {
-      return consoleChannelsEnabled() && sanitizePresetType(state.filmType || 'color') !== 'bw';
+      return consoleChannelsEnabled() && !isMonochromeFilm(state);
     }
 
     function updateConsoleReadouts() {
@@ -2514,6 +2514,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       filmType: 'color',
       importFilmTypeAuto: true,
       positiveMode: 'correct',
+      positiveMonochrome: false,
       filmTypeSource: 'manual',
       filmTypeConfidence: null,
       filmTypeReason: null,
@@ -3097,7 +3098,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       'coreSaturation', 'coreGlow', 'coreFade', 'coreCurvePrecision', 'coreUseWebGL', 'focusRecovery',
       'coreCyan', 'corePaper', 'corePaperToning', 'corePaperToningStrength', 'flatFieldId',
       'wbR', 'wbG', 'wbB', 'wbAutoConfidence', 'wbUserOverride', 'wbSemanticApplied',
-      'filmType', 'positiveMode', 'filmTypeSource', 'filmTypeConfidence', 'filmTypeReason', 'filmBaseSet', 'grayPointSampled', 'step2Mode', 'rotationAngle',
+      'filmType', 'positiveMode', 'positiveMonochrome', 'filmTypeSource', 'filmTypeConfidence', 'filmTypeReason', 'filmBaseSet', 'grayPointSampled', 'step2Mode', 'rotationAngle',
       'mirrored', 'sprocketPreviewEnabled', 'currentStep',
       'expiredEnabled', 'expiredLevels', 'expiredNeutralize', 'expiredCrossover', 'expiredBrightness', 'expiredContrast',
       'expiredUnevenFog', 'expiredLocalContrast',
@@ -4584,7 +4585,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // A clear code on a dense rebate on a colour negative is a border drawn
       // on a positive (this app's own, say): the film edge reader does not
       // apply it, and neither does the style.
-      const read = filmEdge?.found && !(filmEdge.polarity === 'light' && filmEdge.filmKind !== 'positive') ? filmEdge : null;
+      // On a B&W positive, a clear code on B&W film is its reversal edge print.
+      const reversalRead = filmEdge?.filmKind === 'bw' && isMonochromePositive(settings);
+      const read = filmEdge?.found && !(filmEdge.polarity === 'light' && filmEdge.filmKind !== 'positive' && !reversalRead) ? filmEdge : null;
       const names = [];
       if (read?.filmName) names.push(read.filmName);
       if (state.rollMetadata?.stock) names.push(state.rollMetadata.stock);
@@ -5148,6 +5151,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         wbSemanticApplied: Boolean(source.wbSemanticApplied),
         filmType,
         positiveMode: source.positiveMode === 'edit' ? 'edit' : 'correct',
+        ...(filmType === 'positive' ? { positiveMonochrome: source.positiveMonochrome === true } : {}),
         filmTypeSource: source.filmTypeSource === 'auto' ? 'auto' : 'manual',
         filmTypeConfidence: ['high', 'medium', 'low'].includes(source.filmTypeConfidence) ? source.filmTypeConfidence : null,
         filmTypeReason: typeof source.filmTypeReason === 'string' ? source.filmTypeReason : null,
@@ -8538,7 +8542,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       }
       if (provisionalUnits()) Object.assign(recipe, state.provisional.geometry.toExact({ ...liveGeometry(),
         ...Object.fromEntries(['rotationAngle', 'mirrored', 'cropRegion'].filter(key => Object.hasOwn(settings, key)).map(key => [key, settings[key]])) }));
-      for (const key of ['wbR', 'wbG', 'wbB', 'wbAutoConfidence', 'filmType', 'positiveMode', 'expiredEnabled',
+      for (const key of ['wbR', 'wbG', 'wbB', 'wbAutoConfidence', 'filmType', 'positiveMode', 'positiveMonochrome', 'expiredEnabled',
         'grayPointSampled', 'wbUserOverride', 'wbSemanticApplied']) recipe[key] = settings[key];
       delete recipe.provisionalWhiteBalanceMeasurement;
       delete recipe.cropDetectionToken;
@@ -8572,7 +8576,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // An event keeps the interpretation it measured, even when the full
       // import or a later window edit has chosen another one.
       const settings = overlayWindowEdits(settled, { ...edits,
-        filmType: measurement.settings.filmType, positiveMode: measurement.settings.positiveMode });
+        filmType: measurement.settings.filmType, positiveMode: measurement.settings.positiveMode,
+        positiveMonochrome: isMonochromePositive(measurement.settings) });
       return { settings, intent: measurement.intent, settled };
     }
 
@@ -8870,6 +8875,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (mode === 'positive' && settings.positiveEngine === 'legacy') return false;
       const params = trySilverCoreParams(mode, settings);
       if (!params) return false;
+      // The shader's grey mode is the B&W negative's grey table: a B&W
+      // positive keeps the exact CPU display.
+      if (mode === 'positive' && params.monochrome) return false;
       if (prepared.tag !== gpuPreparedTag(settings, mode)) {
         requestGpuPrepare();
         return false;
@@ -8903,7 +8911,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const mode = resolveConversionMode(settings);
       if (mode === 'positive' && settings.positiveEngine === 'legacy') return null;
       const params = trySilverCoreParams(mode, settings);
-      if (!params) return null;
+      if (!params || (mode === 'positive' && params.monochrome)) return null;
       const prepared = gpuPreview.prepared;
       if (!prepared || prepared.tag !== gpuPreparedTag(settings, mode)) {
         requestGpuPrepare();
@@ -10672,7 +10680,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           if (automatic) {
             maybeAnalyzeExpiredRescue(processed);
             if (cropDetection?.token.hit && state.expiredEnabled && state.expiredAnalysis) {
-              (cropDetection.token.hit.expiredAnalyses ||= []).push({ filmType: state.filmType, positiveMode: state.positiveMode,
+              (cropDetection.token.hit.expiredAnalyses ||= []).push({ filmType: state.filmType, positiveMode: state.positiveMode, positiveMonochrome: isMonochromePositive(state),
                 inputs: cropMeasurementInputs(state),
                 analysis: structuredClone(state.expiredAnalysis) });
             }
@@ -14674,9 +14682,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // frame without settings is never typed from the camera JPEG (#231): it
     // inverts by default. B&W frames show luminance.
     function provisionalToneFor(item) {
-      const filmType = sanitizeFilmTypeOverride(item?.filmTypeOverride)?.filmType
-        || item?.settings?.filmType || (!state.importFilmTypeAuto ? state.filmType : null);
-      return { invert: filmType !== 'positive', monochrome: filmType === 'bw' };
+      const source = sanitizeFilmTypeOverride(item?.filmTypeOverride)
+        || item?.settings || (!state.importFilmTypeAuto ? state : null);
+      const filmType = source?.filmType || null;
+      return { invert: filmType !== 'positive', monochrome: isMonochromeFilm(source) };
     }
 
     // Slice 1: show what the app already holds for a cold target, in the same
@@ -15582,7 +15591,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         const defaults = mergeStudioColors(createDefaultSettings(image, item, start.inputs), item?.studioColors || {});
         const safe = sanitizeSettings(defaults, { fallbackSettings: { ...snapshot, filmBase: { ...DEFAULT_FILM_BASE } } });
         snapshot = { ...snapshot };
-        for (const key of ['filmType', 'positiveMode', 'filmTypeSource', 'filmTypeConfidence', 'filmTypeReason']) snapshot[key] = safe[key];
+        for (const key of ['filmType', 'positiveMode', 'positiveMonochrome', 'filmTypeSource', 'filmTypeConfidence', 'filmTypeReason']) snapshot[key] = safe[key];
         snapshot.filmBase = { ...safe.filmBase };
       }
       let settings = snapshot;
@@ -15819,7 +15828,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // decode (R1-017, R1-074), so the pass measures them as edited.
     function settledMeasurementSettings(settled, edits) {
       if (!settled || !state.expiredEnabled || state.expiredAnalysis) return null;
-      const own = new Set(['cropRegion', 'rotationAngle', 'mirrored', 'autoFrameMeta', 'filmType', 'positiveMode', 'filmTypeSource', 'filmTypeConfidence', 'filmTypeReason',
+      const own = new Set(['cropRegion', 'rotationAngle', 'mirrored', 'autoFrameMeta', 'filmType', 'positiveMode', 'positiveMonochrome', 'filmTypeSource', 'filmTypeConfidence', 'filmTypeReason',
         'filmBase', 'semanticMap', 'rollFrame']);
       const keys = Object.keys(edits || {}).filter(key => !own.has(key) && !key.startsWith('expired') && Object.hasOwn(settled, key));
       if (!keys.length || filmInterpretationChanged(state, settled)) return null;
@@ -16754,9 +16763,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // ===========================================
     // Film Type & Preset Selection
     // ===========================================
+    // `type` is a recipe's film type; the open photo's names its B&W positive.
     function setFilmTypeButtons(type) {
+      const choice = type === state.filmType ? filmTypeChoiceOf(state) : type;
       document.querySelectorAll('.film-type-btn').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.type === type);
+        btn.classList.toggle('active', btn.dataset.type === choice);
       });
     }
 
@@ -16769,7 +16780,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     document.querySelectorAll('.film-type-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         pushUndo('filmType');
-        Object.assign(state, withoutFilmTypeAnalysis(state, { ...state, filmType: btn.dataset.type,
+        Object.assign(state, withoutFilmTypeAnalysis(state, { ...state, ...filmTypeFieldsOfChoice(btn.dataset.type),
           filmTypeSource: 'manual', filmTypeConfidence: null, filmTypeReason: null }));
         updateWBSliders();
         setFilmTypeButtons(state.filmType);
@@ -16803,7 +16814,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const blocked = () => state.currentStep < 3 || !state.originalImageData || document.body.dataset.studioBusy
         || state.cropping || isDesktopBatchExportLocked() || !state.fileQueue.length;
       if (blocked()) return;
-      const choice = { filmType: state.filmType, positiveMode: state.positiveMode };
+      const choice = sanitizeFilmTypeOverride(state);
       // This photo's settings are persisted and restored below: a pending
       // crop-area hit first, or the restore would end it unapplied (R1-073).
       if (hasPendingCropDetection()) {
@@ -20137,7 +20148,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         // of such an entry applies it (restoreSnapshot). It holds no pixels,
         // so history keeps no image alive through it.
         token: { hit: null },
-        whiteBalance: Object.fromEntries(['wbR', 'wbG', 'wbB', 'wbAutoConfidence', 'filmType', 'positiveMode', 'expiredEnabled',
+        whiteBalance: Object.fromEntries(['wbR', 'wbG', 'wbB', 'wbAutoConfidence', 'filmType', 'positiveMode', 'positiveMonochrome', 'expiredEnabled',
           'grayPointSampled', 'wbUserOverride', 'wbSemanticApplied'].map(key => [key, state[key]])),
         // Whether the state, or a history entry's settings, has this frame.
         isFrame: s => effectiveGeometryAngle(s.rotationAngle) === effectiveGeometryAngle(geometry.rotationAngle)
@@ -21866,7 +21877,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (!item) return;
       // Live edits invalidate this photo's backing recipe too, before a
       // background consumer or a deferred full-source overlay can reuse it.
-      const choice = { filmType: state.filmType, positiveMode: state.positiveMode,
+      const choice = { ...sanitizeFilmTypeOverride(state),
         filmTypeSource: state.filmTypeSource, filmTypeConfidence: state.filmTypeConfidence, filmTypeReason: state.filmTypeReason };
       if (item.settings && filmInterpretationChanged(item.settings, state)) {
         const next = applyInterpretationPatch(item.settings, choice);
@@ -21933,7 +21944,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // geometry, interpretation and measurement inputs still describe it.
     // WB and rescue tone strengths are explicit edits applied afterwards.
     function copiedFrameAnalysisMatches(previous, next) {
-      const keys = ['filmType', 'positiveMode', 'cropRegion', 'rotationAngle', 'mirrored',
+      const keys = ['filmType', 'positiveMode', 'positiveMonochrome', 'cropRegion', 'rotationAngle', 'mirrored',
         'filmBase', 'lensCorrection', 'flatFieldId', 'localExposure', 'repairStrokes', 'rollFrame',
         'coreFilmPreset', 'coreColorModel', 'coreEnhancedProfile', 'coreProfileStrength', 'corePreSaturation',
         'coreBorderBuffer', 'coreBrightness', 'coreExposure', 'coreContrast', 'coreHighlights',
@@ -21963,7 +21974,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       items.forEach(item => {
         const previous = cloneSettings(item.settings);
         const recipient = previous ? applyInterpretationPatch(previous, {
-          filmType: copied.filmType, positiveMode: copied.positiveMode
+          filmType: copied.filmType, positiveMode: copied.positiveMode, positiveMonochrome: isMonochromePositive(copied)
         }) : null;
         const next = cloneSettings(copied);
         next.repairStrokes = structuredClone(item.settings?.repairStrokes || []);
@@ -22564,13 +22575,14 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         automatic: !choice && state.importFilmTypeAuto,
         filmType: choice?.filmType || state.filmType,
         positiveMode: choice?.positiveMode || state.positiveMode,
+        positiveMonochrome: choice ? isMonochromePositive(choice) : isMonochromePositive(state),
         borderBuffer: defaultFilmBaseBuffer()
       };
     }
 
     function createDefaultSettings(imageData, item = null, inputs = defaultSettingsInputs(item)) {
       const trace = createPerfTrace('createDefaultSettings', { pixels: getImageDataPixelCount(imageData) });
-      const importSettings = detectedImportSettings(imageData, { automatic: inputs.automatic, filmType: inputs.filmType, positiveMode: inputs.positiveMode, detect: cachedDetectFilmType });
+      const importSettings = detectedImportSettings(imageData, { automatic: inputs.automatic, filmType: inputs.filmType, positiveMode: inputs.positiveMode, positiveMonochrome: inputs.positiveMonochrome, detect: cachedDetectFilmType });
       const borderBuffer = inputs.borderBuffer;
       const borderBufferBorderValue = sanitizeNumeric(state.coreBorderBufferBorderValue, 10, 0, 30);
       const filmBase = autoDetectFilmBase(imageData, borderBuffer);
@@ -24934,6 +24946,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // Restore film settings
       state.filmType = sanitizePresetType(safe.filmType || 'color');
       state.positiveMode = safe.positiveMode;
+      state.positiveMonochrome = isMonochromePositive(safe);
       state.filmTypeSource = safe.filmTypeSource;
       state.filmTypeConfidence = safe.filmTypeConfidence;
       state.filmTypeReason = safe.filmTypeReason;
@@ -27379,10 +27392,14 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // Clear marks on a dense rebate belong to slide film (or to a border the
       // app rendered itself); a colour-negative DX number read that way is
       // contradictory, so it is shown but not applied automatically.
-      const contradictory = record.polarity === 'light' && record.filmKind !== 'positive';
+      // On B&W film they are its edge print after reversal processing: the
+      // frame is a B&W positive (filmTypeOverride.js isMonochromePositive).
+      const reversal = filmEdgeChoice(record) === 'bwPositive';
+      const contradictory = record.polarity === 'light' && record.filmKind !== 'positive' && !reversal;
       if (applyDefaults && !contradictory && record.filmKind) {
-        record.appliedFilmType = record.filmKind !== next.filmType;
-        Object.assign(next, applyInterpretationPatch(settings, { filmType: record.filmKind,
+        const fields = filmTypeFieldsOfChoice(filmEdgeChoice(record));
+        record.appliedFilmType = filmTypeChoiceOf(fields) !== filmTypeChoiceOf(next);
+        Object.assign(next, applyInterpretationPatch(settings, { ...fields,
           filmTypeSource: 'auto', filmTypeConfidence: 'high', filmTypeReason: 'dx' }));
       }
       if (applyDefaults && result.text?.mirrorDetected && !settings.mirrored) {
@@ -27396,7 +27413,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       let toast = name
         ? getInterpolatedText('filmEdgeToastDetected', { name, dx }, `Detected ${name} (DX ${dx})`)
         : getInterpolatedText('filmEdgeToastUnknown', { dx }, `Read DX ${dx}; no matching film in the database`);
-      if (!contradictory && (record.presetId || record.filmBase)) toast += getLocalizedText('filmEdgeToastSuggest', '; its preset and rebate film base are under Film edge');
+      if (!contradictory && !reversal && (record.presetId || record.filmBase)) toast += getLocalizedText('filmEdgeToastSuggest', '; its preset and rebate film base are under Film edge');
       return { settings: next, toast };
     }
 
@@ -27437,7 +27454,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         parts.push(getInterpolatedText('filmEdgeStatusVotes', { votes: String(edge.votes), total: String(edge.total) }, `${edge.votes}/${edge.total} codes agree`));
       }
       status.textContent = parts.join(' · ');
-      const canApply = Boolean(edge.presetId) || Boolean(edge.filmKind && edge.filmKind !== state.filmType);
+      const canApply = Boolean(edge.presetId) || Boolean(edge.filmKind && filmEdgeChoice(edge) !== filmTypeChoiceOf(state));
       applyBtn.style.display = canApply ? '' : 'none';
       baseBtn.style.display = edge.filmBase && requiresFilmBase() ? '' : 'none';
     }
@@ -27446,9 +27463,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const edge = state.filmEdge;
       if (!edge?.found || !state.originalImageData) return;
       pushUndo('filmEdgeApply');
-      const filmTypeChanged = edge.filmKind && edge.filmKind !== state.filmType;
+      const target = filmEdgeChoice(edge);
+      const filmTypeChanged = Boolean(target) && target !== filmTypeChoiceOf(state);
       if (filmTypeChanged) {
-        Object.assign(state, applyInterpretationPatch(state, { filmType: edge.filmKind }));
+        Object.assign(state, applyInterpretationPatch(state, filmTypeFieldsOfChoice(target)));
         setFilmTypeButtons(state.filmType);
         if (requiresFilmBase()) setStep2Mode(suggestStep2Mode());
         else updateFilmModeUI();
@@ -28556,7 +28574,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // How the source is read (film type, positive mode): a measurement of one
     // interpretation does not describe another.
     function expiredInterpretation() {
-      return `${state.filmType}|${state.positiveMode}`;
+      return `${state.filmType}|${state.positiveMode}${isMonochromePositive(state) ? '|mono' : ''}`;
     }
 
     // A retype of the converted photo through its settings (an automatic
@@ -28639,7 +28657,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         expiredMeasurementLog.push({
           frame: [processed.width, processed.height], plane: processed.__image16?.data instanceof Uint16Array ? 16 : 8,
           analysisPreview: Boolean(processed.__analysisPreview), sample: [sample.image.width, sample.image.height],
-          exposure: settings.coreExposure ?? null, interpretation: `${settings.filmType}|${settings.positiveMode}`,
+          exposure: settings.coreExposure ?? null, interpretation: `${settings.filmType}|${settings.positiveMode}${isMonochromePositive(settings) ? '|mono' : ''}`,
           region: sample.options.region ? { ...sample.options.region } : null, source: sourceImageData ? [sourceImageData.width, sourceImageData.height] : null
         });
         if (expiredMeasurementLog.length > 64) expiredMeasurementLog.shift();
@@ -29093,7 +29111,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const map = drcMaps.mapFor(sample, prep, settings, { inverted: mode !== 'positive', picture: drcPictureOf(params) });
       if (!map) return false;
       const method = drcMethodParams(settings);
-      return { map, method, inverted: mode !== 'positive', protect: mode !== 'bw' ? method.protect : 0 };
+      return { map, method, inverted: mode !== 'positive', protect: !isMonochromeFilm(settings) ? method.protect : 0 };
     }
     // The estimate of the open photo's last automatic conversion: { frame, estimate }.
     let drcLastEstimate = null;
@@ -31255,7 +31273,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       let defaults = null;
       const frame = state.originalImageData ? await geometryFramePixels() : null;
       if (frame) {
-        const { filmType, positiveMode, ...rest } = createDefaultSettings(frame);
+        const { filmType, positiveMode, positiveMonochrome, ...rest } = createDefaultSettings(frame);
         defaults = rest;
       }
       return encodeRecipe(extractCurrentSettings(), recipeTags(), { defaults });
@@ -31389,13 +31407,14 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (!Object.keys(patch).length) return;
       pushUndo('recipe');
       const filmTypeChanged = Object.hasOwn(patch, 'filmType') && patch.filmType !== state.filmType;
-      const interpretationChanged = filmTypeChanged || (Object.hasOwn(patch, 'positiveMode') && patch.positiveMode !== state.positiveMode);
+      const interpretationChanged = filmTypeChanged || (Object.hasOwn(patch, 'positiveMode') && patch.positiveMode !== state.positiveMode)
+        || (Object.hasOwn(patch, 'positiveMonochrome') && Boolean(patch.positiveMonochrome) !== isMonochromePositive(state));
       Object.assign(state, applyRecipeSettings(state, patch));
       if (filmTypeChanged) {
         setFilmTypeButtons(state.filmType);
         if (requiresFilmBase()) setStep2Mode(suggestStep2Mode());
         else updateFilmModeUI();
-      }
+      } else if (interpretationChanged) setFilmTypeButtons(state.filmType);
       if (Object.hasOwn(patch, 'filmType')) state.filmTypeSource = 'manual';
       updateFilmModeUI();
       if (patch.curvePoints) ['r', 'g', 'b'].forEach((ch) => updateCurveFromPoints(ch));
@@ -31431,9 +31450,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           item.pendingFrameEdit.baseline = applyRecipeSettings(item.pendingFrameEdit.baseline, structuredClone(patch));
           item.pendingEdits = applyRecipeSettings(item.pendingEdits || {}, structuredClone(patch));
         }
-        if (patch.filmType || patch.positiveMode) item.filmTypeOverride = {
+        if (patch.filmType || patch.positiveMode || Object.hasOwn(patch, 'positiveMonochrome')) item.filmTypeOverride = {
           filmType: patch.filmType || item.settings?.filmType || item.filmTypeOverride?.filmType || state.filmType,
-          positiveMode: patch.positiveMode || item.settings?.positiveMode || item.filmTypeOverride?.positiveMode || state.positiveMode
+          positiveMode: patch.positiveMode || item.settings?.positiveMode || item.filmTypeOverride?.positiveMode || state.positiveMode,
+          positiveMonochrome: Object.hasOwn(patch, 'positiveMonochrome') ? patch.positiveMonochrome === true
+            : Boolean(item.settings?.positiveMonochrome ?? item.filmTypeOverride?.positiveMonochrome ?? state.positiveMonochrome)
         };
         item.isDirty = false;
         item.status = 'pending';
@@ -33328,7 +33349,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       pushUndo('rollFilmType', { manualEdit: Boolean(current && targets.includes(current)) });
       record.corrected = true;
       clearTimeout(record.timer); record.timer = null;
-      const choice = { filmType: 'positive', positiveMode: state.positiveMode };
+      // The toast's frames are the ones the roll found monochrome: B&W positives.
+      const choice = { filmType: 'positive', positiveMode: state.positiveMode, positiveMonochrome: true };
       const analysed = targets.some(item => item.settings?.rollFrame?.rollId && item.settings.rollFrame.rollId === state.rollAnalysis.id);
       for (const item of targets) {
         item.filmTypeOverride = { ...choice };

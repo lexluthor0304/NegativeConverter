@@ -59,7 +59,7 @@ import { rasterizeExposureStopsTiled, exposureStopsBytes } from '../app/localExp
 import { applyFilmBaseCompensationToBuffer } from './filmBaseCompensation.js';
 import { resolveConversionMode } from './conversionRouter.js';
 import { drcEnabled, drcSolveSize, solveDrcMap, drcMethodParams, drcPrepKey, drcPictureOf } from './dynamicRange.js';
-import { exposeDrcFrame, drcPrepFor } from './silverAdapter.js';
+import { exposeDrcFrame, drcPrepFor, monochromeConversion } from './silverAdapter.js';
 import {
   buildSilverCoreParams,
   toGrayscaleInPlace,
@@ -161,7 +161,7 @@ export async function planSilverCoreBands({ settings = {}, width, height, analys
   if (reference) {
     const sample = cloneImage16(reference);
     if (preprocess) preprocessSilverCorePlane(sample.data, sample.width, sample.height, preprocess);
-    if (mode === 'bw') toGrayscaleInPlace(sample, params.bwMix);
+    if (monochromeConversion(mode, params)) toGrayscaleInPlace(sample, params.bwMix);
     if (includeAnalysisPreview) analysisPreview = toImageData8(engine.process(sample, analysisParams));
     else engine.analyze(sample, analysisParams);
   }
@@ -248,7 +248,7 @@ function prepareBandAnalysis(plan, band, y0) {
       Boolean(params.excludeTransparent));
     return { kind: 'grey-histogram', hist, total };
   }
-  if (plan.mode === 'bw') toGrayscaleInPlace(band, params.bwMix);
+  if (monochromeConversion(plan.mode, params)) toGrayscaleInPlace(band, params.bwMix);
   // Engine._applyPreSaturation: before the analysis reads the pixels.
   if ((params.preSaturation ?? 100) !== 100) adjustSaturation(band, params.preSaturation);
   if (plan.analysis === 'histogram') {
@@ -331,7 +331,7 @@ function buildBandTablesWithoutDrc(job, partials) {
   if (!plan.reference) {
     // Engine.analyze on the frame, from the bands' measurements.
     const positiveAnalysis = positive
-      ? (params.positiveMode === 'edit' ? analyzePositive(null, params) : finishPositiveAnalysis(merged.peaks, merged.sample))
+      ? (params.positiveMode === 'edit' ? analyzePositive(null, params) : finishPositiveAnalysis(merged.peaks, merged.sample, params))
       : null;
     const channelData = positive ? identityPositiveChannels()
       : override ? override.map((channel) => ({ ...channel }))
@@ -481,7 +481,7 @@ function drcTablesFor(job, partials) {
     map: { width: map.width, height: map.height, logGain: map.logGain, guide: map.guide, limits: map.limits, key: `bands:${++drcBandMaps}:${Math.random().toString(36).slice(2)}:${drcPrepKey(prep)}` },
     method,
     inverted: drc.inverted,
-    protect: plan.mode !== 'bw' ? method.protect : 0,
+    protect: !monochromeConversion(plan.mode, plan.params) ? method.protect : 0,
   };
 }
 

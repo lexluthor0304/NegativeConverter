@@ -187,7 +187,7 @@ function _gpuExposer() {
 export function drcPrepFor(settings, mode, params, positiveAnalysis = null) {
   const compensation = filmBaseCompensationFor(settings, mode);
   const gains = compensation?.base ? computeFilmBaseGains(compensation.base, compensation.options) : null;
-  const w = mode === 'bw' ? (bwMixWeights[params.bwMix] || bwMixWeights.standard) : null;
+  const w = monochromeConversion(mode, params) ? (bwMixWeights[params.bwMix] || bwMixWeights.standard) : null;
   return {
     gains: gains ? { r: gains.r, g: gains.g, b: gains.b } : null,
     mix: w ? [w.r, w.g, w.b] : null,
@@ -259,7 +259,7 @@ function _planDrc(slot, settings, mode, input16, params, region) {
   const inverted = mode !== 'positive';
   const method = drcMethodParams(settings);
   const frame = region ? { x: region.originX, y: region.originY, frameWidth: region.frameWidth, frameHeight: region.frameHeight } : null;
-  const protect = mode !== 'bw' ? method.protect : 0;
+  const protect = !monochromeConversion(mode, params) ? method.protect : 0;
   const seq = ++_drcSeq;
   params.drc = {
     // The exposed level's key: the sample, the solve settings and shares.
@@ -386,7 +386,11 @@ export function resolveSilverCoreParams(mode, settings = {}, filmPresets = null)
   const colorModel = String(merged.colorModel || 'standard');
   // Standard negatives carry a blue hue correction; positive scans already
   // have positive colour, so their neutral starting model must be identity.
-  const resolvedColorModel = mode === 'bw' ? 'mono' : mode === 'positive' && colorModel === 'standard' ? 'none' : colorModel;
+  // A B&W positive (reversal film, a monochrome print) is a positive whose
+  // channels are mixed to one grey before anything reads them, as a B&W
+  // negative's are: every later stage then sees R = G = B.
+  const monochrome = mode === 'positive' && settings.positiveMonochrome === true;
+  const resolvedColorModel = mode === 'bw' || monochrome ? 'mono' : mode === 'positive' && colorModel === 'standard' ? 'none' : colorModel;
 
   // Determine imageType from mode
   const imageType = mode === 'positive' ? 'positive' : 'negative';
@@ -397,6 +401,7 @@ export function resolveSilverCoreParams(mode, settings = {}, filmPresets = null)
     // Optional override; null means "derive from the colour model" (Engine.buildSettings).
     toneProfile: normalizeToneProfile(merged.toneProfile) || (mode === 'positive' ? 'positive' : null),
     positiveMode: merged.positiveMode === 'edit' ? 'edit' : 'correct',
+    monochrome,
     preSaturation: Math.round(sanitizeNumber(merged.preSaturation, 100, 0, 200)),
     borderBuffer: Math.round(sanitizeNumber(merged.borderBuffer, 10, 0, 30)),
     analysisRegion: merged.analysisRegion ? { ...merged.analysisRegion } : null,
@@ -447,6 +452,12 @@ export function resolveSilverCoreParams(mode, settings = {}, filmPresets = null)
     filmWB: String(merged.filmWB || 'none'),
     bwMix: String(merged.bwMix || 'standard'),
   };
+}
+
+// Whether this conversion mixes its input to grey first: a B&W negative, or a
+// positive marked monochrome (resolveSilverCoreParams `monochrome`).
+export function monochromeConversion(mode, params) {
+  return mode === 'bw' || (mode === 'positive' && params?.monochrome === true);
 }
 
 export function toGrayscaleInPlace(image16, mixPreset) {
@@ -783,7 +794,7 @@ function _analysisStateFor(params, filmBaseCompensation, sourceRef, mode, refere
     imageType: params.imageType,
     positiveMode: params.positiveMode,
     preSaturation: params.preSaturation,
-    bwMix: mode === 'bw' ? params.bwMix : null,
+    bwMix: monochromeConversion(mode, params) ? params.bwMix : null,
     analysisOverrideKey: params.analysisOverride ? JSON.stringify(params.analysisOverride) : '',
     positiveOverrideKey: params.positiveAnalysisOverride ? JSON.stringify(params.positiveAnalysisOverride) : '',
     filmBaseKey: filmBaseKeyOf(filmBaseCompensation),
@@ -878,7 +889,7 @@ function _prepareRgba(ctx) {
   const copyOfBase = (recycled) => {
     const plane = { width: base.width, height: base.height, data: _recycledPlane(recycled, len) };
     plane.data.set(base.data);
-    if (mode === 'bw') toGrayscaleInPlace(plane, params.bwMix);
+    if (monochromeConversion(mode, params)) toGrayscaleInPlace(plane, params.bwMix);
     return plane;
   };
   const preSaturationActive = (params.preSaturation ?? 100) !== 100;
@@ -892,7 +903,7 @@ function _prepareRgba(ctx) {
     slot.prepared = null;
     _bumpPlanes(slot);
     slot.exposed = null;
-    pre = mode === 'bw' || preSaturationActive ? copyOfBase(recycled) : base;
+    pre = monochromeConversion(mode, params) || preSaturationActive ? copyOfBase(recycled) : base;
     engine.analyze(pre, params);
     if (!engine.positiveAnalysisIsIdentity()) {
       // The GPU preview's `analyze` (#239) stops at the analysis: the frame that
@@ -918,7 +929,7 @@ function _prepareRgba(ctx) {
       _bumpPlanes(slot);
       slot.exposed = null;
       pre = base;
-      if (mode === 'bw' || preSaturationActive || !engine.positiveAnalysisIsIdentity()) {
+      if (monochromeConversion(mode, params) || preSaturationActive || !engine.positiveAnalysisIsIdentity()) {
         pre = copyOfBase(recycled);
         engine._applyPreSaturation(pre, params);
         engine._applyPositiveAnalysis(pre);
@@ -1124,7 +1135,7 @@ async function runSilverCore(imageData, settings, mode, options) {
     const sample = transient
       ? _transientWorkBuffer({}, reference, false, filmBaseCompensation)
       : _takeWorkBuffer(slot.referencePixels, reference, filmBaseCompensation);
-    if (mode === 'bw') toGrayscaleInPlace(sample, params.bwMix);
+    if (monochromeConversion(mode, params)) toGrayscaleInPlace(sample, params.bwMix);
     if (needsAnalysisPreview) {
       analysisPreview = toImageData8(needsFullProcess
         ? engine.process(sample, analysisParams)
@@ -1149,7 +1160,7 @@ async function runSilverCore(imageData, settings, mode, options) {
     // analysis and the per-channel curves, where a taking filter belongs.
     const input = _transientWorkBuffer(slot, input16, owned, filmBaseCompensation,
       _reusableOutput({}, options?.workBuffer16, planeLength, input16, reference));
-    if (mode === 'bw') toGrayscaleInPlace(input, params.bwMix);
+    if (monochromeConversion(mode, params)) toGrayscaleInPlace(input, params.bwMix);
     // Hand the caller an ImageData (the contract the rest of the app still uses) but
     // leave the 16-bit handle attached so downstream stages (histogram, export) can
     // read the full-precision result without re-deriving from 8-bit. The attached plane
@@ -1238,7 +1249,7 @@ export async function analyzeSilverCoreFrame(imageData, settings = {}, mode = 'c
     flatField: settings.flatField || null,
     flatFieldGeometry: settings.flatFieldGeometry || null,
   });
-  if (mode === 'bw') toGrayscaleInPlace(input, params.bwMix);
+  if (monochromeConversion(mode, params)) toGrayscaleInPlace(input, params.bwMix);
   if (params.preSaturation !== 100) adjustSaturation(input, params.preSaturation);
   return analyzeImage(input, params);
 }
@@ -1388,7 +1399,7 @@ export async function analyzeSilverCorePreview(imageData, settings = {}, mode = 
     params.localExposureStops = null;
     if (reference) {
       const sample = _takeWorkBuffer(slot.referencePixels, reference, filmBaseCompensation);
-      if (mode === 'bw') toGrayscaleInPlace(sample, params.bwMix);
+      if (monochromeConversion(mode, params)) toGrayscaleInPlace(sample, params.bwMix);
       engine.analyze(sample, analysisParams);
     } else {
       const ctx = { slot, engine, params, mode, input16, owned: false, filmBaseCompensation, reference, needsFullProcess,

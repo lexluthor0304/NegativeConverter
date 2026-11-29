@@ -79,6 +79,11 @@ export function detectionBlockSize(width, height, blockSize = null) {
 }
 
 export function detectFilmType(image, { fallback = 'positive', filmEdge = null, blockSize = null } = {}) {
+  // Clear marks on a dense rebate: slide film, or B&W film developed as a
+  // slide (its edge print comes out clear on a black rebate).
+  if (filmEdge?.found && filmEdge.polarity === 'light' && filmEdge.filmKind === 'bw') {
+    return { filmType: 'positive', monochrome: true, confidence: 'high', reason: 'dx' };
+  }
   if (filmEdge?.found && ['color', 'bw', 'positive'].includes(filmEdge.filmKind)
       && !(filmEdge.polarity === 'light' && filmEdge.filmKind !== 'positive')) {
     return { filmType: filmEdge.filmKind, confidence: 'high', reason: 'dx' };
@@ -184,6 +189,25 @@ export function detectFilmType(image, { fallback = 'positive', filmEdge = null, 
     return { filmType: 'bw', confidence: 'low', reason: 'monochrome' };
   }
   if (orangeFraction > .35) return { filmType: fallback, confidence: 'low', reason: 'warmScene' };
+  // Nearly monochrome: a dense frame of a camera-scanned B&W roll whose
+  // grain spreads the samples past the tight tolerance above, while its tint
+  // still follows the density. On a B&W reversal roll (FP4 Plus as slides,
+  // Leica M11, 2026-11-29) 13 of 39 frames held only 77-96 % within 0.0175
+  // in the middle and 83-96 % grey, and a B&W negative roll of the same
+  // camera had 7 of 36 such frames; every one of them holds at least 97.5 %
+  // within 0.03 in the middle, 98.9 % within 0.045 over the frame, with no
+  // band median further than 0.043 from grey and at least 83 % grey samples.
+  // Of the 580 finished photos that come out unmasked colour, none passes
+  // (the nearest, a nearly grey colour photograph, holds 96 % over the
+  // frame), nor any of 60 colour-negative camera scans. Alone such a frame
+  // keeps its positive reading with the polarity flagged as uncertain; in a
+  // roll it joins the B&W frames (rollFilmType.js).
+  if (centre.length >= 64 && all.fraction('gray') >= .8) {
+    const middle = toneByDensity(centre, .03), whole = toneByDensity(all, .045);
+    if (middle.share >= .97 && whole.share >= .985 && Math.max(middle.farthest, whole.farthest) <= .05) {
+      return { filmType: 'positive', confidence: 'low', reason: 'nearMonochrome' };
+    }
+  }
   return { filmType: 'positive', confidence: 'medium', reason: 'noMask' };
 }
 
@@ -258,30 +282,46 @@ function sharesOneTint(pixels) {
 // way from grey) and for colour photographs of a nearly grey subject, two of
 // which among 834 finished photos held 96 % at 0.025.
 function toneFollowsDensity(pixels, tolerance) {
+  return toneByDensity(pixels, tolerance).share > .96;
+}
+
+// The share of samples within `tolerance` of their band's median colour and
+// the farthest a populated band's median sits from grey; share 0 when a band
+// with more than 1 % of the samples is further than 0.2 from grey.
+function toneByDensity(pixels, tolerance) {
   const BANDS = 24, bands = Array.from({ length: BANDS }, () => []);
   for (let n = 0; n < pixels.length; n++) {
     const r = pixels.channel('r', n), g = pixels.channel('g', n), b = pixels.channel('b', n);
     bands[Math.min(BANDS - 1, Math.floor((.2126 * r + .7152 * g + .0722 * b) * BANDS))].push(r - g, b - g);
   }
   const median = (values) => values.sort((a, b) => a - b)[values.length >> 1];
-  let within = 0;
+  let within = 0, farthest = 0;
   for (const band of bands) {
     const count = band.length / 2;
     // A band of a few samples has no median to speak of; its samples count against.
     if (count < 8) continue;
     const red = median(Array.from({ length: count }, (_, i) => band[i * 2]));
     const blue = median(Array.from({ length: count }, (_, i) => band[i * 2 + 1]));
-    if (count > pixels.length * .01 && Math.max(Math.abs(red), Math.abs(blue)) > .2) return false;
+    if (count > pixels.length * .01) {
+      const lean = Math.max(Math.abs(red), Math.abs(blue));
+      if (lean > .2) return { share: 0, farthest: lean };
+      if (lean > farthest) farthest = lean;
+    }
     for (let i = 0; i < count; i++) {
       if (Math.max(Math.abs(band[i * 2] - red), Math.abs(band[i * 2 + 1] - blue)) < tolerance) within++;
     }
   }
-  return within / pixels.length > .96;
+  return { share: within / pixels.length, farthest };
 }
 
 // `detect` lets a caller supply a memoised detectFilmType(image) (same default options).
-export function detectedImportSettings(image, { automatic = true, filmType = 'color', positiveMode = 'correct', detect = detectFilmType } = {}) {
-  if (!automatic) return { filmType, positiveMode, filmTypeSource: 'manual', filmTypeConfidence: null, filmTypeReason: null };
+// A detection of a monochrome positive carries `monochrome: true`.
+export function detectedImportSettings(image, { automatic = true, filmType = 'color', positiveMode = 'correct', positiveMonochrome = false, detect = detectFilmType } = {}) {
+  if (!automatic) {
+    return { filmType, positiveMode, positiveMonochrome: filmType === 'positive' && positiveMonochrome === true,
+      filmTypeSource: 'manual', filmTypeConfidence: null, filmTypeReason: null };
+  }
   const detection = detect(image);
-  return { filmType: detection.filmType, positiveMode, filmTypeSource: 'auto', filmTypeConfidence: detection.confidence, filmTypeReason: detection.reason };
+  return { filmType: detection.filmType, positiveMode, positiveMonochrome: detection.filmType === 'positive' && detection.monochrome === true,
+    filmTypeSource: 'auto', filmTypeConfidence: detection.confidence, filmTypeReason: detection.reason };
 }

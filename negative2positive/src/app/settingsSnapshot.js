@@ -20,6 +20,8 @@ export function deepCopySanitizedSettings(safe, { autoFrameMeta = safe.autoFrame
     wbSemanticApplied: Boolean(safe.wbSemanticApplied),
     filmType: safe.filmType,
     positiveMode: safe.positiveMode,
+    // A B&W positive (filmTypeOverride.js isMonochromePositive); positives only.
+    ...(safe.filmType === 'positive' ? { positiveMonochrome: safe.positiveMonochrome === true } : {}),
     filmTypeSource: safe.filmTypeSource,
     filmTypeConfidence: safe.filmTypeConfidence,
     filmTypeReason: safe.filmTypeReason,
