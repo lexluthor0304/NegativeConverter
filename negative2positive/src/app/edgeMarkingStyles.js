@@ -735,8 +735,9 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     elements: Object.freeze([
       // Letters 1.08 mm wide at a 1.37 mm pitch, 1.36 mm between words, the I
       // with serifs (Phoenix II's "II" two of them, not a roman numeral), cap 1.45 mm; the name starts 2.44 perforations before the
-      // number (both Phoenix 200 rolls), Phoenix II's longer name 2.80.
-      { kind: 'text', edge: 'top', at: -2.44, atByStock: { 'HARMAN PHOENIX II 200': -2.8 }, from: [0.36, 1.82], glyphs: 'harmanSerif', romanNumerals: false, stroke: 0.16, letterWidth: 0.83, digitWidth: 0.745, tracking: 0.2, wordSpace: 0.94 },
+      // number (both Phoenix 200 rolls), Phoenix II's longer name 2.80 and 2.64
+      // (Sama 2025, Duffill 2026).
+      { kind: 'text', edge: 'top', at: -2.44, atByStock: { 'HARMAN PHOENIX II 200': -2.72 }, from: [0.36, 1.82], glyphs: 'harmanSerif', romanNumerals: false, stroke: 0.16, letterWidth: 0.83, digitWidth: 0.745, tracking: 0.2, wordSpace: 0.94 },
       // "5673-11" 3.47 perforations after 2, "4216-12" 3.45 after 8 (Sama).
       { kind: 'code', edge: 'top', at: 3.46, every: 3, onNumber: 2, from: [0.62, 1.68], glyphs: 'harmanSerif', stroke: 0.19, digitWidth: 0.82, tracking: 0.18, suffixScale: 0.72 },
       { kind: 'number', edge: 'bottom', at: 0, from: [0.15, 1.65], glyphs: 'harmanSerif', stroke: 0.25, digitWidth: 0.93, tracking: 0.14 },
