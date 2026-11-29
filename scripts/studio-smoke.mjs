@@ -342,12 +342,20 @@ export async function runStudioSmoke({ send, evaluate, waitFor, wait, fail, inst
     document.getElementById('exportBtn').click();
   })()`);
   await capture('studio-export.png');
+  // A border neighbour is drawn with the recipe and measurements of the
+  // photo's own export: the unopened photo's neighbour edges are the same
+  // before its export (which measures it and keeps the measurement) and after.
+  const neighbourEdges = `window.__ncBorderNeighbours.render('synthetic-negative-sample-3.png').then(r => JSON.stringify({ hashes: r.parts.map(p => p.hash), matchesExport: r.matchesExport, measuredFirst: r.measuredFirst }))`;
+  const neighbourBefore = await evaluate(neighbourEdges);
+  if (!JSON.parse(neighbourBefore).matchesExport) fail(`a border neighbour was drawn without its export's measurements: ${neighbourBefore}`);
   await evaluate(`document.getElementById('exportZipBtn').click()`);
   await waitFor('studio batch export', `document.querySelectorAll('.file-list-status.done').length === 3`, 180_000);
   await waitFor('studio downloads', `window.__studioDownloads.length >= 1`, 60_000);
   const files = await evaluate(`Promise.all(window.__studioDownloads)`);
   if (!files.length || files.some(file => file.size < 10000 || !(file.head[0] === 137 || (file.head[0] === 80 && file.head[1] === 75)))) fail('studio batch export did not produce valid images or ZIP');
-  console.log('ok: studio batch export encodes all three selected photos, including an unopened synced photo');
+  const neighbourAfter = await evaluate(neighbourEdges);
+  if (JSON.stringify(JSON.parse(neighbourAfter).hashes) !== JSON.stringify(JSON.parse(neighbourBefore).hashes)) fail(`a border neighbour changed when its photo was exported: ${neighbourBefore} then ${neighbourAfter}`);
+  console.log('ok: studio batch export encodes all three selected photos, including an unopened synced photo; its border neighbour is the same before and after');
 
   // 枠を書き出しに含める指定が、通常の「書き出し」を押しても解除されない。
   await clickVisible('studioTab-border');
