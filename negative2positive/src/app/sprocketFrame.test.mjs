@@ -451,7 +451,7 @@ assert.equal(
   const styled = (id, extra = {}) => ({ edgeMarkings: { ...applyEdgeMarkingStyle(E, id), frameNumber: 31, ...extra } });
   const pinnedStyles = {
     kodakColor: '1269x1167:eced2f14',
-    ilford: '1269x1167:41f168ad',
+    ilford: '1269x1167:029fde08',
     ilfordDelta: '1269x1167:1e9cb1a3',
     kodakBw: '1269x1167:d420f5ba',
     kodakSlide: '1269x1167:03dc8ccb',
@@ -465,7 +465,7 @@ assert.equal(
     kodakVision3: '1269x1167:41960e7f',
     cineStill: '1269x1167:5a55ce29',
     fujifilmUs: '1269x1167:5287127b',
-    kentmere: '1269x1167:ab177b32',
+    kentmere: '1269x1167:afa4559f',
     harmanPhoenix: '1269x1167:8e59d582',
     plain: '1269x1167:01d5229c'
   };
@@ -534,7 +534,7 @@ assert.equal(
 
   // Stocks with prints of their own: Kentmere's two letter sizes, Phoenix II, Vista 400.
   const stockFrame = (id, text) => fnv(composeSprocketFrame(image, styled(id, { text })).data);
-  assert.deepEqual(['K 400', 'K 100', 'KENTMERE PAN 200'].map((t) => stockFrame('kentmere', t)), ['0e9d9970', '34c4ca34', 'c9fd3f30']);
+  assert.deepEqual(['K 400', 'K 100', 'KENTMERE PAN 200'].map((t) => stockFrame('kentmere', t)), ['afa4559f', 'f1e5a200', 'fe6b0b75']);
   assert.equal(stockFrame('harmanPhoenix', 'HARMAN PHOENIX II 200'), '276950ba');
   assert.equal(stockFrame('agfaVista', '400N'), '5487cfd4');
 
@@ -675,7 +675,7 @@ assert.equal(
     assert.equal(deltaRail(composeFilmStrip(pictures.map((p) => ({ ...p, number: p.number + 3 })), film)), deltaRail(base), `${id}: three numbers on, the same text edge`);
     assert.notEqual(deltaRail(composeFilmStrip(pictures.map((p) => ({ ...p, number: p.number + 1 })), film)), deltaRail(base), `${id}: the code moves with the numbers`);
   }
-  assert.equal(fnv(composeFilmStrip(pictures, { edgeMarkings: { ...applyEdgeMarkingStyle(E, 'kentmere') }, windowHeight }).data), '0379bfe4', 'Kentmere strip pinned');
+  assert.equal(fnv(composeFilmStrip(pictures, { edgeMarkings: { ...applyEdgeMarkingStyle(E, 'kentmere') }, windowHeight }).data), 'a4612487', 'Kentmere strip pinned');
   assert.equal(fnv(composeFilmStrip(pictures, { edgeMarkings: { ...applyEdgeMarkingStyle(E, 'harmanPhoenix') }, windowHeight }).data), '8317f97e', 'Phoenix strip pinned');
   // Kodak Vision3's cycle is 64 perforations: along a strip it runs on
   // unbroken from the first picture's place on the film (its frame number,

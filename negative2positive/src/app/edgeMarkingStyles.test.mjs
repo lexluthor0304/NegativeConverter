@@ -106,10 +106,12 @@ assert.equal(edgeTextForFrame(edgeMarkingStyle('kodakColor'), 'KODAK PORTRA 400'
 assert.equal(edgeStyleForFilmName('Kodak Vision3 500T'), 'kodakVision3');
 assert.equal(edgeStyleForFilmName('Ilford HP5 PLUS 400 HP5+ (black box)'), 'ilford');
 assert.equal(edgeStyleForFilmName('Kentmere 400'), 'kentmere');
-// Kentmere: the newest rolls of 400 print "KENTMERE PAN 400" (2026), 200
-// "KENTMERE PAN 200", 100 "K 100"; the older "K 400" stays a stock.
-assert.equal(edgeTextForFilmName('Kentmere Pan 400'), 'KENTMERE PAN 400');
-assert.equal(edgeTextForFilmName('Kentmere 400'), 'KENTMERE PAN 400');
+// Kentmere: 400 prints "K 400" on most rolls to 2026 (the default) and
+// "KENTMERE PAN 400" on some (a stock), 200 "KENTMERE PAN 200", 100 "K 100".
+assert.equal(edgeTextForFilmName('Kentmere Pan 400'), 'K 400');
+assert.equal(edgeTextForFilmName('Kentmere 400'), 'K 400');
+assert.equal(edgeMarkingStyle('kentmere').text, 'K 400');
+assert.ok(edgeMarkingStyle('kentmere').stocks.includes('KENTMERE PAN 400'));
 assert.equal(edgeTextForFilmName('Kentmere Pan 100'), 'K 100');
 assert.equal(edgeTextForFilmName('Kentmere Pan 200'), 'KENTMERE PAN 200');
 assert.equal(edgeStyleForFilmName('Kentmere 100'), 'kentmere');
