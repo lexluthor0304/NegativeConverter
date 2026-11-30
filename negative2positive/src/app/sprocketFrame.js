@@ -3,7 +3,7 @@ import {
   hasNativePixelGlyph, isNativePixelFontReady, ensureNativePixelFont
 } from './nativePixelFont.js';
 import { edgeMarkingStyle, edgeStyleAnchor, edgeStyleCode, edgeTextForFrame, normalizeEdgeStyleId, EDGE_STYLE_AUTO, EDGE_STYLE_PLAIN } from './edgeMarkingStyles.js';
-import { rasterizeEdgeGlyph, rasterizeEdgeShape, fujiOutlineArrow, hasEdgeGlyphs, edgeGlyphText, edgeGlyphAdvance } from './edgeGlyphs.js';
+import { rasterizeEdgeGlyphSteps, rasterizeEdgeShape, fujiOutlineArrow, hasEdgeGlyphs, edgeGlyphText, edgeGlyphAdvance } from './edgeGlyphs.js';
 
 const DEFAULT_FILM_COLOR = [6, 6, 6, 255];
 const DEFAULT_HOLE_COLOR = [255, 255, 255, 255];
@@ -788,7 +788,10 @@ function* softenMarkingMaskSteps(mask, width, height, sigma) {
     for (let i = y * width; i < end; i++) if (mask[i] !== 0) { filled[y] = 1; break; }
   }
   // Tap by tap along a whole row: every pixel still adds its taps in the same
-  // order, and the loops read and write memory in a straight line.
+  // order, and the loops read and write memory in a straight line. A step is
+  // about a million taps (a mask as wide as a 60 MP frame, Fujicolor's
+  // stripes, took 50-60 ms over 64 rows).
+  const rowsPerYield = Math.max(1, Math.min(64, Math.floor(1048576 / Math.max(1, width * (radius * 2 + 1)))));
   const sums = new Float64Array(width);
   for (let y = 0; y < height; y++) {
     if (filled[y]) {
@@ -800,7 +803,7 @@ function* softenMarkingMaskSteps(mask, width, height, sigma) {
       }
       horizontal.set(sums, row);
     }
-    if ((y & 63) === 63) yield;
+    if (y % rowsPerYield === rowsPerYield - 1) yield;
   }
   for (let y = 0; y < height; y++) {
     const from = Math.max(-radius, -y), to = Math.min(radius, height - 1 - y);
@@ -816,7 +819,7 @@ function* softenMarkingMaskSteps(mask, width, height, sigma) {
       }
       result.set(sums, y * width);
     }
-    if ((y & 63) === 63) yield;
+    if (y % rowsPerYield === rowsPerYield - 1) yield;
   }
   return result;
 }
@@ -1381,7 +1384,7 @@ function styledText(data, metrics, edge, element, text, x, fill, cache, brand = 
       const key = `${set}\0${char}\0${cap.toFixed(3)}\0${element.stroke}\0${widthScale.toFixed(4)}`;
       let glyph = cache.get(key);
       if (!glyph) {
-        glyph = rasterizeEdgeGlyph(set, char, { capPx: cap, stroke: element.stroke, widthScale });
+        glyph = yield* rasterizeEdgeGlyphSteps(set, char, { capPx: cap, stroke: element.stroke, widthScale });
         cache.set(key, glyph);
         yield;
       }
@@ -1480,8 +1483,10 @@ function paintStyledEdgeMarkings(data, metrics, edge, style) {
             const stripes = edge.textEnabled ? style.stripes?.[String(edge.text).trim().toUpperCase()] || [] : [];
             const sY = metrics.filmEdgePxPerMmY;
             for (const stripe of stripes) {
-              const rects = [];
+              // One mask per perforation row: a mask spanning both rows of a
+              // 60 MP frame was some 90 million pixels, most of them empty.
               for (const row of stripe.rows) {
+                const rects = [];
                 const middle = (row === 'top' ? metrics.topY : metrics.bottomY) + metrics.holeHeight / 2;
                 const centre = middle + (row === 'top' ? 1 : -1) * stripe.offsetMm * sY;
                 const height = Math.max(1, stripe.widthMm * sY);
@@ -1490,8 +1495,8 @@ function paintStyledEdgeMarkings(data, metrics, edge, style) {
                   if (b < 0 || a > metrics.outputWidth) continue;
                   rects.push([a, centre - height / 2, b - a, height]);
                 }
+                paintMarkingRectangles(data, metrics, rects, sanitizeColor(stripe.color, fill));
               }
-              paintMarkingRectangles(data, metrics, rects, sanitizeColor(stripe.color, fill));
             }
             break;
           }

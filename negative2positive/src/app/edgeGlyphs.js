@@ -373,11 +373,20 @@ function strokeDistance(prims, u, v, t0) {
  * the pen movement in pixels. `stroke` is the stroke width as a fraction of
  * the cap height; `widthScale` widens or narrows the letter's box.
  */
-export function rasterizeEdgeGlyph(set, char, { capPx, stroke = 0.2, widthScale = 1 } = {}) {
+export function rasterizeEdgeGlyph(set, char, options = {}) {
+  const steps = rasterizeEdgeGlyphSteps(set, char, options);
+  for (;;) { const step = steps.next(); if (step.done) return step.value; }
+}
+
+/**
+ * rasterizeEdgeGlyph in steps of a few rows: a glyph 1.7 mm tall on a 60 MP
+ * export is some 450 pixels square, about a tenth of a second at once.
+ */
+export function* rasterizeEdgeGlyphSteps(set, char, { capPx, stroke = 0.2, widthScale = 1 } = {}) {
   const glyph = EDGE_GLYPH_SETS[set]?.[char];
   if (!glyph || !(capPx > 0)) return null;
   const w = glyph[0] * widthScale, t = stroke / 2;
-  return rasterizeStrokes(glyph[1](w, t), w, t, capPx);
+  return yield* rasterizeStrokesSteps(glyph[1](w, t), w, t, capPx);
 }
 
 /**
@@ -397,6 +406,11 @@ export function fujiOutlineArrow(w, t) {
 }
 
 function rasterizeStrokes(prims, w, t, capPx) {
+  const steps = rasterizeStrokesSteps(prims, w, t, capPx);
+  for (;;) { const step = steps.next(); if (step.done) return step.value; }
+}
+
+function* rasterizeStrokesSteps(prims, w, t, capPx) {
   const width = Math.max(1, Math.ceil(w * capPx) + 2), height = Math.max(1, Math.ceil(capPx) + 2);
   const mask = new Float32Array(width * height);
   if (prims.length) {
@@ -411,6 +425,7 @@ function rasterizeStrokes(prims, w, t, capPx) {
         const coverage = Math.min(1, Math.max(0, 0.5 - d * capPx)) * clip;
         if (coverage > 0) mask[y * width + x] = coverage;
       }
+      if ((y & 31) === 31) yield;
     }
   }
   return { mask, width, height, advance: w * capPx, originX: 1, originY: 1 };
