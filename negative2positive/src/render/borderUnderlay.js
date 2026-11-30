@@ -26,8 +26,13 @@ precision mediump float;
 #endif
 varying vec2 v_uv;
 uniform sampler2D u_background;
+uniform float u_overlay;
 void main() {
-  gl_FragColor = vec4(texture2D(u_background, v_uv).rgb, 1.0);
+  vec4 texel = texture2D(u_background, v_uv);
+  // Pass 3 (natural film): the background again, over the photo by its alpha,
+  // which is the gate's share of film on the photo's outer band, 1 on the
+  // border and 0 inside.
+  gl_FragColor = vec4(texel.rgb, mix(1.0, texel.a, u_overlay));
 }
 `;
 
@@ -74,6 +79,7 @@ export function createBorderUnderlay(gl) {
     throw new Error(`Border underlay: ${info}`);
   }
   const uBackground = gl.getUniformLocation(program, 'u_background');
+  const uOverlay = gl.getUniformLocation(program, 'u_overlay');
   const quad = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, quad);
   gl.bufferData(gl.ARRAY_BUFFER, QUAD, gl.STATIC_DRAW);
@@ -112,11 +118,33 @@ export function createBorderUnderlay(gl) {
       gl.activeTexture(gl.TEXTURE0 + UNIT);
       gl.bindTexture(gl.TEXTURE_2D, handle);
       gl.uniform1i(uBackground, UNIT);
+      gl.uniform1f(uOverlay, 0);
       gl.bindBuffer(gl.ARRAY_BUFFER, quad);
       gl.enableVertexAttribArray(0);
       gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
       gl.viewport(0, 0, width, height);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      return true;
+    },
+
+    // Pass 3, after the photo: the background blended over it by its alpha
+    // (the gate's shadow on the photo's edge with natural film). The drawing
+    // buffer keeps its alpha.
+    drawOverlay(width, height) {
+      if (!held.width) return false;
+      gl.useProgram(program);
+      gl.activeTexture(gl.TEXTURE0 + UNIT);
+      gl.bindTexture(gl.TEXTURE_2D, handle);
+      gl.uniform1i(uBackground, UNIT);
+      gl.uniform1f(uOverlay, 1);
+      gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+      gl.viewport(0, 0, width, height);
+      gl.enable(gl.BLEND);
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.disable(gl.BLEND);
       return true;
     },
 

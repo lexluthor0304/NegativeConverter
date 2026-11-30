@@ -3,7 +3,8 @@ import {
   hasNativePixelGlyph, isNativePixelFontReady, ensureNativePixelFont
 } from './nativePixelFont.js';
 import { edgeMarkingStyle, edgeStyleAnchor, edgeStyleCode, edgeTextForFrame, normalizeEdgeStyleId, EDGE_STYLE_AUTO, EDGE_STYLE_PLAIN } from './edgeMarkingStyles.js';
-import { rasterizeEdgeGlyph, rasterizeEdgeShape, fujiOutlineArrow, hasEdgeGlyphs, edgeGlyphText, edgeGlyphAdvance } from './edgeGlyphs.js';
+import { rasterizeEdgeGlyphSteps, rasterizeEdgeShape, fujiOutlineArrow, hasEdgeGlyphs, edgeGlyphText, edgeGlyphAdvance } from './edgeGlyphs.js';
+import { naturalRoll, naturalFrame, gateMask, holeJitterMm, printDensityAt, printSlotShiftMm, cutEndMm } from './naturalFilm.js';
 
 const DEFAULT_FILM_COLOR = [6, 6, 6, 255];
 const DEFAULT_HOLE_COLOR = [255, 255, 255, 255];
@@ -48,7 +49,10 @@ export const DEFAULT_SPROCKET_EDGE_MARKINGS = Object.freeze({
   style: 'custom',
   // The film running on past the picture to a sliver of the photo before
   // and of the photo after (NEIGHBOUR_FRAME_SLIVER_MM).
-  neighbourFrames: false
+  neighbourFrames: false,
+  // The irregularities of real film (naturalFilm.js), 0-1. A setting without
+  // it is drawn as before; a new session starts at 1.
+  natural: 0
 });
 
 // With the neighbouring frames: the film between two pictures, as strips
@@ -173,6 +177,7 @@ export function normalizeSprocketEdgeMarkings(options = {}) {
     overexposureColor: sanitizeColor(source.overexposureColor ?? defaults.overexposureColor, DEFAULT_OVEREXPOSURE_COLOR),
     style: normalizeEdgeStyleId(source.style ?? defaults.style),
     neighbourFrames: Boolean(source.neighbourFrames),
+    natural: clamp(Number(source.natural ?? defaults.natural) || 0, 0, 1),
     // Which of a stock's codes this roll prints (the roll's name and date;
     // empty: the first). Set at compose time, never stored.
     rollSeed: String(source.rollSeed ?? '').slice(0, 120)
@@ -436,7 +441,7 @@ function hashNoiseAt(x, y, seedTerm) {
 // What depends on the column or on the row alone is computed once per column
 // or row, and the coarse noise's four lattice hashes once per lattice cell
 // instead of once per pixel. One step per row.
-function* fillFilmBaseSteps(data, metrics, filmColor, interiorSpans = []) {
+function* fillFilmBaseSteps(data, metrics, filmColor, interiorSpans = [], rects = []) {
   const outputWidth = metrics.outputWidth, outputHeight = metrics.outputHeight;
   // The whole frame in the film colour first, as one 32-bit fill where the
   // platform is little-endian (every one the app runs on).
@@ -522,6 +527,8 @@ function* fillFilmBaseSteps(data, metrics, filmColor, interiorSpans = []) {
   }
   // A strip's film between and around its pictures.
   for (const span of interiorSpans) yield* paintSpan(span.left, metrics.bandHeight, span.width, metrics.sourceHeight);
+  // Film under the outer edge of a picture, where the gate's shadow falls on it.
+  for (const rect of rects) yield* paintSpan(rect.left, rect.top, rect.width, rect.height);
 }
 
 // Rows of a plain copy between two steps: about 4 MB.
@@ -557,7 +564,8 @@ function paintSprocketHole(data, metrics, left, top, fill) {
   const rectBottom = Math.min(metrics.outputHeight, Math.ceil(top + metrics.holeHeight + softness));
   for (let y = rectTop; y < rectBottom; y++) {
     for (let x = rectLeft; x < rectRight; x++) {
-      const edgeVariation = (smoothNoise(x / metrics.mm, y / metrics.mm, 0.2, 8107) - 0.5) * metrics.mm * 0.025;
+      // Measured on real holes, a punched edge is rougher by half this (natural film).
+      const edgeVariation = (smoothNoise(x / metrics.mm, y / metrics.mm, 0.2, 8107) - 0.5) * metrics.mm * (metrics.natural ? 0.0125 : 0.025);
       const distance = roundedRectDistance(x + 0.5, y + 0.5, left, top, metrics.holeWidth, metrics.holeHeight, metrics.holeRadius) + edgeVariation;
       const coverage = clamp(0.5 - distance / (softness * 2), 0, 1);
       if (coverage === 0) continue;
@@ -575,10 +583,19 @@ function paintSprocketHole(data, metrics, left, top, fill) {
 // Every hole as [left, top], the upper row's and the lower row's in turn.
 function sprocketHoles(metrics) {
   const holes = [];
+  const natural = metrics.natural;
   for (let i = 0; i < metrics.holeCount; i++) {
     const holeIndex = (metrics.firstHoleIndex || 0) + i;
     const left = (metrics.frameStartX ?? metrics.startX) + holeIndex * metrics.pitch;
-    holes.push([left, metrics.topY], [left, metrics.bottomY]);
+    if (natural) {
+      // A few microns off the grid, each hole its own (counted along the film).
+      const index = natural.holeBase + holeIndex;
+      const top = holeJitterMm(natural.roll, index, 0), bottom = holeJitterMm(natural.roll, index, 1);
+      holes.push([left + top.x * metrics.imagePxPerMmX, metrics.topY + top.y * metrics.filmEdgePxPerMmY],
+        [left + bottom.x * metrics.imagePxPerMmX, metrics.bottomY + bottom.y * metrics.filmEdgePxPerMmY]);
+    } else {
+      holes.push([left, metrics.topY], [left, metrics.bottomY]);
+    }
   }
   return holes;
 }
@@ -788,7 +805,10 @@ function* softenMarkingMaskSteps(mask, width, height, sigma) {
     for (let i = y * width; i < end; i++) if (mask[i] !== 0) { filled[y] = 1; break; }
   }
   // Tap by tap along a whole row: every pixel still adds its taps in the same
-  // order, and the loops read and write memory in a straight line.
+  // order, and the loops read and write memory in a straight line. A step is
+  // about a million taps (a mask as wide as a 60 MP frame, Fujicolor's
+  // stripes, took 50-60 ms over 64 rows).
+  const rowsPerYield = Math.max(1, Math.min(64, Math.floor(1048576 / Math.max(1, width * (radius * 2 + 1)))));
   const sums = new Float64Array(width);
   for (let y = 0; y < height; y++) {
     if (filled[y]) {
@@ -800,7 +820,7 @@ function* softenMarkingMaskSteps(mask, width, height, sigma) {
       }
       horizontal.set(sums, row);
     }
-    if ((y & 63) === 63) yield;
+    if (y % rowsPerYield === rowsPerYield - 1) yield;
   }
   for (let y = 0; y < height; y++) {
     const from = Math.max(-radius, -y), to = Math.min(radius, height - 1 - y);
@@ -816,13 +836,13 @@ function* softenMarkingMaskSteps(mask, width, height, sigma) {
       }
       result.set(sums, y * width);
     }
-    if ((y & 63) === 63) yield;
+    if (y % rowsPerYield === rowsPerYield - 1) yield;
   }
   return result;
 }
 
 function* compositeMarkingMaskSteps(data, metrics, mask, width, height, left, top, fill) {
-  const softened = yield* softenMarkingMaskSteps(mask, width, height, Math.max(0.38, metrics.mm * 0.026));
+  const softened = yield* softenMarkingMaskSteps(mask, width, height, markingSigma(metrics));
   const glow = metrics.edgeOverexposed ? metrics.edgeOverexposureStrength : 0;
   const core = mixColor(fill, [255, 232, 125, fill[3]], glow * 0.22);
   // A brand style may print denser than the custom markings (Ilford's print
@@ -830,6 +850,12 @@ function* compositeMarkingMaskSteps(data, metrics, mask, width, height, left, to
   const inkDensity = metrics.styleInkDensity ?? 0.88;
   const firstX = Math.max(0, -left), endX = Math.min(width, metrics.outputWidth - left);
   const noiseRow = smoothNoiseRows(left + firstX, left + Math.max(firstX, endX), metrics.mm, 0.27, 4501);
+  // Real edge print is exposed unevenly: its density drifts along the film.
+  let along = null;
+  if (metrics.natural) {
+    along = new Float64Array(Math.max(0, endX - firstX));
+    for (let x = firstX; x < endX; x++) along[x - firstX] = printDensityAt(metrics.natural.roll, metrics.natural.filmMm + (left + x - metrics.frameStartX) / metrics.imagePxPerMmX);
+  }
   for (let y = 0; y < height; y++) {
     const py = top + y;
     if (py >= 0 && py < metrics.outputHeight) {
@@ -839,7 +865,9 @@ function* compositeMarkingMaskSteps(data, metrics, mask, width, height, left, to
         const coverage = softened[y * width + x];
         if (coverage < 0.002) continue;
         noise ??= noiseRow(py);
-        const density = inkDensity + (noise[x - firstX] - 0.5) * 0.14;
+        const density = along
+          ? (inkDensity + (noise[x - firstX] - 0.5) * 0.14) * along[x - firstX]
+          : inkDensity + (noise[x - firstX] - 0.5) * 0.14;
         blendChannels(data, (py * metrics.outputWidth + px) * 4, core[0], core[1], core[2], core[3], coverage * density);
       }
     }
@@ -861,9 +889,15 @@ function compositeMarkingMask(data, metrics, mask, width, height, left, top, fil
   for (const step of compositeMarkingMaskSteps(data, metrics, mask, width, height, left, top, fill)) void step;
 }
 
+// The blur of the edge print: how far its exposure bleeds.
+function markingSigma(metrics) {
+  const sigma = Math.max(0.38, metrics.mm * 0.026);
+  return metrics.natural ? sigma * metrics.natural.roll.printBlur : sigma;
+}
+
 function paintMarkingRectangles(data, metrics, rectangles, fill) {
   if (!rectangles.length) return;
-  const pad = Math.ceil(Math.max(0.38, metrics.mm * 0.026) * 2.5) + 1;
+  const pad = Math.ceil(markingSigma(metrics) * 2.5) + 1;
   const left = Math.max(-pad, Math.floor(Math.min(...rectangles.map(r => r[0]))) - pad);
   const top = Math.max(-pad, Math.floor(Math.min(...rectangles.map(r => r[1]))) - pad);
   const right = Math.min(metrics.outputWidth + pad, Math.ceil(Math.max(...rectangles.map(r => r[0] + r[2]))) + pad);
@@ -1014,12 +1048,12 @@ function forEachVisibleFrameRepeat(metrics, edge, callback) {
     // A strip of several photos (composeFilmStrip): each frame by its own
     // first perforation and number.
     metrics.filmFrames.forEach((frame, index) => {
-      const mainX = Math.round(frame.x + metrics.holeWidth + (edge.frameNumberHole - 1) * metrics.pitch);
+      const mainX = Math.round(frame.x + (metrics.natural?.printShiftX ?? 0) + metrics.holeWidth + (edge.frameNumberHole - 1) * metrics.pitch);
       callback({ index, frameNumber: clampInt(frame.number, 0, 99), mainX, halfX: mainX + framePitch / 2 });
     });
     return;
   }
-  const baseX = getFrameNumberAnchorX(metrics, edge);
+  const baseX = getFrameNumberAnchorX(metrics, edge) + Math.round(metrics.natural?.printShiftX ?? 0);
   const minIndex = Math.floor((0 - baseX - framePitch) / framePitch);
   const maxIndex = Math.ceil((metrics.outputWidth - baseX + framePitch) / framePitch);
   for (let index = minIndex; index <= maxIndex; index++) {
@@ -1245,7 +1279,7 @@ function deferStyledMarking(build) {
 }
 
 function markingPad(metrics) {
-  return Math.ceil(Math.max(0.38, metrics.mm * 0.026) * 2.5) + 1;
+  return Math.ceil(markingSigma(metrics) * 2.5) + 1;
 }
 
 /**
@@ -1328,7 +1362,10 @@ function styledBand(metrics, element) {
   const [near, far] = element.from;
   const height = (far - near) * sY;
   const top = element.edge === 'top' ? near * sY : metrics.outputHeight - far * sY;
-  return { top, height };
+  const shift = metrics.natural ? metrics.natural.filmShiftY + metrics.natural.slotShiftY : 0;
+  if (!shift) return { top, height };
+  // The print a little higher or lower, never off a film edge it kept to.
+  return { top: clamp(top + shift, Math.min(top, 0), Math.max(top, metrics.outputHeight - height)), height };
 }
 
 function styledText(data, metrics, edge, element, text, x, fill, cache, brand = '') {
@@ -1381,7 +1418,7 @@ function styledText(data, metrics, edge, element, text, x, fill, cache, brand = 
       const key = `${set}\0${char}\0${cap.toFixed(3)}\0${element.stroke}\0${widthScale.toFixed(4)}`;
       let glyph = cache.get(key);
       if (!glyph) {
-        glyph = rasterizeEdgeGlyph(set, char, { capPx: cap, stroke: element.stroke, widthScale });
+        glyph = yield* rasterizeEdgeGlyphSteps(set, char, { capPx: cap, stroke: element.stroke, widthScale });
         cache.set(key, glyph);
         yield;
       }
@@ -1423,7 +1460,10 @@ function styledDx(data, metrics, edge, style, x, frameNumber, half) {
   const geometry = style.dxGeometry;
   const modulePitch = Math.max(1, geometry.moduleMm * metrics.imagePxPerMmX);
   const blockHeight = Math.max(1, geometry.rowMm * metrics.filmEdgePxPerMmY);
-  const top = metrics.outputHeight - blockHeight * 2;
+  // The DX code is printed to the film's edge; with natural film it moves up
+  // with the film, never off it.
+  const base = metrics.outputHeight - blockHeight * 2;
+  const top = metrics.natural ? Math.min(base, base + metrics.natural.filmShiftY) : base;
   // On film the bars of neighbouring modules run together into solid blocks.
   paintDxSequence(data, metrics, edge, x, top, modulePitch, modulePitch * (geometry.barFill ?? 1.02), blockHeight, blockHeight, half, frameNumber);
 }
@@ -1442,7 +1482,13 @@ function paintStyledEdgeMarkings(data, metrics, edge, style) {
       : metrics.filmFrames.map((frame) => ({ x: frame.x + edgeStyleAnchor(style, edge.text) * metrics.pitch, number: clampInt(frame.number, 0, 99) }));
   const cache = new Map();
   const halfMarks = edge.frameNumberEnabled && edge.halfFrameMarksEnabled;
+  const natural = metrics.natural;
   for (const slot of slots) {
+    if (natural) {
+      // The printer's place against the holes on this roll, and its band beside this frame.
+      slot.x += natural.printShiftX;
+      natural.slotShiftY = printSlotShiftMm(natural.roll, slot.count ?? slot.number) * metrics.filmEdgePxPerMmY;
+    }
     for (const element of style.elements) {
       // A stock that prints a marking somewhere else (Fujicolor C200's "200").
       const at = element.atByStock?.[String(edge.text).trim().toUpperCase()] ?? element.at;
@@ -1480,8 +1526,10 @@ function paintStyledEdgeMarkings(data, metrics, edge, style) {
             const stripes = edge.textEnabled ? style.stripes?.[String(edge.text).trim().toUpperCase()] || [] : [];
             const sY = metrics.filmEdgePxPerMmY;
             for (const stripe of stripes) {
-              const rects = [];
+              // One mask per perforation row: a mask spanning both rows of a
+              // 60 MP frame was some 90 million pixels, most of them empty.
               for (const row of stripe.rows) {
+                const rects = [];
                 const middle = (row === 'top' ? metrics.topY : metrics.bottomY) + metrics.holeHeight / 2;
                 const centre = middle + (row === 'top' ? 1 : -1) * stripe.offsetMm * sY;
                 const height = Math.max(1, stripe.widthMm * sY);
@@ -1490,8 +1538,8 @@ function paintStyledEdgeMarkings(data, metrics, edge, style) {
                   if (b < 0 || a > metrics.outputWidth) continue;
                   rects.push([a, centre - height / 2, b - a, height]);
                 }
+                paintMarkingRectangles(data, metrics, rects, sanitizeColor(stripe.color, fill));
               }
-              paintMarkingRectangles(data, metrics, rects, sanitizeColor(stripe.color, fill));
             }
             break;
           }
@@ -1718,7 +1766,7 @@ function* resampleNeighbourSteps(picture, left, width, firstColumn, metrics) {
 
 // Each neighbour's visible pixels: [{ left, imageData }], none for a side
 // without a picture.
-function* neighbourSliversSteps(metrics, frames) {
+function* neighbourSliversSteps(metrics, frames, natural = null) {
   const slivers = [];
   if (!metrics.neighbourWidth || !frames) return slivers;
   for (const side of ['previous', 'next']) {
@@ -1726,18 +1774,25 @@ function* neighbourSliversSteps(metrics, frames) {
     if (!picture) continue;
     if (picture.width !== picture.height && picture.height > picture.width) picture = yield* rotateNeighbourPictureSteps(picture);
     const scaledWidth = picture.width * metrics.sourceHeight / picture.height;
+    // On real film the gap between two frames is the camera's advance: each
+    // frame sits a little apart from its place against the holes.
+    let gap = metrics.neighbourGap;
+    if (natural) {
+      const roll = metrics.natural.roll, other = naturalFrame(roll, natural.number + (side === 'previous' ? -1 : 1));
+      gap = Math.max(1, gap + Math.round((side === 'previous' ? natural.phaseMm - other.phaseMm : other.phaseMm - natural.phaseMm) * metrics.imagePxPerMmX));
+    }
     let left, right, firstColumn;
     if (side === 'previous') {
-      right = metrics.sideMargin - metrics.neighbourGap;
+      right = metrics.sideMargin - gap;
       left = Math.max(0, Math.round(right - scaledWidth));
       firstColumn = left - (right - scaledWidth);
     } else {
-      left = metrics.sideMargin + metrics.sourceWidth + metrics.neighbourGap;
+      left = metrics.sideMargin + metrics.sourceWidth + gap;
       right = Math.min(metrics.outputWidth, Math.round(left + scaledWidth));
       firstColumn = 0;
     }
     if (right - left < 1) continue;
-    slivers.push({ left, imageData: yield* resampleNeighbourSteps(picture, left, right - left, firstColumn, metrics) });
+    slivers.push({ side, left, imageData: yield* resampleNeighbourSteps(picture, left, right - left, firstColumn, metrics) });
   }
   return slivers;
 }
@@ -1746,6 +1801,121 @@ function* neighbourSliversSteps(metrics, frames) {
 // photo's own copy and smear steps place and sample a neighbour with them.
 function neighbourMetrics(metrics, sliver) {
   return { ...metrics, sideMargin: sliver.left, sourceWidth: sliver.imageData.width };
+}
+
+// ---- Natural film (naturalFilm.js) ---------------------------------------
+//
+// With `edgeMarkings.natural` above 0 the border takes the irregularities
+// measured on real negatives: the film sits a little off the camera's gate
+// (along it and across it, a camera's amount and each frame's own), the
+// perforations have KS's round corners and a few microns of error, the edge
+// print drifts and its density varies, and the gate's soft edge with round
+// corners falls on the picture's outer edge, never deeper than
+// NATURAL_FILM.gateBandMm. At 0 none of this runs.
+
+// The holes, markings and film moved against the picture: `frame` is
+// naturalFrame's. `holeBase` counts the first frame's holes along the film.
+function applyNaturalMetrics(metrics, roll, frame, holeBase, { alongFilm = true } = {}) {
+  const sX = metrics.imagePxPerMmX, sY = metrics.filmEdgePxPerMmY;
+  if (alongFilm) {
+    metrics.frameStartX -= Math.round(frame.phaseMm * sX);
+    metrics.firstHoleIndex = Math.floor((0 - metrics.frameStartX - metrics.holeWidth) / metrics.pitch);
+    metrics.holeCount = Math.max(0, Math.ceil((metrics.outputWidth - metrics.frameStartX) / metrics.pitch) - metrics.firstHoleIndex + 1);
+    metrics.startX = metrics.frameStartX + metrics.firstHoleIndex * metrics.pitch;
+  }
+  // The gate lower on the film moves the holes up against the picture.
+  const dy = -frame.offsetYMm * sY;
+  metrics.topY += dy;
+  metrics.bottomY += dy;
+  metrics.holeRadius = Math.max(1, sY * roll.holeRadiusMm);
+  // The print is on the film: it moves with the holes, and a little more on
+  // this roll (the custom markings' band); never off a film edge it keeps to.
+  const shift = dy + roll.printShiftYMm * sY;
+  if (metrics.showMarkings) {
+    metrics.topTextY = Math.max(Math.min(metrics.topTextY, 0), metrics.topTextY + shift);
+    metrics.topMarkingY = Math.max(Math.min(metrics.topMarkingY, 0), metrics.topMarkingY + shift);
+    metrics.bottomMarkingY = Math.min(metrics.bottomMarkingY, metrics.bottomMarkingY + shift);
+    metrics.bottomDxY = Math.min(metrics.bottomDxY, metrics.bottomDxY + dy);
+  }
+  metrics.natural = {
+    roll,
+    holeBase,
+    // Where the frame's first hole lies along the film, for the print's density.
+    filmMm: frame.number * THIRTY_FIVE_MM_SPROCKET_SPEC.perforationsPerStillFrame * THIRTY_FIVE_MM_SPROCKET_SPEC.perforationPitchMm,
+    printShiftX: Math.round(roll.printShiftXMm * sX),
+    filmShiftY: dy,
+    slotShiftY: 0
+  };
+}
+
+// The four strips of a picture's edge the gate can reach, as rectangles of the output.
+function gateBandRects(left, top, width, height, depth) {
+  if (depth <= 0) return [];
+  const d = Math.min(depth, Math.floor(height / 2), Math.floor(width / 2));
+  return [
+    { left, top, width, height: d },
+    { left, top: top + height - d, width, height: d },
+    { left, top: top + d, width: d, height: height - 2 * d },
+    { left: left + width - d, top: top + d, width: d, height: height - 2 * d }
+  ];
+}
+
+// A picture into the output at (left, top) with the gate's shadow over its
+// outer band (`mask`, gateMask's): film and picture mixed in whole steps of
+// 1/255 there, the picture's own pixels everywhere deeper. Without the
+// picture (`includePhoto` false: the display's background), the band is the
+// film with the gate's share as its alpha and the rest is clear.
+function* copyPictureWithGateSteps(data, outputWidth, imageData, left, top, mask, includePhoto = true) {
+  const width = imageData.width, height = imageData.height, src = imageData.data;
+  const depth = Math.min(mask.depth, Math.floor(height / 2), Math.floor(width / 2));
+  const rowBytes = width * 4, chunk = rowsPerStep(rowBytes);
+  const blend = (x, y) => {
+    const a = mask.film(x, y);
+    const o = ((top + y) * outputWidth + left + x) * 4, i = (y * width + x) * 4;
+    if (!includePhoto) {
+      if (a === 0) { data[o] = data[o + 1] = data[o + 2] = data[o + 3] = 0; } else data[o + 3] = a;
+      return;
+    }
+    if (a === 0) { data[o] = src[i]; data[o + 1] = src[i + 1]; data[o + 2] = src[i + 2]; data[o + 3] = src[i + 3]; return; }
+    const keep = 255 - a;
+    data[o] = Math.round((src[i] * keep + data[o] * a) / 255);
+    data[o + 1] = Math.round((src[i + 1] * keep + data[o + 1] * a) / 255);
+    data[o + 2] = Math.round((src[i + 2] * keep + data[o + 2] * a) / 255);
+    data[o + 3] = Math.round((src[i + 3] * keep + data[o + 3] * a) / 255);
+  };
+  for (let y = 0; y < height; y++) {
+    if (y < depth || y >= height - depth) {
+      for (let x = 0; x < width; x++) blend(x, y);
+      if ((y & 7) === 7) yield;
+    } else {
+      for (let x = 0; x < depth; x++) blend(x, y);
+      const from = y * rowBytes + depth * 4, to = y * rowBytes + (width - depth) * 4;
+      const at = ((top + y) * outputWidth + left + depth) * 4;
+      if (includePhoto) data.set(src.subarray(from, to), at); else data.fill(0, at, at + (to - from));
+      for (let x = width - depth; x < width; x++) blend(x, y);
+    }
+    if (y % chunk === chunk - 1) yield;
+  }
+}
+
+/**
+ * The gate's share of film at each pixel of the photo rectangle of a frame
+ * composed with `options`: { x, y, width, height, depth, film(x, y) } in the
+ * frame's coordinates, or null without natural film. For a display that
+ * puts the photo into a background composed apart (sprocketFrameCache):
+ * mixing as composeSprocketFrame does gives its bytes.
+ */
+export function naturalGateOf(width, height, options = {}) {
+  const edge = getComposeEdgeMarkings(options);
+  const roll = naturalRoll(edge);
+  if (!roll) return null;
+  const portrait = Number(height) > Number(width);
+  const metrics = getSprocketFrameMetrics(portrait ? height : width, portrait ? width : height, { edgeMarkings: edge });
+  const mask = gateMask(roll, edge.frameNumber, metrics.sourceWidth, metrics.sourceHeight, metrics.imagePxPerMmX);
+  if (!portrait) return { x: metrics.sideMargin, y: metrics.bandHeight, width: metrics.sourceWidth, height: metrics.sourceHeight, depth: mask.depth, film: mask.film };
+  // The frame is composed turned a quarter clockwise and turned back.
+  const w = metrics.sourceWidth;
+  return { x: metrics.bandHeight, y: metrics.sideMargin, width: metrics.sourceHeight, height: w, depth: mask.depth, film: (x, y) => mask.film(w - 1 - y, x) };
 }
 
 // A frame in steps: the same passes in the same order, each long one yielding
@@ -1764,10 +1934,25 @@ function* createSprocketFrameSteps(imageData, options = {}, { includePhoto = tru
   const holeColor = options.transparentHoles === true
     ? [0, 0, 0, 0]
     : sanitizeColor(options.holeColor ?? edge.holeColor, DEFAULT_HOLE_COLOR);
-  const neighbours = yield* neighbourSliversSteps(metrics, edge.neighbourFrames ? options.neighbourFrames : null);
+  const roll = naturalRoll(edge);
+  let gates = null, frame = null;
+  if (roll) {
+    frame = naturalFrame(roll, edge.frameNumber);
+    applyNaturalMetrics(metrics, roll, frame, frame.number * THIRTY_FIVE_MM_SPROCKET_SPEC.perforationsPerStillFrame);
+  }
+  const neighbours = yield* neighbourSliversSteps(metrics, edge.neighbourFrames ? options.neighbourFrames : null, roll && frame);
   const output = new Uint8ClampedArray(metrics.outputWidth * metrics.outputHeight * 4);
 
-  yield* fillFilmBaseSteps(output, metrics, filmColor);
+  if (roll) {
+    // The gate over the photo and over each neighbour (its cut side is no gate).
+    gates = [{ left: metrics.sideMargin, top: metrics.bandHeight, imageData, mask: gateMask(roll, frame.number, metrics.sourceWidth, metrics.sourceHeight, metrics.imagePxPerMmX) }];
+    for (const sliver of neighbours) {
+      const previous = sliver.side === 'previous';
+      gates.push({ left: sliver.left, top: metrics.bandHeight, imageData: sliver.imageData,
+        mask: gateMask(roll, frame.number + (previous ? -1 : 1), sliver.imageData.width, sliver.imageData.height, metrics.imagePxPerMmX, [true, previous, true, !previous]) });
+    }
+  }
+  yield* fillFilmBaseSteps(output, metrics, filmColor, [], gates ? gates.flatMap((g) => gateBandRects(g.left, g.top, g.imageData.width, g.imageData.height, g.mask.depth)) : []);
 
   if (edge.overexposedSprockets) {
     yield* paintSprocketTextureSmearSteps(output, metrics, imageData, edge.overexposureStrength);
@@ -1794,14 +1979,21 @@ function* createSprocketFrameSteps(imageData, options = {}, { includePhoto = tru
   }
   // バーコードは孔の外に隔離せず外縁まで印字し、打ち抜き部分を最後に抜く。
   yield* paintSprocketRowsSteps(output, metrics, holeColor);
-  if (includePhoto) {
-    // Hard guardrail: edge effects are allowed to touch only the added film border.
-    yield* copyPhotoRegionSteps(output, metrics, imageData);
+  if (gates) {
+    // Natural film: the gate's shadow on the pictures' outer band only;
+    // deeper, every pixel is the picture's.
+    yield* copyPictureWithGateSteps(output, metrics.outputWidth, imageData, gates[0].left, gates[0].top, gates[0].mask, includePhoto);
+    for (const gate of gates.slice(1)) yield* copyPictureWithGateSteps(output, metrics.outputWidth, gate.imageData, gate.left, gate.top, gate.mask);
   } else {
-    yield* clearPhotoRegionSteps(output, metrics);
+    if (includePhoto) {
+      // Hard guardrail: edge effects are allowed to touch only the added film border.
+      yield* copyPhotoRegionSteps(output, metrics, imageData);
+    } else {
+      yield* clearPhotoRegionSteps(output, metrics);
+    }
+    // The neighbours are pictures too, copied in as they are.
+    for (const sliver of neighbours) yield* copyPhotoRegionSteps(output, neighbourMetrics(metrics, sliver), sliver.imageData);
   }
-  // The neighbours are pictures too, copied in as they are.
-  for (const sliver of neighbours) yield* copyPhotoRegionSteps(output, neighbourMetrics(metrics, sliver), sliver.imageData);
 
   return new ImageData(output, metrics.outputWidth, metrics.outputHeight);
 }
@@ -2004,6 +2196,14 @@ function* createFilmStripSteps(pictures, options = {}) {
   const metrics = filmStripMetrics(geometry, edge);
   metrics.edgeOverexposureStrength = edge.overexposureStrength;
   metrics.edgeOverexposed = edge.overexposedSprockets;
+  // Natural film: the camera's place against the holes moves the film under
+  // every picture; each picture then sits its own little way from its place.
+  const roll = naturalRoll(edge);
+  if (roll) {
+    const first = clampInt(pictures[0].number, 0, 99);
+    applyNaturalMetrics(metrics, roll, { number: first, phaseMm: roll.phaseMm, offsetYMm: roll.offsetYMm }, first * 8);
+  }
+  const ownShift = (i) => (roll ? Math.round((naturalFrame(roll, pictures[i].number).phaseMm - roll.phaseMm) * metrics.imagePxPerMmX) : 0);
   // The film's frames: one per eight perforations, numbered by the picture
   // that starts it, plus one beyond each cut so the printing runs on.
   const step = halfFrame ? 2 : 1;
@@ -2031,15 +2231,16 @@ function* createFilmStripSteps(pictures, options = {}) {
     let picture = source;
     if (fit.rotate) picture = yield* rotateImageData90Steps(picture);
     picture = yield* resampleImageDataSteps(picture, fit.width, fit.height);
-    const left = i * geometry.framePitch + fit.x, top = fit.y;
+    const left = clamp(i * geometry.framePitch + fit.x + ownShift(i), 0, metrics.sourceWidth - fit.width), top = fit.y;
     for (let y = 0; y < fit.height; y++) band.set(picture.data.subarray(y * fit.width * 4, (y + 1) * fit.width * 4), ((top + y) * metrics.sourceWidth + left) * 4);
-    placed.push({ left, top, width: fit.width, height: fit.height });
+    placed.push({ left, top, width: fit.width, height: fit.height, number: pictures[i].number, picture: roll ? picture : null });
     yield;
   }
   const bandImage = new ImageData(band, metrics.sourceWidth, metrics.sourceHeight);
 
   const output = new Uint8ClampedArray(metrics.outputWidth * metrics.outputHeight * 4);
   yield* fillFilmBaseSteps(output, metrics, filmColor, [{ left: metrics.sideMargin, width: metrics.sourceWidth }]);
+  if (roll) for (const rect of placed) rect.mask = gateMask(roll, rect.number, rect.width, rect.height, metrics.imagePxPerMmX);
   if (edge.overexposedSprockets) {
     yield* paintSprocketTextureSmearSteps(output, metrics, bandImage, edge.overexposureStrength);
     yield* paintOverexposedSprocketsSteps(output, metrics, edge.overexposureColor);
@@ -2061,19 +2262,57 @@ function* createFilmStripSteps(pictures, options = {}) {
     yield;
   }
   yield* paintSprocketRowsSteps(output, metrics, holeColor);
-  // Hard guardrail as for one photo: the pictures go in last, untouched.
+  // Hard guardrail as for one photo: the pictures go in last, untouched
+  // (with natural film, but for the gate's shadow on their outer band).
   for (const rect of placed) {
-    for (let y = 0; y < rect.height; y++) {
-      const from = ((rect.top + y) * metrics.sourceWidth + rect.left) * 4;
-      output.set(band.subarray(from, from + rect.width * 4), ((metrics.bandHeight + rect.top + y) * metrics.outputWidth + metrics.sideMargin + rect.left) * 4);
+    if (rect.mask) {
+      yield* copyPictureWithGateSteps(output, metrics.outputWidth, rect.picture, metrics.sideMargin + rect.left, metrics.bandHeight + rect.top, rect.mask);
+      rect.picture = null;
+    } else {
+      for (let y = 0; y < rect.height; y++) {
+        const from = ((rect.top + y) * metrics.sourceWidth + rect.left) * 4;
+        output.set(band.subarray(from, from + rect.width * 4), ((metrics.bandHeight + rect.top + y) * metrics.outputWidth + metrics.sideMargin + rect.left) * 4);
+      }
     }
     yield;
   }
+  if (roll && placed.length) yield* cutStripEndsSteps(output, metrics, roll, placed, pictures);
   const strip = new ImageData(output, metrics.outputWidth, metrics.outputHeight);
   strip.windows = placed.map((rect) => ({ x: metrics.sideMargin + rect.left, y: metrics.bandHeight + rect.top, width: rect.width, height: rect.height }));
   strip.pitch = metrics.pitch;
   strip.frameStartX = metrics.frameStartX;
   return strip;
+}
+
+// The scissors' cut at each end of a strip: a little off square and in from
+// the middle of the gap, never into a picture (0.25 mm of film is left
+// before it). The film beyond the cut is clear, so the page shows there.
+function* cutStripEndsSteps(output, metrics, roll, placed, pictures) {
+  const sX = metrics.imagePxPerMmX, width = metrics.outputWidth, height = metrics.outputHeight;
+  const firstLeft = metrics.sideMargin + placed[0].left;
+  const last = placed[placed.length - 1], lastRight = metrics.sideMargin + last.left + last.width;
+  const ends = [
+    { end: 0, number: pictures[0].number, room: firstLeft / sX - 0.25 },
+    { end: 1, number: pictures[pictures.length - 1].number, room: (width - lastRight) / sX - 0.25 }
+  ];
+  for (const { end, number, room } of ends) {
+    const cut = cutEndMm(roll, number, end, room);
+    if (!(cut.top > 0 || cut.bottom > 0)) continue;
+    const reach = Math.ceil(Math.max(cut.top, cut.bottom) * sX) + 2;
+    for (let y = 0; y < height; y++) {
+      // The cut's distance in from this end at the row's middle, in pixels.
+      const t = (y + 0.5) / height, inset = (cut.top + (cut.bottom - cut.top) * t) * sX;
+      for (let k = 0; k < reach && k < width; k++) {
+        const x = end === 0 ? k : width - 1 - k;
+        // The share of the pixel on the film's side of the cut.
+        const keep = clamp(k + 1 - inset, 0, 1);
+        if (keep >= 1) break;
+        const o = (y * width + x) * 4;
+        if (keep <= 0) { output[o] = output[o + 1] = output[o + 2] = output[o + 3] = 0; } else output[o + 3] = Math.round(output[o + 3] * keep);
+      }
+      if ((y & 63) === 63) yield;
+    }
+  }
 }
 
 /**

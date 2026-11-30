@@ -17,6 +17,17 @@ for (const [width, height] of [[72, 48], [48, 72], [50, 50]]) {
     }
   }
 }
+// Natural film: the gate's shadow on the photo's outer band comes out of the
+// cache as composeSprocketFrame draws it, byte for byte, the photo changed or not.
+for (const [width, height] of [[600, 400], [400, 600]]) {
+  const data = Uint8ClampedArray.from({ length: width * height * 4 }, (_, i) => (i % 4 === 3 ? 255 : (i * 37) % 256));
+  const source = new ImageData(data, width, height);
+  const options = { edgeMarkings: { style: 'kodakColor', textEnabled: true, frameNumberEnabled: true, frameNumber: 12, natural: 1 } };
+  for (let repeat = 0; repeat < 2; repeat++) {
+    assert.deepEqual(compose(source, options), composeSprocketFrame(source, options), 'natural film through the cache');
+    source.data[(5 * width + 5) * 4] ^= 99;
+  }
+}
 assert.ok(compose.bytes < 128 * 1024 * 1024);
 compose.clear(); assert.equal(compose.bytes, 0);
 const uncached = createSprocketFrameCache(1);

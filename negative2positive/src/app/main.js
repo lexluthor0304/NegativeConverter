@@ -356,6 +356,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       halfFrameMarksEnabled: 'sprocketHalfFrameMarksEnabledInput',
       overexposedSprockets: 'sprocketOverexposureEnabledInput',
       neighbourFrames: 'sprocketNeighbourFramesInput',
+      natural: 'sprocketNaturalInput',
       text: 'sprocketTextInput',
       frameNumber: 'sprocketFrameNumberInput',
       frameNumberHole: 'sprocketFrameNumberHoleInput',
@@ -432,7 +433,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         overexposureColor: rgbaToHex(normalized.overexposureColor, DEFAULT_SPROCKET_EDGE_MARKINGS.overexposureColor),
         // A setting saved before the edge styles has none: drawn as before (custom).
         style: normalized.style,
-        neighbourFrames: normalized.neighbourFrames
+        neighbourFrames: normalized.neighbourFrames,
+        // The irregularities of real film (naturalFilm.js): 1 or 0 from the
+        // switch; a setting saved before it has none and is drawn as before.
+        natural: normalized.natural
       };
     }
 
@@ -2750,7 +2754,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       exportSprocketHolesEnabled: false,
       // A new session follows the film it recognises; until it recognises
       // one the border looks as it always did.
-      sprocketEdge: createSprocketEdgeSettings({ style: EDGE_STYLE_AUTO }),
+      sprocketEdge: createSprocketEdgeSettings({ style: EDGE_STYLE_AUTO, natural: 1 }),
 
       // Render state
       processedImageDataIsPreview: false,
@@ -4660,6 +4664,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       setChecked('halfFrameMarksEnabled', settings.halfFrameMarksEnabled);
       setChecked('overexposedSprockets', settings.overexposedSprockets);
       setChecked('neighbourFrames', settings.neighbourFrames);
+      setChecked('natural', settings.natural > 0);
       setValue('text', settings.text);
       setValue('frameNumber', settings.frameNumber);
       setValue('frameNumberHole', settings.frameNumberHole);
@@ -4690,6 +4695,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         halfFrameMarksEnabled: getChecked('halfFrameMarksEnabled'),
         overexposedSprockets: getChecked('overexposedSprockets'),
         neighbourFrames: getChecked('neighbourFrames'),
+        natural: getChecked('natural') ? 1 : 0,
         text: getValue('text', DEFAULT_SPROCKET_EDGE_MARKINGS.text),
         frameNumber: getValue('frameNumber', DEFAULT_SPROCKET_EDGE_MARKINGS.frameNumber),
         frameNumberHole: getValue('frameNumberHole', DEFAULT_SPROCKET_EDGE_MARKINGS.frameNumberHole),
@@ -4929,6 +4935,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(sprocketPreviewFrameCanvas, 0, 0);
       ctx.putImageData(imageData, metrics.sideMargin, metrics.bandHeight);
+      // Natural film: the gate's shadow over the photo's outer band (the
+      // background's alpha there), the border itself drawn again unchanged.
+      if (composeOptions.edgeMarkings?.natural > 0) ctx.drawImage(sprocketPreviewFrameCanvas, 0, 0);
       mainCanvasPhoto = getSprocketFrameLayout(imageData.width, imageData.height, composeOptions);
       return true;
     }
@@ -6981,6 +6990,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       return photoViewport(layout, glCanvas.width, glCanvas.height);
     }
 
+    // Natural film: the gate's soft edge and round corners fall on the photo's
+    // outer band, so the border is drawn once more over the photo, by its alpha.
+    function drawGlGateOverlay() {
+      if (!(getSprocketFrameComposeOptions().edgeMarkings?.natural > 0)) return;
+      webglState.borderUnderlay?.drawOverlay(glCanvas.width, glCanvas.height);
+    }
+
     // After a settle with overexposed sprockets on the GL display: the exact
     // adjusted display frame for the smear, from the export worker (#242's
     // settle call); a newer request or a switch drops a late one.
@@ -7045,6 +7061,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
             const viewport = framed.layout ? drawGlBorder(renderer.gl, frame.width, frame.height, framed.layout) : null;
             if (renderer.drawApply(frame, step3, glCanvas.width, glCanvas.height, { viewport })) {
               if (!framed.layout) dropGlBorder();
+              else drawGlGateOverlay();
               gpuPreview.lastDraw = 'apply';
               gpuPreview.lastFrame = frame;
               return true;
@@ -7076,6 +7093,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         if (!framed.layout) dropGlBorder();
         // False only when the recipe needs the mode programs and they are gone.
         if (!renderer.drawStep3(step3, glCanvas.width, glCanvas.height, { viewport })) return false;
+        if (framed.layout) drawGlGateOverlay();
         gpuPreview.lastDraw = 'step3';
         gpuPreview.lastFrame = null;
         if (WEBGL_DEBUG_ERRORS) {
@@ -7142,6 +7160,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         webglSetUniforms();
 
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        if (viewport) drawGlGateOverlay();
         // getError is a round trip to the GPU process that waits behind the
         // upload just queued. Context loss has its own event, and allocation
         // failures are checked in webglUploadSource; ?debugGL restores it.
@@ -8161,9 +8180,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       }
       const layout = frame.photo;
       if (frame.width !== layout.frameWidth || frame.height !== layout.frameHeight) return { ...report, error: 'frame size', layout };
-      const photo = displayParity(expected.data, cropRows(frame, layout.x, layout.y, layout.width, layout.height));
       const composeOptions = getSprocketFrameComposeOptions();
       const framed = composeSprocketFrame(expected, composeOptions);
+      // The photo's rectangle as the compose leaves it: the adjusted photo,
+      // with natural film the gate's shadow on its outer band.
+      const photoExpected = framed.width === frame.width && framed.height === frame.height
+        ? cropRows(framed, layout.x, layout.y, layout.width, layout.height) : expected.data;
+      const photo = displayParity(photoExpected, cropRows(frame, layout.x, layout.y, layout.width, layout.height));
       let borderPixels = 0, borderDiffering = 0, borderMax = 0;
       if (framed.width === frame.width && framed.height === frame.height) {
         for (let y = 0; y < frame.height; y++) {
