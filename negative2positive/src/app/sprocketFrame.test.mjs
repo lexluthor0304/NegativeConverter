@@ -933,4 +933,168 @@ assert.equal(
   assert.equal(`${portraitFramed.width}x${portraitFramed.height}:${fnv(portraitFramed.data)}`, NEIGHBOUR_PINS.portrait, 'portrait photo with neighbours pinned');
 }
 
+const NATURAL_PINS = {
+  custom: '1269x1167:8ed2962c',
+  ilford: '1269x1167:c5ce4b06',
+  kodakColor: '1269x1167:f989b181',
+  fujiColor: '1269x1167:afd2aed9',
+  portrait: '585x635:c13402db',
+  kodakStrip: '2256x346:00869078',
+  customStrip: '2304x350:49592fa8',
+  neighbours: '790x582:4011b2ea'
+};
+// Natural film (naturalFilm.js, docs/film-edge-rendering.md "Natural film").
+// At strength 0 every pin above holds; at the default strength (1) the frame
+// is deterministic and pinned, differs from frame to frame, keeps every photo
+// pixel deeper than the gate's band, and its perforations keep their pitch.
+{
+  const { composeSprocketFrameAsync, composeFilmStrip, filmStripGeometry, naturalGateOf } = await import('./sprocketFrame.js');
+  const { applyEdgeMarkingStyle } = await import('./edgeMarkingStyles.js');
+  const { NATURAL_FILM } = await import('./naturalFilm.js');
+  const fnv = (data) => { let h = 2166136261; for (let i = 0; i < data.length; i++) h = Math.imul(h ^ data[i], 16777619); return (h >>> 0).toString(16).padStart(8, '0'); };
+  const frameOf = (w, h) => {
+    const d = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; d[i] = (x * 7 + y * 3) & 255; d[i + 1] = (x * 5 + y * 11) & 255; d[i + 2] = (x ^ y) & 255; d[i + 3] = 255; }
+    return new ImageData(d, w, h);
+  };
+  const E = DEFAULT_SPROCKET_EDGE_MARKINGS;
+  assert.equal(E.natural, 0, 'a setting without the switch is drawn as before');
+  assert.equal(normalizeSprocketEdgeMarkings({ natural: 3 }).natural, 1);
+  const legacy = { ...E, textEnabled: true, text: 'NEO ANALOG LAB 400', frameNumberEnabled: true, dxEnabled: true };
+  const image = frameOf(1203, 801);
+  assert.equal(fnv(composeSprocketFrame(image, { edgeMarkings: { ...legacy, natural: 0 } }).data), '996506d9', 'strength 0 is the pinned frame');
+  const styled = (id, extra = {}) => ({ edgeMarkings: { ...applyEdgeMarkingStyle(E, id), frameNumber: 31, natural: 1, ...extra } });
+  const pins = NATURAL_PINS;
+  const got = {};
+  const check = (key, frame) => { got[key] = `${frame.width}x${frame.height}:${fnv(frame.data)}`; };
+  const custom = composeSprocketFrame(image, { edgeMarkings: { ...legacy, natural: 1 } });
+  check('custom', custom);
+  assert.equal(fnv(composeSprocketFrame(image, { edgeMarkings: { ...legacy, natural: 1 } }).data), fnv(custom.data), 'the same frame every time');
+  assert.notEqual(fnv(custom.data), '996506d9', 'natural film differs from the drawn border');
+  for (const id of ['ilford', 'kodakColor', 'fujiColor']) {
+    const options = styled(id);
+    const whole = composeSprocketFrame(image, options);
+    check(id, whole);
+    const sliced = await composeSprocketFrameAsync(image, options, { budgetMs: 0, pause: () => Promise.resolve() });
+    assert.equal(fnv(sliced.data), fnv(whole.data), `${id}: sliced and whole agree`);
+    assert.notEqual(fnv(composeSprocketFrame(image, styled(id, { frameNumber: 32 })).data), fnv(whole.data), `${id}: the next frame is its own`);
+    // Same layout as without: the frame's size and the photo's place.
+    assert.equal(whole.width, composeSprocketFrame(image, styled(id, { natural: 0 })).width);
+  }
+  check('portrait', composeSprocketFrame(frameOf(401, 601), styled('kodakColor')));
+
+  // The photo's pixels: deeper than the gate's band each is the input's; in
+  // the band some take the gate's shadow (round corners, soft edge).
+  for (const [w, h] of [[1203, 801], [601, 401], [401, 601]]) {
+    const photo = frameOf(w, h);
+    const options = styled('kodakColor');
+    const framed = composeSprocketFrame(photo, options);
+    const gate = naturalGateOf(w, h, options);
+    const band = gate.depth, pxPerMm = Math.min(w, h) / 24;
+    assert.equal(band, Math.floor(NATURAL_FILM.gateBandMm * pxPerMm), 'the band is 0.2 mm of film');
+    let changed = 0, deep = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const a = (y * w + x) * 4, b = ((gate.y + y) * framed.width + gate.x + x) * 4;
+      const inBand = x < band || y < band || x >= w - band || y >= h - band;
+      const same = framed.data[b] === photo.data[a] && framed.data[b + 1] === photo.data[a + 1] && framed.data[b + 2] === photo.data[a + 2] && framed.data[b + 3] === photo.data[a + 3];
+      if (!inBand) { deep++; if (!same) assert.fail(`${w}x${h}: pixel ${x},${y} deeper than the band changed`); } else if (!same) changed++;
+    }
+    assert.ok(deep > 0 && changed > 0, `${w}x${h}: the gate falls on the band (${changed} pixels)`);
+    // The display's background and the cached frame reproduce it: the band
+    // is film with the gate's share as alpha, clear inside.
+    const background = composeSprocketFrameBackground(photo, options);
+    for (const [x, y] of [[0, 0], [band, band], [Math.floor(w / 2), 0], [Math.floor(w / 2), Math.floor(h / 2)]]) {
+      const b = ((gate.y + y) * framed.width + gate.x + x) * 4;
+      assert.equal(background.data[b + 3], gate.film(x, y), `${w}x${h}: background alpha at ${x},${y}`);
+    }
+  }
+  // With the switch off nothing of the photo changes.
+  assertPhotoRegionMatchesSource(composeSprocketFrame(image, styled('kodakColor', { natural: 0 })), getSprocketFrameMetrics(1203, 801), image);
+
+  // Perforations: 4.75 mm apart on average, none off its grid by more than the
+  // measured bound (0.012 mm, plus a pixel's rounding), the round KS corners.
+  {
+    const W = 3000, H = 2000, photo = frameOf(W, H);
+    for (const options of [styled('ilford', { textEnabled: false, frameNumberEnabled: false, dxEnabled: false }), { edgeMarkings: { ...E, natural: 1 } }]) {
+      const framed = composeSprocketFrame(photo, options);
+      const m = getSprocketFrameMetrics(W, H, options);
+      const pxPerMm = m.imagePxPerMmX;
+      // Hole centres along the top row: white-weighted column centroids.
+      const y0 = Math.round(m.topY + m.holeHeight * 0.3), y1 = Math.round(m.topY + m.holeHeight * 0.7);
+      const column = new Float64Array(framed.width);
+      for (let y = y0; y < y1; y++) for (let x = 0; x < framed.width; x++) column[x] += framed.data[(y * framed.width + x) * 4] / 255;
+      // The film is near black: a column is in a hole where it is lighter.
+      const floor = Math.min(...column), centres = [];
+      for (let x = 0; x < framed.width;) {
+        if (column[x] - floor > 0.05 * (y1 - y0)) {
+          let sum = 0, weight = 0, k = x;
+          for (; k < framed.width && column[k] - floor > 0.05 * (y1 - y0); k++) { sum += (k + 0.5) * (column[k] - floor); weight += column[k] - floor; }
+          if (x > 0 && k < framed.width) centres.push(sum / weight);
+          x = k;
+        } else x++;
+      }
+      assert.ok(centres.length >= 7, `holes found (${centres.length})`);
+      const n = centres.length, mean = centres.reduce((a, c) => a + c, 0) / n;
+      let sxx = 0, sxy = 0;
+      centres.forEach((c, i) => { sxx += (i - (n - 1) / 2) ** 2; sxy += (i - (n - 1) / 2) * (c - mean); });
+      const pitch = sxy / sxx;
+      assert.ok(Math.abs(pitch / pxPerMm - 4.75) < 0.01, `pitch ${(pitch / pxPerMm).toFixed(4)} mm`);
+      centres.forEach((c, i) => {
+        const off = Math.abs(c - (mean + (i - (n - 1) / 2) * pitch)) / pxPerMm;
+        assert.ok(off <= 3 * NATURAL_FILM.holeJitterXMm + 1.5 / pxPerMm, `hole ${i} ${off.toFixed(4)} mm off its grid`);
+      });
+      // Where the holes sit against the picture moves by at most the measured phase.
+      const plain = composeSprocketFrame(photo, { ...options, edgeMarkings: { ...options.edgeMarkings, natural: 0 } });
+      const first = (frame) => { for (let x = 0; x < frame.width; x++) if (frame.data[(Math.round(m.topY + m.holeHeight / 2) * frame.width + x) * 4] > 128) return x; return -1; };
+      assert.ok(Math.abs(first(framed) - first(plain)) / pxPerMm <= NATURAL_FILM.phaseRollMm + NATURAL_FILM.phaseFrameMm + 0.02, 'the film moves against the gate within the measured phase');
+    }
+  }
+
+  // Strips: the six frames each its own, the gaps between pictures as the
+  // camera's advance leaves them, the ends cut a little off square, clear beyond.
+  {
+    const windowHeight = 240, geometry = filmStripGeometry(6, { windowHeight });
+    const picture = (seed) => { const d = new Uint8ClampedArray(geometry.windowWidth * windowHeight * 4); for (let i = 0; i < d.length / 4; i++) { d[i * 4] = (i * 7 + seed * 31) & 255; d[i * 4 + 1] = 200; d[i * 4 + 2] = (seed * 50) & 255; d[i * 4 + 3] = 255; } return new ImageData(d, geometry.windowWidth, windowHeight); };
+    const pictures = [1, 2, 3, 4, 5, 6].map((n) => ({ imageData: picture(n), number: n + 9 }));
+    const options = { edgeMarkings: { ...applyEdgeMarkingStyle(E, 'kodakColor'), natural: 1 }, windowHeight };
+    const strip = composeFilmStrip(pictures, options);
+    assert.equal(fnv(composeFilmStrip(pictures, options).data), fnv(strip.data), 'the same strip every time');
+    check('kodakStrip', strip);
+    check('customStrip', composeFilmStrip(pictures, { edgeMarkings: { ...E, textEnabled: true, frameNumberEnabled: true, dxEnabled: true, natural: 1 }, windowHeight }));
+    assert.equal(strip.width, composeFilmStrip(pictures, { ...options, edgeMarkings: { ...options.edgeMarkings, natural: 0 } }).width, 'the strip keeps its length');
+    const gaps = strip.windows.slice(1).map((w, i) => (w.x - strip.windows[i].x - w.width) / geometry.pxPerMm);
+    assert.ok(new Set(gaps.map((g) => g.toFixed(2))).size > 1, `the gaps differ (${gaps.map((g) => g.toFixed(2))})`);
+    for (const gap of gaps) assert.ok(gap > 1.7 - 2 * NATURAL_FILM.phaseFrameMm - 0.05 && gap < 1.7 + 2 * NATURAL_FILM.phaseFrameMm + 0.05, `gap ${gap.toFixed(2)} mm`);
+    // Each picture's band: the gates of the six frames differ from each other.
+    const bandOf = (w) => { const out = []; for (let x = 0; x < w.width; x++) out.push(...strip.data.subarray(((w.y) * strip.width + w.x + x) * 4, ((w.y) * strip.width + w.x + x) * 4 + 4)); return fnv(out); };
+    assert.equal(new Set(strip.windows.map(bandOf)).size, 6, 'six frames, six gates');
+    // The cut: clear film beyond it at an end, the picture never touched.
+    let clear = 0;
+    for (let y = 0; y < strip.height; y++) for (const x of [0, strip.width - 1]) if (strip.data[(y * strip.width + x) * 4 + 3] === 0) clear++;
+    assert.ok(clear > 0, 'the ends are cut a little off square');
+    strip.windows.forEach((w, i) => {
+      const a = ((w.y + 20) * strip.width + w.x + 20) * 4, b = (20 * geometry.windowWidth + 20) * 4;
+      // A window holds its picture (deeper than the band, unchanged).
+      assert.deepEqual(Array.from(strip.data.slice(a, a + 4)), Array.from(pictures[i].imageData.data.slice(b, b + 4)));
+    });
+  }
+
+  // The neighbouring frames: their gates too, and the gap to each as the
+  // camera's advance leaves it; the same in slices.
+  {
+    const W = 600, H = 400, main = frameOf(W, H), before = frameOf(W, H), after = frameOf(W, H);
+    const options = { edgeMarkings: { ...applyEdgeMarkingStyle(E, 'kodakColor'), frameNumber: 20, neighbourFrames: true, natural: 1 }, neighbourFrames: { previous: before, next: after } };
+    const framed = composeSprocketFrame(main, options);
+    check('neighbours', framed);
+    const sliced = await composeSprocketFrameAsync(main, options, { budgetMs: 0, pause: () => Promise.resolve() });
+    assert.equal(fnv(sliced.data), fnv(framed.data));
+    const gate = naturalGateOf(W, H, options);
+    for (let y = gate.depth; y < H - gate.depth; y += 7) for (let x = gate.depth; x < W - gate.depth; x += 11) {
+      const a = (y * W + x) * 4, b = ((gate.y + y) * framed.width + gate.x + x) * 4;
+      assert.deepEqual(Array.from(framed.data.slice(b, b + 4)), Array.from(main.data.slice(a, a + 4)));
+    }
+  }
+  assert.deepEqual(got, pins, 'natural film frames pinned');
+}
+
 console.log('sprocketFrame.test.mjs passed');
