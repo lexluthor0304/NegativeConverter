@@ -14,7 +14,7 @@
 - 白い穴の中心は指定色を維持。細い輪郭だけをアンチエイリアスし、透明穴も部分アルファに対応する。
 - 過曝は既存の任意スイッチを使用。広い低密度の光と狭い暖色の光を合成し、写真領域には触れない。
 - ノイズは固定シード。再描画や色調整のたびに縁がちらつかない。
-- 通常合成と高速プレビュー用の背景合成を共通化。写真領域は元の画素をそのままコピーし、背景合成ではその領域を透明にする。
+- 通常合成と高速プレビュー用の背景合成を共通化。写真領域は元の画素をそのままコピーし、背景合成ではその領域を透明にする。例外は「Natural film」(下記) の写真外周 0.2 mm 以内のゲート影だけで、背景合成ではその帯をフィルム色とアルファで返す。
 
 ## 書き出しでの合成（2026-11-23）
 
@@ -1657,3 +1657,92 @@ film runs on past the picture to the photo before and the photo after.
   frames eight perforations apart (the picture taken as 36.3 × 24.2 mm),
   where this mode keeps the photo at 24 mm and its neighbours 37.7 mm away.
   Comparison with a real strip: `.cache/edge-styles/neighbours/compare_real_strip_DSC_8800_vs_ours.jpg`.
+
+## Natural film (2026-11-30)
+
+One switch in the border panel, **Slight irregularities, as on real film**
+(on in a new session; a setting saved before it has none and is drawn as
+before, byte for byte), gives the drawn border the irregularities a scan of
+real film shows. Everything was measured first; what a real strip does not
+show is not drawn.
+
+- `src/app/naturalFilm.js`: the measured amounts (`NATURAL_FILM`), the
+  roll's and the frame's values, the gate's mask. A value comes from an
+  integer hash of the roll (style, edge text, roll name and date) and of the
+  frame number, computed with `+ - * /` and `Math.sqrt` only, so the preview,
+  a single export, Export All, a contact sheet and the neighbouring frames
+  draw the same border for the same photo in every engine. One strength,
+  `edgeMarkings.natural` (0-1; the switch writes 1 or 0). At 0 none of it
+  runs: every pin of `sprocketFrame.test.mjs` taken before stays.
+- `src/app/sprocketFrame.js`: `applyNaturalMetrics` moves the film against
+  the picture (holes, print and film shade together), `copyPictureWithGateSteps`
+  puts the gate's shadow on the photo's outer band, `cutStripEndsSteps` cuts a
+  strip's ends. `naturalGateOf` gives the display what it needs to mix the band
+  the same way: `sprocketFrameCache.js` (byte for byte), the fast canvas path
+  and the GL underlay (`borderUnderlay.js` `drawOverlay`, a third pass that
+  blends the background over the photo by its alpha).
+
+### What was measured
+
+On strips rectified from their own perforations (`.cache/edge-styles/rect/`,
+30-50 px/mm, hole-fit residual 0.004-0.07 mm): the Ultra Max strips
+DSC_8800, DSC_8798, DSC_8806 (`r8800`, `r8798`, `r8806`) and the rolls
+`fp4_lr`, `hp5_ti`, `k2_flo`, `k1_bravo`, `knutt`, `ph1h`, `ph2h`, `ph3h`,
+`ph_tc`. The 39 frames of a Leica M11 camera scan of a B&W reversal roll are
+framed inside the picture (no hole, rebate or gate edge in any), so they
+served only as test photos. Full table with every value and image:
+`.cache/edge-natural/measured_ranges.txt`; scripts `measure.py` and
+`print.py` beside it.
+
+| What | Real film | Drawn |
+|---|---|---|
+| Hole corner radius | 0.49-0.53 mm on eight rolls (KS nominal 0.50) | 0.50 (0.32 before) |
+| Hole position off its grid | sd 0.0035-0.0038 mm, max 0.013 (r8800, r8798) | sd 0.004 along, 0.002 across, max three sd |
+| Hole size | 1.988-1.990 × 2.783-2.785 mm, sd 0.002 | unchanged, no variation |
+| Hole edge roughness | sd 0.002-0.003 mm | half the earlier wobble |
+| Gate off the middle between the rows | -0.15 to +0.18 mm between cameras (eleven frames, seven rolls), ≤ 0.04 within a strip; on r8800 0.69 mm from the picture to the top holes, 0.39 to the bottom ones | ±0.15 a roll, ±0.015 a frame; holes and print move together |
+| Frame pitch (the camera's advance) | 37.82-38.29 mm, sd 0.17 | the gate ±0.3 mm along the film a roll, ±0.2 a frame |
+| Gap between pictures | 1.46-2.01 mm | 1.7 ± up to 0.4 (neighbouring frames, contact strips) |
+| Gate corner radius | 0.13-0.36 mm (0-0.10 on one camera), corners of one frame up to 0.15 apart | 0.06-0.26 a roll, ±0.05 a corner, ≤ 0.32 |
+| Gate edge, 20-80 % | 0.036-0.049 mm where the holes measure 0.017 | 0.025-0.045 a roll |
+| Gate edge straightness | 0.2 mm-smoothed peak-to-peak 0.017-0.06 mm, 2 mm-smoothed 0.007-0.03 (scan noise included) | ±0.011 mm over 5 mm and ±0.004 over 0.35 mm, the camera's (65 %) and the frame's own |
+| Print density along the strip | 0.91-1.07 of its mean (cv 2.6-3.7 %), a slow trend | ±5 % over 25 mm |
+| Print band across the film | 0.39-0.46 mm between rolls; sd 0.02-0.05 within one | ±0.04 a roll, ±0.015 a frame |
+| Print along the film against the holes | 0.1-0.45 perforation between rolls | ±0.25 mm a roll |
+| Print edge, 20-80 % | 0.05 mm (Kodak), 0.07-0.13 on softer scans | the drawn blur × 1.0-1.3 a roll |
+| Strip ends | straight, 0.6-2.4° off square (one sleeve photo, perspective not removed) | ≤ 1°, up to 0.35 mm in from the middle of the gap, 0.25 mm of film kept before a picture |
+
+The photo: the gate's edge (its 50 % point) lies 0.04 mm inside the photo's
+edge with the unevenness and round corners on top; **no pixel deeper than
+0.2 mm of film (`NATURAL_FILM.gateBandMm`, under 1 % of the picture's
+height) changes**, which `sprocketFrame.test.mjs` asserts pixel by pixel for
+landscape and portrait photos and the neighbours. With the switch off no
+photo pixel changes. The frame's size and the photo's place are the same
+either way.
+
+Not drawn: hole size variation, the gate's rotation against the holes
+(0.2-3 mrad, not consistent between frames of one strip), the dark rim of the
+holes' cut face (visible on clear-base negatives only, not on the black
+rebate of a positive), dust or fibres in the holes (scanner dirt, and the
+app removes dust), sprocket-tooth marks, light leaks.
+
+### Checks and cost
+
+- Print and holes keep apart: the closest print to a hole, over every style,
+  eight frame numbers and three rolls, changes by at most 0.11 mm and never
+  touches (a first version moved the holes without the print, and Ilford's
+  name ran into them).
+- 60 MP export (Leica M11 DNG, M5 Pro, Chrome, JPEG): Ilford 1.9-2.1 s off,
+  2.0-2.2 s on; Kodak 1.5-1.7 s both; Fujicolor 1.9-2.0 s off, 2.1-2.4 s on.
+  Composing the border alone (Node): +0.1 s.
+- Long tasks: the export had one of about 105 ms (one glyph of the frame
+  number rasterised at 60 MP) and with Fujicolor's stripes one of 50-60 ms
+  (a blur mask spanning both perforation rows, 90 million pixels): both
+  before this change and with the switch off. The glyph is now rasterised a
+  few rows a step, each stripe row has its own mask and the blur steps by
+  work: no task over 50 ms in any of the three styles, on or off, and the
+  longest slice of a 60 MP border is 18-20 ms (was 42-47), same bytes.
+- Comparisons in `.cache/edge-natural/`: `<style>_full_before_after.jpg`,
+  `<style>_{gate_corner_tl,gate_corner_br,hole_row,edge_print_top,edge_print_bottom}_100pct.png`,
+  `<style>_vs_real_scan.png` (a real strip and ours at its px/mm),
+  `neighbours_*`, `contact_sheet_{before,after}.png`.
