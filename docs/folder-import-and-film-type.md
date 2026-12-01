@@ -164,8 +164,8 @@ between the two bands, and the base is the bands' mean colour.
   laid a pink-to-blue gradient over the sky.
 
 A frame cropped to its picture, or a phone photo of a strip on a light box,
-shows no bare film on two sides and stays `positive`: the four public
-Phoenix strip photos of `.cache/edge-styles` are typed positive before and
+shows no bare film on two sides and stays `positive`: the six public
+Phoenix and Phoenix II strip photos of the local edge-style references are typed positive before and
 after. Measured on the app's own decode of the local sets (2026-12-01), no frame
 but the Phoenix II scan changes its verdict: 834 finished photos (580 of
 them unmasked colour), 580 more finished photos (client exports, prints,
