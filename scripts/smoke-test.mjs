@@ -1463,8 +1463,13 @@ if (process.env.AUTOFRAME_RAW_DIR) unit('raw auto frame', 1.0, () => runStudioRa
 
 if (!process.argv.some(arg => arg.endsWith('-only'))) unit('positive import', 0.3, () => runPositiveImportSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT }));
 if (!process.argv.some(arg => arg.endsWith('-only'))) unit('bw roll import', 0.5, () => runBwRollImportSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT }));
-if (!process.argv.some(arg => arg.endsWith('-only'))) unit('pale base negative', 0.6, () => runPaleBaseSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT }));
-if (!process.argv.some(arg => arg.endsWith('-only'))) unit('expired film', 0.6, () => runExpiredFilmSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT, root: ROOT }));
+// The pale-base scenario (a mask-less negative, and Color pressed while its
+// full frame is late) rides with the expired film's unit: the colour
+// correction is what it checks, and the shard plan stays as it was.
+if (!process.argv.some(arg => arg.endsWith('-only'))) unit('expired film', 0.6, async () => {
+  await runExpiredFilmSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT, root: ROOT });
+  await runPaleBaseSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT });
+});
 if (!process.argv.some(arg => arg.endsWith('-only'))) unit('native film font', 0.2, () => runNativeFilmFontSmoke({ send, evaluate, waitFor, wait, fail, port: PORT, root: ROOT }));
 if (!process.argv.some(arg => arg.endsWith('-only'))) unit('export gain map', 0.2, () => runExportGainMapSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT, root: ROOT }));
 if (!process.argv.some(arg => arg.endsWith('-only'))) unit('png16 bands', 0.4, () => runPng16BandSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT, root: ROOT }));

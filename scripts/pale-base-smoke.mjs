@@ -12,7 +12,7 @@
 //    frame's full-resolution render is held back, the automatic colour
 //    correction is measured on the colour frame, not on the uninverted
 //    positive frame still in place (the stretch from 0.42-0.71 that clipped
-//    a quarter of the owner's frame black).
+//    a fifth of the owner's picture black).
 export async function runPaleBaseSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port }) {
   const ready = `document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy && !document.body.dataset.studioDetecting`;
   const settings = `window.__ncTwoStage.status().settings`;
