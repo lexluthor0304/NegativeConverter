@@ -42,6 +42,13 @@ export function sampleAnalysisArea(source, points, maxPixels = 250000) {
   return { width, height, data };
 }
 
+// A rectangle of the unrotated base, normalised, as the four corners of an image area.
+export function imageAreaFromRect(rect) {
+  if (!rect || !['left', 'top', 'width', 'height'].every(k => Number.isFinite(rect[k])) || rect.width <= 0 || rect.height <= 0) return null;
+  const { left, top, width, height } = rect;
+  return [[left, top], [left + width, top], [left + width, top + height], [left, top + height]].map(([x, y]) => ({ x, y }));
+}
+
 export function imageAreaFromDetection(result, source) {
   if (!result?.cropRegion) return null;
   const { cos, sin, width: w, height: h } = geometry(source, result.angle);

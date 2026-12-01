@@ -223,6 +223,19 @@ converted frame through `remeasureExpiredAfterRetype`; user strengths, other
 settings and manual white balance survive. Undo restores the old interpretation
 and its anchors together.
 
+Every frame `convertFromCurrentSource` returns carries the interpretation it
+was converted with (`__interpretation`), and a measurement only reads a frame
+of the photo's current one (`frameOfCurrentReading`). After a click on Color,
+the display can already show the new mode's preview while the photo's
+full-resolution frame is still the old mode's (its own render was superseded
+by the retype). `remeasureExpiredAfterRetype` used to measure that frame: on a
+negative typed positive and then set to Color, the colour correction was
+measured on the uninverted scan and applied to the colour negative (a levels
+stretch from 0.42-0.71 and a red fog surface of 0.30: a fifth of the picture
+clipped black, another fifth blown, a sky gradient from blue to yellow). It now
+waits, Studio busy, until the frame of the new reading has landed (at most
+30 s), and `runExpiredAnalysis` refuses a frame of another reading.
+
 Roll histogram levels, density equalization and outlier records belong to the
 same interpretation too. The shared reset drops `rollFrame` on an actual type
 or mode change, before conversion and rescue measurement. `markCurrentFileDirty`

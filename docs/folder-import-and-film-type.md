@@ -122,6 +122,59 @@ nearest fail two of them (`L1000496` red-largest 0.87 and 68 % magenta,
 a thin frame whose lights are nearly white (42 % magenta, bright fifth 1.03),
 and `L1002067`, half orange and half magenta (`warmScene`).
 
+## Negatives without a mask
+
+Some colour negatives have no orange mask at all: HARMAN Phoenix and Phoenix
+II have a pale, purplish base, and a lab may hand over a scan with the mask
+already taken out. None of the mask tests can see one, so such a frame came
+out `positive`/`noMask`, uninverted. Its film base was wrong too: the base
+search looks for an orange area, and on a Phoenix II lab scan (8-bit TIFF,
+3130 x 2075, bare film 203 / 198 / 216 above and below a panoramic picture)
+it took the sky, 176 / 172 / 132.
+
+What gives such a negative away is its bare film, where no light reached the
+emulsion (the gap between frames, a panoramic mask, a rebate without print):
+the thinnest film in every layer, so the lightest thing of the scan in every
+channel, of one colour and short of clipping, while the densest part of the
+picture still passes light. `paleRebate` (after the mask and monochrome
+tests, `color`, medium confidence) asks, on two opposite sides of the frame
+(the outer 1.5 % strips):
+
+- each side uniform (luma 20-80 % spread under 0.06) and both of one colour
+  (each channel's median within 0.04);
+- not clipped (every channel under 0.94) and not dense (every channel over
+  0.35);
+- the picture's lightest samples (99.5 %) no lighter in any channel than the
+  bare film's own, by 0.02;
+- no deep black in the picture: its darkest 1 % above luma 0.25. A print or
+  slide in a light mount has its blacks, a white border clips;
+- under 80 % grey samples (a colour picture).
+
+Line by line from those sides inward, the band of bare film runs while nine
+in ten 4 px boxes keep its colour (`bareFilm`); the picture is what lies
+between the two bands, and the base is the bands' mean colour.
+
+- `autoDetectFilmBase` takes that bare film as the film base, whatever its
+  hue, before the orange search.
+- An import whose frame detection found no window reads the colour
+  analysis from the picture between the bands (`imageArea`), so neither the
+  histogram levels nor the automatic colour correction measure the bare
+  film. On the Phoenix II scan the bands are 38 % of the frame; measured with
+  them the correction fitted a fog surface of up to 0.29 to their edge and
+  laid a pink-to-blue gradient over the sky.
+
+A frame cropped to its picture, or a phone photo of a strip on a light box,
+shows no bare film on two sides and stays `positive`: the six public
+Phoenix and Phoenix II strip photos of the local edge-style references are typed positive before and
+after. Measured on the app's own decode of the local sets (2026-12-01), no frame
+but the Phoenix II scan changes its verdict: 834 finished photos (580 of
+them unmasked colour), 580 more finished photos (client exports, prints,
+the expired and healthy rescue sets), 404 camera-scanned client DNGs
+(colour and B&W negatives), 43 loose camera scans, the B&W negative roll of
+2026-11-29 (36) and the B&W slide roll (39, still B&W, so its toast still
+offers B&W slides). The positives nearest the rule are photos with white
+borders: they clip and have their blacks.
+
 Borderless monochrome without a rebate is typed as a B&W negative at low
 confidence (`monochrome`), whatever the fallback. Film scans are more common here
 than prints or monochrome digital images; the frame is flagged for review and a
@@ -210,6 +263,13 @@ unopened photos. Later imports are a separate operation.
   borderless uncertainty, ordinary colour and orange-mask negatives, 8/16-bit,
   seeded ±3 % grain on neutral and colour frames, and single-pixel parity with
   the previous classifier.
+- Negatives without a mask: a synthetic Phoenix II scan in 8 and 16 bit with
+  bands above and below or beside the picture, its base and picture area,
+  against a pale border around blacks, a white border, one pale side, a
+  picture lighter than the bands, B&W and masked negatives
+  (`paleBaseNegative.test.mjs`); in Studio, its import and export and a
+  Color retype whose full frame arrives late (`npm run test:smoke --
+  --pale-base-only`).
 - Roll decision: B&W majority, noMask leader, warm colour frame, a run of noMask
   frames, locked and edited frames and two rolls in one import
   (`rollFilmType.test.mjs`); the orchestration with decode counts, sample reuse,

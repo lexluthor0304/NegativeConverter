@@ -53,7 +53,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { mountStudioWorkspace } from './studioWorkspace.js';
     import { AUTO_FRAME_FORMAT_RATIOS, AUTO_FRAME_DEFAULT_120_FORMATS, canAutoApplyImportFrame } from './autoFrameFormats.js';
     import { DEFAULT_CROP_RATIO_CHOICE, findCropRatioPreset, parseCropRatioChoice, serializeCropRatioChoice, fitRectToRatio, resizeRectWithRatio, drawRectWithRatio, preferredCropOrientation, flipOrientation } from './cropRatio.js';
-    import { imageAreaFromDetection, resolveAnalysisRegion, analysisPixelBounds, imageAreaFromWorkingRect, sampleAnalysisArea } from './analysisRegion.js';
+    import { imageAreaFromDetection, imageAreaFromRect, resolveAnalysisRegion, analysisPixelBounds, imageAreaFromWorkingRect, sampleAnalysisArea } from './analysisRegion.js';
     import { buildCropDetectionInput, detectCropAreaInRegion, workingPointsToBase, isSameAnalysisFrame, cropWithinArea } from './cropColorAnalysis.js';
     import { createAreaResampler } from './areaResample.js';
     import { pickStudioColors, mergeStudioColors, createStudioThumbnail } from './studioSettings.js';
@@ -8774,15 +8774,20 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           ? { geometry: displayLevelGeometry(level) }
           : { fromSource: true, geometry: { sourceWidth: fullSource.width, sourceHeight: fullSource.height, k: 1 } };
       }
+      // Each frame says how its source was read (film type, positive mode),
+      // so a measurement of the rescue never takes a frame of another
+      // interpretation for the current one.
+      const interpretation = `${settings.filmType}|${settings.positiveMode}${settings.filmType === 'positive' && settings.positiveMonochrome === true ? '|mono' : ''}`;
+      const tagged = (frame) => { if (frame && typeof frame === 'object') frame.__interpretation = interpretation; return frame; };
       if (preview || interactive) {
         try {
-          return await convertPreviewFrameInWorker(request);
+          return tagged(await convertPreviewFrameInWorker(request));
         } catch (err) {
           console.warn('Preview worker failed, retrying on main thread:', err?.message || err);
-          return await convertRequestOnMain(request);
+          return tagged(await convertRequestOnMain(request));
         }
       }
-      return await convertFrameOffMainThread({ ...request, signal, client });
+      return tagged(await convertFrameOffMainThread({ ...request, signal, client }));
     }
 
     // The armed dispatch gate (see coreReprocessDispatcher.js): truthy while a
@@ -27314,7 +27319,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         ...(film ? { filmEdges: true } : {}),
         importAuto: true,
         frameIncomplete: Boolean(result?.diagnostics?.incomplete),
-        imageArea: reliable ? imageAreaFromDetection(result, source) : null
+        // Without a window, the bare film of a negative without an orange
+        // mask (bands above and below the picture, or beside it) still
+        // bounds the picture: the colour analysis reads what lies between.
+        imageArea: reliable ? imageAreaFromDetection(result, source) : imageAreaFromRect(cachedDetectFilmType(source).bareFilm?.picture)
       };
       if (!apply && !film) return { ...settings, autoFrameMeta: meta };
       const angle = autoFrameEffectiveAngle(result.angle);
@@ -28611,6 +28619,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const generation = loadGeneration;
       const token = coreReprocessToken;
       const owed = () => isCurrentLoad(generation) && !processNegativeInFlight && state.expiredEnabled && !state.expiredAnalysis;
+      // A frame converted with the photo's film type and positive mode
+      // (convertFromCurrentSource tags each frame; an untagged one, restored
+      // from a session, counts as current).
+      const ofThisReading = (frame) => Boolean(frame) && (frame.__interpretation === undefined
+        || frame.__interpretation === `${state.filmType}|${state.positiveMode}${state.filmType === 'positive' && state.positiveMonochrome === true ? '|mono' : ''}`);
       setTimeout(async () => {
         if (!owed()) return;
         const owned = !document.body.dataset.studioBusy;
@@ -28620,6 +28633,14 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         }
         try {
           await flushScheduledCoreReprocess();
+          // The display can show the new mode's preview while the photo's
+          // frame is still the old mode's full-resolution one (its own
+          // render was superseded): wait for a frame of this reading.
+          const deadline = Date.now() + 30000;
+          while (owed() && !ofThisReading(state.processedImageData) && Date.now() < deadline) {
+            await new Promise(resolve => setTimeout(resolve, 100));
+            await flushScheduledCoreReprocess();
+          }
         } catch (error) {
           console.warn('Expired film: the retyped frame did not settle', error);
         } finally {
@@ -28629,7 +28650,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           }
         }
         // Only a frame converted after the retype is of the new mode.
-        if (!owed() || displayedFrameToken <= token || !state.processedImageData) {
+        if (!owed() || displayedFrameToken <= token || !ofThisReading(state.processedImageData)) {
           updateExpiredRescueUI();
           return;
         }
@@ -28857,6 +28878,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
 
     function runExpiredAnalysis(processed = state.processedImageData, { force = false } = {}) {
       if (!processed) return false;
+      // A frame of another reading than the photo's (a retype that has not
+      // reached the full-resolution frame yet) would be measured as this one.
+      if (processed.__interpretation !== undefined
+        && processed.__interpretation !== `${state.filmType}|${state.positiveMode}${state.filmType === 'positive' && state.positiveMonochrome === true ? '|mono' : ''}`) return false;
       const sample = expiredAnalysisSample(
         processed,
         { ...state, autoFrameMeta: state.autoFrame.lastDiagnostics },

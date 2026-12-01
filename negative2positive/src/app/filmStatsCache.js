@@ -49,7 +49,7 @@ export function cachedAutoDetectFilmBase(imageData, borderBufferPct = 10) {
     filmStatsCounters.filmBaseHits++;
   } else {
     filmStatsCounters.filmBaseComputed++;
-    result = autoDetectFilmBase(imageData, key);
+    result = autoDetectFilmBase(imageData, key, { detection: cachedDetectFilmType(imageData) });
     entry.filmBase.set(key, result);
   }
   return { ...result };
