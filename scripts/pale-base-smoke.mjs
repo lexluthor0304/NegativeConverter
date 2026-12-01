@@ -118,6 +118,8 @@ export async function runPaleBaseSmoke({ send, evaluate, waitFor, wait, fail, in
   const positive = await evaluate(settings);
   if (positive.filmType !== 'positive') fail('the manual import must keep Positive');
   const positiveLow = positive.expiredAnalysis.lumLow;
+  // The positive's full-resolution frame is the photo's frame when Color is pressed.
+  await waitFor('positive full frame', `${ready} && window.__ncDisplay.state().full`, 120_000);
   await evaluate(`window.__paleHold.on = true; document.querySelector('.film-type-btn[data-type="color"]').click()`);
   await wait(1000);
   await waitFor('retype settled', `${ready} && ${settings}.filmType === 'color' && ${settings}.expiredAnalysis && !window.__ncAnalysis.expiredSpatialPending()`, 180_000);
