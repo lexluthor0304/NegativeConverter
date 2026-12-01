@@ -23,11 +23,67 @@ carries a per-frame exposure offset, and flags frames that do not belong.
    compares the base chromaticity of every frame (channel shares, independent
    of light-box brightness). Rebate and manual samples weigh 3, auto samples
    1 + confidence. Frames whose red or blue share differs by more than 0.03
-   from the weighted median, or whose base brightness differs by more than
+   from the roll's base, or whose base brightness differs by more than
    35 %, are outliers ("film base colour" / "film base density"); a frame
    without a base is one too. With fewer than three frames only the missing
-   base counts. The roll base is the weighted median of the inliers
-   (`method: 'roll'`).
+   base counts. The roll base is the weighted median of the frames that agree
+   with it (`method: 'roll'`).
+
+   A base that is neither a rebate reading nor a manual sample was read off
+   the picture area: it is the film base under whatever the picture put
+   there, so it can be denser than the base and of another colour, and never
+   thinner. Such a reading whose colour differs from the roll's is compared
+   with the roll base channel by channel (a channel within 8 % counts as
+   equal: the RAW decode scales every frame to its own brightest percent,
+   so the brightest channel of a reading moves by a few percent with what
+   the frame shows):
+
+   - **Denser**, no channel lighter: picture content over the roll's base,
+     not another film. The frame is no outlier, takes the roll base, and its
+     own reading does not move the roll base. A base of the same colour that
+     is only darker is still a "film base density" outlier: that is what a
+     change of the light source looks like.
+   - **Lighter in one channel and darker in another**: no picture content
+     does that to a base. Another film, "film base colour".
+   - **Thinner**, no channel darker: against a measured base, another film
+     (no film is thinner than its own base). In a roll without a measured
+     base the frame shows the film thinner than the roll's estimate, and it
+     joins the roll while no channel is past the brightness tolerance (35 %
+     of the roll's base missing, a factor of 1.54). Further out (a night
+     scene, a tunnel) it keeps its own analysis: the levels of the roll's
+     denser frames lie above it and would clip it.
+
+   When no frame has a measured base (a camera scan framed on the picture
+   shows no rebate), the median of the frames sits in the picture. The
+   frames that are thinner than the median in every channel show more of the
+   film; when they are at least three and 15 % of the roll, the median of
+   each of their channels is the roll base. Fewer thin frames are not
+   believed, since one or two can be another stock or a scan made with more
+   light: the median of all frames is then the base, as before, and the thin
+   frames are flagged.
+
+   Before these rules the roll base was the median of all frames and every
+   reading of another colour was an outlier. On four rolls of VISION3 film
+   scanned without rebates (Leica M11, 2026-11-29; the app itself in headless
+   Chrome, the DNGs through the file picker) most frames then kept their own
+   base and their own per-channel levels, which a frame full of one colour
+   cannot set: three frames of a vermilion corridor on the first roll came
+   out cyan. With the rules the three convert alike. One is right in the
+   exported sheet; the other two still take a cyan cast there from the
+   colour correction that follows the conversion
+   (`docs/expired-film-rescue.md`), which measures each frame alone.
+
+   | roll | colour frames | sharing the roll before | now | roll base before | now |
+   |---|---|---|---|---|---|
+   | 500T | 39 | 24 | 39 | R 211 G 75 B 27 | R 227 G 94 B 38 |
+   | 50D | 27 | 10 | 26 | R 196 G 72 B 50 | R 209 G 85 B 71 |
+   | 200T | 36 | 7 | 36 | R 225 G 79 B 95 | R 225 G 86 B 105 |
+   | 500T | 37 | 17 | 35 | R 204 G 74 B 35 | R 223 G 102 B 48 |
+
+   The three frames still on their own are a frame of red flowers whose
+   reading is 1.7 times the roll's blue, and two frames of a dark tunnel at
+   2.4 times: locked to the roll, the tunnel came out red and yellow with
+   clipped shadows.
 3. **Pass 2, shared analysis.** Every inlier sample is analysed with the roll
    base through `analyzeSilverCoreFrame` (silverAdapter.js), which applies film
    base compensation, B&W mix, pre-tone saturation and the analysis crop exactly
@@ -61,8 +117,12 @@ Unit tests (`npm test`):
 - `rollAnalysis.test.mjs`: chromaticity, negative mean with inset, aggregation
   of a five-frame roll with one foreign stock (outlier, weighted-median base,
   robust channelData, ±1 stop offsets), a light-box brightness outlier, the
-  two-frame rule, the exposure mapping round trip at seven offsets, and the
-  settings sanitiser.
+  two-frame rule, a roll without rebates (the base readings of the 500T roll
+  above: no outlier, the base from the thin frames, another stock among them
+  is still flagged, one thin frame alone is not believed, and the smoke's
+  three strips read off their pictures keep the lighter stock an outlier), a
+  frame without a rebate in a roll that has them, the exposure mapping round
+  trip at seven offsets, and the settings sanitiser.
 - `silverAdapter.test.mjs` and `CurveEngine.test.mjs` still pass with the
   `analysisOverride` parameter added.
 
@@ -93,3 +153,17 @@ node scripts/make-film-edge-fixture.mjs    # regenerates the three strips
   outliers rather than normalised.
 - No white-balance residual per frame yet; the roll shares WB through the
   common base and analysis only.
+- A frame without a rebate whose base reads denser than the roll's in every
+  channel is taken for picture content. A frame of another stock that reads
+  that way cannot be told from it and joins the roll. In a roll without a
+  measured base the same holds for a stock that reads up to 1.54 times
+  thinner in every channel. A reading that is lighter in one channel and
+  darker in another is still flagged.
+- The RAW decoder scales every frame to its own brightest 1 % (LibRaw's
+  automatic brightness), so the same film density does not have the same
+  value in two frames of a roll. Measured on five rolls scanned on
+  2026-11-29 (each frame decoded with and without the automatic step), the
+  factor it applied differed between the frames of one roll by 1.6, 2.1,
+  2.2 and 3.7 times, and by 10 times on a roll with fogged frames. The
+  shared levels are therefore exact only up to that factor; the per-frame
+  exposure offset absorbs the brightness part of it, not the colour part.
