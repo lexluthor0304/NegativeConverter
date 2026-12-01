@@ -902,6 +902,14 @@ assert.equal(
       assert.equal(fnv(edges.data), fnv(whole.data), `${label} photo, ${a.width}x${a.height} / ${b.width}x${b.height}: the edges are enough`);
     }
   }
+  // With natural film the gap follows the camera's advance: the kept edges
+  // still hold all a sliver reads, whatever the frame's number.
+  for (let n = 1; n <= 40; n++) {
+    const natural = { ...on, natural: 1, frameNumber: n };
+    const whole = composeSprocketFrame(main, { edgeMarkings: natural, neighbourFrames: { previous: before, next: after } });
+    const edges = composeSprocketFrame(main, { edgeMarkings: natural, neighbourFrames: { previous: neighbourFrameEdges(before), next: neighbourFrameEdges(after) } });
+    assert.equal(fnv(edges.data), fnv(whole.data), `natural film, frame ${n}: the edges are enough`);
+  }
   const kept = neighbourFrameEdges(before);
   assert.equal(kept.parts.length, 2);
   assert.ok(kept.parts.every((part) => part.imageData.height === H && part.imageData.width < W / 5), 'only the two ends of the long side');
