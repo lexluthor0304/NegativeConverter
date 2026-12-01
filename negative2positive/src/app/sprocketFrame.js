@@ -4,7 +4,7 @@ import {
 } from './nativePixelFont.js';
 import { edgeMarkingStyle, edgeStyleAnchor, edgeStyleCode, edgeTextForFrame, normalizeEdgeStyleId, EDGE_STYLE_AUTO, EDGE_STYLE_PLAIN } from './edgeMarkingStyles.js';
 import { rasterizeEdgeGlyphSteps, rasterizeEdgeShape, fujiOutlineArrow, hasEdgeGlyphs, edgeGlyphText, edgeGlyphAdvance } from './edgeGlyphs.js';
-import { naturalRoll, naturalFrame, gateMask, holeJitterMm, printDensityAt, printSlotShiftMm, cutEndMm } from './naturalFilm.js';
+import { NATURAL_FILM, naturalRoll, naturalFrame, gateMask, holeJitterMm, printDensityAt, printSlotShiftMm, cutEndMm } from './naturalFilm.js';
 
 const DEFAULT_FILM_COLOR = [6, 6, 6, 255];
 const DEFAULT_HOLE_COLOR = [255, 255, 255, 255];
@@ -1673,14 +1673,17 @@ function neighbourPicture(input) {
 /**
  * What a neighbour needs of a photo: the two ends of its long side, as deep
  * as a sliver reaches into it (NEIGHBOUR_FRAME_SLIVER_MM of its 24 mm short
- * side, plus a few pixels for the resampling), all four sides of a square
+ * side, the natural film's wander and a few pixels for the resampling), all four sides of a square
  * one. A part of `imageData` the compose reads like the whole photo:
  * { width, height, parts: [{ imageData, left, top }] }, copies of its pixels.
  */
 export function neighbourFrameEdges(imageData) {
   const { width, height } = imageData;
   const short = Math.min(width, height), long = Math.max(width, height);
-  const depth = Math.ceil(short * NEIGHBOUR_FRAME_SLIVER_MM / THIRTY_FIVE_MM_SPROCKET_SPEC.stillFrameHeightMm) + 3;
+  // With natural film the gap between two frames follows the camera's
+  // advance, so a sliver can reach deeper by the two frames' wander.
+  const reachMm = NEIGHBOUR_FRAME_SLIVER_MM + 2 * NATURAL_FILM.phaseFrameMm;
+  const depth = Math.ceil(short * reachMm / THIRTY_FIVE_MM_SPROCKET_SPEC.stillFrameHeightMm) + 4;
   const crop = (left, top, w, h) => {
     const data = new Uint8ClampedArray(w * h * 4);
     for (let y = 0; y < h; y++) data.set(imageData.data.subarray(((top + y) * width + left) * 4, ((top + y) * width + left + w) * 4), y * w * 4);
