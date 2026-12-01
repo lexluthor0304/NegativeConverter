@@ -65,11 +65,8 @@ export function computeFilmStats(image16, rgba8, borderBufferPct) {
   const { width, height } = image16;
   const probe = { width, height, data: rgba8, __image16: image16 };
   const buffer = normalizeBorderBufferPct(borderBufferPct);
-  return {
-    borderBufferPct: buffer,
-    filmType: detectFilmType(probe),
-    filmBase: autoDetectFilmBase(probe, buffer)
-  };
+  const filmType = detectFilmType(probe);
+  return { borderBufferPct: buffer, filmType, filmBase: autoDetectFilmBase(probe, buffer, { detection: filmType }) };
 }
 
 /**

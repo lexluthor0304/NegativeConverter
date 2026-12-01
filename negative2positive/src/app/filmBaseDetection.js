@@ -1,4 +1,5 @@
 import { selectKth, minFrom } from './orderStatistics.js';
+import { detectFilmType } from './filmTypeDetection.js';
 
 const DEFAULT_FILM_BASE = Object.freeze({ r: 210, g: 140, b: 90 });
 const UINT8_MAX = 255;
@@ -337,9 +338,18 @@ export function normalizeBorderBufferPct(borderBufferPct = 10) {
   return clamp(finiteNumber(borderBufferPct, 10), 0, 30);
 }
 
-export function autoDetectFilmBase(imageData, borderBufferPct = 10) {
+// `detection`: the frame's detectFilmType(imageData), when the caller has it.
+export function autoDetectFilmBase(imageData, borderBufferPct = 10, { detection = null } = {}) {
   const source = getSampleSource(imageData);
   if (!source) return sanitizeFilmBaseForSettings(null);
+  // Bare film of a negative without an orange mask is its base, whatever
+  // its hue; the candidates below look for an orange one and would take a
+  // warm part of the picture instead (the sky of a Phoenix frame).
+  const bareFilm = (detection || detectFilmType(imageData)).bareFilm;
+  if (bareFilm) {
+    const { r16, g16, b16 } = bareFilm.base;
+    return makeFilmBaseResult(r16, g16, b16, UINT16_MAX, { method: 'auto', precision: source.precision, confidence: 0.9 });
+  }
 
   const minSide = Math.max(1, Math.min(source.width, source.height));
   const bufferPct = normalizeBorderBufferPct(borderBufferPct);

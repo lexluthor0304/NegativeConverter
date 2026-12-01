@@ -188,6 +188,9 @@ export function detectFilmType(image, { fallback = 'positive', filmEdge = null, 
     // the uncertainty explicit (low confidence: review flag and a prompt).
     return { filmType: 'bw', confidence: 'low', reason: 'monochrome' };
   }
+  const rebate = paleRebate(sides, inner, all);
+  const bareFilm = rebate ? bareFilmOf(source, maximum, rebate) : null;
+  if (bareFilm) return { filmType: 'color', confidence: 'medium', reason: 'paleRebate', bareFilm };
   if (orangeFraction > .35) return { filmType: fallback, confidence: 'low', reason: 'warmScene' };
   // Nearly monochrome: a dense frame of a camera-scanned B&W roll whose
   // grain spreads the samples past the tight tolerance above, while its tint
@@ -210,6 +213,88 @@ export function detectFilmType(image, { fallback = 'positive', filmEdge = null, 
   }
   return { filmType: 'positive', confidence: 'medium', reason: 'noMask' };
 }
+
+// Bare film of a colour negative without an orange mask (HARMAN Phoenix
+// and Phoenix II, whose base is pale and purplish, or a lab scan that
+// already took the mask out). Film the light never reached (the gap between
+// frames, a panoramic mask, a rebate) is the thinnest part of a negative in
+// every layer, so in the scan it is the lightest thing in every channel, of
+// one colour, and short of clipping; the picture beside it holds no deep
+// black, since the densest negative still passes light. A print or a slide
+// with a light border has its blacks, and a white border clips. Two
+// opposite sides must show it, as for a B&W negative's clear rebate.
+function paleRebate(sides, inner, all) {
+  if (all.fraction('gray') >= .8) return null;
+  const keys = ['r', 'g', 'b'];
+  for (const [a, b, kind] of [[2, 3, 'rows'], [0, 1, 'columns']]) {
+    const one = sides[a], other = sides[b];
+    if (one.length < 16 || other.length < 16) continue;
+    const spread = (px) => px.quantile('luma', .8) - px.quantile('luma', .2);
+    if (Math.max(spread(one), spread(other)) >= PALE_REBATE.spread) continue;
+    const pair = keys.map((key) => [one.quantile(key, .5), other.quantile(key, .5)]);
+    if (pair.some(([u, v]) => Math.abs(u - v) >= PALE_REBATE.sidesDiffer)) continue;
+    const base = pair.map(([u, v]) => (u + v) / 2);
+    if (Math.max(...base) >= PALE_REBATE.clipped || Math.min(...base) <= PALE_REBATE.dense) continue;
+    // The picture's lightest samples, grain included, are no lighter than the film's own.
+    if (keys.some((key) => inner.quantile(key, .995) - Math.max(one.quantile(key, .995), other.quantile(key, .995)) >= PALE_REBATE.lighter)) continue;
+    if (inner.quantile('luma', .01) <= PALE_REBATE.black) continue;
+    return { base, kind };
+  }
+  return null;
+}
+
+// Where the bare film of a pale rebate reaches into the frame, and its
+// colour. Each line across the frame (a row for bands above and below the
+// picture, a column for bands at its sides) is sampled in 4 px boxes; a line
+// is bare film while nine boxes in ten match the rebate's colour, and the
+// band ends at the first line that does not. The picture is what lies
+// between the two bands, less one line of margin. `base` is the mean of the
+// matching boxes in both bands, 8- and 16-bit like a sampled film base.
+function bareFilmOf(source, maximum, rebate) {
+  const { width, height, data } = source;
+  const rows = rebate.kind === 'rows';
+  const length = rows ? height : width, across = rows ? width : height;
+  const box = 4, step = Math.max(box, Math.floor(length / 400)), pitch = Math.max(box, Math.floor(across / 256));
+  const target = rebate.base.map((v) => v * maximum), tolerance = .05 * maximum;
+  const sums = [0, 0, 0];
+  let matched = 0;
+  const lineMatches = (at) => {
+    let count = 0, hits = 0;
+    const lineSums = [0, 0, 0];
+    for (let along = 0; along + box <= across; along += pitch) {
+      const mean = [0, 0, 0];
+      for (let i = 0; i < box; i++) for (let j = 0; j < box; j++) {
+        const x = rows ? along + i : at + j, y = rows ? at + j : along + i;
+        const k = (y * width + x) * 4;
+        mean[0] += data[k]; mean[1] += data[k + 1]; mean[2] += data[k + 2];
+      }
+      count++;
+      if (mean.every((v, c) => Math.abs(v / (box * box) - target[c]) < tolerance)) {
+        hits++;
+        for (let c = 0; c < 3; c++) lineSums[c] += mean[c] / (box * box);
+      }
+    }
+    if (!count || hits < count * .9) return false;
+    for (let c = 0; c < 3; c++) sums[c] += lineSums[c];
+    matched += hits;
+    return true;
+  };
+  let start = 0, end = length;
+  while (start + box <= length / 2 && lineMatches(start)) start += step;
+  while (end - box >= length / 2 && lineMatches(end - box)) end -= step;
+  const near = Math.min(length, start + step), far = Math.max(0, end - step);
+  if (!matched || far - near < length * .3) return null;
+  const base = sums.map((v) => v / matched / maximum);
+  const toFilmBase = (v) => ({ eight: Math.round(v * 255), sixteen: Math.round(v * 65535) });
+  const [r, g, b] = base.map(toFilmBase);
+  return {
+    base: { r: r.eight, g: g.eight, b: b.eight, r16: r.sixteen, g16: g.sixteen, b16: b.sixteen },
+    picture: rows ? { left: 0, top: near / length, width: 1, height: (far - near) / length }
+      : { left: near / length, top: 0, width: (far - near) / length, height: 1 }
+  };
+}
+
+export const PALE_REBATE = Object.freeze({ spread: .06, sidesDiffer: .04, clipped: .94, dense: .35, lighter: .02, black: .25 });
 
 // The mask of a colour negative that is not orange. Camera scans of C-41
 // rolls (Leica M11, the app's own decode) came out red to magenta, with blue
