@@ -8777,7 +8777,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // Each frame says how its source was read (film type, positive mode),
       // so a measurement of the rescue never takes a frame of another
       // interpretation for the current one.
-      const interpretation = interpretationOf(settings);
+      const interpretation = `${settings.filmType}|${settings.positiveMode}${settings.filmType === 'positive' && settings.positiveMonochrome === true ? '|mono' : ''}`;
       const tagged = (frame) => { if (frame && typeof frame === 'object') frame.__interpretation = interpretation; return frame; };
       if (preview || interactive) {
         try {
@@ -28605,18 +28605,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // How the source is read (film type, positive mode): a measurement of one
     // interpretation does not describe another.
     function expiredInterpretation() {
-      return interpretationOf(state);
-    }
-
-    // Whether `frame` was converted with the photo's film type and positive
-    // mode (convertFromCurrentSource tags each frame); an untagged frame
-    // (restored from a session) is taken as current.
-    function frameOfCurrentReading(frame) {
-      return Boolean(frame) && (frame.__interpretation === undefined || frame.__interpretation === expiredInterpretation());
-    }
-
-    function interpretationOf(settings) {
-      return `${settings.filmType}|${settings.positiveMode}${isMonochromePositive(settings) ? '|mono' : ''}`;
+      return `${state.filmType}|${state.positiveMode}${isMonochromePositive(state) ? '|mono' : ''}`;
     }
 
     // A retype of the converted photo through its settings (an automatic
@@ -28630,6 +28619,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const generation = loadGeneration;
       const token = coreReprocessToken;
       const owed = () => isCurrentLoad(generation) && !processNegativeInFlight && state.expiredEnabled && !state.expiredAnalysis;
+      // A frame converted with the photo's film type and positive mode
+      // (convertFromCurrentSource tags each frame; an untagged one, restored
+      // from a session, counts as current).
+      const ofThisReading = (frame) => Boolean(frame) && (frame.__interpretation === undefined
+        || frame.__interpretation === `${state.filmType}|${state.positiveMode}${state.filmType === 'positive' && state.positiveMonochrome === true ? '|mono' : ''}`);
       setTimeout(async () => {
         if (!owed()) return;
         const owned = !document.body.dataset.studioBusy;
@@ -28643,7 +28637,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           // frame is still the old mode's full-resolution one (its own
           // render was superseded): wait for a frame of this reading.
           const deadline = Date.now() + 30000;
-          while (owed() && !frameOfCurrentReading(state.processedImageData) && Date.now() < deadline) {
+          while (owed() && !ofThisReading(state.processedImageData) && Date.now() < deadline) {
             await new Promise(resolve => setTimeout(resolve, 100));
             await flushScheduledCoreReprocess();
           }
@@ -28656,7 +28650,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           }
         }
         // Only a frame converted after the retype is of the new mode.
-        if (!owed() || displayedFrameToken <= token || !frameOfCurrentReading(state.processedImageData)) {
+        if (!owed() || displayedFrameToken <= token || !ofThisReading(state.processedImageData)) {
           updateExpiredRescueUI();
           return;
         }
@@ -28883,9 +28877,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     }
 
     function runExpiredAnalysis(processed = state.processedImageData, { force = false } = {}) {
+      if (!processed) return false;
       // A frame of another reading than the photo's (a retype that has not
       // reached the full-resolution frame yet) would be measured as this one.
-      if (!frameOfCurrentReading(processed)) return false;
+      if (processed.__interpretation !== undefined
+        && processed.__interpretation !== `${state.filmType}|${state.positiveMode}${state.filmType === 'positive' && state.positiveMonochrome === true ? '|mono' : ''}`) return false;
       const sample = expiredAnalysisSample(
         processed,
         { ...state, autoFrameMeta: state.autoFrame.lastDiagnostics },
