@@ -120,6 +120,87 @@ const channels = (white, black, mean) => [0, 1, 2].map((ch) => ({
   assert.deepEqual(aggregateRollAnalysis([]), { count: 0, usable: 0, filmBase: null, channelData: null, frames: [], outlierCount: 0 });
 }
 
+// A camera scan framed on the picture: no frame shows the rebate, so every base
+// was read off picture content. The values are those of a 39-frame roll of
+// VISION3 500T scanned with a Leica M11 (2026-11-29), where the median of the
+// frames had been taken as the base and the frames that showed the film at its
+// thinnest were flagged as another stock.
+{
+  const auto = (id, r, g, b) => ({ id, filmBase: { r, g, b, r16: r * 257, g16: g * 257, b16: b * 257, method: 'auto', confidence: 0.8 }, negativeMean: 0.3 });
+  const frames = [
+    auto('t1', 232, 106, 47), auto('t2', 227, 103, 52), auto('t3', 225, 98, 51), auto('t4', 231, 101, 41),
+    auto('m1', 227, 93, 37), auto('m2', 214, 87, 38),
+    auto('p1', 212, 76, 27), auto('p2', 210, 74, 28), auto('p3', 211, 75, 26), auto('p4', 213, 75, 27), auto('p5', 211, 76, 27),
+    auto('p6', 205, 67, 18), auto('p7', 196, 81, 31), auto('p8', 183, 58, 18)
+  ];
+  const roll = aggregateRollAnalysis(frames);
+  assert.equal(roll.usable, frames.length, JSON.stringify(roll.frames.filter((f) => f.outlier)));
+  assert.equal(roll.outlierCount, 0);
+  // The base comes from the thin frames, not from the middle of the roll.
+  assert.ok(roll.filmBase.r >= 225 && roll.filmBase.g >= 98 && roll.filmBase.b >= 41, JSON.stringify(roll.filmBase));
+  assert.ok(roll.filmBase.r <= 232 && roll.filmBase.g <= 106 && roll.filmBase.b <= 52, JSON.stringify(roll.filmBase));
+  assert.equal(roll.filmBase.method, 'roll');
+  assert.equal(roll.filmBase.precision, 16);
+  assert.ok(Math.abs(roll.filmBase.r16 - roll.filmBase.r * 257) <= 257);
+
+  // Another stock is brighter in one channel and darker in another: no picture
+  // content turns one base into the other.
+  const mixed = aggregateRollAnalysis([...frames, auto('x', 200, 170, 125)]);
+  assert.equal(mixed.outlierCount, 1);
+  assert.deepEqual(mixed.frames.find((f) => f.id === 'x').reasons, ['base-colour']);
+  assert.ok(mixed.filmBase.r >= 225 && mixed.filmBase.b <= 52, JSON.stringify(mixed.filmBase));
+
+  // Frames that show the film a little thinner than the roll's estimate are
+  // the roll's film too.
+  const thinner = aggregateRollAnalysis([...frames, auto('n1', 226, 110, 62), auto('n2', 224, 112, 64)]);
+  assert.equal(thinner.outlierCount, 0, JSON.stringify(thinner.frames.filter((f) => f.outlier)));
+
+  // Two frames of a dark tunnel show it far thinner (the readings of the same
+  // day's second 500T roll, 2.4 times the roll's blue). They do not become
+  // the roll's base, and they keep their own analysis: the levels of the
+  // roll's denser frames would clip them.
+  const tunnel = aggregateRollAnalysis([...frames, auto('n1', 224, 154, 115), auto('n2', 222, 155, 119)]);
+  assert.equal(tunnel.outlierCount, 2);
+  assert.deepEqual(tunnel.frames.find((f) => f.id === 'n1').reasons, ['base-colour']);
+  assert.ok(tunnel.filmBase.g <= 106 && tunnel.filmBase.b <= 52, JSON.stringify(tunnel.filmBase));
+
+  // One or two thin frames are not believed: they can be another stock. The
+  // median stays the base and the thin frame is flagged, as it was.
+  const single = aggregateRollAnalysis([auto('p1', 212, 76, 27), auto('p2', 210, 74, 28), auto('p3', 211, 75, 26), auto('p4', 213, 75, 27), auto('t1', 232, 106, 47)]);
+  assert.equal(single.outlierCount, 1);
+  assert.deepEqual(single.frames.find((f) => f.id === 't1').reasons, ['base-colour']);
+  assert.ok(Math.abs(single.filmBase.r - 211) <= 2 && Math.abs(single.filmBase.g - 75) <= 1 && Math.abs(single.filmBase.b - 27) <= 1, JSON.stringify(single.filmBase));
+
+  // Three strips read off their pictures, one of them of a lighter stock
+  // (the roll-analysis smoke's fixtures): the lighter one does not become
+  // the base of the other two.
+  const strip = (id, r, g, b, confidence) => ({ id, filmBase: { r, g, b, method: 'auto', confidence } });
+  const strips = aggregateRollAnalysis([strip('dark', 110, 70, 50, 0.841), strip('dx', 150, 100, 70, 0.85), strip('other', 140, 115, 90, 0.78)]);
+  assert.equal(strips.outlierCount, 1);
+  assert.deepEqual(strips.frames.find((f) => f.id === 'other').reasons, ['base-colour']);
+  assert.deepEqual([strips.filmBase.r, strips.filmBase.g, strips.filmBase.b], [150, 100, 70]);
+}
+
+// With a rebate on some frames, a frame without one that reads denser and of
+// another colour is picture content: it joins the roll and leaves the base to
+// the rebates. A rebate of another colour is still another film, and so is a
+// reading thinner than the rebates: no film is thinner than its own base.
+{
+  const roll = aggregateRollAnalysis([
+    { id: 'a', filmBase: { r: 216, g: 148, b: 94, method: 'rebate' } },
+    { id: 'b', filmBase: { r: 215, g: 149, b: 95, method: 'rebate' } },
+    { id: 'c', filmBase: { r: 200, g: 120, b: 60, method: 'auto' } },
+    { id: 'd', filmBase: { r: 196, g: 168, b: 128, method: 'rebate' } },
+    { id: 'e', filmBase: { r: 218, g: 176, b: 140, method: 'auto' } }
+  ]);
+  const byId = Object.fromEntries(roll.frames.map((f) => [f.id, f]));
+  assert.equal(byId.c.outlier, false);
+  assert.deepEqual(byId.d.reasons, ['base-colour']);
+  assert.deepEqual(byId.e.reasons, ['base-colour']);
+  assert.equal(roll.usable, 3);
+  assert.ok(Math.abs(roll.filmBase.r - 216) <= 2 && Math.abs(roll.filmBase.g - 148) <= 2 && Math.abs(roll.filmBase.b - 94) <= 2, JSON.stringify(roll.filmBase));
+}
+
 // Exposure mapping inverts the mid-grey response of the curve engine.
 {
   for (const stops of [-1.5, -1, -0.5, -0.2, 0.2, 0.5, 0.9]) {
