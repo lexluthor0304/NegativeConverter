@@ -54,6 +54,7 @@ import { runCameraSmoke } from './camera-smoke.mjs';
 import { runRollHomeSmoke } from './roll-home-smoke.mjs';
 import { runTechnicalDepthSmoke } from './technical-depth-smoke.mjs';
 import { runExpiredFilmSmoke, runExpiredLiveTypeSmoke } from './expired-film-smoke.mjs';
+import { runPaleBaseSmoke } from './pale-base-smoke.mjs';
 import { runNativeFilmFontSmoke } from './native-film-font-smoke.mjs';
 import { runExportGainMapSmoke } from './export-gain-map-smoke.mjs';
 import { runSilverCoreCacheSmoke } from './silvercore-cache-smoke.mjs';
@@ -854,6 +855,12 @@ if (process.argv.includes('--interpretation-routes-only')) {
   console.log('SMOKE PASS');
   process.exit(0);
 }
+if (process.argv.includes('--pale-base-only')) {
+  await runPaleBaseSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT });
+  if (pageErrors.filter(e => !/ResizeObserver loop/.test(e)).length) fail(pageErrors.join('\n'));
+  console.log('SMOKE PASS');
+  process.exit(0);
+}
 if (process.argv.includes('--expired-live-type-only')) {
   await runExpiredLiveTypeSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT });
   if (pageErrors.filter(e => !/ResizeObserver loop/.test(e)).length) fail(pageErrors.join('\n'));
@@ -1456,6 +1463,7 @@ if (process.env.AUTOFRAME_RAW_DIR) unit('raw auto frame', 1.0, () => runStudioRa
 
 if (!process.argv.some(arg => arg.endsWith('-only'))) unit('positive import', 0.3, () => runPositiveImportSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT }));
 if (!process.argv.some(arg => arg.endsWith('-only'))) unit('bw roll import', 0.5, () => runBwRollImportSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT }));
+if (!process.argv.some(arg => arg.endsWith('-only'))) unit('pale base negative', 0.6, () => runPaleBaseSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT }));
 if (!process.argv.some(arg => arg.endsWith('-only'))) unit('expired film', 0.6, () => runExpiredFilmSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT, root: ROOT }));
 if (!process.argv.some(arg => arg.endsWith('-only'))) unit('native film font', 0.2, () => runNativeFilmFontSmoke({ send, evaluate, waitFor, wait, fail, port: PORT, root: ROOT }));
 if (!process.argv.some(arg => arg.endsWith('-only'))) unit('export gain map', 0.2, () => runExportGainMapSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT, root: ROOT }));
