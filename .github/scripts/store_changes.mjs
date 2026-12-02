@@ -19,6 +19,7 @@ import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { REWRITES } from './store_changes.rewrites.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -107,13 +108,21 @@ export function classifyCommit(commit) {
   return { lines: [text], reason };
 }
 
+// A commit's lines, or the ones store_changes.rewrites.mjs gives for its hash.
+export function newsOf(commit, rewrites = REWRITES) {
+  const rewritten = commit && typeof commit === 'object' && commit.hash ? rewrites[commit.hash] : undefined;
+  if (!rewritten) return classifyCommit(commit);
+  const lines = rewritten.map((line) => line.trim()).filter(Boolean);
+  return { lines, reason: lines.length ? 'rewritten in store_changes.rewrites.mjs' : 'rewritten to no news' };
+}
+
 // The What's New of a list of commits (newest first, as git log gives them),
 // one "- " line per entry, without repeats, cut at a line under `limit`
 // characters (Apple allows 4000).
-export function whatsNew(commits, limit = 3500) {
+export function whatsNew(commits, limit = 3500, rewrites = REWRITES) {
   const lines = [];
   for (const commit of commits) {
-    for (const entry of classifyCommit(commit).lines) {
+    for (const entry of newsOf(commit, rewrites).lines) {
       const line = `- ${entry[0].toUpperCase()}${entry.slice(1)}`;
       if (!lines.includes(line)) lines.push(line);
     }
@@ -142,7 +151,7 @@ export function readCommits(since, until = 'HEAD', cwd = root) {
 // One line per commit for the workflow log: what became news and what did not.
 export function printVerdicts(commits) {
   for (const commit of commits) {
-    const { lines, reason } = classifyCommit(commit);
+    const { lines, reason } = newsOf(commit);
     console.log(`${lines.length ? 'news   ' : 'skipped'} ${commit.hash.slice(0, 8)} ${commit.subject} [${reason}]`);
   }
 }

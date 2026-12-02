@@ -501,6 +501,10 @@ descriptor allocator traps verify these limits; they do not measure 60 MP RSS.
 The original 211x137 aged, curves-only look with identity WB, vibrance 35 and
 C/M/Y 6/-4/3 retains its strict p99.9 = 0 target. Its affected GL mode is gated
 to the exact CPU display, where mean/p99.9/max are 0/0/0. The ungated fp32
-model's p99.9 = 2 remains a diagnostic failure, not accepted parity. The
+model's worst pixel (one level since vibrance scales saturation instead of
+adding a floor to it, which turned greys red; p99.9 = 2 before) remains a
+diagnostic failure, not accepted parity. A B&W positive (`positive-processing.md`)
+does not use the apply shader: its grey mode is the B&W negative's grey table,
+so the frame stays on the exact CPU display. The
 nonidentity-WB case remains an additional shader regression. Exports continue
 through the original CPU/16-bit paths.

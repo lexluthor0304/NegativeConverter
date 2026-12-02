@@ -1,3 +1,4 @@
+import { filmTypeChoiceOf } from './filmTypeOverride.js';
 // One observation per roll, with per-frame medians to prevent a large roll
 // or repeated exports from outweighing the photographer's other rolls.
 export const LEARNING_VERSION = 1;
@@ -5,7 +6,7 @@ export const LEARNED_NUMERIC_KEYS = ['coreTemperature', 'coreTint', 'coreCyan', 
 export const LEARNED_CATEGORY_KEYS = ['coreFilmPreset', 'corePaper', 'coreEnhancedProfile'];
 const median = list => { const sorted = [...list].sort((a, b) => a - b); const i = Math.floor(sorted.length / 2); return sorted.length % 2 ? sorted[i] : (sorted[i - 1] + sorted[i]) / 2; };
 export function learnedDefaultsKey(settings, roll = {}) {
-  return JSON.stringify([String(settings.filmEdge?.filmName || roll.stock || settings.coreFilmPreset || 'generic').trim().toUpperCase(), String(roll.lab || '').trim().toLowerCase(), settings.filmType || 'color']);
+  return JSON.stringify([String(settings.filmEdge?.filmName || roll.stock || settings.coreFilmPreset || 'generic').trim().toUpperCase(), String(roll.lab || '').trim().toLowerCase(), filmTypeChoiceOf(settings)]);
 }
 export function learnedDelta(automatic, final, touched = []) {
   const result = {};

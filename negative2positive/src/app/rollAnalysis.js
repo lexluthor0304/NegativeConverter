@@ -73,6 +73,76 @@ export function measureNegativeMean(imageData, insetFraction = 0.1) {
   return count ? sum / count : NaN;
 }
 
+// A film base sampled on the rebate or picked by the user is the film's own.
+// Any other one was read off the picture area: it is the base plus whatever
+// the picture put on it, so it is never thinner than the base, and it is
+// usually denser and of another colour.
+function isMeasuredBase(base) {
+  return Boolean(base) && (base.method === 'rebate' || base.method === 'manual');
+}
+
+const BASE_KEYS = Object.freeze(['r', 'g', 'b']);
+const BASE_KEYS_16 = Object.freeze(['r16', 'g16', 'b16']);
+// A frame counts as thinner than the middle of the roll from this margin on.
+const THIN_MARGIN = 0.03;
+// A channel within this much of the roll's base is neither thinner nor denser.
+// A RAW decode scales every frame to its own brightest percent, so the
+// brightest channel of a base reading sits near the top in every frame and
+// moves by a few percent with what the frame shows.
+const CHANNEL_TOLERANCE = 0.08;
+
+// How a base read off the picture stands to the roll's base: 'denser' (the base
+// under picture content; also when no channel differs), 'thinner' (the frame
+// shows the film thinner than the roll's estimate), or 'mixed' (thinner in one
+// channel and denser in another, which no picture content does to a base).
+function baseRelation(base, reference) {
+  let thinner = false; let denser = false;
+  for (const key of BASE_KEYS) {
+    const ratio = Number(base[key]) / reference[key];
+    if (ratio > 1 + CHANNEL_TOLERANCE) thinner = true;
+    else if (ratio < 1 / (1 + CHANNEL_TOLERANCE)) denser = true;
+  }
+  return thinner && denser ? 'mixed' : thinner ? 'thinner' : 'denser';
+}
+
+function middleValue(values) {
+  const sorted = values.slice().sort((a, b) => a - b);
+  const n = sorted.length;
+  return n % 2 ? sorted[(n - 1) / 2] : (sorted[n / 2 - 1] + sorted[n / 2]) / 2;
+}
+
+// The thin frames are believed when they are at least three and this share of
+// the roll: one or two frames can be another stock, or a scan made with more
+// light.
+const THIN_FRAMES_MIN = 3;
+const THIN_FRAMES_MIN_SHARE = 0.15;
+
+// The roll's base when no frame has a measured one. Every base was then read
+// off a picture, and the frames that show the least density say the most about
+// the film: the median of all frames sits in the picture and only starts the
+// search. The frames thinner than it in every channel give the base, as the
+// median of each channel. Null when they are too few, and the median of all
+// frames is then the estimate.
+function thinFramesBase(list, chroma, median) {
+  const thin = [];
+  let readings = 0;
+  list.forEach((frame, i) => {
+    const c = chroma[i];
+    if (!c) return;
+    readings++;
+    if (c.luminance <= median.luminance * (1 + THIN_MARGIN)) return;
+    if (!BASE_KEYS.every((key) => Number(frame.filmBase[key]) >= median[key] / (1 + THIN_MARGIN))) return;
+    thin.push(frame.filmBase);
+  });
+  if (thin.length < Math.max(THIN_FRAMES_MIN, Math.ceil(readings * THIN_FRAMES_MIN_SHARE))) return null;
+  const shared = {};
+  for (const key of BASE_KEYS) shared[key] = middleValue(thin.map((base) => Number(base[key])));
+  if (thin.every((base) => BASE_KEYS_16.every((key) => Number.isFinite(Number(base[key]))))) {
+    for (const key of BASE_KEYS_16) shared[key] = middleValue(thin.map((base) => Number(base[key])));
+  }
+  return shared;
+}
+
 // Aggregates per-frame measurements. Each frame: { id, filmBase, channelData,
 // negativeMean }. channelData is the SilverCore analysis (3 channels with
 // whitePointOrigin / blackPointOrigin in 16-bit units and meanPoint in 0..1).
@@ -85,21 +155,47 @@ export function aggregateRollAnalysis(frames, options = {}) {
 
   const chroma = list.map((f) => baseChromaticity(f.filmBase));
   const weights = list.map((f) => baseWeight(f.filmBase));
-  const medR = weightedMedian(chroma.map((c) => (c ? c.r : NaN)), weights);
-  const medB = weightedMedian(chroma.map((c) => (c ? c.b : NaN)), weights);
-  const medLum = weightedMedian(chroma.map((c) => (c ? c.luminance : NaN)), weights);
+  const medianOf = (key) => weightedMedian(list.map((f, i) => (chroma[i] ? Number(f.filmBase[key]) : NaN)), weights);
+  const median = { r: medianOf('r'), g: medianOf('g'), b: medianOf('b') };
+  median.luminance = (median.r + median.g + median.b) / 3;
+  // Scans that show no rebate (a camera scan framed on the picture) have no
+  // measured base on any frame.
+  const shared = list.some((f) => isMeasuredBase(f.filmBase)) ? null : thinFramesBase(list, chroma, median);
+  const reference = shared || median;
+  const sharedChroma = shared ? baseChromaticity(shared) : null;
+  const medR = sharedChroma ? sharedChroma.r : weightedMedian(chroma.map((c) => (c ? c.r : NaN)), weights);
+  const medB = sharedChroma ? sharedChroma.b : weightedMedian(chroma.map((c) => (c ? c.b : NaN)), weights);
+  const medLum = sharedChroma ? sharedChroma.luminance : weightedMedian(chroma.map((c) => (c ? c.luminance : NaN)), weights);
 
   const annotated = list.map((frame, i) => {
     const c = chroma[i];
     const reasons = [];
+    // A base read off the picture whose colour differs from the roll's is
+    // still the roll's film in two cases, and then says nothing about the
+    // base itself. Denser: the base under picture content, as a sky or a wall
+    // is. Thinner, in a roll that has no measured base: the frame shows the
+    // film thinner than the roll's estimate, which only puts the true base
+    // further out. That holds while no channel is past the brightness
+    // tolerance: a frame further out (a night scene, a tunnel) is thinner
+    // than the levels the roll's denser frames set, and they would clip it,
+    // so it keeps its own analysis. Against a measured base a thinner reading
+    // stays an outlier: no film is thinner than its own base.
+    let content = false;
     if (!c) reasons.push('no-base');
     else {
-      if (Math.abs(c.r - medR) > baseTolerance || Math.abs(c.b - medB) > baseTolerance) reasons.push('base-colour');
+      const colourOff = Math.abs(c.r - medR) > baseTolerance || Math.abs(c.b - medB) > baseTolerance;
       const ratio = medLum > 0 ? c.luminance / medLum : 1;
-      if (ratio < 1 - luminanceTolerance || ratio > 1 / (1 - luminanceTolerance)) reasons.push('base-density');
+      const densityOff = ratio < 1 - luminanceTolerance || ratio > 1 / (1 - luminanceTolerance);
+      if (colourOff && !isMeasuredBase(frame.filmBase)) {
+        const relation = baseRelation(frame.filmBase, reference);
+        const withinReach = BASE_KEYS.every((key) => Number(frame.filmBase[key]) <= reference[key] / (1 - luminanceTolerance));
+        content = relation === 'denser' || (relation === 'thinner' && shared !== null && withinReach);
+      }
+      if (colourOff && !content) reasons.push('base-colour');
+      if (densityOff && !content) reasons.push('base-density');
     }
     const baseDelta = c ? Math.max(Math.abs(c.r - medR), Math.abs(c.b - medB)) : null;
-    return { frame, reasons, outlier: reasons.length > 0, baseDelta };
+    return { frame, reasons, outlier: reasons.length > 0, baseDelta, content };
   });
   // A roll of two frames cannot outvote itself: with fewer than three frames only
   // the missing-base case counts as an outlier.
@@ -113,15 +209,19 @@ export function aggregateRollAnalysis(frames, options = {}) {
   result.usable = inliers.length;
   result.outlierCount = annotated.length - inliers.length;
 
+  // The frames whose own base agrees with the roll's give the roll base; a
+  // frame that joined as picture content or as a thinner reading takes it
+  // and adds nothing.
+  const agreeing = inliers.some((e) => !e.content) ? inliers.filter((e) => !e.content) : inliers;
   if (inliers.length) {
-    const w = inliers.map((e) => baseWeight(e.frame.filmBase));
-    const pick = (key) => weightedMedian(inliers.map((e) => Number(e.frame.filmBase[key])), w);
+    const w = agreeing.map((e) => baseWeight(e.frame.filmBase));
+    const pick = (key) => (shared ? shared[key] : weightedMedian(agreeing.map((e) => Number(e.frame.filmBase[key])), w));
     const r = pick('r'); const g = pick('g'); const b = pick('b');
-    const has16 = inliers.every((e) => Number.isFinite(Number(e.frame.filmBase.r16)));
+    const has16 = shared ? Number.isFinite(shared.r16) : agreeing.every((e) => Number.isFinite(Number(e.frame.filmBase.r16)));
     const r16 = has16 ? pick('r16') : Math.round(r * 257);
     const g16 = has16 ? pick('g16') : Math.round(g * 257);
     const b16 = has16 ? pick('b16') : Math.round(b * 257);
-    const spread = Math.max(0, ...inliers.map((e) => e.baseDelta || 0));
+    const spread = Math.max(0, ...agreeing.map((e) => e.baseDelta || 0));
     result.filmBase = {
       r: Math.round(clamp(r, 1, 255)), g: Math.round(clamp(g, 1, 255)), b: Math.round(clamp(b, 1, 255)),
       r16: Math.round(clamp(r16, 1, 65535)), g16: Math.round(clamp(g16, 1, 65535)), b16: Math.round(clamp(b16, 1, 65535)),

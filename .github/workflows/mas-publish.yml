@@ -229,6 +229,13 @@ jobs:
             prev="$(git tag --list 'v*' --sort=-v:refname | grep -Fxv "$TAG" | head -n 1 || true)"
             if [ -n "$prev" ] && git rev-parse -q --verify "$prev^{commit}" >/dev/null; then since="$prev"; fi
           fi
+          # This checkout is the release tag; the generator and its table of
+          # rewritten notes are main's, so a note corrected after the tag
+          # still reaches the store.
+          if git rev-parse -q --verify 'refs/remotes/origin/main^{commit}' >/dev/null; then
+            git checkout -q origin/main -- .github/scripts/store_changes.mjs
+            git checkout -q origin/main -- .github/scripts/store_changes.rewrites.mjs 2>/dev/null || true
+          fi
           if ! node .github/scripts/store_changes.mjs --since "$since" --out "$NOTES_PATH"; then
             echo "::warning::What's New could not be generated; the Fastfile's fallback sentence goes out instead."
             : > "$NOTES_PATH"

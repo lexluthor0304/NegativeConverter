@@ -25,7 +25,7 @@ assert.equal(next.coreExposure, 25);
 assert.equal(original.rollFrame.locked, true);
 assert.equal(applyFilmTypeOverride({ ...original, wbUserOverride: true }, { filmType: 'bw' }).wbR, 1.2);
 assert.equal(sanitizeFilmTypeOverride({ filmType: 'invalid' }), null);
-assert.deepEqual(sanitizeFilmTypeOverride({ filmType: 'positive', positiveMode: 'edit', cropRegion: {} }), { filmType: 'positive', positiveMode: 'edit' });
+assert.deepEqual(sanitizeFilmTypeOverride({ filmType: 'positive', positiveMode: 'edit', cropRegion: {} }), { filmType: 'positive', positiveMode: 'edit', positiveMonochrome: false });
 const project = buildRollProject({ files: [{ name: 'unopened.dng', size: 123, filmTypeOverride: { filmType: 'bw', positiveMode: 'correct' } }] });
 assert.deepEqual(parseRollProject(serializeRollProject(project)).files[0].filmTypeOverride, project.files[0].filmTypeOverride);
 // Automatic retype (#231): same invalidation, automatic provenance.

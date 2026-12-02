@@ -217,3 +217,81 @@ for (const image of parityImages) {
 }
 assert.ok(monochromeChanges > 0, 'parity set includes the flagged monochrome change');
 console.log('filmTypeDetection: block means, noisy neutral/colour fixtures and single-pixel parity passed');
+
+// A camera scan of B&W film in a holder: the picture in the middle is tinted
+// by an amount that changes with its density, the rebate by another, the
+// holder is dark and warm, the perforations are clipped with coloured fringes.
+// No single set of RGB ratios holds, yet the tint depends on density alone.
+const cameraScan = (picture) => fixture((x, y) => {
+  const u = x / 160, v = y / 120;
+  if (u < .2 || u >= .8 || v < .12 || v >= .9) return [37, 34, 30];
+  if (v < .28 || v >= .76) {
+    const hole = Math.floor(u * 40) % 3 === 0;
+    return hole ? (Math.floor(u * 80) % 6 === 0 ? [255, 240, 225] : [255, 255, 255]) : [214, 217, 226];
+  }
+  return picture(x, y);
+});
+const tintedByDensity = (x, y) => {
+  const value = 50 + (x * 5 + y * 3) % 150;
+  return [value - 1, value, Math.round(value * (value < 130 ? .93 : .97))];
+};
+assert.deepEqual(detectFilmType(cameraScan(tintedByDensity)), { filmType: 'bw', confidence: 'low', reason: 'monochrome' },
+  'a camera scan whose tint follows density is monochrome');
+// The same holder around a picture with two colours at one luminance.
+const twoHues = (x, y) => { const value = 50 + (x * 5 + y * 3) % 150; return x % 2 ? [value + 6, value, value - 6] : [value - 6, value, value + 6]; };
+assert.notEqual(detectFilmType(cameraScan(twoHues)).filmType, 'bw', 'two hues at one luminance are colour, however muted');
+assert.notEqual(detectFilmType(cameraScan((x) => x < 80 ? [110, 115, 120] : [120, 115, 110])).filmType, 'bw', 'two muted colours side by side');
+// A grey middle does not make a colour frame monochrome.
+const greyMiddle = fixture((x, y) => {
+  const u = x / 160, v = y / 120, value = 60 + (x + y) % 120;
+  if (u >= .3 && u < .7 && v >= .3 && v < .7) return [value, value, value];
+  return u < .5 ? [value + 40, value, value - 30] : [value - 30, value, value + 40];
+});
+assert.notEqual(detectFilmType(greyMiddle).filmType, 'bw', 'a grey subject among colours is not a monochrome scan');
+// Nearly monochrome: a dense B&W frame whose grain (here ±1.4 % per channel,
+// 16-bit) spreads its samples past 0.0175 while the tint still follows the
+// density. Alone it keeps its positive reading, uncertain; a roll types it
+// (rollFilmType.js). Finer grain is monochrome, coarser grain or two muted
+// hues at one density are colour.
+function grainy(pixel, grain, seed = 7) {
+  const width = 160, height = 120, random = seeded(seed), data = new Uint16Array(width * height * 4);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const rgb = pixel(x, y).map((v) => Math.round(Math.max(0, Math.min(65535, (v / 255 + (random() * 2 - 1) * grain) * 65535))));
+    data.set([...rgb, 65535], (y * width + x) * 4);
+  }
+  return { width, height, data };
+}
+const denseSlide = (x, y) => { const v = 30 + (x * 3 + y * 2) % 200; return [v - (v < 90 ? 3 : 0), v, v + (v < 90 ? 3 : 1)]; };
+assert.deepEqual(detectFilmType(grainy(denseSlide, .014)), { filmType: 'positive', confidence: 'low', reason: 'nearMonochrome' }, 'a grainy B&W frame is nearly monochrome');
+assert.deepEqual(detectFilmType(grainy(denseSlide, .016)), { filmType: 'positive', confidence: 'low', reason: 'nearMonochrome' });
+assert.deepEqual(detectFilmType(grainy(denseSlide, .006)), { filmType: 'bw', confidence: 'low', reason: 'monochrome' }, 'finer grain stays monochrome');
+assert.equal(detectFilmType(grainy(denseSlide, .03)).reason, 'noMask', 'grain this coarse is not evidence of anything');
+const mutedHues = (x, y) => { const v = 60 + (x * 3 + y * 2) % 150; return (x >> 3) % 2 ? [v + 4, v, v - 4] : [v - 4, v, v + 4]; };
+for (const grain of [.006, .014]) assert.equal(detectFilmType(grainy(mutedHues, grain)).reason, 'noMask', 'two muted hues at one density are colour');
+assert.equal(detectedImportSettings(grainy(denseSlide, .014)).positiveMonochrome, false, 'a nearly monochrome frame alone is not typed B&W');
+console.log('filmTypeDetection: camera scans whose tint follows density passed');
+
+// A masked colour negative that is not orange: red to magenta, the mask over
+// the whole frame and deepening with density (camera scans of C-41 rolls under
+// a cool white balance). Its base is pink, its densest film deep red.
+const maskedNegative = (hue = 0) => fixture((x, y) => {
+  const density = ((x * 7 + y * 5) % 100) / 100;
+  // Each layer's own density, so the frame has colours and is not monochrome.
+  const layer = (shift) => Math.min(1, Math.max(0, density + .12 * Math.sin((x + shift) / 9) * Math.cos(y / 7)));
+  const mix = (clear, dense, d) => Math.round(255 * clear * (dense / clear) ** d);
+  return [mix(.94, .25, layer(0)), mix(.75, .08, layer(20 + hue)), mix(.84, .08, layer(40))];
+});
+assert.deepEqual(detectFilmType(maskedNegative()), { filmType: 'color', confidence: 'medium', reason: 'magentaMask' },
+  'a red-to-magenta mask over the whole frame is a colour negative');
+assert.equal(detectFilmType(maskedNegative(30), { blockSize: 4 }).filmType, 'color');
+// A red-lit positive: red everywhere, but its shadows fall to black and its lights to white.
+const redLit = fixture((x, y) => { const v = ((x * 7 + y * 5) % 100) / 100; return [Math.round(255 * v ** .6), Math.round(255 * v ** 1.2), Math.round(255 * v ** 1.1)]; });
+assert.notEqual(detectFilmType(redLit).filmType, 'color', 'a red-lit positive is not a masked negative');
+// A slide faded to magenta: red shadows, clear film still white.
+const fadedSlide = fixture((x, y) => { const v = .04 + .96 * ((x * 7 + y * 5) % 100) / 100; return [Math.round(255 * v ** .45), Math.round(255 * v), Math.round(255 * v ** .9)]; });
+assert.notEqual(detectFilmType(fadedSlide).filmType, 'color', 'a slide faded to magenta keeps its white clear film');
+// A magenta subject on white: no mask in the paper.
+const magentaSubject = fixture((x, y) => (x > 40 && x < 120 && y > 30 && y < 90 ? [200, 60, 150] : [245, 244, 240]));
+assert.notEqual(detectFilmType(magentaSubject).filmType, 'color');
+console.log('filmTypeDetection: red-to-magenta masks and the positives that are not passed');
+

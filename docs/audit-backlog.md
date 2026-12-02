@@ -69,6 +69,18 @@ proof does not establish the unmeasured performance targets.
   The recovered frame is derived, so a snapshot keeps the slider's value and the stage recovers again after an undo or redo (about two seconds at 60 MP). The display shows the repaired frame until it lands.  
   _Suggested fix:_ Keep the last two recovered frames by `(source, revision, strength)` when memory allows.
 
+## Dynamic range compression
+
+- **low/behaviour** — The hint and Auto see the conversion's curves, not the stages after them (2026-11-28)  
+  `negative2positive/src/pipeline/dynamicRange.js` (`estimateDrcEffect`), `negative2positive/src/app/main.js` (`measureDrcEstimate`)  
+  The estimate runs in the conversion worker with the engine's curves. The automatic colour correction's tone (expired-film rescue, on for every photo), Step 3 and a look come after it on the page. Where they crush or lift a photo's ends further, the hint can miss a photo whose gain would show on screen (seen on a synthetic photo whose dark third the rescue's tone takes to black: the estimate read its shadows as already showing detail).  
+  _Suggested fix:_ Send the rescue's luminance tone (and Step 3's) with the estimate request and evaluate the ends through it.
+
+- **low/colour** — Lifted shadows lose saturation (2026-11-28)  
+  `negative2positive/src/pipeline/dynamicRange.js` (`applyDrcProtection`)  
+  Saturation protection only reduces the chroma of pixels the compression darkened. Lifted shadows come out less saturated than they were (mean HSV saturation 0.407 → 0.286 on 31 colour negatives at Amount 50).  
+  _Suggested fix:_ Restore the chroma of lifted pixels towards their original saturation, with the same weight plane (signed).
+
 ## Dust removal
 
 - **low/bug** — A short thin line alone on a calm background, on dust's side of the tones, is taken for a fibre and inpainted: on a negative a bright one (a sunlit antenna tip, a short light streak), on a positive a dark one (a twig end or a short wire against the sky)  
@@ -364,11 +376,6 @@ proof does not establish the unmeasured performance targets.
   `negative2positive/src/app/main.js:22325`  
   The light-table lane makes a watch-folder arrival's recipe as 1703835's arrival handler did, with a full-resolution render (geometry, conversion, dust removal, the gray point and the expired-film measurement; #229 review, R1-124), inside the tile job. That job reserved decode peak + 12 B/px (frameReservationBytes), or nothing when its base is a retained session or the prefetch slot. A RAW's decode peak is past by then and about covers the working and converted planes; a PNG, JPEG or TIFF scan's come on top (roughly 12-24 B/px), and a retained base reserves nothing for them. 1703835 ran the render outside any budget.  
   _Suggested fix:_ In runBackgroundPhotoJob, reserve laneReservationBytes (the export lane's constant) for a tile job whose item is a watch-folder arrival without a recipe, also when its base is retained.
-
-- **low/quality** — Update check bookkeeping: 'Later' is not persisted (dead last-seen key), a failed/offline launch suppresses the next check for 24 h, and any pre-release tag silently disables the check _(verified)_  
-  `negative2positive/src/app/main.js:1629`  
-  Three small defects in the desktop update logic: (1) `DESKTOP_UPDATE_LAST_SEEN_LATEST_KEY` is written at 1624 but never read anywhere, and the 'Later' button only calls `hideDesktopUpdateBanner()`, so a user who declines is nagged again on the next 24-hour check for every launch until they update. (2) `markDesktopUpdateChecked()` sits in `finally`, so when the app starts offline (or `get_app_versi…  
-  _Suggested fix:_ Read the last-seen key in `checkDesktopUpdate` and skip the banner when `latestParsed.normalized === safeStorageGet(DESKTOP_UPDATE_LAST_SEEN_LATEST_KEY)`, writing the key from the 'Later' handler instead of on every detection. Move `markDesktopUpdateChecked()` into the success pa…
 
   `negative2positive/src/app/main.js:1877`  
   The three 16-bit mirror fields are declared at 1877-1879 with a comment saying they are 'dormant' until a later stage; the codebase has since moved to attaching `__image16` directly on ImageData (silverAdapter.js:23-33, 264-266). The fields are still assigned at 5657-5659 and 5738 but no code reads them, so they only pin a second reference to the largest buffer in the app.  

@@ -23,6 +23,8 @@ import { rasterizeExposureStopsTiled, updateExposureStopsMap, exposureMapKey, ex
 import { applyFlatFieldToImage16 } from '../app/flatField.js';
 import { analysisPixelBounds } from '../app/analysisRegion.js';
 import { LARGE_IMAGE_PIXELS } from '../app/imageMemoryBudget.js';
+import { drcEnabled, sampleDrcInput, solveDrcMap, buildDrcStage, exposeDrcReference, drcMapKey, drcMethodParams, drcPrepKey, estimateDrcEffect, drcPictureOf, drcPictureKey } from './dynamicRange.js';
+import { computeFilmBaseGains } from './filmBaseCompensation.js';
 
 // EnhancedProfiles.js owns the list of shipped 3D-LUT profiles and their .bin URLs;
 // deriving the whitelist from it keeps the two in step. A hand-copied list here is
@@ -130,6 +132,162 @@ function localExposureStopsForSlot(slot, settings, width, height, region = null,
   return map.stops;
 }
 
+// Dynamic range compression (dynamicRange.js, docs/dynamic-range-compression.md):
+// an exposure of the negative after the analysis and before the curves, at
+// the engine's exposure stage (Engine._applyLocalExposure calls
+// params.drc.expose), fused with the dodge-and-burn strokes: the stage reads
+// the plane as it enters that stage and writes the exposed pixels back into
+// it, on the GPU (setDrcExposerFactory; render/dynamicRangeGpu.js) or in
+// JavaScript (exposeDrcReference, the same arithmetic). No stops plane: what
+// stays is one byte per pixel of saturation protection's weight, read after
+// the curves.
+//
+// The map comes from `settings.drcSample`, the photo's sample the editor made
+// from its full-resolution frame, or else from this conversion's input (a
+// full-resolution conversion makes the same sample from the same pixels),
+// prepared per cell with the engine's preprocessing once the analysis is
+// known. A detail region needs the frame's sample: alone it would solve
+// another map.
+let _drcSeq = 0;
+let _drcExposerFactory = null;
+let _drcExposer = null;
+const _drcMaps = new Map(); // key -> map, the last few
+const _drcStats = { gpu: 0, reference: 0, gpuFailures: 0, lastError: '' };
+
+/**
+ * The GPU stage for this realm: `factory()` returns { supported, expose(image16, map, method, options), dispose, lost }.
+ * Without one (Node, a browser without WebGL2 float targets) the JavaScript reference runs.
+ */
+export function setDrcExposerFactory(factory) {
+  try { _drcExposer?.dispose?.(); } catch { /* a lost context has nothing to free */ }
+  _drcExposer = null;
+  _drcExposerFactory = typeof factory === 'function' ? factory : null;
+}
+
+export function getDrcStats() {
+  return { ..._drcStats, exposer: _drcExposer ? (_drcExposer.supported ? 'gpu' : 'unsupported') : _drcExposerFactory ? 'pending' : 'none' };
+}
+
+function _gpuExposer() {
+  if (!_drcExposerFactory) return null;
+  if (!_drcExposer || _drcExposer.lost?.()) {
+    try { _drcExposer?.dispose?.(); } catch { /* lost */ }
+    try { _drcExposer = _drcExposerFactory(); } catch (error) { _drcExposer = { supported: false, error }; }
+  }
+  return _drcExposer.supported ? _drcExposer : null;
+}
+
+/**
+ * The engine's preprocessing before its exposure stage, for the map's sample
+ * (dynamicRange.js drcSampleLuminance): film-base gains (colour), the B&W mix,
+ * the pre-tone saturation, the positive's gain and white balance. The GPU
+ * preview (main.js) solves its maps with the same, so they are this
+ * conversion's maps.
+ */
+export function drcPrepFor(settings, mode, params, positiveAnalysis = null) {
+  const compensation = filmBaseCompensationFor(settings, mode);
+  const gains = compensation?.base ? computeFilmBaseGains(compensation.base, compensation.options) : null;
+  const w = monochromeConversion(mode, params) ? (bwMixWeights[params.bwMix] || bwMixWeights.standard) : null;
+  return {
+    gains: gains ? { r: gains.r, g: gains.g, b: gains.b } : null,
+    mix: w ? [w.r, w.g, w.b] : null,
+    preSaturation: params.preSaturation ?? 100,
+    positive: mode === 'positive' && positiveAnalysis ? { gain: positiveAnalysis.gain, wb: [...positiveAnalysis.wb] } : null
+  };
+}
+
+/**
+ * The compression's exposure stage on a plane (in place), on this realm's GPU
+ * when it has one, else in JavaScript. Returns which ran.
+ */
+export function exposeDrcFrame(image16, map, method, options) {
+  const gpu = _gpuExposer();
+  if (gpu) {
+    try {
+      // Bands the GPU could not do are finished by the reference inside.
+      const outcome = gpu.expose(image16, map, method, options);
+      _drcStats.gpu++;
+      if (outcome?.referenceTiles) { _drcStats.gpuFailures++; _drcStats.lastError = gpu.lastError || ''; return 'gpu+reference'; }
+      return 'gpu';
+    } catch (error) {
+      // Thrown before any band was written (the map, the framebuffer).
+      _drcStats.gpuFailures++;
+      _drcStats.lastError = String(error?.message || error);
+    }
+  }
+  exposeDrcReference(image16, buildDrcStage(map), method, options);
+  _drcStats.reference++;
+  return 'reference';
+}
+
+function _validDrcSample(sample) {
+  return sample && typeof sample.key === 'string' && sample.rgb instanceof Float32Array
+    && sample.rgb.length === sample.width * sample.height * 3 && sample.width > 0 ? sample : null;
+}
+
+function _drcMap(sample, sampleKey, prep, settings, inverted, picture) {
+  const key = `${sampleKey}|${drcPrepKey(prep)}|${drcMapKey(settings)}|${inverted ? 'neg' : 'pos'}|${drcPictureKey(picture)}`;
+  let map = _drcMaps.get(key);
+  if (!map) {
+    map = solveDrcMap(sample, settings, { prep, inverted, picture });
+    if (!map) return null;
+    map.key = key;
+    _drcMaps.set(key, map);
+    while (_drcMaps.size > 4) _drcMaps.delete(_drcMaps.keys().next().value);
+  }
+  return map;
+}
+
+function _planDrc(slot, settings, mode, input16, params, region) {
+  params.drc = null;
+  params.drcProtection = null;
+  slot.drcExposure = null;
+  if (!drcEnabled(settings)) {
+    slot.drc = null;
+    return false;
+  }
+  const supplied = _validDrcSample(settings.drcSample);
+  if (region && !supplied) return false;
+  const width = input16.width;
+  const height = input16.height;
+  const bufferId = _bufferId(input16.data);
+  const sampleKey = supplied ? `s:${supplied.key}` : `own:${bufferId}:${width}x${height}`;
+  const cached = slot.drc && slot.drc.sampleKey === sampleKey ? slot.drc.sample : null;
+  // The input as the conversion received it, before anything writes the work buffer.
+  const sample = supplied || cached || sampleDrcInput(input16.data, width, height);
+  slot.drc = { sampleKey, sample };
+  const inverted = mode !== 'positive';
+  const method = drcMethodParams(settings);
+  const frame = region ? { x: region.originX, y: region.originY, frameWidth: region.frameWidth, frameHeight: region.frameHeight } : null;
+  const protect = !monochromeConversion(mode, params) ? method.protect : 0;
+  const seq = ++_drcSeq;
+  params.drc = {
+    // The exposed level's key: the sample, the solve settings and shares.
+    key: `${sampleKey}|${drcMapKey(settings)}|${method.shadowShare}|${method.highlightShare}|${protect}|${mode}`,
+    seq,
+    expose(image16, engine) {
+      const prep = drcPrepFor(settings, mode, params, engine.positiveAnalysis);
+      const map = _drcMap(sample, sampleKey, prep, settings, inverted, drcPictureOf(params));
+      if (!map) return;
+      const n = image16.width * image16.height;
+      const weights = protect > 0 ? new Uint8Array(n) : null;
+      const strokes = params.localExposureStops && params.localExposureStops !== true ? params.localExposureStops : null;
+      const options = { inverted, strokes, frame, weights };
+      params.drcPath = exposeDrcFrame(image16, map, method, options);
+      params.drcProtection = weights ? { weights, width: image16.width, height: image16.height, protect } : null;
+    }
+  };
+  // The stops changed as a whole: no stroke box to follow in place.
+  slot.exposureChange = null;
+  slot.drcExposure = { key: params.drc.key };
+  return true;
+}
+
+// The post-exposure level's key: the strokes' map and the compression's.
+function _exposureKeyOf(slot) {
+  return `${slot.exposureMap ? slot.exposureMap.key : ''}${slot.drcExposure ? `|${slot.drcExposure.key}` : ''}`;
+}
+
 function normalizeAnalysisOverride(value) {
   if (!Array.isArray(value) || value.length !== 3) return null;
   const channels = value.map((channel) => {
@@ -228,7 +386,11 @@ export function resolveSilverCoreParams(mode, settings = {}, filmPresets = null)
   const colorModel = String(merged.colorModel || 'standard');
   // Standard negatives carry a blue hue correction; positive scans already
   // have positive colour, so their neutral starting model must be identity.
-  const resolvedColorModel = mode === 'bw' ? 'mono' : mode === 'positive' && colorModel === 'standard' ? 'none' : colorModel;
+  // A B&W positive (reversal film, a monochrome print) is a positive whose
+  // channels are mixed to one grey before anything reads them, as a B&W
+  // negative's are: every later stage then sees R = G = B.
+  const monochrome = mode === 'positive' && settings.positiveMonochrome === true;
+  const resolvedColorModel = mode === 'bw' || monochrome ? 'mono' : mode === 'positive' && colorModel === 'standard' ? 'none' : colorModel;
 
   // Determine imageType from mode
   const imageType = mode === 'positive' ? 'positive' : 'negative';
@@ -239,6 +401,7 @@ export function resolveSilverCoreParams(mode, settings = {}, filmPresets = null)
     // Optional override; null means "derive from the colour model" (Engine.buildSettings).
     toneProfile: normalizeToneProfile(merged.toneProfile) || (mode === 'positive' ? 'positive' : null),
     positiveMode: merged.positiveMode === 'edit' ? 'edit' : 'correct',
+    monochrome,
     preSaturation: Math.round(sanitizeNumber(merged.preSaturation, 100, 0, 200)),
     borderBuffer: Math.round(sanitizeNumber(merged.borderBuffer, 10, 0, 30)),
     analysisRegion: merged.analysisRegion ? { ...merged.analysisRegion } : null,
@@ -291,6 +454,12 @@ export function resolveSilverCoreParams(mode, settings = {}, filmPresets = null)
   };
 }
 
+// Whether this conversion mixes its input to grey first: a B&W negative, or a
+// positive marked monochrome (resolveSilverCoreParams `monochrome`).
+export function monochromeConversion(mode, params) {
+  return mode === 'bw' || (mode === 'positive' && params?.monochrome === true);
+}
+
 export function toGrayscaleInPlace(image16, mixPreset) {
   const weights = bwMixWeights[mixPreset] || bwMixWeights.standard;
   const data = image16.data;
@@ -339,6 +508,10 @@ function _createSlot() {
     referencePixels: {},
     promotedSource: null,
     exposureMap: null,
+    // Dynamic range compression: the sample, map and stops of the last
+    // interactive conversion (_planDrc), and the key it adds to the exposed level.
+    drc: null,
+    drcExposure: null,
     // What the last map update changed in place: { fromKey, rect } or null (#254).
     exposureChange: null,
     // Pre-exposure level: { key, kind: 'rgba' | 'grey', plane, alpha }. `plane` is an
@@ -621,7 +794,7 @@ function _analysisStateFor(params, filmBaseCompensation, sourceRef, mode, refere
     imageType: params.imageType,
     positiveMode: params.positiveMode,
     preSaturation: params.preSaturation,
-    bwMix: mode === 'bw' ? params.bwMix : null,
+    bwMix: monochromeConversion(mode, params) ? params.bwMix : null,
     analysisOverrideKey: params.analysisOverride ? JSON.stringify(params.analysisOverride) : '',
     positiveOverrideKey: params.positiveAnalysisOverride ? JSON.stringify(params.positiveAnalysisOverride) : '',
     filmBaseKey: filmBaseKeyOf(filmBaseCompensation),
@@ -716,7 +889,7 @@ function _prepareRgba(ctx) {
   const copyOfBase = (recycled) => {
     const plane = { width: base.width, height: base.height, data: _recycledPlane(recycled, len) };
     plane.data.set(base.data);
-    if (mode === 'bw') toGrayscaleInPlace(plane, params.bwMix);
+    if (monochromeConversion(mode, params)) toGrayscaleInPlace(plane, params.bwMix);
     return plane;
   };
   const preSaturationActive = (params.preSaturation ?? 100) !== 100;
@@ -730,7 +903,7 @@ function _prepareRgba(ctx) {
     slot.prepared = null;
     _bumpPlanes(slot);
     slot.exposed = null;
-    pre = mode === 'bw' || preSaturationActive ? copyOfBase(recycled) : base;
+    pre = monochromeConversion(mode, params) || preSaturationActive ? copyOfBase(recycled) : base;
     engine.analyze(pre, params);
     if (!engine.positiveAnalysisIsIdentity()) {
       // The GPU preview's `analyze` (#239) stops at the analysis: the frame that
@@ -756,7 +929,7 @@ function _prepareRgba(ctx) {
       _bumpPlanes(slot);
       slot.exposed = null;
       pre = base;
-      if (mode === 'bw' || preSaturationActive || !engine.positiveAnalysisIsIdentity()) {
+      if (monochromeConversion(mode, params) || preSaturationActive || !engine.positiveAnalysisIsIdentity()) {
         pre = copyOfBase(recycled);
         engine._applyPreSaturation(pre, params);
         engine._applyPositiveAnalysis(pre);
@@ -770,11 +943,11 @@ function _prepareRgba(ctx) {
   ctx.preLevel = pre;
   ctx.preparedKey = key;
   const stops = params.localExposureStops;
-  if (!(stops && stops.length === len / 4)) {
+  if (!params.drc && !(stops && stops.length === len / 4)) {
     slot.exposed = null;
     return pre;
   }
-  const exposedKey = `${key}|${slot.exposureMap.key}`;
+  const exposedKey = `${key}|${_exposureKeyOf(slot)}`;
   if (slot.exposed && slot.exposed.key === exposedKey) return slot.exposed.plane;
   // A stroke added or undone in place (#254 D1): the level changes inside its box only.
   if (_followExposureChange(slot, key, 'rgba', pre, stops, slot.exposureChange)) return slot.exposed.plane;
@@ -835,7 +1008,7 @@ function _prepareGrey(ctx) {
     slot.exposed = null;
     return level;
   }
-  const exposedKey = `${key}|${slot.exposureMap.key}`;
+  const exposedKey = `${key}|${_exposureKeyOf(slot)}`;
   if (slot.exposed && slot.exposed.key === exposedKey) return { grey: slot.exposed.plane, alpha: level.alpha };
   if (_followExposureChange(slot, key, 'grey', level, stops, slot.exposureChange)) return { grey: slot.exposed.plane, alpha: level.alpha };
   const recycled = slot.exposed?.plane || null;
@@ -946,10 +1119,13 @@ async function runSilverCore(imageData, settings, mode, options) {
   // applies them after the analysis and before the curves; the analysis
   // sample (reference) is never dodged, like the base exposure in a darkroom.
   params.localExposureStops = localExposureStopsForSlot(slot, settings, input16.width, input16.height, region, transient);
+  const drcActive = _planDrc(slot, settings, mode, input16, params, region);
 
   // B&W: every stage after the mix depends on the grey value alone, so unless a
   // spatial stage is active the output comes from one grey plane and a grey → RGB table.
-  const greyPath = mode === 'bw' && engine.greyTableAvailable(params);
+  // With the compression a B&W frame takes the RGBA path: the exposure stage
+  // is the compression's, on the mixed grey plane.
+  const greyPath = mode === 'bw' && !drcActive && engine.greyTableAvailable(params);
 
   // 解析用の撮影窓は出力範囲とは独立。プレビュー・書き出しとも同じ標本で LUT を作る。
   // The sample keeps the RGBA path in every mode.
@@ -959,7 +1135,7 @@ async function runSilverCore(imageData, settings, mode, options) {
     const sample = transient
       ? _transientWorkBuffer({}, reference, false, filmBaseCompensation)
       : _takeWorkBuffer(slot.referencePixels, reference, filmBaseCompensation);
-    if (mode === 'bw') toGrayscaleInPlace(sample, params.bwMix);
+    if (monochromeConversion(mode, params)) toGrayscaleInPlace(sample, params.bwMix);
     if (needsAnalysisPreview) {
       analysisPreview = toImageData8(needsFullProcess
         ? engine.process(sample, analysisParams)
@@ -984,7 +1160,7 @@ async function runSilverCore(imageData, settings, mode, options) {
     // analysis and the per-channel curves, where a taking filter belongs.
     const input = _transientWorkBuffer(slot, input16, owned, filmBaseCompensation,
       _reusableOutput({}, options?.workBuffer16, planeLength, input16, reference));
-    if (mode === 'bw') toGrayscaleInPlace(input, params.bwMix);
+    if (monochromeConversion(mode, params)) toGrayscaleInPlace(input, params.bwMix);
     // Hand the caller an ImageData (the contract the rest of the app still uses) but
     // leave the 16-bit handle attached so downstream stages (histogram, export) can
     // read the full-precision result without re-deriving from 8-bit. The attached plane
@@ -1011,7 +1187,7 @@ async function runSilverCore(imageData, settings, mode, options) {
   // What a live dodge-and-burn rectangle over this frame needs (#254 C): the
   // pre-exposure level, the tables and settings the tail ran with, and the
   // working geometry of the strokes. References only: the planes are the slot's.
-  slot.live = !transient && !region && ctx.preLevel && settings?.localExposureGeometry ? {
+  slot.live = !transient && !region && !drcActive && ctx.preLevel && settings?.localExposureGeometry ? {
     seq: ++_liveSeq,
     epoch: slot.planeEpoch,
     kind: greyPath ? 'grey' : 'rgba',
@@ -1040,6 +1216,17 @@ async function runSilverCore(imageData, settings, mode, options) {
 
   if (needsFullProcess) slot.analysis = analysisState;
   if (analysisPreview) result.__analysisPreview = analysisPreview;
+  // Which implementation exposed the frame (the smoke and the benchmark read it).
+  if (params.drcPath) result.__drcPath = params.drcPath;
+  // The dynamic range hint: what the compression would bring back
+  // from near black and white, measured with this conversion's curves.
+  if (options?.drcEstimate && !region && engine.lastLuts?.r?.length === 65536) {
+    // Inside the picture (the crop, or the detected frame of an uncropped
+    // scan): a holder or rebate around it is not clipped picture.
+    const box = analysisPixelBounds(input16.width, input16.height, params.analysisRegion, (params.borderBuffer ?? 10) / 100);
+    result.__drcEstimate = estimateDrcEffect(input16, engine.lastLuts, mode !== 'positive',
+      { bounds: { x0: box.left, y0: box.top, x1: box.left + box.width, y1: box.top + box.height }, picture: drcPictureOf(params), candidates: options.drcEstimate === 'candidates' });
+  }
   // 参照の種類・寸法・画素バッファ・解析設定をキーにし、通常画像と混同しない。
   if (!reference || transient) slot.referencePixels = {};
   return result;
@@ -1062,7 +1249,7 @@ export async function analyzeSilverCoreFrame(imageData, settings = {}, mode = 'c
     flatField: settings.flatField || null,
     flatFieldGeometry: settings.flatFieldGeometry || null,
   });
-  if (mode === 'bw') toGrayscaleInPlace(input, params.bwMix);
+  if (monochromeConversion(mode, params)) toGrayscaleInPlace(input, params.bwMix);
   if (params.preSaturation !== 100) adjustSaturation(input, params.preSaturation);
   return analyzeImage(input, params);
 }
@@ -1087,6 +1274,8 @@ export function releaseSlotBuffers(which = 'full') {
   slot.promotedSource = null;
   slot.exposureMap = null;
   slot.exposureChange = null;
+  slot.drc = null;
+  slot.drcExposure = null;
   slot.prepared = null;
   slot.exposed = null;
   slot.live = null;
@@ -1210,7 +1399,7 @@ export async function analyzeSilverCorePreview(imageData, settings = {}, mode = 
     params.localExposureStops = null;
     if (reference) {
       const sample = _takeWorkBuffer(slot.referencePixels, reference, filmBaseCompensation);
-      if (mode === 'bw') toGrayscaleInPlace(sample, params.bwMix);
+      if (monochromeConversion(mode, params)) toGrayscaleInPlace(sample, params.bwMix);
       engine.analyze(sample, analysisParams);
     } else {
       const ctx = { slot, engine, params, mode, input16, owned: false, filmBaseCompensation, reference, needsFullProcess,

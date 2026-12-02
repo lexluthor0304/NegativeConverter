@@ -276,7 +276,7 @@ the stand-in:
 | Export All, ZIP export, contact sheet, settings sync, roll reference, Save settings | wait before reading the current photo's recipe |
 | Analyze roll, Auto Frame and Auto Frame Selected, Apply film type to roll, Save Project | wait with "Preparing full resolution…" before they persist the current photo's recipe (`persistCurrentFileSettings` refuses in the window) and read it back or detect its frame |
 | AI brush, dust brush, "Use as flat field", and "Apply flat field to selected" (and "Find blank frame") when a photo without settings gets defaults measured on the open frame (`flatFieldDefaultsImage`) | wait with "Preparing full resolution…" |
-| automatic roll analysis, "These are positives", lanes, prefetch | `studioBackgroundReady` / `foregroundBusyForBackground` wait while stage 2 runs or settles (after a failure, see below) |
+| automatic roll analysis, "These are B&W slides", lanes, prefetch | `studioBackgroundReady` / `foregroundBusyForBackground` wait while stage 2 runs or settles (after a failure, see below) |
 | photo sessions, roll samples | refuse the stand-in (`rememberPhotoSession`, `rememberPhotoBase`, `canReuseLoadedRollSource`) |
 
 Once an exact consumer is waiting, the swap no longer waits for input to go
@@ -295,7 +295,7 @@ quiet.
   on beside the stand-in until an exact consumer decodes again, which they
   then wait for. The roll import never persists or samples the stand-in
   (`persistCurrentFileSettings`, `canReuseLoadedRollSource`), and its
-  film-type flip and "These are positives" wait for the exact photo. It
+  film-type flip and "These are B&W slides" wait for the exact photo. It
   analyses the other frames without the open photo: a roll formed meanwhile
   leaves it out, as a frame whose decode failed; where fewer than three
   others share its roll none forms meanwhile, and it is analysed with them

@@ -20,6 +20,9 @@ export function rollFrameClass(frame) {
   const verdict = frame?.verdict;
   if (!verdict) return 'unknown';
   if (verdict.filmType === 'bw') return 'bw';
+  // Nearly monochrome (filmTypeDetection.js): grey enough to be a dense frame
+  // of a B&W roll, not enough to be typed B&W alone.
+  if (!frame.locked && verdict.reason === 'nearMonochrome' && !verdict.edge) return 'near';
   if (!frame.locked && NO_EVIDENCE.has(verdict.reason) && !verdict.edge) return 'open';
   return 'break';
 }
@@ -29,7 +32,10 @@ export function rollFrameClass(frame) {
 // the roll confirms (low -> medium confidence).
 export function decideRollFilmType(frames, { minimum = 3 } = {}) {
   const list = Array.isArray(frames) ? frames : [];
-  const classes = list.map(rollFrameClass);
+  const kinds = list.map(rollFrameClass);
+  // Nearly monochrome frames build segments and vote like B&W frames, any
+  // number of them in a row; a segment still needs one frame typed B&W alone.
+  const classes = kinds.map((kind) => (kind === 'near' ? 'bw' : kind));
   // Neither neighbour may take an end of a multi-frame run between B&W
   // cores. At an import end, a segment still takes at most one open frame.
   const betweenRuns = new Set();
@@ -55,8 +61,12 @@ export function decideRollFilmType(frames, { minimum = 3 } = {}) {
       else break;
     }
     index = end + 1;
-    let bw = 0;
-    for (let i = start; i <= end; i++) if (classes[i] === 'bw') bw++;
+    let bw = 0, strict = 0;
+    for (let i = start; i <= end; i++) {
+      if (classes[i] === 'bw') bw++;
+      if (kinds[i] === 'bw') strict++;
+    }
+    if (!strict) continue;
     const lead = classes[start - 1] === 'open' && !betweenRuns.has(start - 1) ? start - 1 : null;
     const trail = classes[end + 1] === 'open' && !betweenRuns.has(end + 1) ? end + 1 : null;
     const fits = (a, b) => {
@@ -71,7 +81,7 @@ export function decideRollFilmType(frames, { minimum = 3 } = {}) {
       const frame = list[i];
       segment.ids.push(frame.id);
       const own = frame.verdict;
-      const retype = classes[i] === 'open';
+      const retype = classes[i] === 'open' || kinds[i] === 'near';
       const confirm = classes[i] === 'bw' && !frame.locked && own.confidence === 'low' && own.reason === 'monochrome';
       if (!retype && !confirm) continue;
       typed.set(frame.id, { ...ROLL_MONOCHROME, retype });

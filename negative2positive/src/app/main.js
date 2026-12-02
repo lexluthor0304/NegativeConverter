@@ -1,4 +1,4 @@
-import { applyAutomaticFilmType, applyFilmTypeOverride, applyInterpretationPatch, filmInterpretationChanged, sanitizeFilmTypeOverride, withoutFilmTypeAnalysis } from './filmTypeOverride.js';
+import { applyAutomaticFilmType, applyFilmTypeOverride, applyInterpretationPatch, filmEdgeChoice, filmInterpretationChanged, filmTypeChoiceOf, filmTypeFieldsOfChoice, isMonochromeFilm, isMonochromePositive, sanitizeFilmTypeOverride, withoutFilmTypeAnalysis } from './filmTypeOverride.js';
 import { decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget, ROLL_MONOCHROME } from './rollFilmType.js';
 import { createPhotoSessionCache, backingBuffers } from './photoSessionCache.js';
 import { displayProxyKey, displayPlaneHash } from './displayProxy.js';
@@ -40,6 +40,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { computeZoomGeometry, clampPanValues } from './zoomGeometry.js';
     import { showToast, readingTimeMs } from '../ui/toast.js';
     import { writeDesktopBlob } from './desktopExportWriter.js';
+    import { parseVersion, shouldCheckNow, bannerDecision, serializeDismissal, parseDismissal, SCHEDULE_TICK_MS } from './desktopUpdateSchedule.js';
     import { normalizeAngleDegrees, applyRotationToImageData, mirrorImageDataHorizontal, applyGeometryChainToImageData, rotatedDimensions, sanitizeCropRect, planGeometry, renderGeometry, geometryCounters } from './imageGeometry.js';
     import { createGeometryPool, yieldToEventLoop } from './geometryPool.js';
     import { analyzeFrameInWorker, createAutoFrameWorkerPool, warmUpAutoFrameWorker, runAnalysisInWorker } from './autoFrameWorkerClient.js';
@@ -52,8 +53,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { mountStudioWorkspace } from './studioWorkspace.js';
     import { AUTO_FRAME_FORMAT_RATIOS, AUTO_FRAME_DEFAULT_120_FORMATS, canAutoApplyImportFrame } from './autoFrameFormats.js';
     import { DEFAULT_CROP_RATIO_CHOICE, findCropRatioPreset, parseCropRatioChoice, serializeCropRatioChoice, fitRectToRatio, resizeRectWithRatio, drawRectWithRatio, preferredCropOrientation, flipOrientation } from './cropRatio.js';
-    import { imageAreaFromDetection, resolveAnalysisRegion, analysisPixelBounds, imageAreaFromWorkingRect, sampleAnalysisArea } from './analysisRegion.js';
-    import { buildCropDetectionInput, detectCropAreaInRegion, workingPointsToBase, isSameAnalysisFrame } from './cropColorAnalysis.js';
+    import { imageAreaFromDetection, imageAreaFromRect, resolveAnalysisRegion, analysisPixelBounds, imageAreaFromWorkingRect, sampleAnalysisArea } from './analysisRegion.js';
+    import { buildCropDetectionInput, detectCropAreaInRegion, workingPointsToBase, isSameAnalysisFrame, cropWithinArea } from './cropColorAnalysis.js';
     import { createAreaResampler } from './areaResample.js';
     import { pickStudioColors, mergeStudioColors, createStudioThumbnail } from './studioSettings.js';
     import {
@@ -61,6 +62,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       describeExpiredAnalysis, EXPIRED_RESCUE_DEFAULTS, EXPIRED_RESCUE_KEYS
     } from '../pipeline/expiredRescue.js';
     import { sampleExpiredSpatialInputSliced, measureExpiredSpatialMapsFromSample, expiredAnalysisFromMaps } from './expiredRescueOpenCv.js';
+    import { DRC_KEYS, DRC_DEFAULTS, drcEnabled, drcMethodParams, drcPictureOf } from '../pipeline/dynamicRange.js';
+    import { createDrcSampler, createDrcMapService, drcAutoSettings, drcHintWanted, drcHintGain } from './dynamicRangeHint.js';
+    import { createDrcExposer, drcGpuParity } from '../render/dynamicRangeGpu.js';
     import { createOpenCvTaskRunner, cropDetectionMessage, expiredSpatialMessage, alignmentMessage, alignAndWarp } from './openCvAnalysisTasks.js';
     import { readFilmEdge, sanitizeFilmEdgeForSettings, formatFilmEdgeFrames } from './filmEdgeReader.js';
     import { loadDxFilmTable, describeDxFilm, shortFilmName } from './dxFilmDatabase.js';
@@ -85,17 +89,17 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { createMobileRecovery } from './mobileRecovery.js';
     import { encodeRecipe, decodeRecipe, recipeDiff, describeRecipeChange, RECIPE_KEYS } from './recipes.js';
     import qrcode from 'qrcode-generator';
-    import { layoutContactSheet, pagesFor, renderContactSheetPage, contactSheetHeader, normalizeLayoutId, normalizePageId } from './contactSheet.js';
+    import { layoutContactSheet, pagesFor, renderContactSheetPage, contactSheetHeader, normalizeLayoutId, normalizePageId, hasStripLayout, layoutContactSheetStrips, renderContactSheetStripsPage, contactSheetFrameTarget } from './contactSheet.js';
 
     import { convertFrameWithRouter, resolveConversionMode } from '../pipeline/conversionRouter.js';
     import { convertAdjustedFrame } from '../pipeline/adjustedFrame.js';
-    import { convertFrameInWorker, convertPreviewFrameInWorker, convertFullResolutionFrameInWorker, createConversionWorkerClient, createConversionWorkerPool, CONVERSION_FAILED, WORKER_CRASHED, WORKER_TIMEOUT, WORKER_UNAVAILABLE, WORKER_ABORTED, isConversionInputLost, createConversionBandPool, planBandPoolSize, planBandCount, BAND_POOL_MIN_PIXELS } from './conversionWorkerClient.js';
+    import { convertFrameInWorker, convertPreviewFrameInWorker, convertFullResolutionFrameInWorker, createConversionWorkerClient, createConversionWorkerPool, CONVERSION_FAILED, WORKER_CRASHED, WORKER_TIMEOUT, WORKER_UNAVAILABLE, WORKER_ABORTED, isConversionInputLost, createConversionBandPool, planBandPoolSize, planBandCount, BAND_POOL_MIN_PIXELS, drcPathStats } from './conversionWorkerClient.js';
     import { createBandedExportBridge } from './bandedExportBridge.js';
     import { bandsSupported } from '../pipeline/silverBands.js';
     import { routeCoreConversion, keepsFullPlaneOnDowngrade, fullResolutionIsStale, restoredFrameFlags, viewportRefreshBranch, repairsNeedSettling } from './fullResolutionRouting.js';
     import { poolRepairMask, repoolRepairMaskRect, countPooledCells } from './repairedPreview.js';
     import {
-      planBatchParallelism, planPng16BandWorkers, runBatchPipeline, planGeometryBandsInFlight, LANE_BYTES_PER_PIXEL,
+      planBatchParallelism, planPng16BandWorkers, runBatchPipeline, planGeometryBandsInFlight, LANE_BYTES_PER_PIXEL, DRC_BYTES_PER_PIXEL,
       createLearningBarrier, planDecodeAhead, EXPORT_MAX_UNWRITTEN_BYTES, planRollAnalysis, createDecodeSlots, ROLL_ANALYSIS_MIN_RAM_BYTES,
       rollAnalysisFootprint, ROLL_OPENCV_REALM_BYTES
     } from './batchExportScheduler.js';
@@ -109,8 +113,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { createPreviewTierController, previewTierMaxPixels, capBackingSize, parsePreviewTierOverride } from './previewTier.js';
     import { describeWebglRenderer, startsReducedReason, formatRenderEnvironmentLine, formatPreviewSessionLine } from './renderEnvironment.js';
     import {
-      invalidateSilverCoreCache, analyzeSilverCoreFrame, trySilverCoreParams, silverCoreAnalysisKey, silverCorePreparedKey
-    } from '../pipeline/silverAdapter.js';
+      invalidateSilverCoreCache, analyzeSilverCoreFrame, trySilverCoreParams, silverCoreAnalysisKey, silverCorePreparedKey, setDrcExposerFactory, drcPrepFor } from '../pipeline/silverAdapter.js';
     import { Engine } from '../silvercore/engine/Engine.js';
     import { loadProfile } from '../silvercore/engine/EnhancedProfiles.js';
     import { toImageData8 } from '../silvercore/util/image16.js';
@@ -122,7 +125,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       assertDetailAllocation, assertDetailRoiAllocation, detailSizeAllowed, DETAIL_MAX_NATIVE_PIXELS, DETAIL_MAX_OUTPUT_PIXELS, DETAIL_MAX_DIMENSION, DETAIL_SETTLE_MS,
       DETAIL_STEP_SETTLE_MS, planDetailBands, planDetailBandCount } from './detailLayer.js';
     import { applyPreviewChain, displayStageUniforms, displayModesSupported, regionFrame } from '../render/previewTables.js';
-    import { buildSelfTestCases, buildDisplayModesCases, displayParity } from '../render/gpuPreviewSelfTest.js';
+    import { buildSelfTestCases, buildDisplayModesCases, displayParity, buildDrcSelfTestCases } from '../render/gpuPreviewSelfTest.js';
     import { createBorderUnderlay, photoViewport } from '../render/borderUnderlay.js';
     import { computeAdjustmentParams } from '../workers/pixelAdjustments.js';
     import { createGpuPreviewScheduler, GPU_INPUT_RETRY_MS } from './gpuPreviewScheduler.js';
@@ -150,13 +153,26 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import {
       DEFAULT_SPROCKET_EDGE_MARKINGS,
       composeSprocketFrame,
+      composeSprocketFrameAsync,
+      composeFilmStripAsync,
       composeSprocketFrameBackground,
       areSprocketFrameFontsReady,
       ensureSprocketFrameFonts,
       getSprocketFrameMetrics,
       getSprocketFrameLayout,
+      neighbourFrameEdges,
       normalizeSprocketEdgeMarkings
     } from './sprocketFrame.js';
+    import {
+      EDGE_STYLE_AUTO,
+      EDGE_STYLE_CUSTOM,
+      EDGE_STYLE_COLORS,
+      EDGE_STYLE_LABEL_KEYS,
+      applyEdgeMarkingStyle,
+      edgeMarkingStyle,
+      edgeStyleDx,
+      resolveAutoEdgeStyle
+    } from './edgeMarkingStyles.js';
     import { renderFileList, setFileListRowDirty } from './fileListView.js';
     import { normalizeFileListSort, orderedFileIndices, selectionRangeIndices } from './fileListOrder.js';
     import { createSprocketFrameCache } from './sprocketFrameCache.js';
@@ -333,11 +349,14 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     const CORE_COLOR_MODEL_OPTIONS = new Set(['frontier', 'standard', 'warm', 'mono', 'noritsu', 'cine-log', 'cine-rich', 'cine-flat', 'neutral']);
     const CORE_COLOR_MODEL_MIGRATION_MAP = Object.freeze({});
     const SPROCKET_EDGE_CONTROL_IDS = Object.freeze({
+      style: 'sprocketStyleSelect',
       textEnabled: 'sprocketTextEnabledInput',
       frameNumberEnabled: 'sprocketFrameNumberEnabledInput',
       dxEnabled: 'sprocketDxEnabledInput',
       halfFrameMarksEnabled: 'sprocketHalfFrameMarksEnabledInput',
       overexposedSprockets: 'sprocketOverexposureEnabledInput',
+      neighbourFrames: 'sprocketNeighbourFramesInput',
+      natural: 'sprocketNaturalInput',
       text: 'sprocketTextInput',
       frameNumber: 'sprocketFrameNumberInput',
       frameNumberHole: 'sprocketFrameNumberHoleInput',
@@ -351,9 +370,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       letteringColor: 'sprocketLetteringColorInput',
       overexposureColor: 'sprocketGlowColorInput'
     });
-    const DESKTOP_UPDATE_LAST_CHECK_TS_KEY = 'nc_desktop_update_last_check_ts';
-    const DESKTOP_UPDATE_LAST_SEEN_LATEST_KEY = 'nc_desktop_update_last_seen_latest';
-    const DESKTOP_UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
+    // The version "Later" snoozed and when (desktopUpdateSchedule.js).
+    const DESKTOP_UPDATE_DISMISSED_KEY = 'nc_desktop_update_dismissed';
     const DESKTOP_UPDATE_FETCH_TIMEOUT_MS = 5000;
     // Only the release bucket serves latest.json (the release workflows upload
     // it there, scripts/check-updater-manifest.mjs); the site has no copy.
@@ -412,7 +430,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         fontFamily: normalized.fontFamily,
         holeColor: rgbaToHex(normalized.holeColor, DEFAULT_SPROCKET_EDGE_MARKINGS.holeColor),
         letteringColor: rgbaToHex(normalized.letteringColor, DEFAULT_SPROCKET_EDGE_MARKINGS.letteringColor),
-        overexposureColor: rgbaToHex(normalized.overexposureColor, DEFAULT_SPROCKET_EDGE_MARKINGS.overexposureColor)
+        overexposureColor: rgbaToHex(normalized.overexposureColor, DEFAULT_SPROCKET_EDGE_MARKINGS.overexposureColor),
+        // A setting saved before the edge styles has none: drawn as before (custom).
+        style: normalized.style,
+        neighbourFrames: normalized.neighbourFrames,
+        // The irregularities of real film (naturalFilm.js): 1 or 0 from the
+        // switch; a setting saved before it has none and is drawn as before.
+        natural: normalized.natural
       };
     }
 
@@ -512,7 +536,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       latestVersion: '',
       // From get_desktop_update_capability: whether this build may replace itself.
       capability: null,
-      installing: false
+      installing: false,
+      // This session's checks (desktopUpdateSchedule.js shouldCheckNow).
+      checking: null,
+      lastAttemptAt: null,
+      lastSuccessAt: null
     };
 
     // --- In-app modal dialogs -------------------------------------------
@@ -826,7 +854,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (!stateReady) return false;
       return state.currentStep >= 3
         && usesSilverCoreConversion(state)
-        && sanitizePresetType(state.filmType || 'color') !== 'bw';
+        && !isMonochromeFilm(state);
     }
 
 
@@ -1011,7 +1039,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     }
 
     function consoleColorKeysEnabled() {
-      return consoleChannelsEnabled() && sanitizePresetType(state.filmType || 'color') !== 'bw';
+      return consoleChannelsEnabled() && !isMonochromeFilm(state);
     }
 
     function updateConsoleReadouts() {
@@ -1806,25 +1834,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       }
     }
 
-    function parseSemver(value) {
-      if (typeof value !== 'string') return null;
-      const normalized = value.trim().replace(/^v/i, '');
-      const match = normalized.match(/^(\d+)\.(\d+)\.(\d+)$/);
-      if (!match) return null;
-      return {
-        normalized,
-        major: Number(match[1]),
-        minor: Number(match[2]),
-        patch: Number(match[3])
-      };
-    }
-
-    function compareSemver(a, b) {
-      if (a.major !== b.major) return a.major - b.major;
-      if (a.minor !== b.minor) return a.minor - b.minor;
-      return a.patch - b.patch;
-    }
-
     function updateDesktopUpdateBannerText() {
       const body = document.getElementById('desktopUpdateBody');
       if (!body) return;
@@ -1854,17 +1863,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       banner.style.display = 'none';
     }
 
-    function shouldSkipDesktopUpdateCheck() {
-      const raw = safeStorageGet(DESKTOP_UPDATE_LAST_CHECK_TS_KEY);
-      const lastCheck = Number(raw);
-      if (!Number.isFinite(lastCheck) || lastCheck <= 0) return false;
-      return (Date.now() - lastCheck) < DESKTOP_UPDATE_CHECK_INTERVAL_MS;
-    }
-
-    function markDesktopUpdateChecked() {
-      safeStorageSet(DESKTOP_UPDATE_LAST_CHECK_TS_KEY, String(Date.now()));
-    }
-
     async function fetchLatestDesktopVersion() {
       let lastError = null;
       for (const url of DESKTOP_UPDATE_MANIFEST_URLS) {
@@ -1876,7 +1874,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           const payload = await response.json();
           const fromVersion = typeof payload.version === 'string' ? payload.version : '';
           const fromTag = typeof payload.tag === 'string' ? payload.tag : '';
-          const parsed = parseSemver(fromVersion) || parseSemver(fromTag);
+          const parsed = parseVersion(fromVersion) || parseVersion(fromTag);
           if (!parsed) throw new Error('invalid version in latest.json');
           return parsed.normalized;
         } catch (err) {
@@ -1973,29 +1971,98 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
 
     installDesktopExternalLinkHandler();
 
-    async function checkDesktopUpdate(options = {}) {
-      if (!hasPlatformCapability('updater')) return;
-      const force = Boolean(options.force);
-      if (!force && shouldSkipDesktopUpdateCheck()) return;
-
-      try {
-        const currentRaw = await window.__TAURI__.core.invoke('get_app_version');
-        const currentParsed = parseSemver(String(currentRaw || ''));
-        if (!currentParsed) return;
-
-        const latest = await fetchLatestDesktopVersion();
-        const latestParsed = parseSemver(latest);
-        if (!latestParsed) return;
-
-        if (compareSemver(latestParsed, currentParsed) > 0) {
-          safeStorageSet(DESKTOP_UPDATE_LAST_SEEN_LATEST_KEY, latestParsed.normalized);
-          showDesktopUpdateBanner(currentParsed.normalized, latestParsed.normalized);
+    // One check: the running version against latest.json. Resolves
+    // { status: 'available' | 'snoozed' | 'up-to-date' | 'failed', current,
+    // latest }; never throws. A manual check (the menu) shows the banner even
+    // for a version "Later" snoozed.
+    function checkDesktopUpdate({ manual = false } = {}) {
+      if (!hasPlatformCapability('updater')) return Promise.resolve({ status: 'failed' });
+      if (desktopUpdateState.checking) return desktopUpdateState.checking;
+      desktopUpdateState.lastAttemptAt = Date.now();
+      const run = (async () => {
+        try {
+          const currentRaw = await window.__TAURI__.core.invoke('get_app_version');
+          const current = parseVersion(String(currentRaw || ''));
+          if (!current) throw new Error(`unreadable app version ${currentRaw}`);
+          const latest = parseVersion(await fetchLatestDesktopVersion());
+          if (!latest) throw new Error('unreadable latest version');
+          desktopUpdateState.lastSuccessAt = Date.now();
+          // The banner is busy with an install that started meanwhile.
+          if (desktopUpdateState.installing) return { status: 'available', current: current.normalized, latest: latest.normalized };
+          const decision = bannerDecision({
+            current,
+            latest,
+            dismissal: parseDismissal(safeStorageGet(DESKTOP_UPDATE_DISMISSED_KEY)),
+            now: Date.now(),
+            manual
+          });
+          if (decision === 'show') showDesktopUpdateBanner(current.normalized, latest.normalized);
+          else if (decision === 'up-to-date' && desktopUpdateState.visible) hideDesktopUpdateBanner();
+          return {
+            status: decision === 'show' ? 'available' : decision,
+            current: current.normalized,
+            latest: latest.normalized
+          };
+        } catch (err) {
+          console.info('Desktop update check failed:', err);
+          return { status: 'failed' };
         }
-      } catch (err) {
-        console.info('Desktop update check skipped:', err);
+      })();
+      desktopUpdateState.checking = run;
+      return run.finally(() => {
+        if (desktopUpdateState.checking === run) desktopUpdateState.checking = null;
+      });
+    }
+
+    // At start and then whenever the schedule says so: on a timer while the
+    // app is open and when its window comes back. Quiet: the banner is the
+    // only thing it can show.
+    function maybeCheckDesktopUpdate() {
+      if (!shouldCheckNow({
+        now: Date.now(),
+        lastAttemptAt: desktopUpdateState.lastAttemptAt,
+        lastSuccessAt: desktopUpdateState.lastSuccessAt,
+        inFlight: Boolean(desktopUpdateState.checking),
+        installing: desktopUpdateState.installing
+      })) return;
+      void checkDesktopUpdate();
+    }
+
+    // The Studio menu's "Check for updates": the banner when there is one,
+    // otherwise a short notice either way.
+    async function checkDesktopUpdateFromMenu() {
+      if (desktopUpdateState.installing) return;
+      const entry = document.getElementById('studioMenuCheckUpdate');
+      if (entry) entry.disabled = true;
+      const checking = showToast(getLocalizedText('desktopUpdateCheckRunning', 'Checking for updates…'));
+      try {
+        const result = await checkDesktopUpdate({ manual: true });
+        checking?.dismiss();
+        if (result.status === 'available' || result.status === 'snoozed') {
+          // An automatic check in flight decided before the click: show it now.
+          if (!desktopUpdateState.visible && result.status === 'snoozed') showDesktopUpdateBanner(result.current, result.latest);
+          return;
+        }
+        if (result.status === 'up-to-date') {
+          showToast(getInterpolatedText('desktopUpdateUpToDate', { version: result.current }, `You’re up to date (version ${result.current}).`));
+          return;
+        }
+        showToast(getLocalizedText('desktopUpdateCheckFailed', 'Could not check for updates. Check your internet connection and try again.'), 6000);
       } finally {
-        markDesktopUpdateChecked();
+        if (entry) entry.disabled = false;
       }
+    }
+
+    function mountDesktopUpdateMenuEntry() {
+      const entry = document.getElementById('studioMenuCheckUpdate');
+      if (!entry || !hasPlatformCapability('updater')) return;
+      entry.textContent = getLocalizedText('desktopUpdateCheckMenu', 'Check for updates');
+      entry.hidden = false;
+      entry.addEventListener('click', () => {
+        const menu = document.getElementById('studioMenu');
+        if (menu) menu.open = false;
+        void checkDesktopUpdateFromMenu();
+      });
     }
 
     function formatMegabytes(bytes) {
@@ -2162,14 +2229,21 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       }
       if (laterBtn) {
         laterBtn.addEventListener('click', () => {
+          // Snoozes this version (a day, across restarts); a newer one shows.
+          if (desktopUpdateState.latestVersion) {
+            safeStorageSet(DESKTOP_UPDATE_DISMISSED_KEY, serializeDismissal(desktopUpdateState.latestVersion, Date.now()));
+          }
           hideDesktopUpdateBanner();
         });
       }
-      loadDesktopUpdateCapability().finally(() => {
-        checkDesktopUpdate().catch((err) => {
-          console.info('Desktop update check failed:', err);
-        });
+      // Off the start-up path: the capability and the fetch run in the
+      // background, and every start checks.
+      loadDesktopUpdateCapability().finally(maybeCheckDesktopUpdate);
+      setInterval(maybeCheckDesktopUpdate, SCHEDULE_TICK_MS);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') maybeCheckDesktopUpdate();
       });
+      window.addEventListener('focus', maybeCheckDesktopUpdate);
     }
 
     // A store app updates through its store: no banner, no manifest fetch (#298).
@@ -2444,6 +2518,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       filmType: 'color',
       importFilmTypeAuto: true,
       positiveMode: 'correct',
+      positiveMonochrome: false,
       filmTypeSource: 'manual',
       filmTypeConfidence: null,
       filmTypeReason: null,
@@ -2506,6 +2581,17 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       expiredUnevenFog: 100,
       expiredLocalContrast: 0,
       expiredAnalysis: null,
+      // Dynamic range compression (pipeline/dynamicRange.js): six tone
+      // settings, Amount 0 is off. They travel with Sync color like the core
+      // controls. `drcHintDismissed` is the photo's own: the hint that offers
+      // the compression stays away once dismissed or used.
+      drcAmount: 0,
+      drcDetail: 50,
+      drcShadows: 50,
+      drcHighlights: 50,
+      drcLocalContrast: 50,
+      drcSaturation: 75,
+      drcHintDismissed: false,
       // Analog metadata: the roll (session-wide) and this frame (per file).
       rollMetadata: sanitizeRollMetadata({}),
       frameMetadata: sanitizeFrameMetadata({}),
@@ -2666,7 +2752,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       jpegQuality: 92,      // 1-100
       sprocketPreviewEnabled: false,
       exportSprocketHolesEnabled: false,
-      sprocketEdge: createSprocketEdgeSettings(),
+      // A new session follows the film it recognises; until it recognises
+      // one the border looks as it always did.
+      sprocketEdge: createSprocketEdgeSettings({ style: EDGE_STYLE_AUTO, natural: 1 }),
 
       // Render state
       processedImageDataIsPreview: false,
@@ -2926,7 +3014,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         coreExposure: '曝光', coreContrast: '对比度', coreHighlights: '高光',
         coreShadows: '阴影', coreWhites: '白色', coreBlacks: '黑色',
         coreBrightness: '亮度', coreTemperature: '色温', coreTint: '色调',
-        coreSaturation: '饱和度', coreGlow: '辉光', coreFade: '褪色', focusRecovery: '对焦修复',
+        coreSaturation: '饱和度', coreGlow: '辉光', coreFade: '褪色', focusRecovery: '对焦修复', drcAmount: '动态范围压缩', drcDetail: '细节保留', drcShadows: '暗部恢复', drcHighlights: '高光压缩', drcLocalContrast: '局部反差', drcSaturation: '饱和度保护', drcAuto: '动态范围压缩：自动',
         coreWbMode: '白平衡模式', coreFilmPreset: '胶片预设',
         coreColorModel: '色彩模型', coreEnhancedProfile: '增强曲线',
         coreProfileStrength: '曲线强度', corePreSaturation: '预饱和度',
@@ -2953,7 +3041,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         coreExposure: 'Exposure', coreContrast: 'Contrast', coreHighlights: 'Highlights',
         coreShadows: 'Shadows', coreWhites: 'Whites', coreBlacks: 'Blacks',
         coreBrightness: 'Brightness', coreTemperature: 'Temperature', coreTint: 'Tint',
-        coreSaturation: 'Saturation', coreGlow: 'Glow', coreFade: 'Fade', focusRecovery: 'Focus recovery',
+        coreSaturation: 'Saturation', coreGlow: 'Glow', coreFade: 'Fade', focusRecovery: 'Focus recovery', drcAmount: 'Dynamic range compression', drcDetail: 'Detail preservation', drcShadows: 'Shadow recovery', drcHighlights: 'Highlight compression', drcLocalContrast: 'Local contrast', drcSaturation: 'Saturation protection', drcAuto: 'Dynamic range compression: auto',
         coreWbMode: 'WB Mode', coreFilmPreset: 'Film Preset',
         coreColorModel: 'Color Model', coreEnhancedProfile: 'Enhanced Profile',
         coreProfileStrength: 'Profile Strength', corePreSaturation: 'Pre-Saturation',
@@ -2980,7 +3068,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         coreExposure: '露出', coreContrast: 'コントラスト', coreHighlights: 'ハイライト',
         coreShadows: 'シャドウ', coreWhites: 'ホワイト', coreBlacks: 'ブラック',
         coreBrightness: '明るさ', coreTemperature: '色温度', coreTint: '色合い',
-        coreSaturation: '彩度', coreGlow: 'グロー', coreFade: 'フェード', focusRecovery: 'ピント補正',
+        coreSaturation: '彩度', coreGlow: 'グロー', coreFade: 'フェード', focusRecovery: 'ピント補正', drcAmount: 'ダイナミックレンジ圧縮', drcDetail: 'ディテール保持', drcShadows: 'シャドウ回復', drcHighlights: 'ハイライト圧縮', drcLocalContrast: 'ローカルコントラスト', drcSaturation: '彩度保護', drcAuto: 'ダイナミックレンジ圧縮：自動',
         coreWbMode: 'WBモード', coreFilmPreset: 'フィルムプリセット',
         coreColorModel: 'カラーモデル', coreEnhancedProfile: '強化プロファイル',
         coreProfileStrength: 'プロファイル強度', corePreSaturation: 'プリサチュレーション',
@@ -3014,11 +3102,12 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       'coreSaturation', 'coreGlow', 'coreFade', 'coreCurvePrecision', 'coreUseWebGL', 'focusRecovery',
       'coreCyan', 'corePaper', 'corePaperToning', 'corePaperToningStrength', 'flatFieldId',
       'wbR', 'wbG', 'wbB', 'wbAutoConfidence', 'wbUserOverride', 'wbSemanticApplied',
-      'filmType', 'positiveMode', 'filmTypeSource', 'filmTypeConfidence', 'filmTypeReason', 'filmBaseSet', 'grayPointSampled', 'step2Mode', 'rotationAngle',
+      'filmType', 'positiveMode', 'positiveMonochrome', 'filmTypeSource', 'filmTypeConfidence', 'filmTypeReason', 'filmBaseSet', 'grayPointSampled', 'step2Mode', 'rotationAngle',
       'mirrored', 'sprocketPreviewEnabled', 'currentStep',
       'expiredEnabled', 'expiredLevels', 'expiredNeutralize', 'expiredCrossover', 'expiredBrightness', 'expiredContrast',
       'expiredUnevenFog', 'expiredLocalContrast',
       'expiredBrightnessUserOverride', 'expiredContrastUserOverride',
+      'drcAmount', 'drcDetail', 'drcShadows', 'drcHighlights', 'drcLocalContrast', 'drcSaturation', 'drcHintDismissed',
     ];
 
     // Category B: heavy image data (stored by reference)
@@ -3943,6 +4032,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       metrics: null
     };
     const composeDisplaySprocketFrame = createSprocketFrameCache();
+    // The open photo's neighbours on the border preview
+    // (displayBorderNeighbourFrames): which photos, and what is drawn of them.
+    const borderNeighbourDisplay = { item: null, sides: [], recipes: [], frames: null, generation: 0, drawn: new Map() };
     // #254: the stroke being painted, by any of the three brushes, on an
     // overlay of the whole view at device resolution (brushFeedback.js); the
     // stored marks are on #displayOverlay (see the Display overlay section).
@@ -4475,14 +4567,88 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const edge = { ...sprocketEdge, fontLocale: currentLang };
       const roll = state.rollMetadata || {};
       const frame = settings === state || !settings ? state.frameMetadata : settings.frameMetadata;
+      if (edge.style === EDGE_STYLE_AUTO) Object.assign(edge, resolveAutoEdgeMarkings(edge, settings));
+      // Films whose rolls print different codes draw one per roll.
+      edge.rollSeed = [roll.rollName, roll.date].filter(Boolean).join('|');
       if (roll.stock && (!edge.text || edge.text === DEFAULT_SPROCKET_EDGE_MARKINGS.text)) edge.text = roll.stock.toUpperCase();
       const number = parseInt(frameNumberFor(frame, position), 10);
       if (Number.isFinite(number) && edge.frameNumber === DEFAULT_SPROCKET_EDGE_MARKINGS.frameNumber) edge.frameNumber = Math.max(0, Math.min(99, number));
+      // The open photo's border preview shows its neighbours as far as they
+      // are rendered; an export renders its own (applySprocketFrameForExport).
+      if (edge.neighbourFrames && settings === state && state.sprocketPreviewEnabled) return { edgeMarkings: edge, neighbourFrames: displayBorderNeighbourFrames() };
       return { edgeMarkings: edge };
+    }
+
+    // "Auto": the film this photo was found to be (its film edge, then the
+    // roll's stock), drawn in that brand's style with the film's own edge
+    // text, colour and DX number unless the user changed them. A film of a
+    // brand without a style, or no film at all, draws the border as before.
+    // Each photo of a batch resolves on its own settings.
+    function autoEdgeResolution(settings = state) {
+      const filmEdge = (settings && settings !== state ? settings.filmEdge : state.filmEdge) || null;
+      // A clear code on a dense rebate on a colour negative is a border drawn
+      // on a positive (this app's own, say): the film edge reader does not
+      // apply it, and neither does the style.
+      // On a B&W positive, a clear code on B&W film is its reversal edge print.
+      const reversalRead = filmEdge?.filmKind === 'bw' && isMonochromePositive(settings);
+      const read = filmEdge?.found && !(filmEdge.polarity === 'light' && filmEdge.filmKind !== 'positive' && !reversalRead) ? filmEdge : null;
+      const names = [];
+      if (read?.filmName) names.push(read.filmName);
+      if (state.rollMetadata?.stock) names.push(state.rollMetadata.stock);
+      const resolved = resolveAutoEdgeStyle({ filmNames: names, dxNumber: read ? read.dxNumber : null });
+      // The frame number printed beside this photo on the film, when the
+      // reader saw it (the whole frame's code, not a half-frame "A").
+      const printed = (read?.frames || []).filter((f) => !f.halfFrame).map((f) => f.frameNumber).sort((a, b) => a - b);
+      if (resolved && printed.length) resolved.frameNumber = printed[Math.floor(printed.length / 2)];
+      return resolved;
+    }
+
+    function resolveAutoEdgeMarkings(edge, settings = state) {
+      const resolved = autoEdgeResolution(settings);
+      if (!resolved) return { style: EDGE_STYLE_CUSTOM };
+      const style = edgeMarkingStyle(resolved.style);
+      const textUntouched = !edge.text || edge.text === DEFAULT_SPROCKET_EDGE_MARKINGS.text;
+      const colorUntouched = [DEFAULT_SPROCKET_EDGE_MARKINGS.letteringColor, ...EDGE_STYLE_COLORS].includes(String(edge.letteringColor).toLowerCase());
+      const dxUntouched = edge.dx1 === DEFAULT_SPROCKET_EDGE_MARKINGS.dx1 && edge.dx2 === DEFAULT_SPROCKET_EDGE_MARKINGS.dx2;
+      const next = { style: resolved.style };
+      if (textUntouched) next.text = resolved.text;
+      if (colorUntouched) next.letteringColor = resolved.letteringColor;
+      if (resolved.dx) [next.dx1, next.dx2] = resolved.dx;
+      else if (dxUntouched) [next.dx1, next.dx2] = edgeStyleDx(style, next.text ?? edge.text);
+      if (Number.isInteger(resolved.frameNumber) && edge.frameNumber === DEFAULT_SPROCKET_EDGE_MARKINGS.frameNumber) next.frameNumber = resolved.frameNumber;
+      return next;
+    }
+
+    function edgeStyleLabel(id) {
+      return getLocalizedText(EDGE_STYLE_LABEL_KEYS[id] || 'filmEdgeStyleCustom', id);
+    }
+
+    // The style list with "Auto" naming what it draws for the current photo,
+    // and the text field's suggestions for the chosen style.
+    function syncSprocketStyleUI(settings) {
+      const select = document.getElementById('sprocketStyleSelect');
+      if (select) {
+        const auto = select.querySelector(`option[value="${EDGE_STYLE_AUTO}"]`);
+        if (auto) {
+          const resolved = autoEdgeResolution();
+          const target = resolved ? edgeStyleLabel(resolved.style) : getLocalizedText('filmEdgeStyleAutoNone', 'standard');
+          auto.textContent = `${edgeStyleLabel(EDGE_STYLE_AUTO)} · ${target}`;
+        }
+      }
+      const list = document.getElementById('sprocketTextSuggestions');
+      if (list) {
+        const resolvedId = settings.style === EDGE_STYLE_AUTO ? autoEdgeResolution()?.style : settings.style;
+        const stocks = edgeMarkingStyle(resolvedId)?.stocks || [];
+        if (list.dataset.style !== String(resolvedId)) {
+          list.replaceChildren(...stocks.map((stock) => Object.assign(document.createElement('option'), { value: stock })));
+          list.dataset.style = String(resolvedId);
+        }
+      }
     }
 
     function syncSprocketEdgeSettingsUI() {
       const settings = createSprocketEdgeSettings(state.sprocketEdge);
+      syncSprocketStyleUI(settings);
       const setChecked = (key, value) => {
         const el = document.getElementById(SPROCKET_EDGE_CONTROL_IDS[key]);
         if (el) el.checked = Boolean(value);
@@ -4497,6 +4663,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       setChecked('dxEnabled', settings.dxEnabled);
       setChecked('halfFrameMarksEnabled', settings.halfFrameMarksEnabled);
       setChecked('overexposedSprockets', settings.overexposedSprockets);
+      setChecked('neighbourFrames', settings.neighbourFrames);
+      setChecked('natural', settings.natural > 0);
       setValue('text', settings.text);
       setValue('frameNumber', settings.frameNumber);
       setValue('frameNumberHole', settings.frameNumberHole);
@@ -4509,6 +4677,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       setValue('holeColor', settings.holeColor);
       setValue('letteringColor', settings.letteringColor);
       setValue('overexposureColor', settings.overexposureColor);
+      setValue('style', settings.style);
     }
 
     function readSprocketEdgeSettingsFromUI() {
@@ -4519,11 +4688,14 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         return el ? el.value : fallback;
       };
       return createSprocketEdgeSettings({
+        style: getValue('style', state.sprocketEdge?.style || EDGE_STYLE_CUSTOM),
         textEnabled: getChecked('textEnabled'),
         frameNumberEnabled: getChecked('frameNumberEnabled'),
         dxEnabled: getChecked('dxEnabled'),
         halfFrameMarksEnabled: getChecked('halfFrameMarksEnabled'),
         overexposedSprockets: getChecked('overexposedSprockets'),
+        neighbourFrames: getChecked('neighbourFrames'),
+        natural: getChecked('natural') ? 1 : 0,
         text: getValue('text', DEFAULT_SPROCKET_EDGE_MARKINGS.text),
         frameNumber: getValue('frameNumber', DEFAULT_SPROCKET_EDGE_MARKINGS.frameNumber),
         frameNumberHole: getValue('frameNumberHole', DEFAULT_SPROCKET_EDGE_MARKINGS.frameNumberHole),
@@ -4557,8 +4729,36 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       }
     }
 
-    function handleSprocketEdgeSettingsChange() {
-      state.sprocketEdge = readSprocketEdgeSettingsFromUI();
+    function handleSprocketEdgeSettingsChange(event) {
+      const styleSelect = document.getElementById(SPROCKET_EDGE_CONTROL_IDS.style);
+      if (event?.target && event.target === styleSelect) {
+        // Choosing a style puts its text, colour, DX number and switches in
+        // the controls; changing one of them afterwards keeps the style.
+        const current = createSprocketEdgeSettings(state.sprocketEdge);
+        const next = applyEdgeMarkingStyle(current, styleSelect.value);
+        if (next.style === EDGE_STYLE_AUTO) {
+          next.text = DEFAULT_SPROCKET_EDGE_MARKINGS.text;
+          next.letteringColor = DEFAULT_SPROCKET_EDGE_MARKINGS.letteringColor;
+          next.dx1 = DEFAULT_SPROCKET_EDGE_MARKINGS.dx1;
+          next.dx2 = DEFAULT_SPROCKET_EDGE_MARKINGS.dx2;
+        }
+        state.sprocketEdge = createSprocketEdgeSettings(next);
+        syncSprocketEdgeSettingsUI();
+      } else {
+        const previous = state.sprocketEdge;
+        state.sprocketEdge = readSprocketEdgeSettingsFromUI();
+        // A stock typed or picked in the text field brings its own DX number
+        // (Delta 100, 400 and 3200 differ) while the DX fields still hold the
+        // previous stock's.
+        const style = edgeMarkingStyle(state.sprocketEdge.style);
+        if (style?.dxByStock && event?.target?.id === SPROCKET_EDGE_CONTROL_IDS.text && previous) {
+          const before = edgeStyleDx(style, previous.text), after = edgeStyleDx(style, state.sprocketEdge.text);
+          if (state.sprocketEdge.dx1 === before[0] && state.sprocketEdge.dx2 === before[1] && (after[0] !== before[0] || after[1] !== before[1])) {
+            state.sprocketEdge = createSprocketEdgeSettings({ ...state.sprocketEdge, dx1: after[0], dx2: after[1] });
+            syncSprocketEdgeSettingsUI();
+          }
+        }
+      }
       // 枠の設定を触ったら、その結果をすぐ見せる。書き出し指定は変更しない。
       if (canPreviewSprocketFrame() && !state.sprocketPreviewEnabled) {
         setSprocketPreviewEnabled(true);
@@ -4689,7 +4889,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       return JSON.stringify({
         sourceWidth: imageData.width,
         sourceHeight: imageData.height,
-        edgeMarkings: composeOptions.edgeMarkings
+        edgeMarkings: composeOptions.edgeMarkings,
+        neighbourFrames: composeOptions.neighbourFrames || null
       });
     }
 
@@ -4734,6 +4935,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(sprocketPreviewFrameCanvas, 0, 0);
       ctx.putImageData(imageData, metrics.sideMargin, metrics.bandHeight);
+      // Natural film: the gate's shadow over the photo's outer band (the
+      // background's alpha there), the border itself drawn again unchanged.
+      if (composeOptions.edgeMarkings?.natural > 0) ctx.drawImage(sprocketPreviewFrameCanvas, 0, 0);
       mainCanvasPhoto = getSprocketFrameLayout(imageData.width, imageData.height, composeOptions);
       return true;
     }
@@ -4956,6 +5160,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         wbSemanticApplied: Boolean(source.wbSemanticApplied),
         filmType,
         positiveMode: source.positiveMode === 'edit' ? 'edit' : 'correct',
+        ...(filmType === 'positive' ? { positiveMonochrome: source.positiveMonochrome === true } : {}),
         filmTypeSource: source.filmTypeSource === 'auto' ? 'auto' : 'manual',
         filmTypeConfidence: ['high', 'medium', 'low'].includes(source.filmTypeConfidence) ? source.filmTypeConfidence : null,
         filmTypeReason: typeof source.filmTypeReason === 'string' ? source.filmTypeReason : null,
@@ -5013,6 +5218,16 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         expiredBrightnessUserOverride: Boolean(source.expiredBrightnessUserOverride),
         expiredContrastUserOverride: Boolean(source.expiredContrastUserOverride),
         expiredAnalysis: sanitizeExpiredAnalysis(source === state ? state.expiredAnalysis : source.expiredAnalysis),
+        // Dynamic range compression (pipeline/dynamicRange.js): tone settings,
+        // inherited like the core controls; 0-100, Amount 0 is off.
+        drcAmount: Math.round(sanitizeNumeric(source.drcAmount, fallbackSettings.drcAmount ?? 0, 0, 100)),
+        drcDetail: Math.round(sanitizeNumeric(source.drcDetail, fallbackSettings.drcDetail ?? 50, 0, 100)),
+        drcShadows: Math.round(sanitizeNumeric(source.drcShadows, fallbackSettings.drcShadows ?? 50, 0, 100)),
+        drcHighlights: Math.round(sanitizeNumeric(source.drcHighlights, fallbackSettings.drcHighlights ?? 50, 0, 100)),
+        drcLocalContrast: Math.round(sanitizeNumeric(source.drcLocalContrast, fallbackSettings.drcLocalContrast ?? 50, 0, 100)),
+        drcSaturation: Math.round(sanitizeNumeric(source.drcSaturation, fallbackSettings.drcSaturation ?? 75, 0, 100)),
+        // The hint's dismissal is the photo's own (never the fallback frame's).
+        drcHintDismissed: Boolean(source === state ? state.drcHintDismissed : source.drcHintDismissed),
         frameMetadata: sanitizeFrameMetadata(source === state ? state.frameMetadata : (Object.hasOwn(source, 'frameMetadata') ? source.frameMetadata : fallbackSettings.frameMetadata)),
         // Roll-level like the film base: a new file inherits the roll's flat field.
         flatFieldId: typeof (source.flatFieldId ?? fallbackSettings.flatFieldId) === 'string' ? String(source.flatFieldId ?? fallbackSettings.flatFieldId).slice(0, 64) : null,
@@ -6761,7 +6976,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const overexposed = Boolean(composeOptions.edgeMarkings?.overexposedSprockets);
       const smear = glBorderSmearSource(width, height);
       const key = JSON.stringify([width, height, composeOptions.edgeMarkings, areSprocketFrameFontsReady(composeOptions),
-        glBorder.generation, overexposed ? glBorder.smearToken : 0]);
+        glBorder.generation, overexposed ? glBorder.smearToken : 0, composeOptions.neighbourFrames || null]);
       if (underlay.key() !== key) {
         // Without the smear the background reads only the photo's size: any
         // frame of that size serves, and a blank one only when none is at hand.
@@ -6773,6 +6988,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       underlay.draw(glCanvas.width, glCanvas.height);
       glBorder.photo = layout;
       return photoViewport(layout, glCanvas.width, glCanvas.height);
+    }
+
+    // Natural film: the gate's soft edge and round corners fall on the photo's
+    // outer band, so the border is drawn once more over the photo, by its alpha.
+    function drawGlGateOverlay() {
+      if (!(getSprocketFrameComposeOptions().edgeMarkings?.natural > 0)) return;
+      webglState.borderUnderlay?.drawOverlay(glCanvas.width, glCanvas.height);
     }
 
     // After a settle with overexposed sprockets on the GL display: the exact
@@ -6839,6 +7061,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
             const viewport = framed.layout ? drawGlBorder(renderer.gl, frame.width, frame.height, framed.layout) : null;
             if (renderer.drawApply(frame, step3, glCanvas.width, glCanvas.height, { viewport })) {
               if (!framed.layout) dropGlBorder();
+              else drawGlGateOverlay();
               gpuPreview.lastDraw = 'apply';
               gpuPreview.lastFrame = frame;
               return true;
@@ -6870,6 +7093,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         if (!framed.layout) dropGlBorder();
         // False only when the recipe needs the mode programs and they are gone.
         if (!renderer.drawStep3(step3, glCanvas.width, glCanvas.height, { viewport })) return false;
+        if (framed.layout) drawGlGateOverlay();
         gpuPreview.lastDraw = 'step3';
         gpuPreview.lastFrame = null;
         if (WEBGL_DEBUG_ERRORS) {
@@ -6936,6 +7160,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         webglSetUniforms();
 
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        if (viewport) drawGlGateOverlay();
         // getError is a round trip to the GPU process that waits behind the
         // upload just queued. Context loss has its own event, and allocation
         // failures are checked in webglUploadSource; ?debugGL restores it.
@@ -7204,7 +7429,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           detailLayer.warmed = null;
           return;
         }
-        const settings = buildRouterSettings(state);
+        let settings = buildRouterSettings(state);
+        if (settings.drcAmount > 0) settings = withDrcSample(settings);
         const region = { slotWidth: slot.width, slotHeight: slot.height };
         Promise.all(detailClients(detailBandCount(settings)).map(client => client.roi({ settings, region, warm: true })))
           .catch(() => { detailLayer.warmed = null; });
@@ -7375,7 +7601,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         slotWidth: slot.width, slotHeight: slot.height
       };
       assertDetailRoiAllocation(region);
-      const settings = buildRouterSettings(state);
+      let settings = buildRouterSettings(state);
+      if (settings.drcAmount > 0) settings = withDrcSample(settings);
       const analysisImageData = getColorAnalysisSample(state);
       const bands = detailBandsFor(region, settings, base);
       if (bands) {
@@ -7953,9 +8180,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       }
       const layout = frame.photo;
       if (frame.width !== layout.frameWidth || frame.height !== layout.frameHeight) return { ...report, error: 'frame size', layout };
-      const photo = displayParity(expected.data, cropRows(frame, layout.x, layout.y, layout.width, layout.height));
       const composeOptions = getSprocketFrameComposeOptions();
       const framed = composeSprocketFrame(expected, composeOptions);
+      // The photo's rectangle as the compose leaves it: the adjusted photo,
+      // with natural film the gate's shadow on its outer band.
+      const photoExpected = framed.width === frame.width && framed.height === frame.height
+        ? cropRows(framed, layout.x, layout.y, layout.width, layout.height) : expected.data;
+      const photo = displayParity(photoExpected, cropRows(frame, layout.x, layout.y, layout.width, layout.height));
       let borderPixels = 0, borderDiffering = 0, borderMax = 0;
       if (framed.width === frame.width && framed.height === frame.height) {
         for (let y = 0; y < frame.height; y++) {
@@ -8334,7 +8565,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       }
       if (provisionalUnits()) Object.assign(recipe, state.provisional.geometry.toExact({ ...liveGeometry(),
         ...Object.fromEntries(['rotationAngle', 'mirrored', 'cropRegion'].filter(key => Object.hasOwn(settings, key)).map(key => [key, settings[key]])) }));
-      for (const key of ['wbR', 'wbG', 'wbB', 'wbAutoConfidence', 'filmType', 'positiveMode', 'expiredEnabled',
+      for (const key of ['wbR', 'wbG', 'wbB', 'wbAutoConfidence', 'filmType', 'positiveMode', 'positiveMonochrome', 'expiredEnabled',
         'grayPointSampled', 'wbUserOverride', 'wbSemanticApplied']) recipe[key] = settings[key];
       delete recipe.provisionalWhiteBalanceMeasurement;
       delete recipe.cropDetectionToken;
@@ -8368,7 +8599,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // An event keeps the interpretation it measured, even when the full
       // import or a later window edit has chosen another one.
       const settings = overlayWindowEdits(settled, { ...edits,
-        filmType: measurement.settings.filmType, positiveMode: measurement.settings.positiveMode });
+        filmType: measurement.settings.filmType, positiveMode: measurement.settings.positiveMode,
+        positiveMonochrome: isMonochromePositive(measurement.settings) });
       return { settings, intent: measurement.intent, settled };
     }
 
@@ -8497,7 +8729,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
 
     // `wbSample` (processNegative's first frame): the worker also converts the
     // viewport-independent auto-WB sample of the source (#248 part 3).
-    async function convertFromCurrentSource(settings = state, { preview = false, interactive = false, includeAnalysisPreview = true, retain16 = false, signal = null, client = null, previewSource = null, wbSample = false } = {}) {
+    async function convertFromCurrentSource(settings = state, { preview = false, interactive = false, includeAnalysisPreview = true, retain16 = false, signal = null, client = null, previewSource = null, wbSample = false, drcEstimate = false } = {}) {
       const fullSource = state.conversionSourceImageData || workingPlanes();
       // A Tier B session (#249) converts previews from its display level while
       // the source is pending; a full conversion awaits ensureSource().
@@ -8517,6 +8749,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         options: {
           preview,
           includeAnalysisPreview,
+          // The dynamic range hint's estimate, with this conversion's curves.
+          ...(drcEstimate ? { drcEstimate } : {}),
           analysisImageData: getColorAnalysisSample(settings),
           forceFullProcess: fullRender,
           // The preview worker keeps this frame's 16-bit plane until it is
@@ -8532,21 +8766,28 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           } : {})
         }
       };
+      // The photo's compression sample: every conversion of it applies one map.
+      if (request.settings.drcAmount > 0) request.settings = withDrcSample(request.settings);
       if (wbSample && (state.conversionSourceImageData || (state.sourcePending && display))) {
         const level = state.displayLevelImageData || fullSource;
         request.wbSample = preview && display
           ? { geometry: displayLevelGeometry(level) }
           : { fromSource: true, geometry: { sourceWidth: fullSource.width, sourceHeight: fullSource.height, k: 1 } };
       }
+      // Each frame says how its source was read (film type, positive mode),
+      // so a measurement of the rescue never takes a frame of another
+      // interpretation for the current one.
+      const interpretation = `${settings.filmType}|${settings.positiveMode}${settings.filmType === 'positive' && settings.positiveMonochrome === true ? '|mono' : ''}`;
+      const tagged = (frame) => { if (frame && typeof frame === 'object') frame.__interpretation = interpretation; return frame; };
       if (preview || interactive) {
         try {
-          return await convertPreviewFrameInWorker(request);
+          return tagged(await convertPreviewFrameInWorker(request));
         } catch (err) {
           console.warn('Preview worker failed, retrying on main thread:', err?.message || err);
-          return await convertRequestOnMain(request);
+          return tagged(await convertRequestOnMain(request));
         }
       }
-      return await convertFrameOffMainThread({ ...request, signal, client });
+      return tagged(await convertFrameOffMainThread({ ...request, signal, client }));
     }
 
     // The armed dispatch gate (see coreReprocessDispatcher.js): truthy while a
@@ -8640,6 +8881,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // with the exact frame.
     function gpuPreviewCanTake() {
       if (GPU_PREVIEW_MODE === 'off' || !gpuApplyUsable()) return false;
+      // Dynamic range compression has no shader stage: its frames convert in
+      // the preview worker (docs/dynamic-range-compression.md).
       const preview = state.conversionPreviewImageData;
       const { prepared, analysis } = gpuPreview;
       // A display preview that no longer serves the display's size (outside
@@ -8660,6 +8903,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (mode === 'positive' && settings.positiveEngine === 'legacy') return false;
       const params = trySilverCoreParams(mode, settings);
       if (!params) return false;
+      // The shader's grey mode is the B&W negative's grey table: a B&W
+      // positive keeps the exact CPU display.
+      if (mode === 'positive' && params.monochrome) return false;
       if (prepared.tag !== gpuPreparedTag(settings, mode)) {
         requestGpuPrepare();
         return false;
@@ -8668,6 +8914,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         requestGpuAnalyze();
         return false;
       }
+      // Dynamic range compression draws once its map for these settings is solved.
+      if (Number(settings.drcAmount) > 0 && !gpuDrcInputs(settings, mode, params, analysis)) return false;
       return gpuProfileLoaded(params.enhancedProfile);
     }
 
@@ -8691,7 +8939,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const mode = resolveConversionMode(settings);
       if (mode === 'positive' && settings.positiveEngine === 'legacy') return null;
       const params = trySilverCoreParams(mode, settings);
-      if (!params) return null;
+      if (!params || (mode === 'positive' && params.monochrome)) return null;
       const prepared = gpuPreview.prepared;
       if (!prepared || prepared.tag !== gpuPreparedTag(settings, mode)) {
         requestGpuPrepare();
@@ -8714,7 +8962,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       }
       const plan = engine.previewPlan(params, { grey: mode === 'bw' });
       if (!plan.pointwise) return null;
-      return { mode, params, plan, engine, width: prepared.width, height: prepared.height };
+      const drc = Number(settings.drcAmount) > 0 ? gpuDrcInputs(settings, mode, params, analysis) : null;
+      if (drc === false) return null;
+      return { mode, params, plan, engine, width: prepared.width, height: prepared.height, drc };
     }
 
     // The scheduler's draw at the animation frame: false settles with the exact frame.
@@ -8741,7 +8991,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const now = performance.now();
       if (!force && (now - lastHistogramUpdateTime) < HISTOGRAM_UPDATE_INTERVAL_MS) return;
       const work = { width: sample.width, height: sample.height, data: new Uint16Array(sample.data) };
-      applyPreviewChain(frame.engine, work, frame.params, frame.mode, sample.stops);
+      applyPreviewChain(frame.engine, work, frame.params, frame.mode, sample.stops, frame.drc);
       const converted = toImageData8(work);
       histogramAdjustedBuffer = ensureImageDataBuffer(histogramAdjustedBuffer, converted.width, converted.height);
       applyAdjustmentsToBuffer(converted, state, histogramAdjustedBuffer, 'preview');
@@ -8958,6 +9208,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         gpuPreview.selfTestCases = null;
         gpuPreview.selfTest = result;
         if (!result.ok) return failGpuPreview(`self-test ${JSON.stringify(result)}`);
+        // Dynamic range compression's stage on its own: where it does not draw
+        // as the CPU chain does, compressed photos stay on the preview worker.
+        try {
+          gpuPreview.drcSelfTest = renderer.selfTest(buildDrcSelfTestCases());
+        } catch (error) {
+          gpuPreview.drcSelfTest = { ok: false, error: String(error?.message || error) };
+        }
         gpuPreview.status = 'ready';
       }
       // Inputs only for a frame the GPU may draw: an excluded mode (crop,
@@ -10442,10 +10699,16 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           });
           overlay.updateProgress(hasPreviewSource ? 78 : 85, lang.loadingProcessing);
           applyProcessedImageToState(processed, { previewOnly: hasPreviewSource });
+          // Once per photo and session, when the page is idle: the hint's
+          // estimate (dynamicRangeHint.js), never in the way of opening it.
+          if (automatic) {
+            // Conveniences: nothing about them may stop a photo from opening.
+            try { scheduleDrcHintEstimate(); scheduleDrcWarm(); } catch { /* no hint for this photo */ }
+          }
           if (automatic) {
             maybeAnalyzeExpiredRescue(processed);
             if (cropDetection?.token.hit && state.expiredEnabled && state.expiredAnalysis) {
-              (cropDetection.token.hit.expiredAnalyses ||= []).push({ filmType: state.filmType, positiveMode: state.positiveMode,
+              (cropDetection.token.hit.expiredAnalyses ||= []).push({ filmType: state.filmType, positiveMode: state.positiveMode, positiveMonochrome: isMonochromePositive(state),
                 inputs: cropMeasurementInputs(state),
                 analysis: structuredClone(state.expiredAnalysis) });
             }
@@ -12900,8 +13163,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     function frameReservationBytes(size) {
       return decodePeakBytes(size) + size.pixels * DECODED_BYTES_PER_PIXEL;
     }
-    function laneReservationBytes({ pixels }) {
-      return pixels * LANE_BYTES_PER_PIXEL;
+    // A recipe that compresses the dynamic range adds its weight plane.
+    function laneReservationBytes({ pixels, compressing = false }) {
+      return pixels * (LANE_BYTES_PER_PIXEL + (compressing ? DRC_BYTES_PER_PIXEL : 0));
     }
     // A frame of #252's roll pass, which decodes into its lane's roll-frame
     // worker: that plan's footprint instead of the export lane's constant,
@@ -14446,9 +14710,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // frame without settings is never typed from the camera JPEG (#231): it
     // inverts by default. B&W frames show luminance.
     function provisionalToneFor(item) {
-      const filmType = sanitizeFilmTypeOverride(item?.filmTypeOverride)?.filmType
-        || item?.settings?.filmType || (!state.importFilmTypeAuto ? state.filmType : null);
-      return { invert: filmType !== 'positive', monochrome: filmType === 'bw' };
+      const source = sanitizeFilmTypeOverride(item?.filmTypeOverride)
+        || item?.settings || (!state.importFilmTypeAuto ? state : null);
+      const filmType = source?.filmType || null;
+      return { invert: filmType !== 'positive', monochrome: isMonochromeFilm(source) };
     }
 
     // Slice 1: show what the app already holds for a cold target, in the same
@@ -15354,7 +15619,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         const defaults = mergeStudioColors(createDefaultSettings(image, item, start.inputs), item?.studioColors || {});
         const safe = sanitizeSettings(defaults, { fallbackSettings: { ...snapshot, filmBase: { ...DEFAULT_FILM_BASE } } });
         snapshot = { ...snapshot };
-        for (const key of ['filmType', 'positiveMode', 'filmTypeSource', 'filmTypeConfidence', 'filmTypeReason']) snapshot[key] = safe[key];
+        for (const key of ['filmType', 'positiveMode', 'positiveMonochrome', 'filmTypeSource', 'filmTypeConfidence', 'filmTypeReason']) snapshot[key] = safe[key];
         snapshot.filmBase = { ...safe.filmBase };
       }
       let settings = snapshot;
@@ -15591,7 +15856,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // decode (R1-017, R1-074), so the pass measures them as edited.
     function settledMeasurementSettings(settled, edits) {
       if (!settled || !state.expiredEnabled || state.expiredAnalysis) return null;
-      const own = new Set(['cropRegion', 'rotationAngle', 'mirrored', 'autoFrameMeta', 'filmType', 'positiveMode', 'filmTypeSource', 'filmTypeConfidence', 'filmTypeReason',
+      const own = new Set(['cropRegion', 'rotationAngle', 'mirrored', 'autoFrameMeta', 'filmType', 'positiveMode', 'positiveMonochrome', 'filmTypeSource', 'filmTypeConfidence', 'filmTypeReason',
         'filmBase', 'semanticMap', 'rollFrame']);
       const keys = Object.keys(edits || {}).filter(key => !own.has(key) && !key.startsWith('expired') && Object.hasOwn(settled, key));
       if (!keys.length || filmInterpretationChanged(state, settled)) return null;
@@ -16526,9 +16791,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // ===========================================
     // Film Type & Preset Selection
     // ===========================================
+    // `type` is a recipe's film type; the open photo's names its B&W positive.
     function setFilmTypeButtons(type) {
+      const choice = type === state.filmType ? filmTypeChoiceOf(state) : type;
       document.querySelectorAll('.film-type-btn').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.type === type);
+        btn.classList.toggle('active', btn.dataset.type === choice);
       });
     }
 
@@ -16541,7 +16808,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     document.querySelectorAll('.film-type-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         pushUndo('filmType');
-        Object.assign(state, withoutFilmTypeAnalysis(state, { ...state, filmType: btn.dataset.type,
+        Object.assign(state, withoutFilmTypeAnalysis(state, { ...state, ...filmTypeFieldsOfChoice(btn.dataset.type),
           filmTypeSource: 'manual', filmTypeConfidence: null, filmTypeReason: null }));
         updateWBSliders();
         setFilmTypeButtons(state.filmType);
@@ -16575,7 +16842,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const blocked = () => state.currentStep < 3 || !state.originalImageData || document.body.dataset.studioBusy
         || state.cropping || isDesktopBatchExportLocked() || !state.fileQueue.length;
       if (blocked()) return;
-      const choice = { filmType: state.filmType, positiveMode: state.positiveMode };
+      const choice = sanitizeFilmTypeOverride(state);
       // This photo's settings are persisted and restored below: a pending
       // crop-area hit first, or the restore would end it unapplied (R1-073).
       if (hasPendingCropDetection()) {
@@ -16679,7 +16946,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // The value the input handler last asked for. A commit (`change`, or
       // value-box Enter/blur) repeats it; asking again would queue a duplicate
       // conversion of the frame already shown.
-      const binding = { id, stateKey, slider, valueInput, normalize, format, lastInputValue: null };
+      const binding = { id, stateKey, slider, valueInput, normalize, format, lastInputValue: null, onSync: typeof options.onSync === 'function' ? options.onSync : null };
       const handleInput = (value) => {
         if (onInput) onInput(value);
         else schedulePreviewUpdate();
@@ -16759,6 +17026,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // State set from outside the slider was not asked for by its input
       // handler, so the next commit of this value must not be skipped.
       binding.lastInputValue = null;
+      if (binding.onSync) binding.onSync(value);
     }
 
     function syncAllSlidersFromState() {
@@ -17204,6 +17472,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         appliedMode: 'crop',
         lowConfidenceApplied: (result.confidenceLevel || inferConfidenceLevel(result.confidence || 0)) === 'low'
       };
+      delete state.autoFrame.lastDiagnostics.filmEdges;
       updateAutoFrameDiagnosticsUI();
       // The border-mode suggestion reads the new planes.
       await afterGeometry(ready, () => setStep2Mode(suggestStep2Mode()));
@@ -19907,7 +20176,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         // of such an entry applies it (restoreSnapshot). It holds no pixels,
         // so history keeps no image alive through it.
         token: { hit: null },
-        whiteBalance: Object.fromEntries(['wbR', 'wbG', 'wbB', 'wbAutoConfidence', 'filmType', 'positiveMode', 'expiredEnabled',
+        whiteBalance: Object.fromEntries(['wbR', 'wbG', 'wbB', 'wbAutoConfidence', 'filmType', 'positiveMode', 'positiveMonochrome', 'expiredEnabled',
           'grayPointSampled', 'wbUserOverride', 'wbSemanticApplied'].map(key => [key, state[key]])),
         // Whether the state, or a history entry's settings, has this frame.
         isFrame: s => effectiveGeometryAngle(s.rotationAngle) === effectiveGeometryAngle(geometry.rotationAngle)
@@ -20026,6 +20295,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // window's crop on the full base with it (#255).
     function appliedCropDiagnostics(meta, { selectedArea, base, previous, analysisOnly = false }) {
       const nextMeta = structuredClone(meta || {});
+      // The frame is the user's from here, whatever the import kept.
+      delete nextMeta.filmEdges;
       // 不確かな再検出では前回の解析範囲・WB を維持する。
       nextMeta.analysisArea ||= imageAreaFromWorkingRect(previous.cropRegion || { left: 0, top: 0, width: previous.frame.width, height: previous.frame.height }, previous, base);
       let detect = false;
@@ -20038,6 +20309,15 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         // The miss outcome until the detection says otherwise.
         nextMeta.analysisNeedsReview = true;
         detect = true;
+        // A crop that reaches outside the stored image area (or with none
+        // stored) frames something that area is not the picture of: another
+        // frame of the strip, or a frame whose borders the crop just cut
+        // away. The analysis then reads the crop, not what lay around it.
+        // A crop inside the picture keeps the picture.
+        if (!cropWithinArea(nextMeta.imageArea, selectedArea)) {
+          nextMeta.imageArea = null;
+          nextMeta.analysisArea = selectedArea;
+        }
       }
       nextMeta.importAuto = true;
       return { meta: nextMeta, detect };
@@ -20197,6 +20477,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       state.corePaperToningStrength = 100;
       state.look = null;
       resetExpiredStrengthsInState();
+      Object.assign(state, { drcAmount: 0, drcDetail: 50, drcShadows: 50, drcHighlights: 50, drcLocalContrast: 50, drcSaturation: 75 });
       state.coreSaturation = 100;
       state.coreGlow = 0;
       state.coreFade = 0;
@@ -20690,13 +20971,286 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     }
 
     // `job`: a batch job's options (captureExportJobOptions), whose sprocket
-    // switch and edge markings win over the live controls.
-    async function applySprocketFrameForExport(imageData, exportInfo, settings = state, position = state.currentFileIndex, job = null) {
+    // switch and edge markings win over the live controls. `item`: the photo
+    // exported (the open one by default), whose neighbours a border with the
+    // neighbouring frames shows; `neighbours`, when its caller rendered them.
+    async function applySprocketFrameForExport(imageData, exportInfo, settings = state, position = state.currentFileIndex, job = null, { item = null, neighbours = null } = {}) {
       if (!(job?.sprocket ?? state.exportSprocketHolesEnabled)) return imageData;
       const options = getSprocketFrameComposeOptions(settings, position, job?.sprocketEdge);
       await ensureSprocketFrameFonts(options);
-      // A fresh frame this export owns (#250).
-      return markOwnedPlanes(composeSprocketFrame(imageData, options));
+      if (options.edgeMarkings.neighbourFrames) {
+        options.neighbourFrames = neighbours || await borderNeighbourFrames(item || getCurrentQueueItem(), BORDER_NEIGHBOUR_EXPORT_MAX);
+      }
+      // A fresh frame this export owns (#250). Composed in slices: a 60 MP
+      // border was one task of five seconds, during which nothing on the
+      // page moved.
+      return markOwnedPlanes(await composeSprocketFrameAsync(imageData, options));
+    }
+
+    // ===========================================
+    // Film border: the neighbouring frames
+    // ===========================================
+    // "Show the edges of the neighbouring frames" widens the border by the
+    // film between two frames and a sliver of the photo before and the photo
+    // after in the roll (sprocketFrame.js, NEIGHBOUR_FRAME_SLIVER_MM), each in
+    // its own recipe. A neighbour is rendered small, through the path of the
+    // Studio's next-photo preview (a half-size RAW decode where its recipe
+    // allows), and only the two ends of its long side are kept
+    // (neighbourFrameEdges): a few MB a photo, never a second full frame. The
+    // compose scales them to the film. The display uses 1200 px renders (the
+    // next-photo preview itself when it is current); an export renders
+    // BORDER_NEIGHBOUR_EXPORT_MAX px. One that cannot be made leaves film on
+    // its side, and never fails an export.
+    const BORDER_NEIGHBOUR_DISPLAY_MAX = 1200;
+    const BORDER_NEIGHBOUR_EXPORT_MAX = 4800;
+    const BORDER_NEIGHBOUR_CACHE_BYTES = 64 * 1024 * 1024;
+    // { item, maxSize, key, edges, bytes, promise }, least recently used first.
+    const borderNeighbourCache = [];
+    // What a photo's export measures on its own full-size positive and a
+    // reduced render would measure on itself instead: the expired-film
+    // analysis (which the export then keeps in the recipe) and, for a photo
+    // nobody opened, the automatic gray point. Per photo, the recipe it was
+    // measured for and the settings with the measurements: { recipe, settings }.
+    const borderNeighbourMeasured = new Map();
+
+    function exportMeasuresAgain(item) {
+      const settings = item.settings;
+      if (!settings || item.pendingFrameEdit) return true;
+      if (settings.expiredEnabled && !settings.expiredAnalysis) return true;
+      return Boolean(item.automaticSettings) && frameWantsAutoWhiteBalance(settings);
+    }
+
+    // An export's own measurements of `item`, kept for its neighbours (Export
+    // All hands over each frame's, so a photo measured already is not again).
+    function noteExportMeasurements(item, settings) {
+      if (item && settings && state.fileQueue.includes(item)) borderNeighbourMeasured.set(item, { recipe: item.settings, settings: cloneSettings(settings) });
+    }
+
+    // The recipe a neighbour is drawn with: the one its own export would use.
+    // Where the export measures something on the full-size frame, the
+    // export's own stages run once (as the export would: the expired-film
+    // analysis is kept in the recipe as the export keeps it), so the
+    // neighbour and the photo's own export never differ by a measurement,
+    // and the photo's export afterwards is the one it would have been.
+    async function borderNeighbourRecipe(item, { convert = null, covered = false, priority = 'user', isCurrent = null, dustRemoval = null } = {}) {
+      const index = state.fileQueue.indexOf(item);
+      if (!exportMeasuresAgain(item)) return { settings: getSettingsForExport(index, item), measured: false };
+      const known = borderNeighbourMeasured.get(item);
+      if (known && known.recipe === item.settings && item.settings) return { settings: cloneSettings(known.settings), measured: true };
+      const planes = [];
+      const claim = covered ? coveredMemoryClaim() : createFrameClaim(item.file, { priority, label: `border neighbour ${item.file.name}` });
+      try {
+        const { settings } = await processFileWithSettings(item.file, getSettingsForExport(index, item), {
+          stage: 'processed', silent: true, releaseEarly: true, ownedPlanes: planes, memoryClaim: claim,
+          ...(convert ? { convert } : {}), ...(dustRemoval ? { dustRemoval } : {}), ...(isCurrent ? { isCurrent } : {})
+        });
+        noteExportMeasurements(item, settings);
+        return { settings: cloneSettings(settings), measured: true };
+      } finally {
+        releaseOwnedPlanes(...planes);
+        claim.release();
+      }
+    }
+
+    function borderNeighbourCacheEvict() {
+      let bytes = borderNeighbourCache.reduce((sum, entry) => sum + entry.bytes, 0);
+      for (let i = 0; i < borderNeighbourCache.length && bytes > BORDER_NEIGHBOUR_CACHE_BYTES;) {
+        const entry = borderNeighbourCache[i];
+        if (!entry.edges) { i++; continue; }
+        borderNeighbourCache.splice(i, 1);
+        bytes -= entry.bytes;
+      }
+    }
+
+    // `item`'s edges at `maxSize`, rendered once per recipe (the photo before
+    // the next one in a batch is the photo after the one before). `convert`,
+    // `analyzers`: the caller's workers; `covered`: memory the caller already
+    // reserved (an Export All lane, before its own frame is decoded).
+    function borderNeighbourEdgesOf(item, maxSize, { convert = null, analyzers = null, covered = false, priority = 'user', isCurrent = null, dustRemoval = null, measure = true } = {}) {
+      const key = photoSettingsKey(item);
+      const at = borderNeighbourCache.findIndex(entry => entry.item === item && entry.maxSize === maxSize);
+      if (at >= 0) {
+        const [entry] = borderNeighbourCache.splice(at, 1);
+        if (entry.key === key) {
+          borderNeighbourCache.push(entry);
+          return entry.edges ? Promise.resolve(entry.edges) : entry.promise;
+        }
+      }
+      const entry = { item, maxSize, key, edges: null, bytes: 0, promise: null };
+      entry.promise = (async () => {
+        // The next-photo preview of this very recipe, when the display asks.
+        const preview = !measure ? photoPreviews.peek(item) : null;
+        if (preview?.key === key && preview.image?.data) return neighbourFrameEdges(preview.image);
+        // An export's neighbour is drawn with its export's measurements; the
+        // preview's measures on itself as the light table does, unless they
+        // are known.
+        const known = borderNeighbourMeasured.get(item);
+        const recipe = measure ? await borderNeighbourRecipe(item, { convert, covered, priority, isCurrent, dustRemoval })
+          : known && known.recipe === item.settings && item.settings ? { settings: cloneSettings(known.settings), measured: true }
+            : { settings: getSettingsForExport(state.fileQueue.indexOf(item), item), measured: false };
+        // The recipe as it stands now (the measurement may have added to it).
+        entry.key = photoSettingsKey(item);
+        const planes = [];
+        const claim = covered ? coveredMemoryClaim() : createFrameClaim(item.file, { priority, label: `border neighbour ${item.file.name}` });
+        try {
+          const image = await processFileWithSettings(item.file, recipe.settings, {
+            previewMaxDimension: maxSize, halfSizeDecode: true, updateItemSettings: false, silent: true,
+            ownedPlanes: planes, memoryClaim: claim, measuredWhiteBalance: recipe.measured,
+            ...(convert ? { convert } : {}), ...(analyzers ? { analyzers } : {}), ...(isCurrent ? { isCurrent } : {})
+          });
+          return neighbourFrameEdges(image);
+        } finally {
+          releaseOwnedPlanes(...planes);
+          claim.release();
+        }
+      })().then((edges) => {
+        entry.edges = edges;
+        entry.bytes = edges.parts.reduce((sum, part) => sum + part.imageData.data.byteLength, 0);
+        borderNeighbourCacheEvict();
+        return edges;
+      }, (error) => {
+        const index = borderNeighbourCache.indexOf(entry);
+        if (index >= 0) borderNeighbourCache.splice(index, 1);
+        throw error;
+      });
+      borderNeighbourCache.push(entry);
+      return entry.promise;
+    }
+
+    // The photos either side of `item` in the order the Studio shows the
+    // roll (`[previous, next]`, null at an end), earlier first whichever way
+    // it is sorted. On the film the lower number comes first: where the
+    // photos' own frame numbers are known (typed, or read from the film
+    // edge) and run the other way, as on a roll scanned from its end, the
+    // two change sides.
+    function rollNeighboursOf(item) {
+      const index = item ? state.fileQueue.indexOf(item) : -1;
+      if (index < 0) return [null, null];
+      const order = getFileListOrder();
+      const at = order.indexOf(index);
+      if (at < 0) return [null, null];
+      const descending = normalizeFileListSort(state.fileListSort).endsWith('-desc');
+      const before = state.fileQueue[order[descending ? at + 1 : at - 1]] || null;
+      const after = state.fileQueue[order[descending ? at - 1 : at + 1]] || null;
+      const own = knownFrameNumberOf(item);
+      const [a, b] = [before, after].map(side => (side ? knownFrameNumberOf(side) : null));
+      const reversed = a !== null && b !== null ? a > b
+        : own !== null && (a !== null ? a > own : b !== null && b < own);
+      return reversed ? [after, before] : [before, after];
+    }
+
+    // The frame number a photo carries: typed in its frame data, else the
+    // one its film edge shows; null when neither says.
+    function knownFrameNumberOf(item) {
+      const settings = item === getCurrentQueueItem() ? state : item.settings;
+      if (!settings) return null;
+      const typed = parseInt(sanitizeFrameMetadata(settings.frameMetadata || {}).frameNumber, 10);
+      if (Number.isFinite(typed)) return typed;
+      const read = autoEdgeResolution(settings)?.frameNumber;
+      return Number.isInteger(read) ? read : null;
+    }
+
+    // The photos before and after `item` in the roll as the compose's
+    // neighbourFrames, null where there is none or it could not be made.
+    async function borderNeighbourFrames(item, maxSize, options = {}) {
+      const frames = { previous: null, next: null };
+      const [before, after] = rollNeighboursOf(item);
+      for (const [side, neighbour] of [['previous', before], ['next', after]]) {
+        if (!neighbour?.file) continue;
+        try {
+          frames[side] = await borderNeighbourEdgesOf(neighbour, maxSize, options);
+        } catch (error) {
+          if (error?.name !== 'AbortError') console.warn('Border neighbour could not be rendered:', neighbour.file.name, error);
+        }
+      }
+      return frames;
+    }
+
+    if (typeof window !== 'undefined') {
+      // Smoke and support: one photo's neighbour edges rendered afresh (as
+      // an export renders them), summarised, and what the cache holds.
+      window.__ncBorderNeighbours = {
+        render: async (name, maxSize = BORDER_NEIGHBOUR_EXPORT_MAX) => {
+          const item = state.fileQueue.find(entry => entry.file.name === name);
+          if (!item) return null;
+          for (let i = borderNeighbourCache.length - 1; i >= 0; i--) if (borderNeighbourCache[i].item === item && borderNeighbourCache[i].maxSize === maxSize) borderNeighbourCache.splice(i, 1);
+          // `measuredFirst`: its export would have measured something itself;
+          // `matchesExport`: afterwards the neighbour holds what its export uses.
+          const recipe = { settings: Boolean(item.settings), settled: tileRecipeSettled(item.settings), automatic: Boolean(item.automaticSettings), measuredFirst: exportMeasuresAgain(item) };
+          const edges = await borderNeighbourEdgesOf(item, maxSize);
+          const known = borderNeighbourMeasured.get(item);
+          recipe.matchesExport = !exportMeasuresAgain(item) || Boolean(known && item.settings && known.recipe === item.settings);
+          const summary = (data) => {
+            let h = 2166136261, sum = 0;
+            for (let i = 0; i < data.length; i++) { h = Math.imul(h ^ data[i], 16777619); if ((i & 3) !== 3) sum += data[i]; }
+            return { hash: (h >>> 0).toString(16), mean: Math.round(sum / (data.length * 0.75) * 100) / 100 };
+          };
+          return { ...recipe, width: edges.width, height: edges.height, parts: edges.parts.map(part => ({ left: part.left, top: part.top, width: part.imageData.width, height: part.imageData.height, ...summary(part.imageData.data) })) };
+        },
+        cached: () => borderNeighbourCache.map(entry => ({ name: entry.item.file.name, maxSize: entry.maxSize, ready: Boolean(entry.edges) })),
+        clear: () => { borderNeighbourCache.length = 0; }
+      };
+    }
+
+    // The open photo's neighbours for the border preview: what is rendered
+    // so far (a side still loading is film), and a background render of the
+    // rest, after which the preview is drawn again. Its JSON names what it
+    // holds, for the border caches' keys.
+    function displayBorderNeighbourFrames() {
+      const display = borderNeighbourDisplay;
+      const item = getCurrentQueueItem();
+      const index = item ? state.fileQueue.indexOf(item) : -1;
+      const order = getFileListOrder(), at = order.indexOf(index);
+      // What decides the neighbours, compared before anything is computed.
+      const near = at < 0 ? [] : [order[at - 1], order[at + 1]].map(i => state.fileQueue[i] || null);
+      const recipes = [item?.settings || null, state.filmEdge, ...near.map(side => side?.settings || null)];
+      if (display.frames && display.item === item && near.length === display.sides.length
+        && near.every((side, i) => side === display.sides[i]) && recipes.every((recipe, i) => recipe === display.recipes[i])) return display.frames;
+      const generation = ++display.generation;
+      Object.assign(display, { item, sides: near, recipes });
+      const sides = rollNeighboursOf(item);
+      const show = (previous, next, loaded) => {
+        const name = `${generation}:${loaded}`;
+        display.frames = { previous, next, toJSON: () => name };
+      };
+      // A neighbour already drawn with the same recipe stays while the rest
+      // is worked out (an edit of the open photo starts a new round).
+      const drawn = (side) => {
+        const known = side && display.drawn.get(side);
+        return known && known.settings === side.settings ? known.edges : null;
+      };
+      let previous = drawn(sides[0]), next = drawn(sides[1]), loaded = 0;
+      display.drawn = new Map([[sides[0], { settings: sides[0]?.settings, edges: previous }], [sides[1], { settings: sides[1]?.settings, edges: next }]]);
+      show(previous, next, 0);
+      if (!sides[0] && !sides[1]) return display.frames;
+      const current = () => display.generation === generation && Boolean(state.sprocketEdge.neighbourFrames);
+      // A load the switch stopped starts again when it is next asked for.
+      const stopped = () => {
+        if (display.generation === generation) display.frames = null;
+      };
+      // After this call returns: the caches it reads are set up by then.
+      void Promise.resolve().then(async () => {
+        for (const [i, side] of sides.entries()) {
+          if (!current()) return stopped();
+          if (!side?.file || drawn(side)) continue;
+          try {
+            const edges = await borderNeighbourEdgesOf(side, BORDER_NEIGHBOUR_DISPLAY_MAX, {
+              convert: request => backgroundConvert(request), analyzers: backgroundAnalyzers(), priority: 'background', isCurrent: current, measure: false
+            });
+            if (i === 0) previous = edges; else next = edges;
+            display.drawn.set(side, { settings: side.settings, edges });
+          } catch (error) {
+            if (!current()) return stopped();
+            if (error?.name !== 'AbortError') console.warn('Border neighbour preview failed:', side.file.name, error);
+            continue;
+          }
+          if (!current()) return stopped();
+          show(previous, next, ++loaded);
+          sprocketPreviewFrameCache.key = null;
+          if (state.sprocketPreviewEnabled) refreshSprocketPreviewAfterSettingsChange();
+        }
+      });
+      return display.frames;
     }
 
     // Repairs settle once on idle, after the exact render (#237). An export
@@ -20929,9 +21483,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           if (blob) return blob;
         }
       }
+      // A border with the neighbouring frames: them first, before this
+      // export's own planes exist.
+      const neighbours = state.exportSprocketHolesEnabled && state.sprocketEdge.neighbourFrames
+        ? { neighbours: await borderNeighbourFrames(getCurrentQueueItem(), BORDER_NEIGHBOUR_EXPORT_MAX) } : {};
       const imageData = await renderCurrentImageDataForExport(exportInfo, { bridge, planeOnly, prepared: fused, onModelLoad });
       ownedPlanes.push(imageData);
-      const outputImageData = await applySprocketFrameForExport(imageData, exportInfo);
+      const outputImageData = await applySprocketFrameForExport(imageData, exportInfo, state, state.currentFileIndex, null, neighbours);
       if (outputImageData !== imageData) ownedPlanes.push(outputImageData);
       onEncoding?.();
       return imageDataToBlob(outputImageData, exportInfo.format, state.jpegQuality, exportInfo.bitDepth, onProgress, metadata, { bridge, png16Pool, signal, transferPlane: transferPlanes });
@@ -21347,7 +21905,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (!item) return;
       // Live edits invalidate this photo's backing recipe too, before a
       // background consumer or a deferred full-source overlay can reuse it.
-      const choice = { filmType: state.filmType, positiveMode: state.positiveMode,
+      const choice = { ...sanitizeFilmTypeOverride(state),
         filmTypeSource: state.filmTypeSource, filmTypeConfidence: state.filmTypeConfidence, filmTypeReason: state.filmTypeReason };
       if (item.settings && filmInterpretationChanged(item.settings, state)) {
         const next = applyInterpretationPatch(item.settings, choice);
@@ -21414,13 +21972,14 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // geometry, interpretation and measurement inputs still describe it.
     // WB and rescue tone strengths are explicit edits applied afterwards.
     function copiedFrameAnalysisMatches(previous, next) {
-      const keys = ['filmType', 'positiveMode', 'cropRegion', 'rotationAngle', 'mirrored',
+      const keys = ['filmType', 'positiveMode', 'positiveMonochrome', 'cropRegion', 'rotationAngle', 'mirrored',
         'filmBase', 'lensCorrection', 'flatFieldId', 'localExposure', 'repairStrokes', 'rollFrame',
         'coreFilmPreset', 'coreColorModel', 'coreEnhancedProfile', 'coreProfileStrength', 'corePreSaturation',
         'coreBorderBuffer', 'coreBrightness', 'coreExposure', 'coreContrast', 'coreHighlights',
         'coreShadows', 'coreWhites', 'coreBlacks', 'coreWbMode', 'coreTemperature', 'coreTint', 'coreCyan',
         'corePaper', 'corePaperToning', 'corePaperToningStrength', 'coreSaturation', 'coreGlow', 'coreFade',
-        'coreCurvePrecision', 'expiredUnevenFog', 'semanticMap'];
+        'coreCurvePrecision', 'expiredUnevenFog', 'semanticMap',
+        'drcAmount', 'drcDetail', 'drcShadows', 'drcHighlights', 'drcLocalContrast', 'drcSaturation'];
       return keys.every(key => JSON.stringify(previous[key]) === JSON.stringify(next[key]))
         && JSON.stringify(previous.autoFrameMeta?.imageArea || null) === JSON.stringify(next.autoFrameMeta?.imageArea || null);
     }
@@ -21443,7 +22002,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       items.forEach(item => {
         const previous = cloneSettings(item.settings);
         const recipient = previous ? applyInterpretationPatch(previous, {
-          filmType: copied.filmType, positiveMode: copied.positiveMode
+          filmType: copied.filmType, positiveMode: copied.positiveMode, positiveMonochrome: isMonochromePositive(copied)
         }) : null;
         const next = cloneSettings(copied);
         next.repairStrokes = structuredClone(item.settings?.repairStrokes || []);
@@ -22044,13 +22603,14 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         automatic: !choice && state.importFilmTypeAuto,
         filmType: choice?.filmType || state.filmType,
         positiveMode: choice?.positiveMode || state.positiveMode,
+        positiveMonochrome: choice ? isMonochromePositive(choice) : isMonochromePositive(state),
         borderBuffer: defaultFilmBaseBuffer()
       };
     }
 
     function createDefaultSettings(imageData, item = null, inputs = defaultSettingsInputs(item)) {
       const trace = createPerfTrace('createDefaultSettings', { pixels: getImageDataPixelCount(imageData) });
-      const importSettings = detectedImportSettings(imageData, { automatic: inputs.automatic, filmType: inputs.filmType, positiveMode: inputs.positiveMode, detect: cachedDetectFilmType });
+      const importSettings = detectedImportSettings(imageData, { automatic: inputs.automatic, filmType: inputs.filmType, positiveMode: inputs.positiveMode, positiveMonochrome: inputs.positiveMonochrome, detect: cachedDetectFilmType });
       const borderBuffer = inputs.borderBuffer;
       const borderBufferBorderValue = sanitizeNumeric(state.coreBorderBufferBorderValue, 10, 0, 30);
       const filmBase = autoDetectFilmBase(imageData, borderBuffer);
@@ -22109,6 +22669,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         expiredAnalysis: null,
         expiredBrightnessUserOverride: false,
         expiredContrastUserOverride: false,
+        // Off for a new photo; the hint may offer it once the photo is converted.
+        drcAmount: 0, drcDetail: 50, drcShadows: 50, drcHighlights: 50, drcLocalContrast: 50, drcSaturation: 75,
+        drcHintDismissed: false,
         frameMetadata: sanitizeFrameMetadata({}),
         flatFieldId: state.flatFieldId || null,
         coreSaturation: 100,
@@ -22554,7 +23117,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           isCurrent,
           dustRemoval: fileDustRemoval,
           dustWorker: options.dustWorker,
-          automaticWhiteBalance: !savedSettings || Boolean(pendingFrame) || Boolean(state.fileQueue.find(item => item.file === file)?.automaticSettings),
+          // A border neighbour brings the gains its export measured (`measuredWhiteBalance`).
+          automaticWhiteBalance: !options.measuredWhiteBalance
+            && (!savedSettings || Boolean(pendingFrame) || Boolean(state.fileQueue.find(item => item.file === file)?.automaticSettings)),
           viewedWhiteBalance: Boolean(pendingFrame),
           own,
           trace
@@ -23076,6 +23641,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const metadata = exportMetadataFor(settings, position);
       const ownedPlanes = [];
       try {
+        // A border with the neighbouring frames renders them first, small,
+        // inside this lane's reservation and before this frame's planes exist.
+        const neighbours = sprocket && (options?.sprocketEdge || state.sprocketEdge).neighbourFrames
+          ? { item: job.item, neighbours: await borderNeighbourFrames(job.item, BORDER_NEIGHBOUR_EXPORT_MAX, { convert: workers.convert, covered: true, dustRemoval }) }
+          : {};
         // Formats whose Step 3 and encode can run from resident bands (#256):
         // every one but a JPEG with its gain map, which reads the unadjusted
         // plane.
@@ -23097,9 +23667,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           ...stages
         }));
         const adjustmentSettings = buildAdjustmentSettings(used);
+        // This frame's own measurements, for the photos beside it.
+        if (neighbours.neighbours) noteExportMeasurements(job.item, used);
         const wants16 = exportInfo.bitDepth === 16;
         if (processed.__bands) {
-          return await encodeResidentFrame(processed, adjustmentSettings, { exportInfo, workers, metadata, sprocket, settings, position, ownedPlanes, options, jpegQuality });
+          return await encodeResidentFrame(processed, adjustmentSettings, { exportInfo, workers, metadata, sprocket, settings, position, ownedPlanes, options, jpegQuality, neighbours });
         }
 
         // 16-bit TIFF/PNG without the sprocket frame: adjust and encode in one
@@ -23143,7 +23715,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           if (adjusted.__image16 === processed.__image16) adjusted.__image16 = null;
           adjusted.__gainMapSource = { processed, adjustmentSettings, transferPlane: transferPlanes };
         }
-        const outputImageData = await applySprocketFrameForExport(adjusted, exportInfo, settings, position, options);
+        const outputImageData = await applySprocketFrameForExport(adjusted, exportInfo, settings, position, options, neighbours);
         if (outputImageData !== adjusted) ownedPlanes.push(outputImageData);
         return await imageDataToBlob(
           outputImageData,
@@ -23213,7 +23785,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // opened, ensureBase) is out. A decoded frame waiting for its lane is
     // counted by the ledger (heldJobFrames) until a lane takes it or the
     // batch drops it.
-    function batchDecodeAhead(mode, { pixelsPerFile, convertsInBands = () => false, ownReservedBytes = () => 0, reservationCredit = () => 0 }) {
+    function batchDecodeAhead(mode, { pixelsPerFile, compressing = false, convertsInBands = () => false, ownReservedBytes = () => 0, reservationCredit = () => 0 }) {
       if (mode === 'serial') return null;
       const decodesOffThread = (file) => isRawLikeFileName(String(file?.name || '').toLowerCase()) || isPngFile(file);
       const subStages = mode === 'substages';
@@ -23243,6 +23815,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
             decodingPixels,
             processingPixels: Array.from({ length: processing }, () => pixelsPerFile),
             processingInBands: convertsInBands(),
+            compressing,
             unwrittenBytes,
             residentBytes: hiddenResidentBytes(),
             reservedBytes: Math.max(0, memoryBudget.reserved - ownReservedBytes()),
@@ -23345,7 +23918,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // planes, sprocket frame and encoder as the other path, so the same bytes.
     // The bands are released whatever happens; if a band worker died, the
     // frame is rendered again (INPUT_LOST).
-    async function encodeResidentFrame(frame, adjustmentSettings, { exportInfo, workers, metadata, sprocket, settings, position, ownedPlanes, options = null, jpegQuality = state.jpegQuality }) {
+    async function encodeResidentFrame(frame, adjustmentSettings, { exportInfo, workers, metadata, sprocket, settings, position, ownedPlanes, options = null, jpegQuality = state.jpegQuality, neighbours = {} }) {
       const { width, height } = frame;
       const bands = frame.__bands;
       batchPipelineDiagnostics.residentFrames += 1;
@@ -23361,7 +23934,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           adjusted = new ImageData(markOwnedPlanes(data8), width, height);
         }
         ownedPlanes.push(adjusted);
-        const output = await applySprocketFrameForExport(adjusted, exportInfo, settings, position, options);
+        const output = await applySprocketFrameForExport(adjusted, exportInfo, settings, position, options, neighbours);
         if (output !== adjusted) ownedPlanes.push(output);
         return await imageDataToBlob(output, exportInfo.format, jpegQuality, exportInfo.bitDepth, null, metadata,
           { bridge: workers.bridge, png16Pool: workers.png16Pool, transferPlane: true });
@@ -23392,7 +23965,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // Each lane reserves the lane constant over the batch's largest frame
       // (#258): the index is not claimed yet when it asks. A lane that goes
       // on before its payload's write keeps the payload's bytes only.
-      const laneBytes = laneReservationBytes({ pixels: pixelsPerFile });
+      const compressing = jobs.some(job => Number(job.settings?.drcAmount) > 0);
+      const laneBytes = laneReservationBytes({ pixels: pixelsPerFile, compressing });
       // The lanes' own reservations: decode-ahead counts the budget's other
       // holders, and these lanes' frames and payloads apart.
       const laneHandles = new Set();
@@ -23407,14 +23981,14 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const mode = batchPipelineMode();
       // `workers` (below) is read at each admission, once the batch runs.
       const decodeAhead = batchDecodeAhead(mode, {
-        pixelsPerFile, ownReservedBytes, convertsInBands: () => Boolean(workers.bandPool?.available),
+        pixelsPerFile, ownReservedBytes, compressing, convertsInBands: () => Boolean(workers.bandPool?.available),
         // Only slack in full processing-lane reservations can be credited;
         // early payload reservations still count in full. Use live handles
         // at dispatch, since lanes can change during the idle/read waits.
         reservationCredit: () => {
           let credit = 0;
           const processingBytes = planDecodeAhead({ candidatePixels: 0, processingPixels: [pixelsPerFile],
-            processingInBands: Boolean(workers.bandPool?.available) }).bytes - estimateRawDecodeBytes(0, 1);
+            processingInBands: Boolean(workers.bandPool?.available), compressing }).bytes - estimateRawDecodeBytes(0, 1);
           for (const handle of laneHandles) {
             if (!handle.released && handle.bytes === laneBytes) credit += Math.max(0, laneBytes - processingBytes);
           }
@@ -24328,6 +24902,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           confidenceLevel: meta.confidenceLevel || inferConfidenceLevel(meta.confidence || 0),
           rotateOnly: restoredMode === 'rotateOnly',
           appliedMode: restoredMode,
+          ...(meta.filmEdges && restoredMode === 'crop' ? { filmEdges: true } : {}),
           lowConfidenceApplied: Boolean(meta.lowConfidenceApplied),
           importAuto: Boolean(meta.importAuto),
           imageArea: meta.imageArea ? structuredClone(meta.imageArea) : null,
@@ -24399,6 +24974,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // Restore film settings
       state.filmType = sanitizePresetType(safe.filmType || 'color');
       state.positiveMode = safe.positiveMode;
+      state.positiveMonochrome = isMonochromePositive(safe);
       state.filmTypeSource = safe.filmTypeSource;
       state.filmTypeConfidence = safe.filmTypeConfidence;
       state.filmTypeReason = safe.filmTypeReason;
@@ -24485,6 +25061,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       updateFlatFieldUI();
       state.look = safe.look ? structuredClone(safe.look) : null;
       for (const key of EXPIRED_RESCUE_KEYS) state[key] = safe[key];
+      for (const key of ['drcAmount', 'drcDetail', 'drcShadows', 'drcHighlights', 'drcLocalContrast', 'drcSaturation']) state[key] = safe[key];
+      state.drcHintDismissed = safe.drcHintDismissed;
       state.expiredBrightnessUserOverride = safe.expiredBrightnessUserOverride;
       state.expiredContrastUserOverride = safe.expiredContrastUserOverride;
       state.expiredAnalysis = safe.expiredAnalysis ? structuredClone(safe.expiredAnalysis) : null;
@@ -26727,23 +27305,33 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (result?.stageMs) recordPerfStages('autoFrameStages', result.stageMs, { method: result.diagnostics?.method });
       const reliable = canAutoApplyImportFrame(result, autoFrame);
       const apply = reliable && autoFrame.onImport && allowCrop;
+      // With the crop off the film edges stay in the photo. Of a camera scan
+      // that shows 35 mm film in a holder, the film is what stays: its
+      // perforations and edge print, not the holder around it. The colour
+      // analysis reads the picture either way (`imageArea`).
+      const film = reliable && !autoFrame.onImport && allowCrop && result.filmCropRegion ? result.filmCropRegion : null;
       const meta = {
         confidence: result?.confidence || 0,
         confidenceLevel: result?.confidenceLevel || 'low',
         detectedFormat: result?.detectedFormat || 'unknown',
         method: result?.diagnostics?.method || 'unavailable',
-        appliedMode: apply ? 'crop' : 'none',
+        appliedMode: apply || film ? 'crop' : 'none',
+        ...(film ? { filmEdges: true } : {}),
         importAuto: true,
         frameIncomplete: Boolean(result?.diagnostics?.incomplete),
-        imageArea: reliable ? imageAreaFromDetection(result, source) : null
+        // Without a window, the bare film of a negative without an orange
+        // mask (bands above and below the picture, or beside it) still
+        // bounds the picture: the colour analysis reads what lies between.
+        imageArea: reliable ? imageAreaFromDetection(result, source) : imageAreaFromRect(cachedDetectFilmType(source).bareFilm?.picture)
       };
-      if (!apply) return { ...settings, autoFrameMeta: meta };
+      if (!apply && !film) return { ...settings, autoFrameMeta: meta };
       const angle = autoFrameEffectiveAngle(result.angle);
       // Only the rotated frame's size is needed here: the one pixel build of
       // this geometry is restoreSettings' (#244), not a second rotation.
       const rotated = rotatedDimensions(source.width, source.height, angle);
+      const detected = film || result.cropRegion;
       const cropRegion = autoFrame.rotate180Default
-        ? rotate180CropRegion(result.cropRegion, rotated.width, rotated.height) : result.cropRegion;
+        ? rotate180CropRegion(detected, rotated.width, rotated.height) : detected;
       return { ...settings, rotationAngle: angle, mirrored: false, cropRegion, autoFrameMeta: meta };
     }
 
@@ -26835,10 +27423,14 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // Clear marks on a dense rebate belong to slide film (or to a border the
       // app rendered itself); a colour-negative DX number read that way is
       // contradictory, so it is shown but not applied automatically.
-      const contradictory = record.polarity === 'light' && record.filmKind !== 'positive';
+      // On B&W film they are its edge print after reversal processing: the
+      // frame is a B&W positive (filmTypeOverride.js isMonochromePositive).
+      const reversal = filmEdgeChoice(record) === 'bwPositive';
+      const contradictory = record.polarity === 'light' && record.filmKind !== 'positive' && !reversal;
       if (applyDefaults && !contradictory && record.filmKind) {
-        record.appliedFilmType = record.filmKind !== next.filmType;
-        Object.assign(next, applyInterpretationPatch(settings, { filmType: record.filmKind,
+        const fields = filmTypeFieldsOfChoice(filmEdgeChoice(record));
+        record.appliedFilmType = filmTypeChoiceOf(fields) !== filmTypeChoiceOf(next);
+        Object.assign(next, applyInterpretationPatch(settings, { ...fields,
           filmTypeSource: 'auto', filmTypeConfidence: 'high', filmTypeReason: 'dx' }));
       }
       if (applyDefaults && result.text?.mirrorDetected && !settings.mirrored) {
@@ -26852,11 +27444,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       let toast = name
         ? getInterpolatedText('filmEdgeToastDetected', { name, dx }, `Detected ${name} (DX ${dx})`)
         : getInterpolatedText('filmEdgeToastUnknown', { dx }, `Read DX ${dx}; no matching film in the database`);
-      if (!contradictory && (record.presetId || record.filmBase)) toast += getLocalizedText('filmEdgeToastSuggest', '; its preset and rebate film base are under Film edge');
+      if (!contradictory && !reversal && (record.presetId || record.filmBase)) toast += getLocalizedText('filmEdgeToastSuggest', '; its preset and rebate film base are under Film edge');
       return { settings: next, toast };
     }
 
     function updateFilmEdgeUI() {
+      // "Auto" in the edge-style list names the film this photo was found to be.
+      syncSprocketEdgeSettingsUI();
       if (!stateReady) return;
       const group = document.getElementById('filmEdgeGroup');
       const status = document.getElementById('filmEdgeStatus');
@@ -26891,7 +27485,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         parts.push(getInterpolatedText('filmEdgeStatusVotes', { votes: String(edge.votes), total: String(edge.total) }, `${edge.votes}/${edge.total} codes agree`));
       }
       status.textContent = parts.join(' · ');
-      const canApply = Boolean(edge.presetId) || Boolean(edge.filmKind && edge.filmKind !== state.filmType);
+      const canApply = Boolean(edge.presetId) || Boolean(edge.filmKind && filmEdgeChoice(edge) !== filmTypeChoiceOf(state));
       applyBtn.style.display = canApply ? '' : 'none';
       baseBtn.style.display = edge.filmBase && requiresFilmBase() ? '' : 'none';
     }
@@ -26900,9 +27494,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const edge = state.filmEdge;
       if (!edge?.found || !state.originalImageData) return;
       pushUndo('filmEdgeApply');
-      const filmTypeChanged = edge.filmKind && edge.filmKind !== state.filmType;
+      const target = filmEdgeChoice(edge);
+      const filmTypeChanged = Boolean(target) && target !== filmTypeChoiceOf(state);
       if (filmTypeChanged) {
-        Object.assign(state, applyInterpretationPatch(state, { filmType: edge.filmKind }));
+        Object.assign(state, applyInterpretationPatch(state, filmTypeFieldsOfChoice(target)));
         setFilmTypeButtons(state.filmType);
         if (requiresFilmBase()) setStep2Mode(suggestStep2Mode());
         else updateFilmModeUI();
@@ -28010,7 +28605,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // How the source is read (film type, positive mode): a measurement of one
     // interpretation does not describe another.
     function expiredInterpretation() {
-      return `${state.filmType}|${state.positiveMode}`;
+      return `${state.filmType}|${state.positiveMode}${isMonochromePositive(state) ? '|mono' : ''}`;
     }
 
     // A retype of the converted photo through its settings (an automatic
@@ -28024,6 +28619,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const generation = loadGeneration;
       const token = coreReprocessToken;
       const owed = () => isCurrentLoad(generation) && !processNegativeInFlight && state.expiredEnabled && !state.expiredAnalysis;
+      // A frame converted with the photo's film type and positive mode
+      // (convertFromCurrentSource tags each frame; an untagged one, restored
+      // from a session, counts as current).
+      const ofThisReading = (frame) => Boolean(frame) && (frame.__interpretation === undefined
+        || frame.__interpretation === `${state.filmType}|${state.positiveMode}${state.filmType === 'positive' && state.positiveMonochrome === true ? '|mono' : ''}`);
       setTimeout(async () => {
         if (!owed()) return;
         const owned = !document.body.dataset.studioBusy;
@@ -28033,6 +28633,14 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         }
         try {
           await flushScheduledCoreReprocess();
+          // The display can show the new mode's preview while the photo's
+          // frame is still the old mode's full-resolution one (its own
+          // render was superseded): wait for a frame of this reading.
+          const deadline = Date.now() + 30000;
+          while (owed() && !ofThisReading(state.processedImageData) && Date.now() < deadline) {
+            await new Promise(resolve => setTimeout(resolve, 100));
+            await flushScheduledCoreReprocess();
+          }
         } catch (error) {
           console.warn('Expired film: the retyped frame did not settle', error);
         } finally {
@@ -28042,7 +28650,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           }
         }
         // Only a frame converted after the retype is of the new mode.
-        if (!owed() || displayedFrameToken <= token || !state.processedImageData) {
+        if (!owed() || displayedFrameToken <= token || !ofThisReading(state.processedImageData)) {
           updateExpiredRescueUI();
           return;
         }
@@ -28093,7 +28701,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         expiredMeasurementLog.push({
           frame: [processed.width, processed.height], plane: processed.__image16?.data instanceof Uint16Array ? 16 : 8,
           analysisPreview: Boolean(processed.__analysisPreview), sample: [sample.image.width, sample.image.height],
-          exposure: settings.coreExposure ?? null, interpretation: `${settings.filmType}|${settings.positiveMode}`,
+          exposure: settings.coreExposure ?? null, interpretation: `${settings.filmType}|${settings.positiveMode}${isMonochromePositive(settings) ? '|mono' : ''}`,
           region: sample.options.region ? { ...sample.options.region } : null, source: sourceImageData ? [sourceImageData.width, sourceImageData.height] : null
         });
         if (expiredMeasurementLog.length > 64) expiredMeasurementLog.shift();
@@ -28270,6 +28878,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
 
     function runExpiredAnalysis(processed = state.processedImageData, { force = false } = {}) {
       if (!processed) return false;
+      // A frame of another reading than the photo's (a retype that has not
+      // reached the full-resolution frame yet) would be measured as this one.
+      if (processed.__interpretation !== undefined
+        && processed.__interpretation !== `${state.filmType}|${state.positiveMode}${state.filmType === 'positive' && state.positiveMonochrome === true ? '|mono' : ''}`) return false;
       const sample = expiredAnalysisSample(
         processed,
         { ...state, autoFrameMeta: state.autoFrame.lastDiagnostics },
@@ -28521,6 +29133,331 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       }
     });
     syncFocusRecoveryUI();
+
+    // ── Dynamic range compression (pipeline/dynamicRange.js, app/dynamicRangeHint.js) ──
+    // Six tone settings of the conversion (Amount 0 is off), applied by the
+    // adapter on the negative before the curves. The photo's sample is made
+    // here from its full-resolution frame and sent with every conversion of
+    // the open photo, so the preview, the detail layer and the exports apply
+    // one map; a full-resolution conversion without it makes the same sample.
+    let drcCompareHeld = false;
+    // The exposure stage of conversions that run on the page (the worker's
+    // fallback) on a WebGL2 context of their own; the workers make theirs.
+    setDrcExposerFactory(() => createDrcExposer());
+    // The GPU preview's maps, solved in a worker (dynamicRangeHint.js).
+    const drcMaps = createDrcMapService({
+      createWorker: () => new Worker(new URL('../workers/drcMapWorker.js', import.meta.url), { type: 'module' }),
+      onReady: () => { if (Number(state.drcAmount) > 0) gpuPreviewScheduler.redraw(); }
+    });
+    // What the preview shader needs to draw the compression of these settings,
+    // or false while the sample or the map is being made.
+    function gpuDrcInputs(settings, mode, params, analysis) {
+      if (gpuPreview.drcSelfTest && !gpuPreview.drcSelfTest.ok) return false;
+      const sample = drcSampler.sampleFor(drcSampleFrame());
+      if (!sample) return false;
+      const prep = drcPrepFor(settings, mode, params, analysis?.data?.positiveAnalysis || null);
+      const map = drcMaps.mapFor(sample, prep, settings, { inverted: mode !== 'positive', picture: drcPictureOf(params) });
+      if (!map) return false;
+      const method = drcMethodParams(settings);
+      return { map, method, inverted: mode !== 'positive', protect: !isMonochromeFilm(settings) ? method.protect : 0 };
+    }
+    // The estimate of the open photo's last automatic conversion: { frame, estimate }.
+    let drcLastEstimate = null;
+    // The pause after a photo's automatic conversion before its hint is measured.
+    const DRC_HINT_DELAY_MS = 1200;
+    // Photos the hint was offered for in this session (it is not offered twice).
+    const drcHintOffered = new WeakSet();
+    const drcSampler = createDrcSampler({
+      onReady: (frame) => {
+        if (frame !== drcSampleFrame()) return;
+        if (drcEnabled(state) && state.currentStep >= 3) scheduleCoreReprocess({ full: false, commit: true });
+        else warmDrcPreview();
+      }
+    });
+
+    function drcSampleFrame() {
+      return state.conversionSourceImageData || null;
+    }
+
+    // The open photo's router settings with its compression sample.
+    function withDrcSample(router) {
+      if (!drcEnabled(router)) return router;
+      const sample = drcSampler.sampleFor(drcSampleFrame());
+      return sample ? { ...router, drcSample: sample } : router;
+    }
+
+    // The group's state from the settings: the five fine controls are greyed
+    // while Amount is 0. Runs whenever a slider of the group is synced from
+    // state (a restored photo, Undo, a reset).
+    function syncDynamicRangeGroup() {
+      const on = drcEnabled(state);
+      const fine = document.getElementById('drcFineControls');
+      if (fine) fine.disabled = !on;
+      document.getElementById('drcGroup')?.setAttribute('data-drc-off', on ? 'false' : 'true');
+      document.querySelectorAll('[data-drc-reset]').forEach((button) => {
+        const key = button.dataset.drcReset;
+        button.disabled = Number(state[key]) === DRC_DEFAULTS[key];
+      });
+      const compare = document.getElementById('drcCompareBtn');
+      if (compare) compare.disabled = !on;
+    }
+
+    function noteDrcUsed() {
+      if (drcEnabled(state) && !state.drcHintDismissed) state.drcHintDismissed = true;
+    }
+
+    function syncDynamicRangeUI() {
+      for (const key of DRC_KEYS) syncSliderFromState(key);
+      syncDynamicRangeGroup();
+    }
+
+    function drcSettingChanged({ commit = false, sliders = false } = {}) {
+      if (sliders) syncDynamicRangeUI();
+      else syncDynamicRangeGroup();
+      if (!usesSilverCoreConversion(state) || !conversionSourceSize() || state.currentStep < 3) return;
+      scheduleCoreReprocess({ full: false, commit });
+    }
+
+    for (const key of DRC_KEYS) {
+      setupSlider(key, key, {
+        onSync: () => syncDynamicRangeGroup(),
+        onInput: () => drcSettingChanged(),
+        onCommit: () => {
+          noteDrcUsed();
+          drcSettingChanged({ commit: true });
+        }
+      });
+    }
+    document.querySelectorAll('[data-drc-reset]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const key = button.dataset.drcReset;
+        if (!DRC_KEYS.includes(key) || Number(state[key]) === DRC_DEFAULTS[key]) return;
+        pushUndo(key);
+        state[key] = DRC_DEFAULTS[key];
+        markCurrentFileDirty();
+        drcSettingChanged({ commit: true, sliders: true });
+      });
+    });
+
+    // An estimate of the open photo at Amount 0, measured with its curves.
+    async function measureDrcEstimate({ fresh = false, detail = false } = {}) {
+      const frame = drcSampleFrame();
+      if (!fresh && drcLastEstimate && drcLastEstimate.frame === frame) return drcLastEstimate.estimate;
+      if (!usesSilverCoreConversion(state) || (!frame && !state.conversionPreviewImageData)) return null;
+      const settings = { ...captureSnapshot('conversion').settings, ...DRC_DEFAULTS };
+      const converted = await convertFromCurrentSource(settings, {
+        preview: Boolean(state.conversionPreviewImageData), includeAnalysisPreview: false, drcEstimate: detail ? 'candidates' : true
+      });
+      const estimate = converted?.__drcEstimate || null;
+      if (converted) releaseOwnedPlanes(converted, converted.__wbSample, converted.__analysisPreview);
+      if (estimate && frame === drcSampleFrame()) drcLastEstimate = { frame, estimate };
+      return estimate;
+    }
+
+    // Auto (the panel's button and the hint's Apply): the six controls from
+    // the photo's measured range.
+    async function applyDrcAuto(file = state.loadedFile) {
+      const estimate = await measureDrcEstimate();
+      if (file !== state.loadedFile) return;
+      const values = drcAutoSettings(estimate);
+      if (!values) {
+        if (estimate) showToast(getLocalizedText('drcAutoNone', "This photo's brightness range already fits: Auto left dynamic range compression off"));
+        return;
+      }
+      pushUndo('drcAuto');
+      Object.assign(state, values);
+      state.drcHintDismissed = true;
+      markCurrentFileDirty();
+      drcSettingChanged({ commit: true, sliders: true });
+      showToast(getLocalizedText('drcAutoDone', "Dynamic range compression set from this photo's brightness range"));
+    }
+    document.getElementById('drcAutoBtn')?.addEventListener('click', () => void applyDrcAuto());
+
+    // The hint: offered once per photo when its estimate says the compression
+    // brings back enough; Apply sets Auto, "Not now" keeps it away for good.
+    // The hint's estimate for the open photo, measured once the page is idle
+    // after its automatic conversion (a separate conversion of the display
+    // level with its curves, about 0.2 s in the worker), so opening a photo
+    // never waits for it.
+    let drcHintTimer = 0;
+    function scheduleDrcHintEstimate() {
+      clearTimeout(drcHintTimer);
+      const file = state.loadedFile;
+      const wanted = () => file && file === state.loadedFile && !(state.drcAmount > 0) && !state.drcHintDismissed && !file.__ncDrcEstimated
+        && usesSilverCoreConversion(state);
+      if (!wanted()) return;
+      let tries = 0;
+      const later = () => {
+        drcHintTimer = setTimeout(() => {
+          if (typeof requestIdleCallback === 'function') requestIdleCallback(() => void run(), { timeout: 3000 });
+          else void run();
+        }, DRC_HINT_DELAY_MS);
+      };
+      const run = async () => {
+        if (!wanted()) return;
+        // Busy (a conversion, an export): later, a few times.
+        if (document.body.dataset.studioBusy || !state.processedImageData) { if (++tries < 20) later(); return; }
+        file.__ncDrcEstimated = true;
+        const estimate = await measureDrcEstimate().catch(() => null);
+        if (estimate && file === state.loadedFile) noteDrcEstimate(estimate);
+      };
+      later();
+    }
+
+    // The first switch-on draws at once: when the page is idle after a photo
+    // opens, its sample is made and the map at the default settings is solved
+    // (in the map worker), so the GPU preview has the photo's map to stand in
+    // while the one for the chosen Amount is solved.
+    let drcWarmTimer = 0;
+    function scheduleDrcWarm(tries = 0) {
+      clearTimeout(drcWarmTimer);
+      drcWarmTimer = setTimeout(() => {
+        const run = () => {
+          // The GPU preview's analysis comes with its first draw: later, a few times.
+          if (!warmDrcPreview() && tries < 10 && !drcEnabled(state)) scheduleDrcWarm(tries + 1);
+        };
+        if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 3000 });
+        else run();
+      }, DRC_HINT_DELAY_MS);
+    }
+    function warmDrcPreview() {
+      if (drcEnabled(state)) return true;
+      if (document.body.dataset.studioBusy || !gpuPreview.analysis || !gpuApplyUsable()) return false;
+      const settings = buildRouterSettings({ ...state, ...DRC_DEFAULTS, drcAmount: 50 });
+      const mode = resolveConversionMode(settings);
+      if (mode === 'positive' && settings.positiveEngine === 'legacy') return true;
+      const params = trySilverCoreParams(mode, settings);
+      // Starts the sample (and, once it is ready, the map: see the sampler's onReady).
+      if (params) gpuDrcInputs(settings, mode, params, gpuPreview.analysis);
+      return true;
+    }
+
+    function noteDrcEstimate(estimate) {
+      const frame = drcSampleFrame();
+      drcLastEstimate = { frame, estimate };
+      const file = state.loadedFile;
+      // Not estimated again for this photo in this session (a reopen, a
+      // stored session's hit): the hint is offered once anyway.
+      if (file) file.__ncDrcEstimated = true;
+      if (!drcHintWanted(state, estimate) || (file && drcHintOffered.has(file))) return;
+      if (file) drcHintOffered.add(file);
+      const gain = drcHintGain(estimate);
+      const message = gain === 'bright'
+        ? getLocalizedText('drcHintBright', "Detail in this photo's bright areas (sky, windows, lights) is washed out. Dynamic range compression can bring it back.")
+        : gain === 'dark'
+          ? getLocalizedText('drcHintDark', "Detail in this photo's dark areas is lost in shadow. Dynamic range compression can bring it out.")
+          : getLocalizedText('drcHintMessage', "Detail in this photo's bright and dark areas is not showing. Dynamic range compression can bring it back.");
+      const toast = showToast(message, 0, {
+        action: { id: 'drcHintApply', label: getLocalizedText('drcHintApply', 'Apply'), onClick: () => void applyDrcAuto(file) },
+        secondaryAction: {
+          id: 'drcHintDismiss',
+          label: getLocalizedText('drcHintDismiss', 'Not now'),
+          onClick: () => {
+            if (file !== state.loadedFile || state.drcHintDismissed) return;
+            state.drcHintDismissed = true;
+            markCurrentFileDirty();
+          }
+        }
+      });
+      if (toast?.element) toast.element.dataset.drcHint = 'true';
+    }
+
+    // "Hold to see before": the photo converted without the compression, with
+    // its Step 3, shown over it until released.
+    {
+      const compareBtn = document.getElementById('drcCompareBtn');
+      let reference = null; // { key, image }
+      let pending = 0;
+      const referenceKey = () => [drcSampleFrame() ? 1 : 0, coreReprocessToken, state.conversionPreviewImageData ? 1 : 0].join('|');
+      const show = (image) => {
+        if (drcCompareHeld && image && showBeforeAfterReference(image)) renderHistogram(image);
+      };
+      const holdCompare = async (held) => {
+        if (!compareBtn || drcCompareHeld === held) return;
+        drcCompareHeld = held;
+        compareBtn.classList.toggle('active', held);
+        compareBtn.setAttribute('aria-pressed', held ? 'true' : 'false');
+        if (!held) {
+          if (!state.beforeAfterActive && beforeAfterCanvas) beforeAfterCanvas.style.display = 'none';
+          if (state.processedImageData) updatePreview({ histogram: true });
+          return;
+        }
+        const key = referenceKey();
+        if (reference && reference.key === key) { show(reference.image); return; }
+        const mine = ++pending;
+        try {
+          const settings = { ...captureSnapshot('conversion').settings, drcAmount: 0 };
+          const converted = await convertFromCurrentSource(settings, { preview: Boolean(state.conversionPreviewImageData), interactive: true, includeAnalysisPreview: false });
+          if (!converted || mine !== pending) return;
+          const adjusted = await applyAdjustmentsWithSettings(converted, state);
+          if (adjusted !== converted) releaseOwnedPlanes(converted);
+          if (mine !== pending) return;
+          delete adjusted.__image16;
+          reference = { key, image: adjusted };
+          show(adjusted);
+        } catch (error) {
+          console.warn('Dynamic range comparison failed:', error);
+        }
+      };
+      compareBtn?.addEventListener('pointerdown', (event) => {
+        event.preventDefault();
+        void holdCompare(true);
+      });
+      for (const type of ['pointerup', 'pointercancel', 'pointerleave', 'blur']) compareBtn?.addEventListener(type, () => void holdCompare(false));
+      compareBtn?.addEventListener('keydown', (event) => {
+        if (event.key !== ' ' && event.key !== 'Enter') return;
+        event.preventDefault();
+        void holdCompare(true);
+      });
+      compareBtn?.addEventListener('keyup', () => void holdCompare(false));
+    }
+    syncDynamicRangeUI();
+    // For the smoke (scripts/dynamic-range-smoke.mjs) and support.
+    if (typeof window !== 'undefined') {
+      window.__ncDynamicRange = {
+        settings: () => ({ ...Object.fromEntries(DRC_KEYS.map(key => [key, state[key]])), drcHintDismissed: state.drcHintDismissed }),
+        estimate: () => (drcLastEstimate ? { benefit: drcLastEstimate.estimate.benefit, reduction: drcLastEstimate.estimate.reduction, ends: drcLastEstimate.estimate.ends,
+          suggested: drcLastEstimate.estimate.suggested ? { ...drcLastEstimate.estimate.suggested } : null } : null),
+        sampleReady: () => drcSampler.has(drcSampleFrame()),
+        // Where compressed conversions ran (the workers' WebGL2 stage or the reference).
+        paths: () => drcPathStats(),
+        // The settings the hint's estimate converts with (support, the smoke).
+        conversionSettings: () => JSON.parse(JSON.stringify({ ...captureSnapshot('conversion').settings, ...DRC_DEFAULTS })),
+        // The estimate again, with every candidate Auto weighed (support).
+        measure: () => measureDrcEstimate({ fresh: true, detail: true }),
+        // The GPU preview's own check of the compression's shader stage.
+        previewSelfTest: () => (gpuPreview.drcSelfTest ? { ok: gpuPreview.drcSelfTest.ok, maxDiff: gpuPreview.drcSelfTest.maxDiff,
+          cases: (gpuPreview.drcSelfTest.cases || []).map(c => ({ name: c.name, maxDiff: c.maxDiff, identical: c.identical })), error: gpuPreview.drcSelfTest.error } : null),
+        // The full-resolution GPU stage against the reference, in this page's context.
+        gpuParity: (options) => drcGpuParity(options),
+        compareHeld: () => drcCompareHeld,
+        // Which converted frame is on screen (cheap, for polling).
+        frameId: () => gpuObjectId(state.processedImageData),
+        // The GPU preview's last frame: its id, what drew it, and whether it drew the compression (and with which map).
+        gpuFrame: () => ({ id: gpuObjectId(gpuPreview.lastFrame), draw: gpuPreview.lastDraw || null, status: gpuPreview.status, webgl: isWebGLActive(),
+          drc: Boolean(gpuPreview.lastFrame?.drc), mapKey: gpuPreview.lastFrame?.drc?.map?.key || null }),
+        // Luminance percentiles (0..1) and a digest of the converted frame on screen.
+        frame: () => {
+          const frame = state.processedImageData;
+          if (!frame) return null;
+          const plane = frame.__image16?.data instanceof Uint16Array ? frame.__image16.data : null;
+          const data = plane || frame.data;
+          const max = plane ? 65535 : 255;
+          const n = frame.width * frame.height;
+          const values = [];
+          let digest = 2166136261;
+          for (let p = 0; p < n; p += 7) {
+            const i = p * 4;
+            values.push((0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]) / max);
+            digest = Math.imul(digest ^ (data[i] + data[i + 1] * 3 + data[i + 2] * 7), 16777619) >>> 0;
+          }
+          values.sort((a, b) => a - b);
+          const q = (x) => values[Math.min(values.length - 1, Math.floor(x * values.length))];
+          return { width: frame.width, height: frame.height, preview: Boolean(state.processedImageDataIsPreview), p02: q(0.02), p50: q(0.5), p98: q(0.98), digest };
+        }
+      };
+    }
+
     function analyzeExpiredAgain() {
       if (!state.processedImageData) return;
       pushUndo('expiredAnalyze');
@@ -29524,6 +30461,99 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // a flagged proof-sheet approximation: spatial effects and measurements
     // are evaluated at cell scale, and dust is not removed). TIFF when that is
     // the export format, otherwise PNG.
+    // One contact-sheet frame through the export pipeline, `target` pixels on
+    // its long side, as a copy the caller owns (its full-size planes are
+    // released before it returns, #250). Null when the frame failed.
+    async function renderContactSheetFrame(item, settingsForFile, target, convert, { sprocketOptions = null } = {}) {
+      const ownedPlanes = [];
+      let memoryClaim = null;
+      try {
+        // Each full-resolution frame is one gated item (#241). A frame
+        // whose base is already decoded (a cached photo session, or the
+        // open photo when its full-resolution base is loaded) is not
+        // decoded again. The sheet never writes a recipe: a cell-scale
+        // measurement must not become a frame's saved settings.
+        const sourceImageData = photoSessions.peek(item)?.base
+          || (item === getCurrentQueueItem() && !state.rawDecodePending && canReuseLoadedRollSource(item)
+            ? state.loadedBaseImageData || state.originalImageData : null)
+          || undefined;
+        return await runHiddenJobItem([item.file], async () => {
+          // A decoded frame's memory until its picture exists (#258).
+          if (!sourceImageData) memoryClaim = createFrameClaim(item.file, { priority: 'user', label: `contact sheet ${item.file.name}` });
+          let adjusted = await processFileWithSettings(item.file, settingsForFile, {
+            ownedPlanes, tileMaxDimension: target, updateItemSettings: false, convert, sourceImageData, memoryClaim
+          });
+          if (Math.max(adjusted.width, adjusted.height) > target) {
+            adjusted = markOwnedPlanes(downsampleImageDataForMaxDim(adjusted, target));
+            ownedPlanes.push(adjusted);
+          }
+          if (sprocketOptions) {
+            await ensureSprocketFrameFonts(sprocketOptions);
+            adjusted = markOwnedPlanes(await composeSprocketFrameAsync(adjusted, sprocketOptions));
+            ownedPlanes.push(adjusted);
+          }
+          return new ImageData(new Uint8ClampedArray(adjusted.data), adjusted.width, adjusted.height);
+        });
+      } catch (error) {
+        console.warn('Contact sheet frame failed:', item.file.name, error);
+        return null;
+      } finally {
+        releaseOwnedPlanes(...ownedPlanes);
+        memoryClaim?.release();
+      }
+    }
+
+    // A 135 contact sheet as strips: page by page, strip by strip; a strip's
+    // frames are rendered, composed on one film (composeFilmStripAsync, the
+    // edge markings of the strip's first photo, every frame's own number) and
+    // dropped before the next strip, so a page holds only its strips.
+    async function exportContactSheetStrips({ selected, pageId, layoutId, target, windowHeight, convert, exportInfo, pages, lang, overlay }) {
+      const header = contactSheetHeader(state.rollMetadata, { fallbackTitle: getLocalizedText('contactSheetTitle', 'Contact sheet') });
+      const first = layoutContactSheetStrips({ pageId, layoutId, count: selected.length });
+      const typedNumber = state.sprocketEdge.frameNumber !== DEFAULT_SPROCKET_EDGE_MARKINGS.frameNumber;
+      let done = 0;
+      for (let pageIndex = 0; pageIndex < first.pageCount; pageIndex++) {
+        const sheet = layoutContactSheetStrips({ pageId, layoutId, count: selected.length, pageIndex });
+        const images = [];
+        try {
+          for (const box of sheet.strips) {
+            const pictures = [];
+            let options = null;
+            for (const i of box.indices) {
+              const { item, index } = selected[i];
+              updateBatchOverlayProgress((done / selected.length) * 80, lang.loadingBatchFile.replace('{current}', done + 1).replace('{total}', selected.length));
+              const settingsForFile = getSettingsForExport(index, item);
+              const own = getSprocketFrameComposeOptions(settingsForFile, i);
+              // The strip's film: its first photo's style, text and code;
+              // under Auto the first photo whose film was recognised.
+              if (!options || (state.sprocketEdge.style === EDGE_STYLE_AUTO && options.edgeMarkings.style === EDGE_STYLE_CUSTOM && own.edgeMarkings.style !== EDGE_STYLE_CUSTOM)) options = own;
+              const imageData = await renderContactSheetFrame(item, settingsForFile, target, convert);
+              // A contact sheet always numbers its frames on the film.
+              pictures.push({ imageData, number: typedNumber ? state.sprocketEdge.frameNumber + i : own.edgeMarkings.frameNumber });
+              done++;
+              await yieldForJob();
+            }
+            const stripOptions = { ...options, edgeMarkings: { ...options.edgeMarkings, frameNumberEnabled: true }, windowHeight, halfFrame: sheet.layout.halfFrame };
+            await ensureSprocketFrameFonts(stripOptions);
+            const strip = await composeFilmStripAsync(pictures, stripOptions);
+            images.push({ image: await createImageBitmap(strip), width: strip.width, height: strip.height });
+          }
+          const surface = document.createElement('canvas');
+          surface.width = sheet.page.width;
+          surface.height = sheet.page.height;
+          const ctx = surface.getContext('2d');
+          renderContactSheetStripsPage(ctx, sheet, images, { header, footer: 'NeoAnalogLab Negative Converter', fontFamily: CONTACT_SHEET_FONT });
+          overlay.updateProgress(80 + ((pageIndex + 1) / first.pageCount) * 18, lang.loadingEncoding);
+          const imageData = ctx.getImageData(0, 0, surface.width, surface.height);
+          const blob = await imageDataToBlob(imageData, exportInfo.format, null, 8, null, buildExportMetadata({ roll: state.rollMetadata, frame: {}, index: -1 }));
+          pages.push({ blob, name: contactSheetFileName(pageIndex, first.pageCount, exportInfo) });
+        } finally {
+          for (const image of images) image.image?.close?.();
+        }
+        await yieldForJob();
+      }
+    }
+
     async function exportContactSheet() {
       if (isDesktopBatchExportLocked()) return;
       await settlePendingCropDetection();
@@ -29533,6 +30563,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const layoutId = normalizeLayoutId(document.getElementById('contactSheetLayout')?.value);
       const pageId = normalizePageId(document.getElementById('contactSheetPage')?.value);
       const sprockets = Boolean(document.getElementById('contactSheetSprockets')?.checked);
+      // 135 rolls are laid out as cut strips of film (six frames, twelve
+      // half-frames) with the border panel's edge markings; 120 and
+      // panoramic layouts keep the grid, with or without a border per frame.
+      const strips = sprockets && hasStripLayout(layoutId);
       const exportInfo = getExportInfo(state.exportFormat === 'tiff' ? 'tiff' : 'png', 8);
       const lang = i18n[currentLang];
       const overlay = getLoadingOverlay();
@@ -29545,76 +30579,44 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       try {
         persistCurrentFileSettings({ silent: true, force: true });
         convert = createTileConverter();
-        const probe = layoutContactSheet({ pageId, layoutId, count: selected.length });
-        const cell = probe.cells[0].frame;
-        const target = Math.max(cell.width, cell.height) * 2;
-        for (let i = 0; i < selected.length; i++) {
-          const { item, index } = selected[i];
-          updateBatchOverlayProgress((i / selected.length) * 80, lang.loadingBatchFile.replace('{current}', i + 1).replace('{total}', selected.length));
-          const settingsForFile = getSettingsForExport(index, item);
-          const label = frameNumberFor(settingsForFile?.frameMetadata, i);
-          // The frame's full-resolution planes live only until its bitmap
-          // exists (#250): released then, not at the next major GC.
-          const ownedPlanes = [];
-          let memoryClaim = null;
-          try {
-            // Each full-resolution frame is one gated item (#241). A frame
-            // whose base is already decoded (a cached photo session, or the
-            // open photo when its full-resolution base is loaded) is not
-            // decoded again. The sheet never writes a recipe: a cell-scale
-            // measurement must not become a frame's saved settings.
-            const sourceImageData = photoSessions.peek(item)?.base
-              || (item === getCurrentQueueItem() && !state.rawDecodePending && canReuseLoadedRollSource(item)
-                ? state.loadedBaseImageData || state.originalImageData : null)
-              || undefined;
-            const bitmap = await runHiddenJobItem([item.file], async () => {
-              // A decoded frame's memory until its bitmap exists (#258).
-              if (!sourceImageData) memoryClaim = createFrameClaim(item.file, { priority: 'user', label: `contact sheet ${item.file.name}` });
-              let adjusted = await processFileWithSettings(item.file, settingsForFile, {
-                ownedPlanes, tileMaxDimension: target, updateItemSettings: false, convert, sourceImageData, memoryClaim
-              });
-              if (Math.max(adjusted.width, adjusted.height) > target) {
-                adjusted = markOwnedPlanes(downsampleImageDataForMaxDim(adjusted, target));
-                ownedPlanes.push(adjusted);
-              }
-              if (sprockets) {
-                const options = getSprocketFrameComposeOptions(settingsForFile, i);
-                await ensureSprocketFrameFonts(options);
-                adjusted = markOwnedPlanes(composeSprocketFrame(adjusted, options));
-                ownedPlanes.push(adjusted);
-              }
-              return createImageBitmap(adjusted);
-            });
-            thumbs.push({ image: bitmap, width: bitmap.width, height: bitmap.height, label });
-          } catch (error) {
-            console.warn('Contact sheet frame failed:', item.file.name, error);
-            thumbs.push({ image: null, width: 1, height: 1, label });
-          } finally {
-            releaseOwnedPlanes(...ownedPlanes);
-            memoryClaim?.release();
+        const { target, windowHeight } = contactSheetFrameTarget({ pageId, layoutId, strips });
+        if (strips) {
+          await exportContactSheetStrips({ selected, pageId, layoutId, target, windowHeight, convert, exportInfo, pages, lang, overlay });
+        } else {
+          for (let i = 0; i < selected.length; i++) {
+            const { item, index } = selected[i];
+            updateBatchOverlayProgress((i / selected.length) * 80, lang.loadingBatchFile.replace('{current}', i + 1).replace('{total}', selected.length));
+            const settingsForFile = getSettingsForExport(index, item);
+            const label = frameNumberFor(settingsForFile?.frameMetadata, i);
+            const sprocketOptions = sprockets ? getSprocketFrameComposeOptions(settingsForFile, i) : null;
+            // The sheet sets its own frames side by side.
+            if (sprocketOptions) sprocketOptions.edgeMarkings.neighbourFrames = false;
+            const imageData = await renderContactSheetFrame(item, settingsForFile, target, convert, { sprocketOptions });
+            const image = imageData ? await createImageBitmap(imageData) : null;
+            thumbs.push(image ? { image, width: image.width, height: image.height, label } : { image: null, width: 1, height: 1, label });
+            await yieldForJob();
           }
-          await yieldForJob();
-        }
-        batchOverlayProgress = null;
-        const header = contactSheetHeader(state.rollMetadata, { fallbackTitle: getLocalizedText('contactSheetTitle', 'Contact sheet') });
-        const pageCount = pagesFor(selected.length, layoutId);
-        for (let pageIndex = 0; pageIndex < pageCount; pageIndex++) {
-          const sheet = layoutContactSheet({ pageId, layoutId, count: selected.length, pageIndex });
-          const perPage = sheet.layout.columns * sheet.layout.rows;
-          const surface = document.createElement('canvas');
-          surface.width = sheet.page.width;
-          surface.height = sheet.page.height;
-          const ctx = surface.getContext('2d');
-          renderContactSheetPage(ctx, sheet, thumbs.slice(pageIndex * perPage, (pageIndex + 1) * perPage), {
-            header,
-            footer: 'NeoAnalogLab Negative Converter',
-            fontFamily: CONTACT_SHEET_FONT
-          });
-          overlay.updateProgress(80 + ((pageIndex + 1) / pageCount) * 18, lang.loadingEncoding);
-          const imageData = ctx.getImageData(0, 0, surface.width, surface.height);
-          const blob = await imageDataToBlob(imageData, exportInfo.format, null, 8, null, buildExportMetadata({ roll: state.rollMetadata, frame: {}, index: -1 }));
-          pages.push({ blob, name: contactSheetFileName(pageIndex, pageCount, exportInfo) });
-          await yieldForJob();
+          batchOverlayProgress = null;
+          const header = contactSheetHeader(state.rollMetadata, { fallbackTitle: getLocalizedText('contactSheetTitle', 'Contact sheet') });
+          const pageCount = pagesFor(selected.length, layoutId);
+          for (let pageIndex = 0; pageIndex < pageCount; pageIndex++) {
+            const sheet = layoutContactSheet({ pageId, layoutId, count: selected.length, pageIndex });
+            const perPage = sheet.layout.columns * sheet.layout.rows;
+            const surface = document.createElement('canvas');
+            surface.width = sheet.page.width;
+            surface.height = sheet.page.height;
+            const ctx = surface.getContext('2d');
+            renderContactSheetPage(ctx, sheet, thumbs.slice(pageIndex * perPage, (pageIndex + 1) * perPage), {
+              header,
+              footer: 'NeoAnalogLab Negative Converter',
+              fontFamily: CONTACT_SHEET_FONT
+            });
+            overlay.updateProgress(80 + ((pageIndex + 1) / pageCount) * 18, lang.loadingEncoding);
+            const imageData = ctx.getImageData(0, 0, surface.width, surface.height);
+            const blob = await imageDataToBlob(imageData, exportInfo.format, null, 8, null, buildExportMetadata({ roll: state.rollMetadata, frame: {}, index: -1 }));
+            pages.push({ blob, name: contactSheetFileName(pageIndex, pageCount, exportInfo) });
+            await yieldForJob();
+          }
         }
         overlay.updateProgress(100, lang.loadingComplete);
       } finally {
@@ -30319,7 +31321,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       let defaults = null;
       const frame = state.originalImageData ? await geometryFramePixels() : null;
       if (frame) {
-        const { filmType, positiveMode, ...rest } = createDefaultSettings(frame);
+        const { filmType, positiveMode, positiveMonochrome, ...rest } = createDefaultSettings(frame);
         defaults = rest;
       }
       return encodeRecipe(extractCurrentSettings(), recipeTags(), { defaults });
@@ -30453,13 +31455,14 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (!Object.keys(patch).length) return;
       pushUndo('recipe');
       const filmTypeChanged = Object.hasOwn(patch, 'filmType') && patch.filmType !== state.filmType;
-      const interpretationChanged = filmTypeChanged || (Object.hasOwn(patch, 'positiveMode') && patch.positiveMode !== state.positiveMode);
+      const interpretationChanged = filmTypeChanged || (Object.hasOwn(patch, 'positiveMode') && patch.positiveMode !== state.positiveMode)
+        || (Object.hasOwn(patch, 'positiveMonochrome') && Boolean(patch.positiveMonochrome) !== isMonochromePositive(state));
       Object.assign(state, applyRecipeSettings(state, patch));
       if (filmTypeChanged) {
         setFilmTypeButtons(state.filmType);
         if (requiresFilmBase()) setStep2Mode(suggestStep2Mode());
         else updateFilmModeUI();
-      }
+      } else if (interpretationChanged) setFilmTypeButtons(state.filmType);
       if (Object.hasOwn(patch, 'filmType')) state.filmTypeSource = 'manual';
       updateFilmModeUI();
       if (patch.curvePoints) ['r', 'g', 'b'].forEach((ch) => updateCurveFromPoints(ch));
@@ -30495,9 +31498,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           item.pendingFrameEdit.baseline = applyRecipeSettings(item.pendingFrameEdit.baseline, structuredClone(patch));
           item.pendingEdits = applyRecipeSettings(item.pendingEdits || {}, structuredClone(patch));
         }
-        if (patch.filmType || patch.positiveMode) item.filmTypeOverride = {
+        if (patch.filmType || patch.positiveMode || Object.hasOwn(patch, 'positiveMonochrome')) item.filmTypeOverride = {
           filmType: patch.filmType || item.settings?.filmType || item.filmTypeOverride?.filmType || state.filmType,
-          positiveMode: patch.positiveMode || item.settings?.positiveMode || item.filmTypeOverride?.positiveMode || state.positiveMode
+          positiveMode: patch.positiveMode || item.settings?.positiveMode || item.filmTypeOverride?.positiveMode || state.positiveMode,
+          positiveMonochrome: Object.hasOwn(patch, 'positiveMonochrome') ? patch.positiveMonochrome === true
+            : Boolean(item.settings?.positiveMonochrome ?? item.filmTypeOverride?.positiveMonochrome ?? state.positiveMonochrome)
         };
         item.isDirty = false;
         item.status = 'pending';
@@ -31871,6 +32876,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     document.getElementById('flatFieldEnabled')?.addEventListener('change', (event) => setFlatFieldForCurrent(event.target.checked));
 
     queueMicrotask(mountLearningUI);
+    queueMicrotask(mountDesktopUpdateMenuEntry);
     queueMicrotask(mountDisplayCacheUI);
     // The store's index, so a switch can tell a stored photo at once (#249).
     queueMicrotask(() => { void displayProxyStore?.load(); });
@@ -32391,7 +33397,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       pushUndo('rollFilmType', { manualEdit: Boolean(current && targets.includes(current)) });
       record.corrected = true;
       clearTimeout(record.timer); record.timer = null;
-      const choice = { filmType: 'positive', positiveMode: state.positiveMode };
+      // The toast's frames are the ones the roll found monochrome: B&W positives.
+      const choice = { filmType: 'positive', positiveMode: state.positiveMode, positiveMonochrome: true };
       const analysed = targets.some(item => item.settings?.rollFrame?.rollId && item.settings.rollFrame.rollId === state.rollAnalysis.id);
       for (const item of targets) {
         item.filmTypeOverride = { ...choice };
@@ -32653,7 +33660,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
             const defaults = createDefaultSettings(frame, item);
             if (!itemValid()) return null;
             const scaled = decoded.fullSize && detection?.cropRegion
-              ? { ...detection, cropRegion: scaleHalfSizeCrop(detection.cropRegion, full, detection.angle || 0) } : detection;
+              ? { ...detection, cropRegion: scaleHalfSizeCrop(detection.cropRegion, full, detection.angle || 0),
+                ...(detection.filmCropRegion ? { filmCropRegion: scaleHalfSizeCrop(detection.filmCropRegion, full, detection.angle || 0) } : {}) } : detection;
             let settings = await analyzeStudioImportFrame(frame, defaults, { silent: true, filmType, detection: { result: scaled } });
             const edge = await mergeImportFilmEdge(frame, settings, read, { applyDefaults: state.importFilmTypeAuto });
             if (!itemValid()) return null;

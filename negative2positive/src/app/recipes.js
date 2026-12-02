@@ -26,7 +26,11 @@ export const RECIPE_KEYS = Object.freeze([
   'coreSharpenAmount', 'coreSharpenRadius', 'coreSharpenThreshold', 'positiveMode',
   // Expired-film rescue strengths; the per-frame analysis is never shared.
   'expiredEnabled', 'expiredLevels', 'expiredNeutralize', 'expiredCrossover',
-  'expiredBrightness', 'expiredContrast', 'expiredUnevenFog', 'expiredLocalContrast'
+  'expiredBrightness', 'expiredContrast', 'expiredUnevenFog', 'expiredLocalContrast',
+  // Dynamic range compression (pipeline/dynamicRange.js).
+  'drcAmount', 'drcDetail', 'drcShadows', 'drcHighlights', 'drcLocalContrast', 'drcSaturation',
+  // A black-and-white positive (filmTypeOverride.js isMonochromePositive).
+  'positiveMonochrome'
 ]);
 
 export const RECIPE_TAG_KEYS = Object.freeze(['stock', 'lab', 'scanner', 'note']);

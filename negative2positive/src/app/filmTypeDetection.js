@@ -79,6 +79,11 @@ export function detectionBlockSize(width, height, blockSize = null) {
 }
 
 export function detectFilmType(image, { fallback = 'positive', filmEdge = null, blockSize = null } = {}) {
+  // Clear marks on a dense rebate: slide film, or B&W film developed as a
+  // slide (its edge print comes out clear on a black rebate).
+  if (filmEdge?.found && filmEdge.polarity === 'light' && filmEdge.filmKind === 'bw') {
+    return { filmType: 'positive', monochrome: true, confidence: 'high', reason: 'dx' };
+  }
   if (filmEdge?.found && ['color', 'bw', 'positive'].includes(filmEdge.filmKind)
       && !(filmEdge.polarity === 'light' && filmEdge.filmKind !== 'positive')) {
     return { filmType: filmEdge.filmKind, confidence: 'high', reason: 'dx' };
@@ -97,7 +102,7 @@ export function detectFilmType(image, { fallback = 'positive', filmEdge = null, 
     && (data instanceof Uint16Array || data instanceof Uint8ClampedArray || data instanceof Uint8Array);
   const samples = Math.ceil(width / stride) * Math.ceil(height / stride);
   const makeSet = (capacity) => new PixelSet(capacity, integer, maximum);
-  const all = makeSet(samples), inner = makeSet(samples), edge = makeSet(256);
+  const all = makeSet(samples), inner = makeSet(samples), edge = makeSet(256), centre = makeSet(Math.ceil(samples / 4));
   const sides = [makeSet(64), makeSet(64), makeSet(64), makeSet(64)];
   for (let y = 0; y < height; y += stride) for (let x = 0; x < width; x += stride) {
     // Box clamped to the image; a 1 px box is exactly the sampled pixel.
@@ -129,6 +134,7 @@ export function detectFilmType(image, { fallback = 'positive', filmEdge = null, 
     // statistics used by the existing colour-negative classifier.
     if (low > .98) continue;
     all.add(cr, cg, cb, luma, gray, maskRed, orange);
+    if (x >= width * .3 && x < width * .7 && y >= height * .3 && y < height * .7) centre.add(cr, cg, cb, luma, gray, maskRed, orange);
     if (x < width * .05 || x >= width * .95 || y < height * .05 || y >= height * .95) edge.add(cr, cg, cb, luma, gray, maskRed, orange);
     else inner.add(cr, cg, cb, luma, gray, maskRed, orange);
   }
@@ -151,22 +157,22 @@ export function detectFilmType(image, { fallback = 'positive', filmEdge = null, 
       && all.quantile('r', .1) > all.quantile('b', .9) * .9) {
     return { filmType: 'color', confidence: 'medium', reason: 'orangeMask' };
   }
+  // A masked negative need not be orange: under a cool white balance, or with
+  // a blue subject, its mask reads red to magenta (blue at or above green).
+  if (magentaMask(all)) return { filmType: 'color', confidence: 'medium', reason: 'magentaMask' };
   // Camera white balance and the film base can tint a monochrome scan.
   // Require nearly all pixels to follow the same RGB ratios after a bounded
   // gain correction; low saturation alone also describes many colour scenes.
-  const medians = ['r', 'g', 'b'].map(key => all.quantile(key, .5));
-  const balance = Math.max(...medians) / Math.max(.02, Math.min(...medians));
-  let coherentGray = false;
-  if (balance < 1.6) {
-    const mr = Math.max(.02, medians[0]), mg = Math.max(.02, medians[1]), mb = Math.max(.02, medians[2]);
-    let coherent = 0;
-    for (let n = 0; n < all.length; n++) {
-      const cr = all.channel('r', n) / mr, cg = all.channel('g', n) / mg, cb = all.channel('b', n) / mb;
-      if (Math.max(cr, cg, cb) - Math.min(cr, cg, cb) < .055) coherent++;
-    }
-    coherentGray = coherent / all.length > .96;
-  }
-  if (all.fraction('gray') > .96 || coherentGray) {
+  const coherentGray = sharesOneTint(all);
+  // A camera scan shows more than the picture: a holder, perforations with
+  // coloured fringes, a rebate near clipping, each with a tint of its own, and
+  // the film's own tint changes with its density, so the frame as a whole is
+  // neither grey nor of one tint (17 % of a Delta 3200 roll's pixels were
+  // not). Its middle is the picture: when the tint there depends on the
+  // density alone, and loosely so over the whole frame, the scan is
+  // monochrome.
+  const monochromeScan = centre.length >= 64 && toneFollowsDensity(centre, .0175) && toneFollowsDensity(all, .045);
+  if (all.fraction('gray') > .96 || coherentGray || monochromeScan) {
     // Two opposing thin rebates survive a tight crop, perforations and an
     // incomplete outer border. Include clipped clear film in this evidence.
     const clearSides = sides.map(pixels => pixels.length >= 16
@@ -182,13 +188,225 @@ export function detectFilmType(image, { fallback = 'positive', filmEdge = null, 
     // the uncertainty explicit (low confidence: review flag and a prompt).
     return { filmType: 'bw', confidence: 'low', reason: 'monochrome' };
   }
+  const rebate = paleRebate(sides, inner, all);
+  const bareFilm = rebate ? bareFilmOf(source, maximum, rebate) : null;
+  if (bareFilm) return { filmType: 'color', confidence: 'medium', reason: 'paleRebate', bareFilm };
   if (orangeFraction > .35) return { filmType: fallback, confidence: 'low', reason: 'warmScene' };
+  // Nearly monochrome: a dense frame of a camera-scanned B&W roll whose
+  // grain spreads the samples past the tight tolerance above, while its tint
+  // still follows the density. On a B&W reversal roll (FP4 Plus as slides,
+  // Leica M11, 2026-11-29) 13 of 39 frames held only 77-96 % within 0.0175
+  // in the middle and 83-96 % grey, and a B&W negative roll of the same
+  // camera had 7 of 36 such frames; every one of them holds at least 97.5 %
+  // within 0.03 in the middle, 98.9 % within 0.045 over the frame, with no
+  // band median further than 0.043 from grey and at least 83 % grey samples.
+  // Of the 580 finished photos that come out unmasked colour, none passes
+  // (the nearest, a nearly grey colour photograph, holds 96 % over the
+  // frame), nor any of 60 colour-negative camera scans. Alone such a frame
+  // keeps its positive reading with the polarity flagged as uncertain; in a
+  // roll it joins the B&W frames (rollFilmType.js).
+  if (centre.length >= 64 && all.fraction('gray') >= .8) {
+    const middle = toneByDensity(centre, .03), whole = toneByDensity(all, .045);
+    if (middle.share >= .97 && whole.share >= .985 && Math.max(middle.farthest, whole.farthest) <= .05) {
+      return { filmType: 'positive', confidence: 'low', reason: 'nearMonochrome' };
+    }
+  }
   return { filmType: 'positive', confidence: 'medium', reason: 'noMask' };
 }
 
+// Bare film of a colour negative without an orange mask (HARMAN Phoenix
+// and Phoenix II, whose base is pale and purplish, or a lab scan that
+// already took the mask out). Film the light never reached (the gap between
+// frames, a panoramic mask, a rebate) is the thinnest part of a negative in
+// every layer, so in the scan it is the lightest thing in every channel, of
+// one colour, and short of clipping; the picture beside it holds no deep
+// black, since the densest negative still passes light. A print or a slide
+// with a light border has its blacks, and a white border clips. Two
+// opposite sides must show it, as for a B&W negative's clear rebate.
+function paleRebate(sides, inner, all) {
+  if (all.fraction('gray') >= .8) return null;
+  const keys = ['r', 'g', 'b'];
+  for (const [a, b, kind] of [[2, 3, 'rows'], [0, 1, 'columns']]) {
+    const one = sides[a], other = sides[b];
+    if (one.length < 16 || other.length < 16) continue;
+    const spread = (px) => px.quantile('luma', .8) - px.quantile('luma', .2);
+    if (Math.max(spread(one), spread(other)) >= PALE_REBATE.spread) continue;
+    const pair = keys.map((key) => [one.quantile(key, .5), other.quantile(key, .5)]);
+    if (pair.some(([u, v]) => Math.abs(u - v) >= PALE_REBATE.sidesDiffer)) continue;
+    const base = pair.map(([u, v]) => (u + v) / 2);
+    if (Math.max(...base) >= PALE_REBATE.clipped || Math.min(...base) <= PALE_REBATE.dense) continue;
+    // The picture's lightest samples, grain included, are no lighter than the film's own.
+    if (keys.some((key) => inner.quantile(key, .995) - Math.max(one.quantile(key, .995), other.quantile(key, .995)) >= PALE_REBATE.lighter)) continue;
+    if (inner.quantile('luma', .01) <= PALE_REBATE.black) continue;
+    return { base, kind };
+  }
+  return null;
+}
+
+// Where the bare film of a pale rebate reaches into the frame, and its
+// colour. Each line across the frame (a row for bands above and below the
+// picture, a column for bands at its sides) is sampled in 4 px boxes; a line
+// is bare film while nine boxes in ten match the rebate's colour, and the
+// band ends at the first line that does not. The picture is what lies
+// between the two bands, less one line of margin. `base` is the mean of the
+// matching boxes in both bands, 8- and 16-bit like a sampled film base.
+function bareFilmOf(source, maximum, rebate) {
+  const { width, height, data } = source;
+  const rows = rebate.kind === 'rows';
+  const length = rows ? height : width, across = rows ? width : height;
+  const box = 4, step = Math.max(box, Math.floor(length / 400)), pitch = Math.max(box, Math.floor(across / 256));
+  const target = rebate.base.map((v) => v * maximum), tolerance = .05 * maximum;
+  const sums = [0, 0, 0];
+  let matched = 0;
+  const lineMatches = (at) => {
+    let count = 0, hits = 0;
+    const lineSums = [0, 0, 0];
+    for (let along = 0; along + box <= across; along += pitch) {
+      const mean = [0, 0, 0];
+      for (let i = 0; i < box; i++) for (let j = 0; j < box; j++) {
+        const x = rows ? along + i : at + j, y = rows ? at + j : along + i;
+        const k = (y * width + x) * 4;
+        mean[0] += data[k]; mean[1] += data[k + 1]; mean[2] += data[k + 2];
+      }
+      count++;
+      if (mean.every((v, c) => Math.abs(v / (box * box) - target[c]) < tolerance)) {
+        hits++;
+        for (let c = 0; c < 3; c++) lineSums[c] += mean[c] / (box * box);
+      }
+    }
+    if (!count || hits < count * .9) return false;
+    for (let c = 0; c < 3; c++) sums[c] += lineSums[c];
+    matched += hits;
+    return true;
+  };
+  let start = 0, end = length;
+  while (start + box <= length / 2 && lineMatches(start)) start += step;
+  while (end - box >= length / 2 && lineMatches(end - box)) end -= step;
+  const near = Math.min(length, start + step), far = Math.max(0, end - step);
+  if (!matched || far - near < length * .3) return null;
+  const base = sums.map((v) => v / matched / maximum);
+  const toFilmBase = (v) => ({ eight: Math.round(v * 255), sixteen: Math.round(v * 65535) });
+  const [r, g, b] = base.map(toFilmBase);
+  return {
+    base: { r: r.eight, g: g.eight, b: b.eight, r16: r.sixteen, g16: g.sixteen, b16: b.sixteen },
+    picture: rows ? { left: 0, top: near / length, width: 1, height: (far - near) / length }
+      : { left: near / length, top: 0, width: (far - near) / length, height: 1 }
+  };
+}
+
+export const PALE_REBATE = Object.freeze({ spread: .06, sidesDiffer: .04, clipped: .94, dense: .35, lighter: .02, black: .25 });
+
+// The mask of a colour negative that is not orange. Camera scans of C-41
+// rolls (Leica M11, the app's own decode) came out red to magenta, with blue
+// at or above green, so none of their pixels passed the orange test and 12
+// of 14 frames were typed positive. The mask lies over the whole frame and
+// deepens with density, which a red or magenta picture does not do all at
+// once:
+// - red is the largest channel of at least 90 % of the pixels;
+// - at least 75 % are red over green by a tenth with blue not under 0.85 of
+//   green (red to magenta; the orange test has the rest);
+// - in the darkest fifth red is at least 1.7 times green and blue at least
+//   0.8 of green: the densest film is the most strongly masked, where the
+//   shadows of a positive turn neutral or keep one hue;
+// - in the brightest fifth red is still a tenth over green: clear film
+//   carries the mask too, where a positive's highlights (and a faded slide's
+//   clear film) are white.
+// The twelve frames have 84 to 99 % such pixels, 1.86 to 3.25 in the dark
+// fifth and 1.15 to 1.44 in the bright fifth; of 834 finished photos none
+// meets all four, and the two nearest fail two of them.
+function magentaMask(pixels) {
+  const count = pixels.length;
+  let redLargest = 0, magenta = 0;
+  const luma = new Float64Array(count);
+  for (let n = 0; n < count; n++) {
+    const r = pixels.channel('r', n), g = pixels.channel('g', n), b = pixels.channel('b', n);
+    if (r >= g && r >= b) redLargest++;
+    if (r > g * 1.1 && b >= g * .85) magenta++;
+    luma[n] = .2126 * r + .7152 * g + .0722 * b;
+  }
+  if (redLargest < count * .9 || magenta < count * .75) return false;
+  const sorted = Float64Array.from(luma).sort();
+  const dark = sorted[Math.floor((count - 1) * .2)], bright = sorted[Math.floor((count - 1) * .8)];
+  const sums = { dark: [0, 0, 0], bright: [0, 0, 0] };
+  for (let n = 0; n < count; n++) {
+    const fifth = luma[n] <= dark ? sums.dark : luma[n] >= bright ? sums.bright : null;
+    if (!fifth) continue;
+    fifth[0] += pixels.channel('r', n); fifth[1] += pixels.channel('g', n); fifth[2] += pixels.channel('b', n);
+  }
+  return sums.dark[0] >= sums.dark[1] * 1.7 && sums.dark[2] >= sums.dark[1] * .8 && sums.bright[0] >= sums.bright[1] * 1.1;
+}
+
+// Whether nearly all pixels follow the same RGB ratios after a bounded gain
+// correction: a monochrome scan tinted by white balance or the film base.
+function sharesOneTint(pixels) {
+  const medians = ['r', 'g', 'b'].map(key => pixels.quantile(key, .5));
+  if (Math.max(...medians) / Math.max(.02, Math.min(...medians)) >= 1.6) return false;
+  const mr = Math.max(.02, medians[0]), mg = Math.max(.02, medians[1]), mb = Math.max(.02, medians[2]);
+  let coherent = 0;
+  for (let n = 0; n < pixels.length; n++) {
+    const cr = pixels.channel('r', n) / mr, cg = pixels.channel('g', n) / mg, cb = pixels.channel('b', n) / mb;
+    if (Math.max(cr, cg, cb) - Math.min(cr, cg, cb) < .055) coherent++;
+  }
+  return coherent / pixels.length > .96;
+}
+
+// A camera scan of B&W film is not one grey: the light source, the camera's
+// white balance and channels near clipping tint it, and by a different amount
+// at each density (a Delta 3200 roll on a Leica M11 read 0.03 yellow in its
+// midtones and 0.02 to 0.14 blue in the rebate, so a single set of RGB ratios
+// held for only 83 % of its pixels). What makes it monochrome is that the
+// tint depends on the density alone. Each sample is compared with the median
+// colour of the samples of its own luminance (24 bands): nearly all within
+// `tolerance`, and no band's median further than 0.2 from grey. A colour
+// picture has several colours at one luminance and fails the first; a
+// strongly toned one fails the second. Measured on camera scans (M11, the
+// app's own decode) within 0.0175 in the middle of the frame: 9 B&W frames
+// of two rolls hold 96.3 to 99.6 %, 13 colour negatives at most 75 %; over
+// the whole frame the B&W frames hold 98 % within 0.045. The middle's
+// tolerance is that tight for two muted colours side by side (0.02 either
+// way from grey) and for colour photographs of a nearly grey subject, two of
+// which among 834 finished photos held 96 % at 0.025.
+function toneFollowsDensity(pixels, tolerance) {
+  return toneByDensity(pixels, tolerance).share > .96;
+}
+
+// The share of samples within `tolerance` of their band's median colour and
+// the farthest a populated band's median sits from grey; share 0 when a band
+// with more than 1 % of the samples is further than 0.2 from grey.
+function toneByDensity(pixels, tolerance) {
+  const BANDS = 24, bands = Array.from({ length: BANDS }, () => []);
+  for (let n = 0; n < pixels.length; n++) {
+    const r = pixels.channel('r', n), g = pixels.channel('g', n), b = pixels.channel('b', n);
+    bands[Math.min(BANDS - 1, Math.floor((.2126 * r + .7152 * g + .0722 * b) * BANDS))].push(r - g, b - g);
+  }
+  const median = (values) => values.sort((a, b) => a - b)[values.length >> 1];
+  let within = 0, farthest = 0;
+  for (const band of bands) {
+    const count = band.length / 2;
+    // A band of a few samples has no median to speak of; its samples count against.
+    if (count < 8) continue;
+    const red = median(Array.from({ length: count }, (_, i) => band[i * 2]));
+    const blue = median(Array.from({ length: count }, (_, i) => band[i * 2 + 1]));
+    if (count > pixels.length * .01) {
+      const lean = Math.max(Math.abs(red), Math.abs(blue));
+      if (lean > .2) return { share: 0, farthest: lean };
+      if (lean > farthest) farthest = lean;
+    }
+    for (let i = 0; i < count; i++) {
+      if (Math.max(Math.abs(band[i * 2] - red), Math.abs(band[i * 2 + 1] - blue)) < tolerance) within++;
+    }
+  }
+  return { share: within / pixels.length, farthest };
+}
+
 // `detect` lets a caller supply a memoised detectFilmType(image) (same default options).
-export function detectedImportSettings(image, { automatic = true, filmType = 'color', positiveMode = 'correct', detect = detectFilmType } = {}) {
-  if (!automatic) return { filmType, positiveMode, filmTypeSource: 'manual', filmTypeConfidence: null, filmTypeReason: null };
+// A detection of a monochrome positive carries `monochrome: true`.
+export function detectedImportSettings(image, { automatic = true, filmType = 'color', positiveMode = 'correct', positiveMonochrome = false, detect = detectFilmType } = {}) {
+  if (!automatic) {
+    return { filmType, positiveMode, positiveMonochrome: filmType === 'positive' && positiveMonochrome === true,
+      filmTypeSource: 'manual', filmTypeConfidence: null, filmTypeReason: null };
+  }
   const detection = detect(image);
-  return { filmType: detection.filmType, positiveMode, filmTypeSource: 'auto', filmTypeConfidence: detection.confidence, filmTypeReason: detection.reason };
+  return { filmType: detection.filmType, positiveMode, positiveMonochrome: detection.filmType === 'positive' && detection.monochrome === true,
+    filmTypeSource: 'auto', filmTypeConfidence: detection.confidence, filmTypeReason: detection.reason };
 }
