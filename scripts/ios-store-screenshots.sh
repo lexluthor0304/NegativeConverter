@@ -49,23 +49,31 @@ pick_device() {
 capture() {
   local family="$1" udid="$2" expected="$3"
   local container log shot raw base size waited=0
+  # One line per stage with the time: a capture that stops shows where.
+  stage() { echo "[$(date -u +%H:%M:%S)] $family: $*"; }
+  stage "boot"
   xcrun simctl boot "$udid" 2>/dev/null || true
   xcrun simctl bootstatus "$udid" -b
+  stage "appearance and status bar"
   xcrun simctl ui "$udid" appearance dark || true
   xcrun simctl status_bar "$udid" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 \
     --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100 || true
+  stage "install"
   xcrun simctl uninstall "$udid" "$BUNDLE" 2>/dev/null || true
   xcrun simctl install "$udid" "$APP"
 
   # The import screen: a plain launch, no self-test.
+  stage "launch for the import screen"
   xcrun simctl launch "$udid" "$BUNDLE" >/dev/null
   sleep "${IMPORT_SCREEN_SECONDS:-15}"
+  stage "import screenshot"
   xcrun simctl io "$udid" screenshot --type png "$OUT/$family-02-import.raw.png"
   xcrun simctl terminate "$udid" "$BUNDLE" || true
   sleep 2
 
   # The editor with the converted fixture: the self-test imports it and logs
   # screenshot-ready (p0SelfTest.js) to Documents/p0-diagnostics.log (lib.rs).
+  stage "launch the self-test"
   container="$(xcrun simctl get_app_container "$udid" "$BUNDLE" data)"
   log="$container/Documents/p0-diagnostics.log"
   rm -f "$log"
@@ -85,6 +93,7 @@ capture() {
     waited=$((waited + 2))
   done
   sleep 2
+  stage "editor screenshot after ${waited}s"
   xcrun simctl io "$udid" screenshot --type png "$OUT/$family-01-editor.raw.png"
   cp "$log" "$OUT/$family-self-test.log" || true
   xcrun simctl terminate "$udid" "$BUNDLE" || true
