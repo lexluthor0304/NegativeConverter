@@ -78,6 +78,11 @@ jobs:
       CARGO_INCREMENTAL: 0
     steps:
       - uses: actions/checkout@v7
+      # With DEVELOPER_DIR alone the archive ran the image's default Xcode
+      # (27.1, run 46793324513) although `xcodebuild -version` printed 27.2:
+      # the selected Xcode and DEVELOPER_DIR name the same one.
+      - name: Select the pinned Xcode
+        run: sudo xcode-select -s "$DEVELOPER_DIR"
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -132,6 +137,11 @@ jobs:
       NC_P0_FIXTURES: "1"
     steps:
       - uses: actions/checkout@v7
+      # With DEVELOPER_DIR alone the archive ran the image's default Xcode
+      # (27.1, run 46793324513) although `xcodebuild -version` printed 27.2:
+      # the selected Xcode and DEVELOPER_DIR name the same one.
+      - name: Select the pinned Xcode
+        run: sudo xcode-select -s "$DEVELOPER_DIR"
       - name: Check for the screenshot fixture
         id: fixture
         run: |
