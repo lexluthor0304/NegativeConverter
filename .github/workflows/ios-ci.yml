@@ -62,7 +62,7 @@ jobs:
 
   native-build:
     name: iOS (${{ matrix.target }})
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -73,7 +73,7 @@ jobs:
           - target: aarch64-sim
             rust-target: aarch64-apple-ios-sim
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       CARGO_BUILD_JOBS: 3
       CARGO_INCREMENTAL: 0
     steps:
@@ -88,7 +88,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: "./src-tauri -> target"
-          key: ios-${{ matrix.target }}-xcode26.6
+          key: ios-${{ matrix.target }}-xcode27.2
       - name: Record toolchain
         run: |
           xcodebuild -version
@@ -115,14 +115,14 @@ jobs:
   # other family's committed ones.
   store-screenshots:
     name: Store screenshots (${{ matrix.family }} simulator)
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         family: [iphone, ipad]
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       CARGO_BUILD_JOBS: 3
       CARGO_INCREMENTAL: 0
       # Keeps the fixture in the web build for this simulator job only; the
@@ -154,7 +154,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: "./src-tauri -> target"
-          key: ios-aarch64-sim-xcode26.6
+          key: ios-aarch64-sim-xcode27.2
       - if: steps.fixture.outputs.present == 'true'
         run: npm ci
       - name: Stage the fixture plan
