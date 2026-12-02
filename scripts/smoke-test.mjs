@@ -938,7 +938,10 @@ const frameCheck = await evaluate(`(async () => {
   return { equal: JSON.stringify(summary(expected)) === JSON.stringify(summary(actual)),
     found: !!actual?.cropRegion, ticks: window.__frameTicks, expected: summary(expected), actual: summary(actual) };
 })()`);
-if (!frameCheck.equal || !frameCheck.found || frameCheck.ticks < 2) fail('auto-frame worker mismatch or blocked UI: ' + JSON.stringify(frameCheck));
+// The sample's frame is not found (the suggestions it used to get were
+// rectangles inside its picture, #355): what is checked is the worker's
+// answer against the main thread's, whatever it is.
+if (!frameCheck.equal || frameCheck.ticks < 2) fail('auto-frame worker mismatch or blocked UI: ' + JSON.stringify(frameCheck));
 await drainDialogs();
 await wait(500);
 console.log('ok: auto-frame worker matches main-thread analysis, UI heartbeat continued');
@@ -955,7 +958,10 @@ if (meanBefore < 3) fail('preview is black after load — decode may have failed
 await waitFor('auto frame conversion ready', `document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy`,150000);
 
 // ---- 3. 変換タブから再変換 ----
-const fullSize = await evaluate(`({ width: window.__frameResult.result.cropRegion.width, height: window.__frameResult.result.cropRegion.height })`);
+const fullSize = await evaluate(`(() => {
+  const crop = window.__frameResult.result?.cropRegion;
+  return crop ? { width: crop.width, height: crop.height } : { width: window.__frameInput.width, height: window.__frameInput.height };
+})()`);
 await evaluate(`document.getElementById('studioTab-conversion').click(); document.getElementById('studioRetry').click()`);
 await wait(400);
 await waitFor('reconversion overlay closed', `!document.querySelector('.loading-overlay.visible')`,150000);
