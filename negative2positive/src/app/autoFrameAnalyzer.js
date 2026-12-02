@@ -1239,17 +1239,17 @@ const TEMPLATE_SIDE_SEGMENTS = 16;
 // has empty corners, and a rectangle near its edges read them as film base:
 // the picture it was turned from (anglePassStage) says where pixels are.
 const turnedPreviewSources = new WeakMap();
-function turnedPreviewHasPixel(source, width, height) {
+export function turnedPreviewHasPixel(source, width, height) {
   if (!source) return null;
+  // The rotators (rotatePreviewImageData, the canvas, the 16-bit core) share
+  // one inverse map: the source point of (dx, dy) from the centre is
+  // (dx cos + dy sin, dy cos - dx sin).
   const radians = source.angle * Math.PI / 180;
-  const cos = Math.cos(radians), sin = Math.abs(Math.sin(radians));
+  const cos = Math.cos(radians), sin = Math.sin(radians);
   const halfW = source.width / 2 - 1, halfH = source.height / 2 - 1;
-  // Which way the preview was turned is the rotator's business: a point
-  // counts when it has a pixel for either direction.
   return (x, y) => {
     const dx = x - width / 2, dy = y - height / 2;
-    return Math.abs(dx * cos + dy * sin) <= halfW && Math.abs(dy * cos - dx * sin) <= halfH
-      && Math.abs(dx * cos - dy * sin) <= halfW && Math.abs(dy * cos + dx * sin) <= halfH;
+    return Math.abs(dx * cos + dy * sin) <= halfW && Math.abs(dy * cos - dx * sin) <= halfH;
   };
 }
 export function measureTemplateSides(rect, analysis, hasPixel = null) {

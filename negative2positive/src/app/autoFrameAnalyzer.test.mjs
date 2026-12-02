@@ -191,3 +191,29 @@ console.log('autoFrameAnalyzer aspect-target tests passed');
   assert.equal(sides[2], null);
   assert.equal(countTemplateBoundarySides(sides), 2);
 }
+
+// Where a turned preview has pixels follows the way it was turned: the
+// predicate agrees with the rotator's own alpha for both directions, and a
+// point that only the opposite turn would leave empty still counts.
+{
+  const { turnedPreviewHasPixel } = await import('./autoFrameAnalyzer.js');
+  const { rotatePreviewImageData } = await import('./autoFramePreview.js');
+  globalThis.ImageData ||= class { constructor(data, width, height) { Object.assign(this, { data, width, height }); } };
+  const source = { width: 300, height: 200, data: new Uint8ClampedArray(300 * 200 * 4).fill(255) };
+  for (const angle of [5, -5, 3, -8]) {
+    const turned = rotatePreviewImageData(source, angle);
+    const hasPixel = turnedPreviewHasPixel({ angle, width: source.width, height: source.height }, turned.width, turned.height);
+    const opposite = turnedPreviewHasPixel({ angle: -angle, width: source.width, height: source.height }, turned.width, turned.height);
+    let wrong = 0, onlyThisTurn = 0;
+    for (let y = 0; y < turned.height; y++) for (let x = 0; x < turned.width; x++) {
+      const covered = turned.data[(y * turned.width + x) * 4 + 3] === 255;
+      const claimed = hasPixel(x + 0.5, y + 0.5);
+      // The predicate keeps a pixel's margin inside the picture: it may call
+      // a covered edge pixel empty, never an empty one covered.
+      if (claimed && !covered) wrong++;
+      if (claimed && !opposite(x + 0.5, y + 0.5)) onlyThisTurn++;
+    }
+    assert.equal(wrong, 0, `turned ${angle}: a point without a pixel is counted`);
+    assert.ok(onlyThisTurn > 500, `turned ${angle}: ${onlyThisTurn} points belong to this turn only`);
+  }
+}
