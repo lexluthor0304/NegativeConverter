@@ -47,7 +47,7 @@ P0 reload storm; persistent source-file recovery remains a separate P2 item.
 ## Build verification
 
 The independent `iOS CI` workflow builds unsigned device and simulator apps,
-including native Swift/plugin linkage. It uses Xcode 26.6 on `macos-26`, Rust
+including native Swift/plugin linkage. It uses Xcode 27.2 (the iOS 27 SDK, which App Store uploads need from April 2027) on GitHub's `xcode-27` runner, Rust
 1.95.0, Node 24 and the committed dependency locks. It does not use signing
 credentials, register devices, upload TestFlight builds or publish a release.
 The same workflow runs `npm run test:smoke -- --studio-shell-only` independently
@@ -56,7 +56,7 @@ CI still runs the full image-processing suite and four desktop builds.
 
 References: [Tauri capabilities](https://v2.tauri.app/security/capabilities/),
 [Tauri opener](https://v2.tauri.app/plugin/opener/), and
-[GitHub runner toolchains](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-Readme.md).
+[GitHub runner toolchains](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md).
 
 Local validation on 2026-10-19: 82 Rust unit tests passed; both
 `aarch64-apple-ios` and `aarch64-apple-ios-sim` passed `cargo check --locked

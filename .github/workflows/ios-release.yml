@@ -102,12 +102,12 @@ jobs:
     name: Build, verify and upload iOS
     needs: check
     if: needs.check.outputs.publish == 'true'
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 120
     permissions:
       contents: write
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       CARGO_BUILD_JOBS: 3
       CARGO_INCREMENTAL: 0
       NC_P0_FIXTURES: '0'
@@ -176,7 +176,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: './src-tauri -> target'
-          key: ios-appstore-xcode26.6
+          key: ios-appstore-xcode27.2
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: '3.4'

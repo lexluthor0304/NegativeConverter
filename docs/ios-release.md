@@ -5,6 +5,12 @@ app on GitHub's macOS runner and submits it for review with
 `automatic_release: true`: Apple's approval releases the version without a
 separate publish action. Apple's review is still required.
 
+The lane builds with Xcode 27.2 on GitHub's `xcode-27` runner
+(`DEVELOPER_DIR`, shared with `ios-ci.yml`): from April 2027 App Store
+Connect only accepts iPhone and iPad uploads built with the iOS 27 SDK or
+later. The deployment target stays iOS 17.0. When the pin moves, the Xcode
+cache keys in both workflows move with it.
+
 This is the same application record as the Mac app: Apple ID `6797694070`,
 bundle ID `com.neoanaloglab.negativeconverter`, team `X93Y44J36C`. Both
 platforms on one record form a universal purchase once both are approved.
