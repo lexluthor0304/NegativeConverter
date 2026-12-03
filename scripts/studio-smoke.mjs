@@ -144,10 +144,11 @@ export async function runStudioSmoke({ send, evaluate, waitFor, wait, fail, inst
   await assertPreviewVisible();
   await evaluate(`document.getElementById('controlsPanel').scrollTop = 0`);
   await capture('studio-border.png');
-  // Brand edge styles: one dropdown at the top of the border panel. Choosing
-  // a style puts its text in the field and redraws the film band in its
-  // layout and letters at the same frame size; going back to custom with the
-  // earlier text and colour draws the band above again.
+  // Edge styles by film: one dropdown at the top of the border panel, the
+  // films grouped by brand. Choosing a film puts its edge text in the field
+  // and redraws the film band in its layout and letters at the same frame
+  // size; another film of the same brand draws its own print; going back to
+  // custom with the earlier text and colour draws the band above again.
   const bandHash = `(() => { const f = window.__ncDisplay.shownFrame(); const shown = window.__ncDisplay.frame().display;
     const band = Math.floor((f.height - shown[1]) / 2); let h = 2166136261;
     for (let i = 0; i < f.width * band * 4; i += 3) h = Math.imul(h ^ f.data[i], 16777619);
@@ -160,9 +161,19 @@ export async function runStudioSmoke({ send, evaluate, waitFor, wait, fail, inst
   await wait(1000);
   const customBand = await evaluate(bandHash);
   const customValues = await evaluate(`({ text: document.getElementById('sprocketTextInput').value, color: document.getElementById('sprocketLetteringColorInput').value })`);
-  await chooseStyle('kodakColor');
+  const films = await evaluate(`[...document.querySelectorAll('#sprocketStyleSelect optgroup')].map((g) => [g.label, g.querySelectorAll('option').length])`);
+  if (films.length < 10 || films.find((g) => g[0] === 'Kodak')?.[1] < 15 || films.find((g) => g[0] === 'Ilford')?.[1] < 9) fail('the edge style dropdown lists the films by brand: ' + JSON.stringify(films));
+  await chooseStyle('kodakColor|KODAK GC 400');
   await waitFor('Kodak edge style drawn', `document.getElementById('sprocketTextInput').value === 'KODAK GC 400' && ${bandHash} !== ${JSON.stringify(customBand)}`, 30_000);
   const styledBand = await evaluate(bandHash);
+  // Ektar 100 is another film of the same print: its own name and DX number.
+  await chooseStyle('kodakColor|KODAK EKTAR 100');
+  await waitFor('Ektar drawn as itself', `document.getElementById('sprocketTextInput').value === 'KODAK EKTAR 100' && document.getElementById('sprocketDx2Input').value === '11' && ${bandHash} !== ${JSON.stringify(styledBand)}`, 30_000);
+  // A stock typed in the text field is that film in the dropdown.
+  await evaluate(`(() => { const text = document.getElementById('sprocketTextInput'); text.value = 'KODAK PORTRA 400'; text.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await waitFor('typed stock shown as its film', `document.getElementById('sprocketStyleSelect').value === 'kodakColor|KODAK PORTRA 400'`, 10_000);
+  await chooseStyle('kodakColor|KODAK GC 400');
+  await waitFor('Ultra Max drawn again', `${bandHash} === ${JSON.stringify(styledBand)}`, 30_000);
   if (styledBand.split(':').slice(0, 2).join(':') !== customBand.split(':').slice(0, 2).join(':')) fail(`a style changed the frame size: ${styledBand} vs ${customBand}`);
   await capture('studio-border-kodak.png');
   await chooseStyle('custom');

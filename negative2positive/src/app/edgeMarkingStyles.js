@@ -1065,6 +1065,124 @@ export const EDGE_STYLE_LABEL_KEYS = Object.freeze({
   ...Object.fromEntries(EDGE_MARKING_STYLES.map((style) => [style.id, style.labelKey]))
 });
 
+// The films the dropdown lists, by brand: each is one stock of a style, under
+// the name on its box. `text` is the stock's edge print (the key of the
+// style's per-stock data), so a film is stored as the style and its text.
+export const EDGE_FILM_MENU = Object.freeze([
+  ['Kodak', [
+    ['kodakColor', 'KODAK PORTRA 160', 'Kodak Portra 160'],
+    ['kodakColor', 'KODAK PORTRA 400', 'Kodak Portra 400'],
+    ['kodakColor', 'KODAK PORTRA 800-3', 'Kodak Portra 800'],
+    ['kodakColor', 'KODAK EKTAR 100', 'Kodak Ektar 100'],
+    ['kodakColor', 'KODAK GB 200-7', 'Kodak Gold 200'],
+    ['kodakColor', 'KODAK GC 400', 'Kodak Ultra Max 400'],
+    ['kodakColor', 'KODAK 200-8', 'Kodak ColorPlus 200'],
+    ['kodakColor', 'KODAK PRO 100', 'Kodak Pro Image 100'],
+    ['kodakColor', 'GOLD 200-6', 'Kodacolor Gold 200 (GOLD 200-6)'],
+    ['kodakBw', 'KODAK 400TX', 'Kodak Tri-X 400'],
+    ['kodakBw', 'KODAK 100TMX', 'Kodak T-Max 100'],
+    ['kodakBw', 'KODAK 400-2TMY', 'Kodak T-Max 400'],
+    ['kodakBw', 'KODAK P3200TMZ', 'Kodak T-Max P3200'],
+    ['kodakSlide', 'KODAK E100', 'Kodak Ektachrome E100'],
+    ['kodakSlide', 'KODAK EB-3', 'Kodak Elite Chrome 100'],
+    ['kodakSlide', 'KODAK EBX', 'Kodak Elite Chrome Extra Color 100'],
+    ['kodakSlide', 'KODAK ED-3', 'Kodak Elite Chrome 200'],
+    ['kodakVision3', 'ER 04 8812', 'Kodak Vision3 50D'],
+    ['kodakVision3', 'EN 18 1402', 'Kodak Vision3 250D'],
+    ['kodakVision3', 'EJ 07 7020', 'Kodak Vision3 500T']
+  ]],
+  ['Ilford', [
+    ['ilford', 'ILFORD HP5 PLUS', 'Ilford HP5 Plus'],
+    ['ilford', 'ILFORD FP4 PLUS', 'Ilford FP4 Plus'],
+    ['ilford', 'ILFORD PAN F PLUS', 'Ilford Pan F Plus'],
+    ['ilfordDelta', 'DELTA 100 PROFESSIONAL', 'Ilford Delta 100'],
+    ['ilfordDelta', 'DELTA 400 PROFESSIONAL', 'Ilford Delta 400'],
+    ['ilfordDelta', 'DELTA 3200 PROFESSIONAL', 'Ilford Delta 3200'],
+    ['ilford', 'ILFORD XP2 SUPER', 'Ilford XP2 Super'],
+    ['ilford', 'ILFORD ORTHO PLUS', 'Ilford Ortho Plus'],
+    ['ilford', 'ILFORD SFX 200', 'Ilford SFX 200']
+  ]],
+  ['Kentmere', [
+    ['kentmere', 'K 100', 'Kentmere Pan 100'],
+    ['kentmere', 'KENTMERE PAN 200', 'Kentmere Pan 200'],
+    ['kentmere', 'K 400', 'Kentmere Pan 400 (K 400)'],
+    ['kentmere', 'KENTMERE PAN 400', 'Kentmere Pan 400 (KENTMERE PAN 400)']
+  ]],
+  ['Harman', [
+    ['harmanPhoenix', 'HARMAN PHOENIX 200', 'Harman Phoenix 200'],
+    ['harmanPhoenix', 'HARMAN PHOENIX II 200', 'Harman Phoenix II 200']
+  ]],
+  ['Fujifilm', [
+    ['fujiColor', '200', 'Fujicolor C200'],
+    ['fujiColor', 'S-200', 'Fujicolor Superia 200'],
+    ['fujiColor', 'S-400', 'Fujicolor Superia X-TRA 400'],
+    ['fujiColor', 'PRO400H', 'Fujicolor Pro 400H'],
+    ['fujifilmUs', 'FUJI 200', 'Fujifilm 200 (US-made)'],
+    ['fujifilmUs', 'FUJI 400', 'Fujifilm 400 (US-made)'],
+    ['fujiSlide', 'FUJI RDPIII', 'Fujichrome Provia 100F'],
+    ['fujiSlide', 'FUJI RVP50', 'Fujichrome Velvia 50'],
+    ['fujiSlide', 'FUJI RVP100', 'Fujichrome Velvia 100'],
+    ['fujiAcros', 'FUJI 100 ACROS II', 'Fujifilm Neopan 100 Acros II']
+  ]],
+  ['Agfa', [
+    ['agfaApx', 'AGFAPHOTO APX 100', 'AgfaPhoto APX 100'],
+    ['agfaApx', 'AGFAPHOTO APX 400', 'AgfaPhoto APX 400'],
+    ['agfaVista', '200N', 'AgfaPhoto Vista plus 200'],
+    ['agfaVista', '400N', 'AgfaPhoto Vista plus 400']
+  ]],
+  ['Rollei', [
+    ['rolleiRetro', 'ROLLEI RPX 25', 'Rollei RPX 25'],
+    ['rolleiRpx', 'ROLLEI RPX 100', 'Rollei RPX 100'],
+    ['rolleiRpx', 'ROLLEI RPX 400', 'Rollei RPX 400'],
+    ['rolleiRetro', 'ROLLEI RETRO 400S', 'Rollei Retro 400S'],
+    ['rolleiRetro', 'ROLLEI SUPERPAN 200', 'Rollei Superpan 200']
+  ]],
+  ['Foma', [
+    ['fomapan', 'FOMAPAN 100', 'Fomapan 100'],
+    ['fomapan', 'FOMAPAN 200', 'Fomapan 200'],
+    ['fomapan', 'FOMAPAN 400', 'Fomapan 400']
+  ]],
+  ['CineStill', [
+    ['cineStill', 'CINESTILL 50D', 'CineStill 50D'],
+    ['cineStill', 'CINESTILL 400D', 'CineStill 400D'],
+    ['cineStill', 'CINESTILL 800T', 'CineStill 800T']
+  ]],
+  ['Lomography', [
+    ['lomography', '100-2', 'Lomography Color Negative 100'],
+    ['lomography', 'CN 800-1', 'Lomography Color Negative 800']
+  ]],
+  ['Bergger', [['bergger', 'BERGGER Pancro400', 'Bergger Pancro 400']]],
+  ['Lucky', [['luckyShd', 'LUCKY SHD100 NEW', 'Lucky SHD 100']]]
+].map(([brand, films]) => Object.freeze({ brand, films: Object.freeze(films.map(([style, text, name]) => Object.freeze({ style, text, name, value: `${style}|${text}` }))) })));
+
+const EDGE_FILMS = EDGE_FILM_MENU.flatMap((group) => group.films);
+const stockKey = (text) => String(text ?? '').trim().toUpperCase();
+
+/** The film of the menu a style and edge text are: its own stock, or null. */
+export function edgeFilmFor(styleId, text) {
+  const key = stockKey(text);
+  return EDGE_FILMS.find((film) => film.style === styleId && stockKey(film.text) === key) || null;
+}
+
+/**
+ * The dropdown's value for a setting: the film its style and text are; with
+ * a text of no stock, the style's first film, whose layout is what is drawn;
+ * auto, unbranded and custom are their ids.
+ */
+export function edgeFilmValue(styleId, text) {
+  const id = normalizeEdgeStyleId(styleId);
+  const style = edgeMarkingStyle(id);
+  if (!style || !style.stocks.length) return id;
+  return (edgeFilmFor(id, text) || edgeFilmFor(id, style.text)).value;
+}
+
+/** A dropdown value back as { style, text }: text is null for auto, unbranded, custom and unknown values. */
+export function parseEdgeFilmValue(value) {
+  const [id, ...rest] = String(value ?? '').split('|');
+  const film = rest.length ? edgeFilmFor(id, rest.join('|')) : null;
+  return { style: normalizeEdgeStyleId(id), text: film ? film.text : null };
+}
+
 export function normalizeEdgeStyleId(id) {
   return EDGE_STYLE_IDS.includes(id) ? id : EDGE_STYLE_CUSTOM;
 }
@@ -1235,22 +1353,25 @@ export function edgeStyleDx(style, text) {
 
 /**
  * A copy of `settings` (a sprocketEdge object) with `styleId`'s values put in:
- * the text, the marking colour, the DX number and switches. Custom keeps
+ * the text (of `stock`, one of the style's films, when given), the marking
+ * colour, the DX number and switches. Custom keeps
  * every value; auto puts in the unbranded defaults and leaves the text empty,
  * which composes as the film the photo was found to be.
  */
-export function applyEdgeMarkingStyle(settings = {}, styleId) {
+export function applyEdgeMarkingStyle(settings = {}, styleId, stock = null) {
   const id = normalizeEdgeStyleId(styleId);
   const next = { ...settings, style: id };
   if (id === EDGE_STYLE_CUSTOM) return next;
   const style = edgeMarkingStyle(id === EDGE_STYLE_AUTO ? EDGE_STYLE_PLAIN : id);
-  next.text = id === EDGE_STYLE_AUTO ? '' : style.text;
+  // One stock of the style (a film picked in the dropdown), or its first.
+  const text = style.stocks.find((entry) => stockKey(entry) === stockKey(stock)) || style.text;
+  next.text = id === EDGE_STYLE_AUTO ? '' : text;
   next.letteringColor = style.letteringColor;
   next.textEnabled = id !== EDGE_STYLE_PLAIN;
   next.frameNumberEnabled = true;
   next.halfFrameMarksEnabled = true;
   next.dxEnabled = id === EDGE_STYLE_AUTO ? true : style.dxEnabled;
-  [next.dx1, next.dx2] = edgeStyleDx(style, style.text);
+  [next.dx1, next.dx2] = edgeStyleDx(style, text);
   next.fontStyle = 'edgePixel';
   return next;
 }

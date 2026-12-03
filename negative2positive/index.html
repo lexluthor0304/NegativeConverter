@@ -450,27 +450,94 @@
             <div class="control-group-title"><span id="sprocketStyleSelectLabel" data-i18n="filmEdgeStyle">Edge marking style</span></div>
             <select class="preset-select" id="sprocketStyleSelect" aria-labelledby="sprocketStyleSelectLabel">
               <option value="auto">Auto</option>
-              <option value="kodakColor" data-i18n="filmEdgeStyleKodakColor">Kodak colour negative</option>
-              <option value="kodakBw" data-i18n="filmEdgeStyleKodakBw">Kodak black &amp; white</option>
-              <option value="kodakSlide" data-i18n="filmEdgeStyleKodakSlide">Kodak slide</option>
-              <option value="ilford" data-i18n="filmEdgeStyleIlford">Ilford black &amp; white</option>
-              <option value="ilfordDelta" data-i18n="filmEdgeStyleIlfordDelta">Ilford Delta</option>
-              <option value="kentmere" data-i18n="filmEdgeStyleKentmere">Kentmere</option>
-              <option value="agfaApx" data-i18n="filmEdgeStyleAgfaApx">AgfaPhoto APX black &amp; white</option>
-              <option value="agfaVista" data-i18n="filmEdgeStyleAgfaVista">Agfa Vista 200</option>
-              <option value="lomography" data-i18n="filmEdgeStyleLomography">Lomography Color Negative</option>
-              <option value="rolleiRpx" data-i18n="filmEdgeStyleRolleiRpx">Rollei RPX</option>
-              <option value="rolleiRetro" data-i18n="filmEdgeStyleRolleiRetro">Rollei Retro / Superpan</option>
-              <option value="bergger" data-i18n="filmEdgeStyleBergger">Bergger Pancro 400</option>
-              <option value="fomapan" data-i18n="filmEdgeStyleFomapan">Fomapan black &amp; white</option>
-              <option value="luckyShd" data-i18n="filmEdgeStyleLuckyShd">Lucky SHD 100</option>
-              <option value="fujiColor" data-i18n="filmEdgeStyleFujiColor">Fujicolor colour negative</option>
-              <option value="fujifilmUs" data-i18n="filmEdgeStyleFujifilmUs">Fujifilm 200/400 (US-made)</option>
-              <option value="fujiSlide" data-i18n="filmEdgeStyleFujiSlide">Fujifilm slide</option>
-              <option value="fujiAcros" data-i18n="filmEdgeStyleFujiAcros">Fujifilm Acros II</option>
-              <option value="kodakVision3" data-i18n="filmEdgeStyleKodakVision3">Kodak Vision3 (cine)</option>
-              <option value="cineStill" data-i18n="filmEdgeStyleCineStill">CineStill</option>
-              <option value="harmanPhoenix" data-i18n="filmEdgeStyleHarmanPhoenix">Harman Phoenix</option>
+              <optgroup label="Kodak">
+                <option value="kodakColor|KODAK PORTRA 160">Kodak Portra 160</option>
+                <option value="kodakColor|KODAK PORTRA 400">Kodak Portra 400</option>
+                <option value="kodakColor|KODAK PORTRA 800-3">Kodak Portra 800</option>
+                <option value="kodakColor|KODAK EKTAR 100">Kodak Ektar 100</option>
+                <option value="kodakColor|KODAK GB 200-7">Kodak Gold 200</option>
+                <option value="kodakColor|KODAK GC 400">Kodak Ultra Max 400</option>
+                <option value="kodakColor|KODAK 200-8">Kodak ColorPlus 200</option>
+                <option value="kodakColor|KODAK PRO 100">Kodak Pro Image 100</option>
+                <option value="kodakColor|GOLD 200-6">Kodacolor Gold 200 (GOLD 200-6)</option>
+                <option value="kodakBw|KODAK 400TX">Kodak Tri-X 400</option>
+                <option value="kodakBw|KODAK 100TMX">Kodak T-Max 100</option>
+                <option value="kodakBw|KODAK 400-2TMY">Kodak T-Max 400</option>
+                <option value="kodakBw|KODAK P3200TMZ">Kodak T-Max P3200</option>
+                <option value="kodakSlide|KODAK E100">Kodak Ektachrome E100</option>
+                <option value="kodakSlide|KODAK EB-3">Kodak Elite Chrome 100</option>
+                <option value="kodakSlide|KODAK EBX">Kodak Elite Chrome Extra Color 100</option>
+                <option value="kodakSlide|KODAK ED-3">Kodak Elite Chrome 200</option>
+                <option value="kodakVision3|ER 04 8812">Kodak Vision3 50D</option>
+                <option value="kodakVision3|EN 18 1402">Kodak Vision3 250D</option>
+                <option value="kodakVision3|EJ 07 7020">Kodak Vision3 500T</option>
+              </optgroup>
+              <optgroup label="Ilford">
+                <option value="ilford|ILFORD HP5 PLUS">Ilford HP5 Plus</option>
+                <option value="ilford|ILFORD FP4 PLUS">Ilford FP4 Plus</option>
+                <option value="ilford|ILFORD PAN F PLUS">Ilford Pan F Plus</option>
+                <option value="ilfordDelta|DELTA 100 PROFESSIONAL">Ilford Delta 100</option>
+                <option value="ilfordDelta|DELTA 400 PROFESSIONAL">Ilford Delta 400</option>
+                <option value="ilfordDelta|DELTA 3200 PROFESSIONAL">Ilford Delta 3200</option>
+                <option value="ilford|ILFORD XP2 SUPER">Ilford XP2 Super</option>
+                <option value="ilford|ILFORD ORTHO PLUS">Ilford Ortho Plus</option>
+                <option value="ilford|ILFORD SFX 200">Ilford SFX 200</option>
+              </optgroup>
+              <optgroup label="Kentmere">
+                <option value="kentmere|K 100">Kentmere Pan 100</option>
+                <option value="kentmere|KENTMERE PAN 200">Kentmere Pan 200</option>
+                <option value="kentmere|K 400">Kentmere Pan 400 (K 400)</option>
+                <option value="kentmere|KENTMERE PAN 400">Kentmere Pan 400 (KENTMERE PAN 400)</option>
+              </optgroup>
+              <optgroup label="Harman">
+                <option value="harmanPhoenix|HARMAN PHOENIX 200">Harman Phoenix 200</option>
+                <option value="harmanPhoenix|HARMAN PHOENIX II 200">Harman Phoenix II 200</option>
+              </optgroup>
+              <optgroup label="Fujifilm">
+                <option value="fujiColor|200">Fujicolor C200</option>
+                <option value="fujiColor|S-200">Fujicolor Superia 200</option>
+                <option value="fujiColor|S-400">Fujicolor Superia X-TRA 400</option>
+                <option value="fujiColor|PRO400H">Fujicolor Pro 400H</option>
+                <option value="fujifilmUs|FUJI 200">Fujifilm 200 (US-made)</option>
+                <option value="fujifilmUs|FUJI 400">Fujifilm 400 (US-made)</option>
+                <option value="fujiSlide|FUJI RDPIII">Fujichrome Provia 100F</option>
+                <option value="fujiSlide|FUJI RVP50">Fujichrome Velvia 50</option>
+                <option value="fujiSlide|FUJI RVP100">Fujichrome Velvia 100</option>
+                <option value="fujiAcros|FUJI 100 ACROS II">Fujifilm Neopan 100 Acros II</option>
+              </optgroup>
+              <optgroup label="Agfa">
+                <option value="agfaApx|AGFAPHOTO APX 100">AgfaPhoto APX 100</option>
+                <option value="agfaApx|AGFAPHOTO APX 400">AgfaPhoto APX 400</option>
+                <option value="agfaVista|200N">AgfaPhoto Vista plus 200</option>
+                <option value="agfaVista|400N">AgfaPhoto Vista plus 400</option>
+              </optgroup>
+              <optgroup label="Rollei">
+                <option value="rolleiRetro|ROLLEI RPX 25">Rollei RPX 25</option>
+                <option value="rolleiRpx|ROLLEI RPX 100">Rollei RPX 100</option>
+                <option value="rolleiRpx|ROLLEI RPX 400">Rollei RPX 400</option>
+                <option value="rolleiRetro|ROLLEI RETRO 400S">Rollei Retro 400S</option>
+                <option value="rolleiRetro|ROLLEI SUPERPAN 200">Rollei Superpan 200</option>
+              </optgroup>
+              <optgroup label="Foma">
+                <option value="fomapan|FOMAPAN 100">Fomapan 100</option>
+                <option value="fomapan|FOMAPAN 200">Fomapan 200</option>
+                <option value="fomapan|FOMAPAN 400">Fomapan 400</option>
+              </optgroup>
+              <optgroup label="CineStill">
+                <option value="cineStill|CINESTILL 50D">CineStill 50D</option>
+                <option value="cineStill|CINESTILL 400D">CineStill 400D</option>
+                <option value="cineStill|CINESTILL 800T">CineStill 800T</option>
+              </optgroup>
+              <optgroup label="Lomography">
+                <option value="lomography|100-2">Lomography Color Negative 100</option>
+                <option value="lomography|CN 800-1">Lomography Color Negative 800</option>
+              </optgroup>
+              <optgroup label="Bergger">
+                <option value="bergger|BERGGER Pancro400">Bergger Pancro 400</option>
+              </optgroup>
+              <optgroup label="Lucky">
+                <option value="luckyShd|LUCKY SHD100 NEW">Lucky SHD 100</option>
+              </optgroup>
               <option value="plain" data-i18n="filmEdgeStylePlain">Unbranded</option>
               <option value="custom" data-i18n="filmEdgeStyleCustom">Custom</option>
             </select>
