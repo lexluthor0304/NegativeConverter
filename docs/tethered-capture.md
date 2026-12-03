@@ -93,6 +93,25 @@ The live loupe in its scan mode (`openScan`, `data-mode="scan"`):
 - Space releases the shutter. A transfer that fails says the photo is still
   on the card (`tether-error`).
 
+**Film** (2026-12-03, camera and phone scans): Auto, colour negative, B&W
+negative, colour slide or B&W slide, remembered on the device
+(`nc.loupe.scanFilm`). With a film chosen the live view converts as that film
+(`loupeRecipe`: the open photo's recipe only where it is of the same film,
+otherwise the defaults measured on the frame, film base included) and every
+shot of the sitting gets it as its `filmTypeOverride` (`applyScanFilm`), so
+it converts as that film at once and the import's own typing leaves it. Auto
+is the behaviour before the choice existed.
+
+**Focus peaking** (same date, the plain loupe too): `focusPeaking.js` marks
+the pixels whose luminance step is more than 0.4 of the frame's own tonal
+range (1st to 99th percentile; a negative is a low-contrast picture) and
+paints them red over the converted view. It is measured on the camera's
+picture before the conversion, at up to 1280 px where the feed is larger
+than the 640 px converted view. The threshold was set on the repository's
+negative fixtures (3.7 % of the picture lit in focus, half of that blurred by
+1.5 px, a fifteenth by 3 px); it has not been tuned on a camera's live view.
+The raw view shows no peaking: nothing is grabbed there.
+
 ## PTP in two lines
 
 A transaction is a command container (length, type 1, code, transaction id,
