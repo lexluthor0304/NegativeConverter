@@ -35,7 +35,7 @@ vm.runInContext([
 const { createSprocketEdgeSettings, getSprocketFrameComposeOptions, captureExportJobOptions, exportJobOptionsFor } = context.api;
 
 // A new session starts on auto; old settings without a style are custom.
-assert.match(source, /sprocketEdge: createSprocketEdgeSettings\(\{ style: EDGE_STYLE_AUTO, natural: 1 \}\)/);
+assert.match(source, /sprocketEdge: createSprocketEdgeSettings\(\{ style: EDGE_STYLE_AUTO, natural: 1, neighbourFrames: true \}\)/);
 assert.equal(createSprocketEdgeSettings({ style: 'auto' }).style, 'auto');
 // Natural film: a new session starts on; a setting saved before it is drawn as before.
 assert.equal(createSprocketEdgeSettings({ style: 'auto', natural: 1 }).natural, 1);
