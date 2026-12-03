@@ -107,6 +107,21 @@ are stored, so a corrected style corrects old projects too. Choosing a style
 puts its text, colour, DX number and switches in the controls; editing them
 afterwards keeps the style.
 
+The dropdown lists films, not styles (2026-12-02): every stock of every
+style under the name on its box, grouped by brand (`EDGE_FILM_MENU`, 64 films
+in 12 brands; `index.html` repeats it and `edgeStyleWiring.test.mjs` keeps
+them equal), then Unbranded and Custom. A film is stored as before, as its
+style and its edge text: the option's value is `style|text`
+(`edgeFilmValue`, `parseEdgeFilmValue`), and choosing one puts in that
+stock's text and DX number (`applyEdgeMarkingStyle(settings, style, stock)`),
+from which the renderer takes the stock's own code, positions, stripes and
+alternating line. A stock typed in the text field shows as its film; a text
+of no stock keeps the film shown while it is of the same style, and after a
+reload shows the style's first film, whose layout is what is drawn. "Auto"
+names the film it draws ("Auto · Kodak Ultra Max 400"), or the style for a
+film of that brand the list does not have. A new stock needs its line in
+`EDGE_FILM_MENU` and its `<option>`.
+
 **Auto** draws, per photo, the brand of the film the app knows it to be: the
 film-edge read first (ignored when it is a light code on a colour negative,
 which is a border drawn on a positive, as the reader itself does), then the
@@ -1516,7 +1531,8 @@ drawn:
 ### Adding a style
 
 Add a record to `EDGE_MARKING_STYLES` (a new id, never a renamed one), its
-label key in `i18n.js` (zh, en, ja), its `<option>` in `index.html`, its brand
+label key in `i18n.js` (zh, en, ja), its films in `EDGE_FILM_MENU` and their
+`<option>`s in `index.html`, its brand
 words in `STYLE_RULES`, its verified edge prints in `KNOWN_EDGE_PRINTS`; new
 letters go into a set in `edgeGlyphs.js`. Measure on images of real film
 first and list them here; pin the new style's frame in
