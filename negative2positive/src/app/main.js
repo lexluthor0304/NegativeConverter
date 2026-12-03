@@ -169,8 +169,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       EDGE_STYLE_COLORS,
       EDGE_STYLE_LABEL_KEYS,
       applyEdgeMarkingStyle,
+      edgeFilmFor,
+      edgeFilmValue,
       edgeMarkingStyle,
       edgeStyleDx,
+      parseEdgeFilmValue,
       resolveAutoEdgeStyle
     } from './edgeMarkingStyles.js';
     import { renderFileList, setFileListRowDirty } from './fileListView.js';
@@ -4623,15 +4626,16 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       return getLocalizedText(EDGE_STYLE_LABEL_KEYS[id] || 'filmEdgeStyleCustom', id);
     }
 
-    // The style list with "Auto" naming what it draws for the current photo,
-    // and the text field's suggestions for the chosen style.
+    // The film list with "Auto" naming the film it draws for the current
+    // photo (the style, for a film of that brand the list does not have), and
+    // the text field's suggestions for the chosen style.
     function syncSprocketStyleUI(settings) {
       const select = document.getElementById('sprocketStyleSelect');
       if (select) {
         const auto = select.querySelector(`option[value="${EDGE_STYLE_AUTO}"]`);
         if (auto) {
           const resolved = autoEdgeResolution();
-          const target = resolved ? edgeStyleLabel(resolved.style) : getLocalizedText('filmEdgeStyleAutoNone', 'standard');
+          const target = resolved ? (edgeFilmFor(resolved.style, resolved.text)?.name || edgeStyleLabel(resolved.style)) : getLocalizedText('filmEdgeStyleAutoNone', 'standard');
           auto.textContent = `${edgeStyleLabel(EDGE_STYLE_AUTO)} · ${target}`;
         }
       }
@@ -4644,6 +4648,16 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           list.dataset.style = String(resolvedId);
         }
       }
+    }
+
+    // The dropdown shows the film the style and edge text are. With a text
+    // of no stock (typed by hand) it keeps the film it shows while that film
+    // is of the same style, otherwise the style's first film.
+    function syncSprocketFilmSelect(settings) {
+      const select = document.getElementById(SPROCKET_EDGE_CONTROL_IDS.style);
+      if (!select || document.activeElement === select) return;
+      if (!edgeFilmFor(settings.style, settings.text) && parseEdgeFilmValue(select.value).style === settings.style && select.selectedIndex >= 0) return;
+      select.value = edgeFilmValue(settings.style, settings.text);
     }
 
     function syncSprocketEdgeSettingsUI() {
@@ -4677,7 +4691,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       setValue('holeColor', settings.holeColor);
       setValue('letteringColor', settings.letteringColor);
       setValue('overexposureColor', settings.overexposureColor);
-      setValue('style', settings.style);
+      syncSprocketFilmSelect(settings);
     }
 
     function readSprocketEdgeSettingsFromUI() {
@@ -4688,7 +4702,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         return el ? el.value : fallback;
       };
       return createSprocketEdgeSettings({
-        style: getValue('style', state.sprocketEdge?.style || EDGE_STYLE_CUSTOM),
+        style: getEl('style') ? parseEdgeFilmValue(getEl('style').value).style : (state.sprocketEdge?.style || EDGE_STYLE_CUSTOM),
         textEnabled: getChecked('textEnabled'),
         frameNumberEnabled: getChecked('frameNumberEnabled'),
         dxEnabled: getChecked('dxEnabled'),
@@ -4732,10 +4746,12 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     function handleSprocketEdgeSettingsChange(event) {
       const styleSelect = document.getElementById(SPROCKET_EDGE_CONTROL_IDS.style);
       if (event?.target && event.target === styleSelect) {
-        // Choosing a style puts its text, colour, DX number and switches in
-        // the controls; changing one of them afterwards keeps the style.
+        // Choosing a film puts its style, edge text, colour, DX number and
+        // switches in the controls; changing one of them afterwards keeps
+        // the style.
         const current = createSprocketEdgeSettings(state.sprocketEdge);
-        const next = applyEdgeMarkingStyle(current, styleSelect.value);
+        const chosen = parseEdgeFilmValue(styleSelect.value);
+        const next = applyEdgeMarkingStyle(current, chosen.style, chosen.text);
         if (next.style === EDGE_STYLE_AUTO) {
           next.text = DEFAULT_SPROCKET_EDGE_MARKINGS.text;
           next.letteringColor = DEFAULT_SPROCKET_EDGE_MARKINGS.letteringColor;
@@ -4751,6 +4767,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         // (Delta 100, 400 and 3200 differ) while the DX fields still hold the
         // previous stock's.
         const style = edgeMarkingStyle(state.sprocketEdge.style);
+        if (event?.target?.id === SPROCKET_EDGE_CONTROL_IDS.text) syncSprocketFilmSelect(state.sprocketEdge);
         if (style?.dxByStock && event?.target?.id === SPROCKET_EDGE_CONTROL_IDS.text && previous) {
           const before = edgeStyleDx(style, previous.text), after = edgeStyleDx(style, state.sprocketEdge.text);
           if (state.sprocketEdge.dx1 === before[0] && state.sprocketEdge.dx2 === before[1] && (after[0] !== before[0] || after[1] !== before[1])) {
