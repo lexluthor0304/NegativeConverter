@@ -1883,7 +1883,18 @@
         <label class="loupe-field"><span data-i18n="loupeCamera">Camera</span><select id="loupeCameraSelect" disabled></select></label>
         <label class="loupe-field"><span data-i18n="loupeZoom">Zoom</span><input type="range" id="loupeZoom" min="1" max="1" step="0.1" value="1" disabled></label>
         <label class="loupe-toggle"><input type="checkbox" id="loupeTorch" disabled><span data-i18n="loupeTorch">Torch</span></label>
-        <label class="loupe-toggle loupe-raw"><input type="checkbox" id="loupeRaw"><span data-i18n="loupeRaw">Show raw</span></label>
+        <!-- What the live view shows: the film it converts as (scans), focus peaking, the camera's own picture. -->
+        <span class="loupe-view">
+          <label class="loupe-setting scan-film" id="scanFilmField" hidden><span data-i18n="scanFilmType">Film</span><select id="scanFilmType">
+            <option value="auto" data-i18n="scanFilmAuto">Auto</option>
+            <option value="color" data-i18n="scanFilmColor">Color negative</option>
+            <option value="bw" data-i18n="scanFilmBw">B&amp;W negative</option>
+            <option value="positive" data-i18n="scanFilmPositive">Color slide</option>
+            <option value="bwPositive" data-i18n="scanFilmBwPositive">B&amp;W slide</option>
+          </select></label>
+          <label class="loupe-toggle loupe-peaking"><input type="checkbox" id="loupePeaking"><span data-i18n="loupePeaking">Focus peaking</span></label>
+          <label class="loupe-toggle loupe-raw"><input type="checkbox" id="loupeRaw"><span data-i18n="loupeRaw">Show raw</span></label>
+        </span>
         <span class="scan-settings" id="scanSettings" hidden>
           <label class="loupe-setting"><span data-i18n="scanShutter">Shutter</span><select id="scanShutter" data-setting="shutter" disabled></select></label>
           <label class="loupe-setting"><span>ISO</span><select id="scanIso" data-setting="iso" disabled></select></label>

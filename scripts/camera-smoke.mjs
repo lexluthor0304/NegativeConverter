@@ -576,6 +576,36 @@ async function runLoupeScenario({ send, evaluate, waitFor, wait, fail, installDi
   })()`);
   console.log('camera loupe frame:', JSON.stringify(compare));
   if (!(compare.width > 0 && compare.correlation < -0.1)) fail('the loupe should show an inverted conversion of the camera frame: ' + JSON.stringify(compare));
+  // Focus peaking: measured on each frame and painted over the converted view
+  // only while it is switched on.
+  const peaking = await evaluate(`(async () => {
+    const overlay = document.getElementById('loupeOverlay'), toggle = document.getElementById('loupePeaking'), canvas = document.getElementById('liveLoupeCanvas');
+    const painted = () => { const d = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] === 255 && d[i + 1] === 48 && d[i + 2] === 48) n++; return n; };
+    const nextFrame = async () => { const from = overlay.dataset.frames; const start = performance.now(); while (overlay.dataset.frames === from && performance.now() - start < 3000) await new Promise(resolve => setTimeout(resolve, 10)); };
+    const off = { measured: overlay.dataset.peaking || '', painted: painted() };
+    toggle.click(); await nextFrame(); await nextFrame();
+    const on = { measured: overlay.dataset.peaking || '', painted: painted() };
+    toggle.click(); await nextFrame(); await nextFrame();
+    return { off, on, after: { measured: overlay.dataset.peaking || '', painted: painted() }, filmFieldShown: !document.getElementById('scanFilmField').hidden };
+  })()`);
+  console.log('camera loupe focus peaking:', JSON.stringify(peaking));
+  if (peaking.off.measured !== '' || peaking.on.measured === '' || peaking.after.measured !== '' || peaking.after.painted !== 0
+    || (Number(peaking.on.measured) > 0) !== (peaking.on.painted > 0)) fail('focus peaking must be measured and painted only while it is on: ' + JSON.stringify(peaking));
+  // The film chosen for the scan: the live view converts as it, and the shot is that film.
+  if (!peaking.filmFieldShown) fail('the scan screen has no film choice');
+  await evaluate(`(() => { const select = document.getElementById('scanFilmType'); select.value = 'positive'; select.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  // A slide is not inverted: the converted view follows the camera's tones.
+  await waitFor('live view converted as a colour slide', `/recipe: Color slide/.test(document.getElementById('loupeStatus').textContent) && (() => {
+    const video = document.getElementById('loupeVideo'), canvas = document.getElementById('liveLoupeCanvas');
+    const raw = document.createElement('canvas'); raw.width = canvas.width; raw.height = canvas.height;
+    raw.getContext('2d').drawImage(video, 0, 0, raw.width, raw.height);
+    const lum = (ctx) => { const d = ctx.getImageData(0, 0, canvas.width, canvas.height).data; const out = []; for (let i = 0; i < d.length; i += 16) out.push(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]); return out; };
+    const a = lum(raw.getContext('2d')), b = lum(canvas.getContext('2d'));
+    const mean = (v) => v.reduce((sum, x) => sum + x, 0) / v.length; const ma = mean(a), mb = mean(b);
+    let num = 0, da = 0, db = 0;
+    for (let i = 0; i < a.length; i++) { num += (a[i] - ma) * (b[i] - mb); da += (a[i] - ma) ** 2; db += (b[i] - mb) ** 2; }
+    return num / Math.sqrt(da * db || 1) > 0.1;
+  })()`, 30_000);
   await evaluate(`document.getElementById('loupeCaptureBtn').click()`);
   await waitFor('loupe capture queued', `(window.__cameraToasts || []).some((t) => /^Captured loupe-/.test(t)) && document.querySelectorAll('.file-list-checkbox').length === 1`, 30_000);
   const stream = await evaluate(`(() => {
@@ -586,7 +616,9 @@ async function runLoupeScenario({ send, evaluate, waitFor, wait, fail, installDi
   if (stream.alive !== 0 || !stream.tracks.every(state => state === 'ended')) fail('the closed loupe left a worker or a camera track running: ' + JSON.stringify(stream));
   const ready = `document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy`;
   await waitFor('capture opened', `document.getElementById('loupeOverlay').hidden && document.getElementById('loupeVideo').srcObject === null && ${ready} && /^loupe-/.test(document.getElementById('studioFilename').textContent)`, 150_000);
-  console.log('ok: the live loupe converts the camera feed through the automatic recipe, keeps converting, captures a frame into the photo list and opens it on close');
+  const shotType = await evaluate(`({ active: document.querySelector('.film-type-btn.active')?.dataset.type, status: document.getElementById('filmTypeDetectionStatus').textContent })`);
+  if (shotType.active !== 'positive') fail('the shot is not the film chosen on the scan screen: ' + JSON.stringify(shotType));
+  console.log('ok: the live loupe converts the camera feed through the automatic recipe, keeps converting, shows focus peaking, captures a frame into the photo list as the chosen film and opens it on close');
 
   // Over a converted photo the loupe follows the photo's edits: the C console
   // key and Cmd/Ctrl+Z each rebuild its recipe within two camera frames.
@@ -618,6 +650,8 @@ async function runLoupeScenario({ send, evaluate, waitFor, wait, fail, installDi
     const tracks = document.getElementById('loupeVideo').srcObject.getTracks();
     document.getElementById('loupeCloseBtn').click();
     const result = { alive: window.__loupeWorkers.alive(), workers: window.__loupeWorkers.workers.length, tracks: tracks.map(track => track.readyState) };
+    // The film choice is remembered on the device: back to automatic for what follows.
+    const film = document.getElementById('scanFilmType'); film.value = 'auto'; film.dispatchEvent(new Event('change', { bubbles: true }));
     window.__loupeWorkers.restore();
     return result;
   })()`);

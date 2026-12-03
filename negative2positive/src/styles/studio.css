@@ -384,6 +384,8 @@ body.studio {
 .loupe-overlay[data-view="raw"] .loupe-stage canvas { visibility: hidden; }
 .loupe-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; font-size: 12px; color: var(--text-secondary); }
 .loupe-field, .loupe-toggle { display: flex; align-items: center; gap: 6px; }
+.loupe-view { display: contents; }
+.scan-film[hidden] { display: none; }
 .loupe-field select { max-width: 220px; }
 .loupe-field input[type="range"] { width: 120px; }
 .loupe-capture { margin-left: auto; color: var(--text-primary); border: 1px solid var(--border-light) !important; }
@@ -533,7 +535,7 @@ html:not(.shell-mobile) .studio-loaded .studio-brand > span:last-child { display
 .loupe-overlay[data-mode="scan"] .loupe-capture:hover:not(:disabled) { filter: brightness(1.08); }
 .loupe-overlay[data-mode="scan"] .loupe-capture:active:not(:disabled) { transform: translateY(1px); }
 .loupe-overlay[data-mode="scan"] .loupe-capture:disabled { background: transparent; border-color: var(--border-light) !important; color: var(--text-muted); cursor: default; }
-.loupe-overlay[data-mode="scan"] .loupe-raw { grid-area: 1 / 3; justify-self: end; }
+.loupe-overlay[data-mode="scan"]:not([data-source="phone"]) .loupe-view { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 14px; grid-area: 1 / 3; justify-self: end; }
 .studio .loupe-overlay[data-mode="scan"] #loupeCloseBtn { min-height: 30px; padding: 5px 14px; border: 1px solid var(--border-light); border-radius: 6px; color: var(--text-primary); }
 .studio .loupe-overlay[data-mode="scan"] #loupeCloseBtn:hover { border-color: var(--accent); color: var(--accent); }
 .scan-key { padding: 1px 7px; border: 1px solid currentColor; border-radius: 4px; font: inherit; font-size: 11px; font-weight: 500; opacity: .7; }
@@ -600,7 +602,7 @@ html:not(.shell-mobile) .studio-loaded .studio-brand > span:last-child { display
 /* Phone scan: the shutter on its own row, the phone's camera, zoom and torch under it. */
 .loupe-overlay[data-mode="scan"][data-source="phone"] .loupe-controls { grid-template-columns: repeat(4, auto); justify-content: center; }
 .loupe-overlay[data-mode="scan"][data-source="phone"] .loupe-capture { grid-area: 1 / 1 / 2 / -1; justify-self: center; }
-.loupe-overlay[data-mode="scan"][data-source="phone"] :is(.loupe-field, .loupe-toggle) { grid-area: auto; justify-self: center; }
+.loupe-overlay[data-mode="scan"][data-source="phone"] :is(.loupe-field, .loupe-toggle, .scan-film) { grid-area: auto; justify-self: center; }
 .loupe-overlay[data-source="phone"] .scan-empty :is(ol, .scan-supported) { display: none; }
 @media (max-width: 900px) {
   .loupe-overlay[data-mode="scan"][data-source="phone"] .loupe-controls { grid-template-columns: repeat(2, auto); gap: 8px 16px; }
@@ -611,6 +613,6 @@ html:not(.shell-mobile) .studio-loaded .studio-brand > span:last-child { display
   .scan-frames { display: flex; overflow: auto hidden; }
   .scan-frame, .scan-frame:first-child { flex: 0 0 112px; }
   .loupe-overlay[data-mode="scan"]:not([data-source="phone"]) .loupe-controls { grid-template-columns: 1fr; justify-items: center; }
-  .loupe-overlay[data-mode="scan"]:not([data-source="phone"]) :is(.scan-settings, .loupe-capture, .loupe-raw) { grid-area: auto / 1; justify-self: center; }
+  .loupe-overlay[data-mode="scan"]:not([data-source="phone"]) :is(.scan-settings, .loupe-capture, .loupe-view) { grid-area: auto / 1; justify-self: center; justify-content: center; }
 }
 .studio #studioWatchChange { border: 0; background: transparent; color: var(--text-secondary); font-size: 12px; padding: 6px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }

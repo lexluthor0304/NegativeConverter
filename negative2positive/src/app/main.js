@@ -93,6 +93,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
 
     import { convertFrameWithRouter, resolveConversionMode } from '../pipeline/conversionRouter.js';
     import { convertAdjustedFrame } from '../pipeline/adjustedFrame.js';
+    import { focusPeakingMask, paintFocusPeaking } from './focusPeaking.js';
     import { convertFrameInWorker, convertPreviewFrameInWorker, convertFullResolutionFrameInWorker, createConversionWorkerClient, createConversionWorkerPool, CONVERSION_FAILED, WORKER_CRASHED, WORKER_TIMEOUT, WORKER_UNAVAILABLE, WORKER_ABORTED, isConversionInputLost, createConversionBandPool, planBandPoolSize, planBandCount, BAND_POOL_MIN_PIXELS, drcPathStats } from './conversionWorkerClient.js';
     import { createBandedExportBridge } from './bandedExportBridge.js';
     import { bandsSupported } from '../pipeline/silverBands.js';
@@ -31768,6 +31769,15 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // Live loupe (camera scanning)
     // ===========================================
     const LOUPE_PREVIEW_SIDE = 640;
+    const LOUPE_PEAKING_SIDE = 1280;
+    const SCAN_FILM_CHOICES = ['color', 'bw', 'positive', 'bwPositive'];
+    // The scan screen's own choices, kept on this device.
+    function readLoupeChoice(name, fallback) {
+      try { return localStorage.getItem(`nc.loupe.${name}`) ?? fallback; } catch { return fallback; }
+    }
+    function writeLoupeChoice(name, value) {
+      try { localStorage.setItem(`nc.loupe.${name}`, value); } catch { /* private window: not remembered */ }
+    }
     // A recipe older than this is rebuilt: the automatic one follows the camera
     // once a second, and a photo's catches any change that bypassed the edit
     // revision it is keyed on.
@@ -31782,7 +31792,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // Camera scan (openScan): the loupe as a copy-stand screen, and the photos of this sitting.
       scan: false, scanSource: 'camera', scanItems: [], scanTimer: null, scanExposure: '', scanTicks: 0,
       // Shots released whose photo has not arrived yet (when each was taken).
-      scanPending: [] };
+      scanPending: [],
+      // The film a scan's shots are converted as ('auto': typed on import), and
+      // focus peaking over the converted view; both remembered on this device.
+      scanFilm: readLoupeChoice('scanFilm', 'auto'), peaking: readLoupeChoice('peaking', '') === '1', peakSurface: null };
     // Read by the camera smoke (?debugCounters=1).
     const loupeDebugCounters = { grabs: 0, conversions: 0, workerConversions: 0, mainConversions: 0, recipes: 0, defaultSettings: 0, repeatedFrames: 0, pacing: '' };
     // An infrastructure failure of the loupe worker moves the loupe to the
@@ -31930,11 +31943,40 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // something it depends on changes: an edit bumps manualEditRevision (the
     // panel, the shortcuts, undo/redo), "hold to see before", another photo,
     // the step or the frame size; or until it is a second old.
+    // The film type chosen for this scan's shots, as a film-type override; null
+    // when the import types them itself.
+    function scanFilmChoice() {
+      return liveLoupe.scan && SCAN_FILM_CHOICES.includes(liveLoupe.scanFilm) ? sanitizeFilmTypeOverride(filmTypeFieldsOfChoice(liveLoupe.scanFilm)) : null;
+    }
+
+    // What a scan imported, typed as the film chosen on the scan screen: the
+    // photo converts as that film at once, and the import's own typing leaves it.
+    function applyScanFilm(items) {
+      const choice = scanFilmChoice();
+      if (choice) for (const item of items) item.filmTypeOverride = { ...choice };
+    }
+
+    // Focus peaking, measured on the camera's picture before it is converted:
+    // at up to LOUPE_PEAKING_SIDE, finer than the converted view where the feed is.
+    function loupePeaking(video, frame) {
+      if (Math.max(video.videoWidth, video.videoHeight) <= Math.max(frame.width, frame.height)) return focusPeakingMask(frame.data, frame.width, frame.height);
+      const scale = Math.min(1, LOUPE_PEAKING_SIDE / Math.max(video.videoWidth, video.videoHeight));
+      const width = Math.max(1, Math.round(video.videoWidth * scale)), height = Math.max(1, Math.round(video.videoHeight * scale));
+      const surface = liveLoupe.peakSurface || (liveLoupe.peakSurface = document.createElement('canvas'));
+      if (surface.width !== width || surface.height !== height) { surface.width = width; surface.height = height; }
+      const ctx = surface.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(video, 0, 0, width, height);
+      return focusPeakingMask(ctx.getImageData(0, 0, width, height).data, width, height);
+    }
+
     function loupeRecipe(frame) {
-      const photo = Boolean(state.currentStep >= 3 && state.originalImageData);
+      // A film chosen for the scan converts the live view as that film: the
+      // open photo's recipe only where it is of the same film.
+      const choice = scanFilmChoice();
+      const photo = Boolean(state.currentStep >= 3 && state.originalImageData) && (!choice || filmTypeChoiceOf(state) === liveLoupe.scanFilm);
       const key = photo
-        ? [manualEditRevision, expiredCompareHeld, state.loadedFile, state.currentStep, frame.width, frame.height]
-        : [frame.width, frame.height];
+        ? [manualEditRevision, expiredCompareHeld, state.loadedFile, state.currentStep, frame.width, frame.height, liveLoupe.scanFilm]
+        : [frame.width, frame.height, liveLoupe.scanFilm];
       const now = performance.now();
       const cached = liveLoupe.recipe;
       if (cached && cached.photo === photo && (loupeRecipeRefreshPaused || now - cached.builtAt < LOUPE_RECIPE_REFRESH_MS)
@@ -31943,7 +31985,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (photo) {
         settings = { ...state, cropRegion: null, rotationAngle: 0, mirrored: false, autoFrameMeta: null, localExposure: null, flatFieldId: null, rollFrame: null, filmEdge: null };
       } else {
-        settings = createDefaultSettings(frame);
+        settings = createDefaultSettings(frame, choice ? { filmTypeOverride: choice } : null);
         loupeDebugCounters.defaultSettings++;
       }
       const adjust = buildAdjustmentSettings(settings);
@@ -31952,7 +31994,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       loupeDebugCounters.recipes++;
       liveLoupe.recipe = {
         photo, key, builtAt: now,
-        name: photo ? state.loadedFile?.name || '' : getLocalizedText('loupeRecipeAuto', 'automatic'),
+        name: photo ? state.loadedFile?.name || '' : choice ? loupeElement('scanFilmType')?.selectedOptions[0]?.textContent || liveLoupe.scanFilm : getLocalizedText('loupeRecipeAuto', 'automatic'),
         router: buildRouterSettings(settings, frame),
         adjust
       };
@@ -32008,6 +32050,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         element.textContent = getLocalizedText(element.dataset.i18n, element.textContent);
       }
       loupeElement('scanStrip').hidden = !scan;
+      loupeElement('scanFilmField').hidden = !scan;
+      loupeElement('scanFilmType').value = SCAN_FILM_CHOICES.includes(liveLoupe.scanFilm) ? liveLoupe.scanFilm : 'auto';
+      loupeElement('loupePeaking').checked = liveLoupe.peaking;
       loupeElement('scanSettings').hidden = !scan || phone;
       loupeElement('scanKey').hidden = !scan;
       if (!scan) {
@@ -32273,9 +32318,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         }
         try {
           const frame = grabLoupeFrame(video, LOUPE_PREVIEW_SIDE);
+          // Before the conversion: the frame's pixels go to the worker.
+          const peaking = liveLoupe.peaking ? loupePeaking(video, frame) : null;
           const result = await convertLoupeFrame(frame);
           if (!alive()) return;
           if (result) {
+            if (peaking && liveLoupe.peaking) paintFocusPeaking(result.imageData, peaking);
+            overlay.dataset.peaking = peaking ? String(peaking.count) : '';
             if (canvas.width !== result.imageData.width || canvas.height !== result.imageData.height) {
               canvas.width = result.imageData.width;
               canvas.height = result.imageData.height;
@@ -32571,6 +32620,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         const extension = blob.type === 'image/jpeg' ? 'jpg' : 'png';
         const file = new File([blob], `loupe-${stamp}.${extension}`, { type: blob.type || 'image/png', lastModified: Date.now() });
         const imported = addFilesToQueue([file]);
+        applyScanFilm(imported);
         showToast(getInterpolatedText('loupeCaptured', { name: file.name }, `Captured ${file.name}`));
         if (liveLoupe.scan && imported.length) {
           liveLoupe.scanItems.push(...imported);
@@ -32652,6 +32702,17 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     loupeElement('loupeCameraSelect')?.addEventListener('change', (event) => { void openLoupe(event.target.value || null); });
     loupeElement('loupeZoom')?.addEventListener('input', (event) => { void applyLoupeConstraint({ zoom: Number(event.target.value) }); });
     loupeElement('loupeTorch')?.addEventListener('change', (event) => { void applyLoupeConstraint({ torch: event.target.checked }); });
+    loupeElement('scanFilmType')?.addEventListener('change', (event) => {
+      liveLoupe.scanFilm = SCAN_FILM_CHOICES.includes(event.target.value) ? event.target.value : 'auto';
+      writeLoupeChoice('scanFilm', liveLoupe.scanFilm);
+      // The live view converts as the new film from its next frame.
+      liveLoupe.recipe = null;
+      liveLoupe.wake?.();
+    });
+    loupeElement('loupePeaking')?.addEventListener('change', (event) => {
+      liveLoupe.peaking = event.target.checked;
+      writeLoupeChoice('peaking', liveLoupe.peaking ? '1' : '');
+    });
     loupeElement('loupeRaw')?.addEventListener('change', (event) => {
       liveLoupe.view = event.target.checked ? 'raw' : 'converted';
       const overlay = loupeElement('loupeOverlay');
@@ -32971,6 +33032,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         const imported = files.length ? addFilesToQueue(files, { importId: `watch:${batch[0].session}`, automaticRoll: false }) : [];
         if (!imported.length) return;
         if (liveLoupe.scan) {
+          applyScanFilm(imported);
           liveLoupe.scanItems.push(...imported);
           liveLoupe.scanPending.splice(0, imported.length);
           refreshScanStrip();
