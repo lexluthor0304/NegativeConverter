@@ -13,8 +13,11 @@ export const CONTACT_SHEET_PAGES = Object.freeze({
 export const CONTACT_SHEET_LAYOUTS = Object.freeze({
   '35mm': { columns: 6, rows: 6, aspect: 3 / 2 },
   'half-frame': { columns: 8, rows: 9, aspect: 3 / 4 },
+  // 6×4.5 and 6×8 are both 4:3; a roll holds 15 or 16 of the first, 9 of the second.
+  '120-6x4.5': { columns: 4, rows: 5, aspect: 4 / 3 },
   '120-6x6': { columns: 4, rows: 5, aspect: 1 },
   '120-6x7': { columns: 4, rows: 4, aspect: 7 / 6 },
+  '120-6x8': { columns: 3, rows: 4, aspect: 4 / 3 },
   '120-6x9': { columns: 3, rows: 4, aspect: 3 / 2 },
   panoramic: { columns: 2, rows: 6, aspect: 65 / 24 }
 });

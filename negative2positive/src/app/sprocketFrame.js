@@ -1368,12 +1368,66 @@ function styledBand(metrics, element) {
   return { top: clamp(top + shift, Math.min(top, 0), Math.max(top, metrics.outputHeight - height)), height };
 }
 
+// The length of a styled text in pixels, from the advances styledText sets it
+// with. A font chosen in the panel is taken to run as long.
+function styledTextLength(metrics, element, text) {
+  const { height: capPx } = styledBand(metrics, element);
+  const xScale = Math.min(1, metrics.imagePxPerMmX / Math.max(1e-6, metrics.filmEdgePxPerMmY));
+  const set = element.glyphs;
+  const digitScale = element.digitWidth ? element.digitWidth / edgeGlyphAdvance(set, '0') : 1;
+  const tracking = (element.tracking ?? 0.2) * capPx * xScale;
+  const wordGap = (element.wordSpace ?? 0.6) * capPx * xScale;
+  let length = 0;
+  for (const char of Array.from(edgeGlyphText(set, String(text || '').trim()))) {
+    if (char === ' ') { length += wordGap - tracking; continue; }
+    const widthScale = (/[0-9]/.test(char) ? digitScale : (element.letterWidth ?? 1)) * xScale;
+    length += (edgeGlyphAdvance(set, char, widthScale) || 0.7 * xScale) * capPx + tracking;
+  }
+  return length;
+}
+
+// Where a key number's bar code goes when the text is longer than the film's
+// own ("EJ 07 7020"): the bar code keeps its distance and moves along, up to
+// the next print; past that the key number is set narrower. The hyphens the
+// bar code then reaches are left out. A stock's own text changes nothing.
+const KEY_NUMBER_GAP_PERF = 0.3;
+function keyNumberFits(metrics, edge, style) {
+  const fits = new Map();
+  const text = String(edge.text || '').trim();
+  const elements = style.elements;
+  if (!text || !elements.some((element) => element.kind === 'keyNumber')) return fits;
+  const cycle = style.numberEvery || 8;
+  const blocked = [];
+  elements.forEach((element, index) => {
+    const bar = elements[index + 1];
+    if (element.kind !== 'keyNumber' || bar?.kind !== 'barcode') return;
+    const lengthOf = (prefix) => styledTextLength(metrics, element, `${prefix} 0000${element.suffix || ''}`) / metrics.pitch;
+    const length = lengthOf(text);
+    const gap = clamp(bar.at - element.at - lengthOf(style.text), 0, KEY_NUMBER_GAP_PERF);
+    let shift = Math.max(0, element.at + length + gap - bar.at);
+    if (!shift) return;
+    const next = elements.filter((other) => (other.kind === 'code' || other.kind === 'keyNumber') && other.at > bar.at).map((other) => other.at);
+    const limit = Math.max(0, Math.min(...next, cycle + elements.find((other) => other.kind === 'keyNumber').at) - KEY_NUMBER_GAP_PERF - bar.lengthPerf - bar.at);
+    if (shift > limit) {
+      fits.set(element, { squeeze: Math.max(0.3, (bar.at + limit - gap - element.at) / length) });
+      shift = limit;
+    }
+    fits.set(bar, { shift });
+    blocked.push([element.at, bar.at + shift + bar.lengthPerf + KEY_NUMBER_GAP_PERF]);
+  });
+  for (const element of elements) {
+    if (element.kind === 'dash' && blocked.some(([from, to]) => element.at > from && element.at < to)) fits.set(element, { hidden: true });
+  }
+  return fits;
+}
+
 function styledText(data, metrics, edge, element, text, x, fill, cache, brand = '') {
   const label = String(text || '').trim();
   if (!label) return;
   const { top, height: capPx } = styledBand(metrics, element);
   if (capPx < 1) return;
-  const xScale = Math.min(1, metrics.imagePxPerMmX / Math.max(1e-6, metrics.filmEdgePxPerMmY));
+  // `squeeze`: a key number too long for its place, set narrower (keyNumberFits).
+  const xScale = Math.min(1, metrics.imagePxPerMmX / Math.max(1e-6, metrics.filmEdgePxPerMmY)) * (element.squeeze ?? 1);
   if (edge.fontStyle !== 'edgePixel') {
     // A canvas font chosen in the panel: its capitals are about 0.72 of the font size.
     if (drawCanvasText(data, metrics, label, x, top - capPx * 0.08, capPx / 0.72, fill, 'left', edge.fontStyle, edge.fontFamily)) return;
@@ -1483,6 +1537,7 @@ function paintStyledEdgeMarkings(data, metrics, edge, style) {
   const cache = new Map();
   const halfMarks = edge.frameNumberEnabled && edge.halfFrameMarksEnabled;
   const natural = metrics.natural;
+  const fits = keyNumberFits(metrics, edge, style);
   for (const slot of slots) {
     if (natural) {
       // The printer's place against the holes on this roll, and its band beside this frame.
@@ -1493,7 +1548,9 @@ function paintStyledEdgeMarkings(data, metrics, edge, style) {
       // A stock that prints a marking somewhere else (Fujicolor C200's "200").
       const at = element.atByStock?.[String(edge.text).trim().toUpperCase()] ?? element.at;
       for (const offset of cycleOffsets(element, slot, at)) {
-        const x = slot.x + offset * pitch;
+        const fit = fits.get(element);
+        if (fit?.hidden) continue;
+        const x = slot.x + (offset + (fit?.shift ?? 0)) * pitch;
         // Nothing a style prints is longer than 30 mm.
         if (x > metrics.outputWidth || x < -30 * sX) continue;
         // A marking printed every other frame.
@@ -1550,7 +1607,7 @@ function paintStyledEdgeMarkings(data, metrics, edge, style) {
             if (!edge.textEnabled || !String(edge.text || '').trim()) break;
             const base = style.keyCounts?.[String(edge.text).trim().toUpperCase()] ?? 0;
             const count = String(((base + (slot.count ?? slot.number)) % 10000 + 10000) % 10000).padStart(4, '0');
-            styledText(data, metrics, edge, element, `${String(edge.text).trim()} ${count}${element.suffix || ''}`, x, fill, cache);
+            styledText(data, metrics, edge, fit?.squeeze ? { ...element, squeeze: fit.squeeze } : element, `${String(edge.text).trim()} ${count}${element.suffix || ''}`, x, fill, cache);
             break;
           }
           case 'barcode': {

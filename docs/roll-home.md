@@ -43,7 +43,7 @@ an export lists every field; `tiffWriter.test.mjs` and
 on A4 (2480 × 3508) or Letter (2550 × 3300) pages at 300 dpi: a header from
 the roll metadata, frames in a grid with the frame number under each, and
 optionally the sprocket border with the frame number on the rebate. Layouts:
-35mm 6 × 6, half-frame 8 × 9, 120 in 6×6 (4 × 5), 6×7 (4 × 4) and 6×9
+35mm 6 × 6, half-frame 8 × 9, 120 in 6×4.5 and 6×6 (4 × 5), 6×7 (4 × 4), 6×8 and 6×9
 (3 × 4) grids, panoramic 2 × 6; more frames continue on further pages.
 Each frame's geometry and lens correction run exactly as for an export;
 the frame is then reduced to twice the cell size and converted and adjusted

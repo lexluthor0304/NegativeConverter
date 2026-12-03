@@ -19,13 +19,14 @@ const assertInside = (rect, area, message) => {
 const assertMin = (rect, message) => assert.ok(rect.width >= minSize.width - 1e-6 && rect.height >= minSize.height - 1e-6, `${message} respects minSize: ${JSON.stringify(rect)}`);
 
 // --- presets ------------------------------------------------------------------
-assert.deepEqual(CROP_RATIO_PRESETS.map(preset => preset.id), ['free', '135', '120-6x4.5', '120-6x6', '120-6x7', '120-6x9', '4x5', '5x7']);
+assert.deepEqual(CROP_RATIO_PRESETS.map(preset => preset.id), ['free', '135', '120-6x4.5', '120-6x6', '120-6x7', '120-6x8', '120-6x9', '4x5', '5x7']);
 assert.equal(CROP_RATIO_PRESETS[0].ratio, null);
 for (const preset of CROP_RATIO_PRESETS.slice(1)) assert.ok(preset.ratio >= 1, `${preset.id} is long ÷ short`);
 near(findCropRatioPreset('135').ratio, 1.5, 1e-9, '135');
 near(findCropRatioPreset('120-6x4.5').ratio, 1.333, 1e-3, '6x4.5');
 assert.equal(findCropRatioPreset('120-6x6').ratio, 1);
 near(findCropRatioPreset('120-6x7').ratio, 7 / 6, 1e-9, '6x7');
+near(findCropRatioPreset('120-6x8').ratio, 4 / 3, 1e-9, '6x8');
 near(findCropRatioPreset('120-6x9').ratio, 1.5, 1e-9, '6x9');
 near(findCropRatioPreset('4x5').ratio, 1.25, 1e-9, '4x5');
 near(findCropRatioPreset('5x7').ratio, 1.4, 1e-9, '5x7');

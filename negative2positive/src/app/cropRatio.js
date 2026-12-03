@@ -10,6 +10,8 @@ export const CROP_RATIO_PRESETS = Object.freeze([
   { id: '120-6x4.5', ratio: 6 / 4.5, label: '120 6×4.5' },
   { id: '120-6x6', ratio: 1, label: '120 6×6' },
   { id: '120-6x7', ratio: 7 / 6, label: '120 6×7' },
+  // 6×8 is 4:3 like 6×4.5; same reason as 6×9 below.
+  { id: '120-6x8', ratio: 8 / 6, label: '120 6×8' },
   // 6×9 is 3:2 like 135, but users think in formats, so it keeps its own entry.
   { id: '120-6x9', ratio: 9 / 6, label: '120 6×9' },
   // 8×10 has the same ratio as 4×5.

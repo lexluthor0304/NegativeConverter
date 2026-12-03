@@ -612,6 +612,30 @@ assert.equal(
   // Frame 31 shows two of the hyphens before the next key number; they follow the frame-number switch.
   assert.notEqual(fnv(visFrame(31, { textEnabled: false, dxEnabled: false }).data), fnv(visFrame(31, { textEnabled: false, dxEnabled: false, frameNumberEnabled: false }).data));
 
+  // A key number longer than the film's own never runs into its bar code:
+  // the bar code moves along, and past the next print the text is set narrower.
+  {
+    const inkColumns = (frame, blank) => {
+      const columns = new Set();
+      for (let y = frame.height - vm.bandHeight; y < frame.height; y++) for (let x = 0; x < frame.width; x++) {
+        const i = (y * frame.width + x) * 4;
+        if (Math.abs(frame.data[i] - blank.data[i]) > 24) columns.add(x);
+      }
+      return columns;
+    };
+    for (const text of ['HITCHCOCK AHV 5207', 'ALFRED HITCHCOCK PRESENTS VERTIGO 5207']) {
+      let both = 0;
+      for (let number = 32; number < 40; number++) {
+        const blank = visFrame(number, { text, textEnabled: false, dxEnabled: false, frameNumberEnabled: false });
+        const letters = inkColumns(visFrame(number, { text, dxEnabled: false, frameNumberEnabled: false }), blank);
+        const bars = inkColumns(visFrame(number, { text, textEnabled: false, frameNumberEnabled: false }), blank);
+        if (letters.size && bars.size) both++;
+        for (const x of bars) assert.ok(!letters.has(x), `"${text}" frame ${number}: bar code clear of the key number at ${x}`);
+      }
+      assert.ok(both > 0, `"${text}": a frame shows a key number beside its bar code`);
+    }
+  }
+
   // Letters the style has no shape for fall back to the pixel font.
   const cjk = composeSprocketFrame(image, styled('kodakColor', { text: 'KODAK 中文' }));
   assertPhotoRegionMatchesSource(cjk, getSprocketFrameMetrics(1203, 801, styled('kodakColor')), image);

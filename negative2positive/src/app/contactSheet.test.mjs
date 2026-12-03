@@ -2,6 +2,7 @@
 // node negative2positive/src/app/contactSheet.test.mjs
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   CONTACT_SHEET_PAGES, CONTACT_SHEET_LAYOUTS, layoutContactSheet, pagesFor, fitInto, contactSheetHeader,
   renderContactSheetPage, normalizeLayoutId, normalizePageId,
@@ -52,6 +53,17 @@ for (const [layoutId, layout] of Object.entries(CONTACT_SHEET_LAYOUTS)) {
       assert.ok(cell.frame.x >= cell.x && cell.frame.x + cell.frame.width <= cell.x + cell.width + 1);
     }
   }
+}
+
+// The export menu offers every layout, in table order; 6×4.5 and 6×8 are 4:3.
+{
+  const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+  const markup = html.match(/<select id="contactSheetLayout"[^>]*>([\s\S]*?)<\/select>/)?.[1];
+  assert.ok(markup, 'index.html has #contactSheetLayout');
+  assert.deepEqual([...markup.matchAll(/value="([^"]+)"/g)].map(match => match[1]), Object.keys(CONTACT_SHEET_LAYOUTS));
+  assert.equal(CONTACT_SHEET_LAYOUTS['120-6x8'].aspect, 4 / 3);
+  assert.equal(CONTACT_SHEET_LAYOUTS['120-6x4.5'].aspect, 4 / 3);
+  assert.equal(normalizeLayoutId('120-6x8'), '120-6x8');
 }
 
 // Fitting keeps aspect and centres; header text comes from the roll metadata.
