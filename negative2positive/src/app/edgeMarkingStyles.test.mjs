@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  EDGE_MARKING_STYLES, EDGE_STYLE_IDS, EDGE_STYLE_MENU, EDGE_STYLE_LABEL_KEYS, LEFT_OUT_BRANDS,
-  applyEdgeMarkingStyle, edgeMarkingStyle, edgeStyleDx, edgeStyleCode, edgeStyleAnchor, edgeStyleForFilmName, edgeTextForFilmName, edgeTextForFrame,
+  EDGE_MARKING_STYLES, EDGE_STYLE_IDS, EDGE_STYLE_MENU, EDGE_STYLE_LABEL_KEYS, EDGE_FILM_MENU, LEFT_OUT_BRANDS,
+  applyEdgeMarkingStyle, edgeFilmFor, edgeFilmValue, parseEdgeFilmValue, edgeMarkingStyle, edgeStyleDx, edgeStyleCode, edgeStyleAnchor, edgeStyleForFilmName, edgeTextForFilmName, edgeTextForFrame,
   normalizeEdgeStyleId, resolveAutoEdgeStyle
 } from './edgeMarkingStyles.js';
 import { EDGE_GLYPH_SETS, hasEdgeGlyphs, rasterizeEdgeGlyph, edgeGlyphText } from './edgeGlyphs.js';
@@ -47,6 +47,48 @@ for (const style of EDGE_MARKING_STYLES) {
   }
 }
 assert.ok(EDGE_STYLE_LABEL_KEYS.auto && EDGE_STYLE_LABEL_KEYS.custom);
+
+// The dropdown lists films: every stock of every style once, under a name of
+// its own, and nothing that is not a stock.
+{
+  const films = EDGE_FILM_MENU.flatMap((group) => group.films);
+  assert.equal(new Set(films.map((film) => film.value)).size, films.length, 'film values are unique');
+  assert.equal(new Set(films.map((film) => film.name)).size, films.length, 'film names are unique');
+  assert.equal(new Set(EDGE_FILM_MENU.map((group) => group.brand)).size, EDGE_FILM_MENU.length);
+  for (const film of films) {
+    assert.ok(edgeMarkingStyle(film.style)?.stocks.includes(film.text), `${film.name} is a stock of ${film.style}`);
+    assert.equal(film.value, `${film.style}|${film.text}`);
+    assert.ok(film.name.length > 3 && !/[<>&"]/.test(film.name), film.name);
+  }
+  for (const style of EDGE_MARKING_STYLES) {
+    for (const stock of style.stocks) assert.equal(films.filter((film) => film.style === style.id && film.text === stock).length, 1, `${style.id}: "${stock}" is listed once`);
+    if (style.stocks.length) assert.ok(style.stocks.includes(style.text), `${style.id}: its first text is one of its stocks`);
+  }
+  // A setting is shown as its film; a film chosen is its style and stock.
+  assert.equal(edgeFilmFor('kodakColor', 'kodak portra 400 ').name, 'Kodak Portra 400');
+  assert.equal(edgeFilmFor('kodakColor', 'MY ROLL'), null);
+  assert.equal(edgeFilmFor('ilford', 'DELTA 100 PROFESSIONAL'), null, 'a stock of another style');
+  assert.equal(edgeFilmValue('ilfordDelta', 'DELTA 3200 PROFESSIONAL'), 'ilfordDelta|DELTA 3200 PROFESSIONAL');
+  assert.equal(edgeFilmValue('kodakColor', 'MY ROLL'), 'kodakColor|KODAK GC 400', 'a text of no stock: the style\'s first film');
+  for (const id of ['auto', 'plain', 'custom']) assert.equal(edgeFilmValue(id, 'ANY'), id);
+  assert.equal(edgeFilmValue('removed-style', ''), 'custom');
+  assert.deepEqual(parseEdgeFilmValue('fujiColor|200'), { style: 'fujiColor', text: '200' });
+  assert.deepEqual(parseEdgeFilmValue('auto'), { style: 'auto', text: null });
+  assert.deepEqual(parseEdgeFilmValue('kodakColor'), { style: 'kodakColor', text: null }, 'a bare style id is still a style');
+  assert.deepEqual(parseEdgeFilmValue('kodakColor|NOT A FILM'), { style: 'kodakColor', text: null });
+  assert.deepEqual(parseEdgeFilmValue('nonsense|X'), { style: 'custom', text: null });
+  for (const film of films) assert.deepEqual(parseEdgeFilmValue(edgeFilmValue(film.style, film.text)), { style: film.style, text: film.text });
+  // Choosing a film puts in its own text and DX number; a style alone, its first film's.
+  const ektar = applyEdgeMarkingStyle({}, 'kodakColor', 'KODAK EKTAR 100');
+  assert.equal(ektar.text, 'KODAK EKTAR 100');
+  assert.deepEqual([ektar.dx1, ektar.dx2], [95, 11]);
+  const delta = applyEdgeMarkingStyle({}, 'ilfordDelta', 'DELTA 3200 PROFESSIONAL');
+  assert.deepEqual([delta.text, delta.dx1, delta.dx2], ['DELTA 3200 PROFESSIONAL', 108, 10]);
+  assert.equal(applyEdgeMarkingStyle({}, 'kodakColor').text, 'KODAK GC 400');
+  assert.equal(applyEdgeMarkingStyle({}, 'kodakColor', 'DELTA 100 PROFESSIONAL').text, 'KODAK GC 400', 'a stock of another style is not put in');
+  assert.equal(applyEdgeMarkingStyle({ text: 'KEEP' }, 'custom', 'KODAK EKTAR 100').text, 'KEEP');
+  assert.equal(applyEdgeMarkingStyle({}, 'auto', 'KODAK EKTAR 100').text, '');
+}
 
 // Unknown ids are custom; the stored ids keep their names.
 assert.equal(normalizeEdgeStyleId('kodakColor'), 'kodakColor');

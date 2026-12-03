@@ -121,12 +121,30 @@ assert.equal(edge.style, 'custom', 'a brand without a style draws as before');
 assert.equal(edge.text, 'LOMOGRAPHY 400', 'with the roll stock as its text, as before');
 state.rollMetadata = {};
 
-// The panel: one dropdown at the top of the edge section, the text field's
-// suggestions, every option and string in all three languages.
+// The panel: one dropdown at the top of the edge section listing the films
+// by brand (index.html repeats EDGE_FILM_MENU), the text field's suggestions,
+// every string in all three languages.
 const sectionStart = html.indexOf('id="sprocketEdgeSectionContent"');
 assert.ok(html.indexOf('id="sprocketStyleSelect"', sectionStart) < html.indexOf('id="sprocketTextEnabledInput"', sectionStart));
 assert.match(html, /id="sprocketTextInput"[^>]*list="sprocketTextSuggestions"/);
-for (const id of styles.EDGE_STYLE_MENU) assert.match(html, new RegExp(`<option value="${id}"`), id);
+{
+  const selectStart = html.indexOf('id="sprocketStyleSelect"');
+  const markup = html.slice(selectStart, html.indexOf('</select>', selectStart));
+  const unescape = (text) => text.replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+  const groups = [...markup.matchAll(/<optgroup label="([^"]+)">([\s\S]*?)<\/optgroup>/g)].map((group) => ({
+    brand: unescape(group[1]),
+    films: [...group[2].matchAll(/<option value="([^"]+)">([^<]*)<\/option>/g)].map((option) => ({ value: unescape(option[1]), name: unescape(option[2]) }))
+  }));
+  assert.deepEqual(groups, styles.EDGE_FILM_MENU.map((group) => ({ brand: group.brand, films: group.films.map((film) => ({ value: film.value, name: film.name })) })), 'index.html lists the films of EDGE_FILM_MENU, in order');
+  const loose = [...markup.replace(/<optgroup[\s\S]*?<\/optgroup>/g, '').matchAll(/<option value="([^"]+)"/g)].map((option) => option[1]);
+  assert.deepEqual(loose, ['auto', 'plain', 'custom']);
+}
+// The dropdown's value is a film: read back as its style, shown from the
+// style and the edge text, and a film chosen puts its own stock in.
+assert.match(source, /style: getEl\('style'\) \? parseEdgeFilmValue\(getEl\('style'\)\.value\)\.style : /);
+assert.match(source, /const next = applyEdgeMarkingStyle\(current, chosen\.style, chosen\.text\);/);
+assert.match(source, /select\.value = edgeFilmValue\(settings\.style, settings\.text\);/);
+assert.match(source, /edgeFilmFor\(resolved\.style, resolved\.text\)\?\.name \|\| edgeStyleLabel\(resolved\.style\)/, '"Auto" names the film it draws');
 for (const key of ['filmEdgeStyle', 'filmEdgeStyleAutoNone', ...Object.values(styles.EDGE_STYLE_LABEL_KEYS)]) {
   assert.equal(i18n.split(`        ${key}: `).length - 1, 3, `${key} in zh, en and ja`);
 }

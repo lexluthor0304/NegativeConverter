@@ -23,6 +23,8 @@ const ready = `document.body.classList.contains('studio-ready') && !document.bod
 const MARKER_KEY = 'nc_job_marker_export_v1';
 const EDGE_TEXT = 'SMOKE 400';
 const EDGE_STYLE = 'ilford';
+// The dropdown lists films: this one is of that style.
+const EDGE_FILM = 'ilford|ILFORD HP5 PLUS';
 
 // The small fixtures with dust: dark and bright specks a few pixels wide at
 // fixed places, so the export's dust removal has work to do.
@@ -166,7 +168,7 @@ export async function runHiddenJobResumeSmoke({ send, evaluate, waitFor, wait, f
       const check = id => { const el = document.getElementById(id); if (!el.checked) el.click(); };
       // A brand edge style other than the default, which the job must keep.
       const style = document.getElementById('sprocketStyleSelect');
-      style.value = '${EDGE_STYLE}';
+      style.value = '${EDGE_FILM}';
       style.dispatchEvent(new Event('change', { bubbles: true }));
       check('sprocketTextEnabledInput');
       check('sprocketDxEnabledInput');
@@ -183,7 +185,7 @@ export async function runHiddenJobResumeSmoke({ send, evaluate, waitFor, wait, f
       && document.getElementById('exportSprocketBtn').classList.contains('active')
       && document.getElementById('dustRemovalEnabled').checked && !document.getElementById('dustAiEnabled').checked
       && document.getElementById('sprocketTextInput').value === '${EDGE_TEXT}'
-      && document.getElementById('sprocketStyleSelect').value === '${EDGE_STYLE}'`, 60_000);
+      && document.getElementById('sprocketStyleSelect').value === '${EDGE_FILM}'`, 60_000);
   };
   // The controls a reload leaves, which a resume must not change.
   const controls = () => evaluate(`({ format: document.querySelector('.format-btn.active')?.dataset.format,
