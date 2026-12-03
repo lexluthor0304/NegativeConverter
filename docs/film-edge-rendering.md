@@ -1600,7 +1600,8 @@ contact sheet lays the roll out as a lab cuts it: strips of six frames
 ## The neighbouring frames (2026-11-29)
 
 One switch in the border panel, **Show the edges of the neighbouring frames**
-(off by default, saved with the other border settings), makes the
+(on in a new session since 2026-12-03, off in a setting saved without it;
+saved with the other border settings), makes the
 single-photo border look like a scan of a cut strip taken a little wide: the
 film runs on past the picture to the photo before and the photo after.
 
