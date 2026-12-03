@@ -187,6 +187,11 @@ export async function runStudioSmoke({ send, evaluate, waitFor, wait, fail, inst
   // the 1.7 mm between frames and 4 mm of the photos before and after it in
   // the roll (rendered in the background); the film keeps its width.
   const frameShape = `(() => { const f = window.__ncDisplay.shownFrame(), p = f.photo; return p ? { width: f.width, height: f.height, x: p.x, y: p.y, w: p.width, h: p.height } : null; })()`;
+  // A new session has them on; the comparison starts from the film without them.
+  if (!await evaluate(`document.getElementById('sprocketNeighbourFramesInput').checked`)) throw new Error('a new session shows the neighbouring frames');
+  const onShape = await evaluate(frameShape);
+  await clickVisible('sprocketNeighbourFramesInput');
+  await waitFor('neighbouring frames off', `(() => { const f = window.__ncDisplay.shownFrame(); return !!f.photo && f.width < ${onShape.width}; })()`, 30_000);
   const plainShape = await evaluate(frameShape);
   await clickVisible('sprocketNeighbourFramesInput');
   await waitFor('neighbouring frames drawn', `(() => {

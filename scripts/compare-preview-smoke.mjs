@@ -183,6 +183,9 @@ export async function runComparePreviewSmoke({ send, evaluate, waitFor, wait, fa
     // ---- A + B3 in a CPU mode (WebGL off, border on), after the frame went full resolution ----
     await evaluate(`(() => {
       const gl = document.getElementById('coreUseWebGL'); if (gl.checked) gl.click();
+      // The film without the neighbouring frames (on in a new session): the
+      // sizes below are those of the picture's own border.
+      const neighbours = document.getElementById('sprocketNeighbourFramesInput'); if (neighbours.checked) neighbours.click();
       const border = document.getElementById('sprocketPreviewBtn');
       if (border.getAttribute('aria-pressed') !== 'true') border.click();
     })()`);

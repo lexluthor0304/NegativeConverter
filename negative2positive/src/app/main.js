@@ -2757,7 +2757,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       exportSprocketHolesEnabled: false,
       // A new session follows the film it recognises; until it recognises
       // one the border looks as it always did.
-      sprocketEdge: createSprocketEdgeSettings({ style: EDGE_STYLE_AUTO, natural: 1 }),
+      sprocketEdge: createSprocketEdgeSettings({ style: EDGE_STYLE_AUTO, natural: 1, neighbourFrames: true }),
 
       // Render state
       processedImageDataIsPreview: false,
