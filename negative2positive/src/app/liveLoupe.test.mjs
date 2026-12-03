@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { focusPeakingMask, paintFocusPeaking } from './focusPeaking.js';
+import { sanitizeFilmTypeOverride, filmTypeFieldsOfChoice, filmTypeChoiceOf } from './filmTypeOverride.js';
 
 // #261: run the real live-loupe loop from main.js with a scripted camera. Each
 // presented camera frame converts at most once, one conversion at a time; the
@@ -51,7 +53,7 @@ function harness() {
       return image;
     },
   }) };
-  const defaults = [];
+  const defaults = [], defaultItems = [];
   const mainThread = [];
   const context = vm.createContext({
     ImageData, console: { warn() {} }, Number, Math, Set, Promise, Infinity, String,
@@ -61,7 +63,8 @@ function harness() {
     setTimeout: (callback, ms) => timers.push({ callback, ms }),
     state: { currentStep: 1, originalImageData: null, loadedFile: null, expiredEnabled: false },
     manualEditRevision: 0, expiredCompareHeld: false,
-    createDefaultSettings: frame => { defaults.push(frame); return { filmType: 'color', auto: defaults.length }; },
+    createDefaultSettings: (frame, item = null) => { defaults.push(frame); defaultItems.push(item); return { filmType: item?.filmTypeOverride?.filmType || 'color', auto: defaults.length }; },
+    focusPeakingMask, paintFocusPeaking, sanitizeFilmTypeOverride, filmTypeFieldsOfChoice, filmTypeChoiceOf,
     buildAdjustmentSettings: settings => ({ cyan: settings.cyan ?? 0, expiredEnabled: Boolean(settings.expiredEnabled) }),
     buildRouterSettings: (settings, frame) => ({ filmType: settings.filmType, auto: settings.auto, width: frame.width }),
     getLocalizedText: (_key, fallback) => fallback,
@@ -74,7 +77,7 @@ function harness() {
     WORKER_UNAVAILABLE: 'WORKER_UNAVAILABLE', WORKER_CRASHED: 'WORKER_CRASHED', WORKER_TIMEOUT: 'WORKER_TIMEOUT',
   });
   vm.runInContext(declarations + '\n'
-    + ['loupeElement', 'setLoupeStatus', 'releaseTether', 'stopLoupeStream', 'loupeRecipe', 'grabLoupeFrame', 'convertLoupeFrame', 'startLoupeFrames'].map(functionSource).join('\n')
+    + ['loupeElement', 'setLoupeStatus', 'releaseTether', 'stopLoupeStream', 'scanFilmChoice', 'applyScanFilm', 'loupePeaking', 'loupeRecipe', 'grabLoupeFrame', 'convertLoupeFrame', 'startLoupeFrames'].map(functionSource).join('\n')
     + '\nglobalThis.peek = () => ({ liveLoupe, loupeDebugCounters, loupeWorkerFailed });', context);
   // A worker client whose replies the test releases one by one.
   const requests = [];
@@ -95,7 +98,7 @@ function harness() {
     await tick();
   };
   return {
-    context, video, elements, painted, grabs, defaults, mainThread, requests, client, tracks, timers, frames,
+    context, video, elements, painted, grabs, defaults, defaultItems, mainThread, requests, client, tracks, timers, frames,
     present, reply, advance: ms => { clock += ms; }, now: () => clock, peek: () => context.peek(),
   };
 }
@@ -244,6 +247,52 @@ console.log('liveLoupe: one conversion per presented camera frame, newest after 
   assert.equal(h.peek().loupeDebugCounters.pacing, 'display', 'engines without the API pace by display frames');
   assert.equal(h.frames.length, 1);
 }
+
+// A film chosen on the scan screen: the live view converts as that film, and
+// what the scan imports is typed as it. Outside a scan the choice does nothing.
+{
+  const h = harness();
+  const { liveLoupe } = h.peek();
+  liveLoupe.scanFilm = 'bwPositive';
+  h.context.startLoupeFrames();
+  await h.present(1);
+  assert.equal(h.defaultItems.at(-1), null, 'the plain loupe keeps the automatic recipe');
+  await h.reply();
+  liveLoupe.scan = true;
+  liveLoupe.recipe = null;
+  await h.present(2);
+  assert.deepEqual({ ...h.defaultItems.at(-1).filmTypeOverride }, { filmType: 'positive', positiveMode: 'correct', positiveMonochrome: true });
+  assert.equal(h.requests.at(-1).request.settings.filmType, 'positive', 'the live view converts as the chosen film');
+  const items = [{}, {}];
+  h.context.applyScanFilm(items);
+  assert.ok(items.every(item => item.filmTypeOverride.filmType === 'positive' && item.filmTypeOverride.positiveMonochrome === true));
+  liveLoupe.scanFilm = 'auto';
+  const untyped = [{}];
+  h.context.applyScanFilm(untyped);
+  assert.equal(untyped[0].filmTypeOverride, undefined, 'automatic: the import types the photo');
+}
+
+// Focus peaking: measured on the camera's picture before the conversion and
+// painted over the converted view; off, the converted frame is shown as it is.
+{
+  const h = harness();
+  const { liveLoupe } = h.peek();
+  // The camera's picture: sharp vertical bars.
+  const bars = image => { for (let i = 0; i < image.data.length; i += 4) { const v = Math.floor(((i / 4) % image.width) / 8) % 2 ? 150 : 90; image.data.set([v, v, v, 255], i); } return image; };
+  const grab = h.context.document.createElement().getContext().getImageData;
+  h.context.document.createElement = () => ({ width: 0, height: 0, getContext: () => ({ drawImage() {}, getImageData: (...box) => bars(grab(...box)) }) });
+  const red = image => { let n = 0; for (let i = 0; i < image.data.length; i += 4) if (image.data[i] === 255 && image.data[i + 1] === 48) n++; return n; };
+  h.context.startLoupeFrames();
+  await h.present(1);
+  await h.reply();
+  assert.equal(red(h.painted.at(-1)), 0, 'no peaking unless it is switched on');
+  liveLoupe.peaking = true;
+  await h.present(2);
+  await h.reply();
+  assert.ok(red(h.painted.at(-1)) > 0, 'the sharp edges are painted over the converted view');
+  assert.ok(Number(h.elements.loupeOverlay.dataset.peaking) > 0);
+}
+
 console.log('liveLoupe: display-frame pacing at the camera rate when video-frame callbacks are missing');
 
 // Opening in the persisted raw view announces Live without grabbing pixels.
