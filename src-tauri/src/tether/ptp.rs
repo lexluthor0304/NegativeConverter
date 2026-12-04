@@ -16,6 +16,8 @@ pub mod op {
     pub const GET_DEVICE_PROP_VALUE: u16 = 0x1015;
     pub const SET_DEVICE_PROP_VALUE: u16 = 0x1016;
     pub const TERMINATE_OPEN_CAPTURE: u16 = 0x1018;
+    /// Handle, offset, most bytes wanted: a piece of an object.
+    pub const GET_PARTIAL_OBJECT: u16 = 0x101B;
     pub const INITIATE_OPEN_CAPTURE: u16 = 0x101C;
 }
 
@@ -412,6 +414,7 @@ pub mod wpd {
             | op::GET_OBJECT_HANDLES
             | op::GET_OBJECT_INFO
             | op::GET_OBJECT
+            | op::GET_PARTIAL_OBJECT
             | op::GET_DEVICE_PROP_DESC
             | op::GET_DEVICE_PROP_VALUE
             | leica::GET_STREAM_DATA
@@ -635,7 +638,7 @@ mod tests {
     fn windows_is_told_which_operations_send_data() {
         // Every operation the session sends without a data-out phase is classified.
         for operation in [
-            op::GET_DEVICE_INFO, op::GET_OBJECT_HANDLES, op::GET_OBJECT_INFO, op::GET_OBJECT, op::GET_DEVICE_PROP_DESC,
+            op::GET_DEVICE_INFO, op::GET_OBJECT_HANDLES, op::GET_OBJECT_INFO, op::GET_OBJECT, op::GET_PARTIAL_OBJECT, op::GET_DEVICE_PROP_DESC,
             op::GET_DEVICE_PROP_VALUE, leica::GET_STREAM_DATA, sony::GET_EXT_DEVICE_INFO, sony::GET_ALL_PROPERTIES,
         ] {
             assert_eq!(wpd::sends_data(operation), Some(true), "0x{operation:04x}");

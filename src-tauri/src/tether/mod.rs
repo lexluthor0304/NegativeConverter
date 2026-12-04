@@ -644,18 +644,68 @@ mod session {
     }
 
     /// A camera's ObjectAdded event (Leica): fetches the new object.
+    ///
+    /// In pieces where the body offers them, letting go of the camera after
+    /// each: the live view's frame requests are answered in between, so the
+    /// picture on the screen keeps moving while a photo comes in.
     async fn fetch(inner: &Inner, app: &AppHandle, id: &str, object: u32) -> Result<(), String> {
-        let (directory, transfer_ready) = {
+        let (directory, transfer_ready, pieces) = {
             let session = inner.session.lock().map_err(|error| error.to_string())?;
             // The other dialects find their files by asking (`arrivals`).
             let Some(session) = session.as_ref().filter(|session| session.id == id && session.dialect == Dialect::Leica) else { return Ok(()) };
-            (session.directory.clone(), session.info.supports(leica::REQUEST_OBJECT_TRANSFER_READY))
+            (session.directory.clone(), session.info.supports(leica::REQUEST_OBJECT_TRANSFER_READY), session.info.supports(op::GET_PARTIAL_OBJECT))
         };
-        let _busy = inner.busy.lock().await;
-        if transfer_ready {
-            let _ = inner.call(app, id, leica::REQUEST_OBJECT_TRANSFER_READY, &[], None, QUICK).await;
+        let info = {
+            let _busy = inner.busy.lock().await;
+            if transfer_ready {
+                let _ = inner.call(app, id, leica::REQUEST_OBJECT_TRANSFER_READY, &[], None, QUICK).await;
+            }
+            if !pieces {
+                return store(inner, app, id, directory, object, true).await.map(|_| ());
+            }
+            let info = inner.expect(app, id, "photo info", op::GET_OBJECT_INFO, &[object], None).await?;
+            ptp::ObjectInfo::parse(&info).ok_or("the camera's photo info could not be read")?
+        };
+        if info.format == ptp::FORMAT_ASSOCIATION {
+            return Ok(());
         }
-        store(inner, app, id, directory, object, true).await.map(|_| ())
+        trace(|| format!("transfer starts: {} bytes", info.size));
+        // The body has the file ready about 1.2 s after it announces it, and
+        // answers nothing else while it is asked for a piece before that.
+        if inner.current().is_ok_and(|(_, live_view)| live_view) {
+            pause(SETTLE).await;
+        }
+        let mut data = Vec::with_capacity(info.size as usize);
+        while (data.len() as u64) < info.size as u64 {
+            let _busy = inner.busy.lock().await;
+            if inner.current().map(|(current, _)| current != id).unwrap_or(true) {
+                return Err("the camera was disconnected during the transfer".into());
+            }
+            let wanted = PIECE.min(info.size - data.len() as u32);
+            match inner.call(app, id, op::GET_PARTIAL_OBJECT, &[object, data.len() as u32, wanted], None, TRANSFER).await {
+                Ok((rc::OK, piece)) if !piece.is_empty() && piece.len() <= wanted as usize => data.extend_from_slice(&piece),
+                // A body that lists the operation and refuses it: the whole object in one answer.
+                Ok(_) | Err(_) if data.is_empty() => return store(inner, app, id, directory, object, true).await.map(|_| ()),
+                Ok((code, piece)) => return Err(format!("photo transfer: the camera answered 0x{code:04x} with {} bytes at {} of {}", piece.len(), data.len(), info.size)),
+                Err(error) => return Err(error),
+            }
+        }
+        trace(|| "transfer done".to_string());
+        save(app, directory, info.filename, data).await
+    }
+
+    /// The most asked for in one piece: 0.1 s on the M11, so the live view
+    /// shows ten frames a second during a transfer (4 MiB: six).
+    const PIECE: u32 = 2 * 1024 * 1024;
+    /// How long a Leica is left alone, live view running, before the first piece.
+    const SETTLE: Duration = Duration::from_millis(1200);
+
+    /// Debug builds' self-test: when each step of a transfer happened.
+    fn trace(_message: impl FnOnce() -> String) {
+        #[cfg(debug_assertions)]
+        if std::env::var_os("NC_TETHER_SELFTEST").is_some() {
+            eprintln!("[tether-selftest] {:8.3} {}", super::clock(), _message());
+        }
     }
 
     /// Sony and Fujifilm, with `busy` held: fetches the captured files that
@@ -708,9 +758,14 @@ mod session {
         if code != rc::OK || data.is_empty() || (exact_size && data.len() as u64 != info.size as u64) {
             return Err(format!("photo transfer: the camera answered 0x{code:04x} with {} of {} bytes", data.len(), info.size));
         }
+        save(app, directory, info.filename, data).await.map(|_| true)
+    }
+
+    /// Writes a fetched photo into the watch folder and tells the page.
+    async fn save(app: &AppHandle, directory: PathBuf, filename: String, data: Vec<u8>) -> Result<(), String> {
         let size = data.len() as u64;
         let (name, path) = tauri::async_runtime::spawn_blocking(move || -> Result<(String, PathBuf), String> {
-            let path = free_name(&directory, &info.filename, |path| path.exists()).ok_or("the camera reported no usable file name")?;
+            let path = free_name(&directory, &filename, |path| path.exists()).ok_or("the camera reported no usable file name")?;
             let name = path.file_name().unwrap().to_string_lossy().into_owned();
             let partial = directory.join(format!(".{name}.part"));
             std::fs::write(&partial, &data).map_err(|error| error.to_string())?;
@@ -730,7 +785,8 @@ mod session {
             }
         }
         let _ = app.emit("tether-photo", Photo { name, path: path.to_string_lossy().into(), size });
-        Ok(true)
+        trace(|| "saved".to_string());
+        Ok(())
     }
 
 }
@@ -847,9 +903,18 @@ mod commands {
 
 pub use commands::*;
 
+/// Seconds since the first call: the self-test's one clock.
+#[cfg(debug_assertions)]
+#[allow(dead_code)]
+fn clock() -> f64 {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    START.get_or_init(std::time::Instant::now).elapsed().as_secs_f64()
+}
+
 /// Debug builds only: with `NC_TETHER_SELFTEST=<directory>` the app connects
 /// to the first supported camera, reads a few live view frames, takes one
-/// picture into the directory and disconnects, logging each step. The way to
+/// picture into the directory while it keeps asking for frames (when they
+/// came, on one clock with the transfer) and disconnects, logging each step. The way to
 /// check the native chain on a real camera without the page.
 #[cfg(all(debug_assertions, any(target_os = "macos", target_os = "windows")))]
 pub fn self_test(app: &tauri::AppHandle) {
@@ -900,8 +965,26 @@ pub fn self_test(app: &tauri::AppHandle) {
             Err(error) => eprintln!("[tether-selftest] live view failed: {error}"),
         }
         eprintln!("[tether-selftest] settings: {:?}", tether.settings(&app).await);
+        // The live view through a capture and its transfer: when frames came, and the longest waits.
+        let started = std::time::Instant::now();
+        eprintln!("[tether-selftest] {:8.3} shutter", clock());
         eprintln!("[tether-selftest] capture: {:?}", tether.capture(&app).await);
-        let _ = pause(9).await;
+        let mut times = Vec::new();
+        while started.elapsed() < Duration::from_secs(10) {
+            match tether.frame(&app).await {
+                Ok(_) => {
+                    times.push(started.elapsed().as_secs_f64());
+                }
+                Err(_) => {
+                    let _ = tauri::async_runtime::spawn_blocking(|| std::thread::sleep(Duration::from_millis(60))).await;
+                }
+            }
+        }
+        let mut gaps: Vec<(f64, f64)> = times.windows(2).map(|pair| (pair[1] - pair[0], pair[0])).collect();
+        gaps.sort_by(|a, b| b.0.total_cmp(&a.0));
+        eprintln!("[tether-selftest] {} frames in 10 s after the shutter; first at {:.2} s; longest waits (s, from): {:.2?}", times.len(), times.first().copied().unwrap_or(-1.0), &gaps[..gaps.len().min(6)]);
+        let seconds: Vec<usize> = (0..10).map(|second| times.iter().filter(|time| **time >= second as f64 && **time < second as f64 + 1.0).count()).collect();
+        eprintln!("[tether-selftest] frames per second after the shutter: {seconds:?}");
         let files: Vec<_> = std::fs::read_dir(&directory).map(|entries| entries.flatten().map(|entry| (entry.file_name(), entry.metadata().map(|meta| meta.len()).unwrap_or(0))).collect()).unwrap_or_default();
         eprintln!("[tether-selftest] directory: {files:?}");
         eprintln!("[tether-selftest] live view off: {:?}", tether.live_view(&app, false).await);
