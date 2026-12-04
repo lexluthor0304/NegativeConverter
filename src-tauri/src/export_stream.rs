@@ -25,6 +25,42 @@ impl Drop for PendingExport {
     }
 }
 
+/// Asks the system to put an export on its disk. A network share (SMB was
+/// measured: "Operation not supported", error 45, on macOS's full sync) or
+/// another file system without the stronger call takes the plain one, and
+/// one without either has nothing more to wait for: the bytes are written.
+/// Any other failure is the export's failure.
+pub fn sync_durably(file: &File) -> std::io::Result<()> {
+    match file.sync_all() {
+        Err(error) if sync_unsupported(&error) => plain_sync(file),
+        result => result,
+    }
+}
+
+fn sync_unsupported(error: &std::io::Error) -> bool {
+    #[cfg(unix)]
+    if matches!(error.raw_os_error(), Some(code) if code == libc::ENOTSUP || code == libc::EINVAL || code == libc::ENOTTY) {
+        return true;
+    }
+    error.kind() == std::io::ErrorKind::Unsupported
+}
+
+#[cfg(unix)]
+fn plain_sync(file: &File) -> std::io::Result<()> {
+    use std::os::fd::AsRawFd;
+    // SAFETY: the descriptor is open for as long as `file` is borrowed.
+    if unsafe { libc::fsync(file.as_raw_fd()) } == 0 {
+        return Ok(());
+    }
+    let error = std::io::Error::last_os_error();
+    if sync_unsupported(&error) { Ok(()) } else { Err(error) }
+}
+
+#[cfg(not(unix))]
+fn plain_sync(_file: &File) -> std::io::Result<()> {
+    Ok(())
+}
+
 impl PendingExport {
     fn create(target: PathBuf, expected: u64, id: &str) -> Result<Self, String> {
         let parent = target.parent().ok_or("export path has no parent")?;
@@ -53,14 +89,14 @@ impl PendingExport {
 
     fn finish(&mut self) -> Result<PathBuf, String> {
         if self.written != self.expected { return Err("export is incomplete".into()); }
-        self.file.take().ok_or("export is closed")?.sync_all()
+        sync_durably(&self.file.take().ok_or("export is closed")?)
             .map_err(|err| format!("sync export failed: {err}"))?;
         if std::fs::rename(&self.temporary, &self.target).is_err() {
             // 別ファイルシステム/MASでも、全データをメモリへ戻さずコピーする。
             std::fs::copy(&self.temporary, &self.target)
                 .map_err(|err| format!("copy staged export failed: {err}"))?;
             OpenOptions::new().write(true).open(&self.target)
-                .and_then(|file| file.sync_all()).map_err(|err| format!("sync target failed: {err}"))?;
+                .and_then(|file| sync_durably(&file)).map_err(|err| format!("sync target failed: {err}"))?;
         }
         Ok(self.target.clone())
     }
@@ -142,6 +178,43 @@ mod tests {
         std::fs::create_dir(&path).unwrap();
         path
     }
+    #[test]
+    fn a_file_system_without_a_durable_sync_does_not_fail_the_export() {
+        // What an SMB share answered on macOS, and its relatives.
+        #[cfg(unix)]
+        for code in [libc::ENOTSUP, libc::EINVAL, libc::ENOTTY] {
+            assert!(sync_unsupported(&std::io::Error::from_raw_os_error(code)), "{code}");
+        }
+        assert!(sync_unsupported(&std::io::Error::from(std::io::ErrorKind::Unsupported)));
+        // A full disk, a lost share or a refusal still fails it.
+        #[cfg(unix)]
+        for code in [libc::ENOSPC, libc::EIO, libc::EACCES, libc::EPERM] {
+            assert!(!sync_unsupported(&std::io::Error::from_raw_os_error(code)), "{code}");
+        }
+        let directory = directory();
+        let path = directory.join("synced.bin");
+        std::fs::write(&path, b"photo").unwrap();
+        sync_durably(&File::open(&path).unwrap()).unwrap();
+        #[cfg(unix)]
+        plain_sync(&File::open(&path).unwrap()).unwrap();
+        std::fs::remove_dir_all(directory).ok();
+    }
+
+    /// On a real share: `NC_EXPORT_TEST_DIR=/Volumes/<share>/<new folder> cargo test real_share`.
+    #[test]
+    fn an_export_lands_on_a_real_share_when_one_is_named() {
+        let Some(directory) = std::env::var_os("NC_EXPORT_TEST_DIR").map(PathBuf::from) else { return };
+        std::fs::create_dir_all(&directory).unwrap();
+        let target = directory.join("nc-export-probe.bin");
+        let mut export = PendingExport::create(target.clone(), 5, "probe").unwrap();
+        export.append(b"photo").unwrap();
+        assert_eq!(export.finish().unwrap(), target);
+        assert_eq!(std::fs::read(&target).unwrap(), b"photo");
+        drop(export);
+        std::fs::remove_file(&target).unwrap();
+        std::fs::remove_dir(&directory).unwrap();
+    }
+
     #[test]
     fn chunks_commit_only_when_complete_and_keep_target_until_commit() {
         let dir = directory(); let path = dir.join("result.png");
