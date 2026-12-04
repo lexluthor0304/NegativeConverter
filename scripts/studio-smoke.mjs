@@ -224,7 +224,7 @@ export async function runStudioSmoke({ send, evaluate, waitFor, wait, fail, inst
     ['edit', ['studioCurves', 'studioLooks', 'studioMore'], ['histogramCanvas', 'consoleKeypad', 'curveCanvas', 'coreColorModelStep2', 'filmPreset', 'coreHighlights']],
     ['composition', ['studioAutoFrame'], ['autoFrameBtn', 'autoFrameSelectedBtn', 'autoFrameEnabledInput']],
     ['repair', ['studioLens'], ['dustRemovalEnabled', 'lensEnableInput', 'lensSearchBtn', 'studioApplyLens']],
-    ['conversion', [], ['sampleBaseBtn', 'autoDetectBtn', 'setRollReferenceBtn', 'applyRollReferenceBtn', 'coreCurvePrecision', 'coreUseWebGL', 'studioRetry', 'studioRestart']]
+    ['conversion', [], ['sampleBaseBtn', 'autoDetectBtn', 'maskAreaBtn', 'setRollReferenceBtn', 'applyRollReferenceBtn', 'coreCurvePrecision', 'coreUseWebGL', 'studioRetry', 'studioRestart']]
   ]) {
     await clickVisible('studioTab-' + tab);
     await evaluate(`${JSON.stringify(drawers)}.forEach(id => { document.getElementById(id).open = true; })`);
