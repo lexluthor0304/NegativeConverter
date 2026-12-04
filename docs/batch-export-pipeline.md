@@ -713,3 +713,14 @@ clicks Export All and records per-stage timings, long tasks and RSS.
 End-to-end roll and export measurements now come from the checked-in
 `npm run bench:interactive` (S6 roll import, S9 export, memory in every
 scenario; `docs/performance-benchmark.md`).
+
+## Exports to a network share
+
+The desktop writers end with a sync so a finished export is on its disk
+(`export_stream::sync_durably`). macOS's full sync is refused on an SMB share
+("Operation not supported", error 45; measured 2026-12-04 on a NAS), which
+failed every export there and removed the file just written. Such a file
+system now gets the plain `fsync`, and one without that either counts as
+written; a full disk, a lost share or a refusal still fails the export. To
+check a share: `NC_EXPORT_TEST_DIR=/Volumes/<share>/<new folder> cargo test real_share`
+(writes a five-byte file with both writers and removes it and the folder).
