@@ -16250,6 +16250,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       scheduleSilverSourceRefresh({ immediate: true });
     }));
 
+    // The area the mask removal is measured on, beside the mask's own
+    // controls: the image area of the Composition tab (Confirm image area).
+    document.getElementById('maskAreaBtn').addEventListener('click', () => beginCropMode({ analysisOnly: true }));
+
     document.getElementById('useReferenceBtn').addEventListener('click', () => {
       if (!hasRollReference()) {
         void appAlert(i18n[currentLang].rollReferenceMissing || 'No roll reference is set.');

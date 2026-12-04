@@ -75,7 +75,9 @@ export async function runStudioColorAnalysisSmoke({ send, evaluate, waitFor, wai
     return best;
   })()`);
   if (!(delta < 1)) fail('retained-edge/cropped PNG colors differ: ' + delta);
-  await evaluate(`document.getElementById('studioConfirmAnalysis').click()`);
+  // Through the entry beside the mask controls: the same image-area mode.
+  await evaluate(`document.getElementById('maskAreaBtn').click()`);
+  await waitFor('image-area mode from the mask controls', `document.getElementById('canvasContainer').classList.contains('crop-mode')`, 30000);
   await wait(300);
   await evaluate(`document.getElementById('applyCropBtn').click()`);
   await waitFor('analysis confirmed', `!document.body.dataset.studioBusy && !document.getElementById('canvasContainer').classList.contains('crop-mode')`,120000);
