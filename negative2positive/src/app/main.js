@@ -39,7 +39,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { deepCopySanitizedSettings } from './settingsSnapshot.js';
     import { computeZoomGeometry, clampPanValues } from './zoomGeometry.js';
     import { showToast, readingTimeMs } from '../ui/toast.js';
-    import { writeDesktopBlob } from './desktopExportWriter.js';
+    import { writeDesktopBlob, pickWritableDestination } from './desktopExportWriter.js';
     import { parseVersion, shouldCheckNow, bannerDecision, serializeDismissal, parseDismissal, SCHEDULE_TICK_MS } from './desktopUpdateSchedule.js';
     import { normalizeAngleDegrees, applyRotationToImageData, mirrorImageDataHorizontal, applyGeometryChainToImageData, rotatedDimensions, sanitizeCropRect, planGeometry, renderGeometry, geometryCounters } from './imageGeometry.js';
     import { createGeometryPool, yieldToEventLoop } from './geometryPool.js';
@@ -20843,18 +20843,31 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       };
     }
 
+    // Told before the picker reopens: Windows names its own setting, since
+    // the refusal there is Controlled folder access far more often than a
+    // read-only folder.
+    function explainBlockedExportDestination() {
+      return appAlert(platformInfo.os === 'windows'
+        ? getLocalizedText('exportDestinationBlockedWindows', 'Windows blocked Negative Converter from saving to this folder. Choose another folder, or allow the app in Windows Security > Virus & threat protection > Ransomware protection > Allow an app through Controlled folder access.')
+        : getLocalizedText('exportDestinationBlocked', 'Files cannot be saved to this folder. Choose another folder.'));
+    }
+
     async function pickDesktopSavePath(fileName) {
       if (!isTauriRuntime()) return null;
-      const path = await window.__TAURI__.core.invoke('pick_export_file_path', {
-        suggestedName: fileName
-      });
-      return typeof path === 'string' && path ? path : null;
+      const { invoke } = window.__TAURI__.core;
+      return pickWritableDestination(async () => {
+        const path = await invoke('pick_export_file_path', { suggestedName: fileName });
+        return typeof path === 'string' && path ? path : null;
+      }, (path) => invoke('check_export_destination', { path }), explainBlockedExportDestination);
     }
 
     async function pickDesktopExportDirectory() {
       if (!isTauriRuntime()) return null;
-      const path = await window.__TAURI__.core.invoke('pick_export_directory');
-      return typeof path === 'string' && path ? path : null;
+      const { invoke } = window.__TAURI__.core;
+      return pickWritableDestination(async () => {
+        const path = await invoke('pick_export_directory');
+        return typeof path === 'string' && path ? path : null;
+      }, (directory) => invoke('check_export_destination', { directory }), explainBlockedExportDestination);
     }
 
     async function writeBlobToDesktopPath(blob, targetPath, mimeType = 'application/octet-stream', { onProgress = null, signal = null } = {}) {

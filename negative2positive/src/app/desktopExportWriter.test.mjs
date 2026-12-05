@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { writeDesktopBlob, EXPORT_CHUNK_BYTES } from './desktopExportWriter.js';
+import { writeDesktopBlob, pickWritableDestination, EXPORT_CHUNK_BYTES } from './desktopExportWriter.js';
 
 // JS と Rust のチャンク上限は同じリリースで一致していなければならない。
 {
@@ -118,6 +118,24 @@ for (const failAt of ['append_export_chunk', 'finish_export_write']) {
   const calls = [];
   await assert.rejects(writeDesktopBlob(blob, { path: '/chosen/b.png' }, async (command) => { calls.push(command); return 'id'; }), /Incomplete export chunk/);
   assert.deepEqual(calls, ['begin_export_write', 'abort_export_write']);
+}
+
+// A destination the system refuses is told and picked again, before any
+// render; a cancelled picker ends it, and a check that fails blocks nothing.
+{
+  const picks = ['/pictures', '/pictures', '/d/out'];
+  const told = [];
+  const chosen = await pickWritableDestination(async () => picks.shift(), async (path) => path !== '/pictures', async (path) => { told.push(path); });
+  assert.equal(chosen, '/d/out');
+  assert.deepEqual(told, ['/pictures', '/pictures']);
+  const gaveUp = ['/pictures', null];
+  assert.equal(await pickWritableDestination(async () => gaveUp.shift(), async () => false, async () => {}), null);
+  let asked = 0;
+  assert.equal(await pickWritableDestination(async () => null, async () => { asked++; return true; }, async () => {}), null);
+  assert.equal(asked, 0, 'a cancelled picker is not checked');
+  const never = async () => { throw new Error('must not be told'); };
+  assert.equal(await pickWritableDestination(async () => '/a', async () => { throw new Error('unknown command'); }, never), '/a');
+  assert.equal(await pickWritableDestination(async () => '/a', async () => undefined, never), '/a');
 }
 
 const emptyCalls = [];

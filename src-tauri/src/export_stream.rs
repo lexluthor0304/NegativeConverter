@@ -66,6 +66,32 @@ impl PendingExport {
     }
 }
 
+/// Whether an export to `target` (a file) can be written: the same two
+/// places `PendingExport` uses, tried with an empty file. Asked right after
+/// the destination is picked, before anything is rendered: Windows' Controlled
+/// folder access refuses an app it does not trust in Pictures, Documents and
+/// the desktop, and the export used to fail only after the whole encode.
+pub fn file_destination_writable(target: &Path) -> bool {
+    if target.parent().is_some_and(directory_writable) { return true; }
+    // A sandboxed save panel grants the file and not its folder.
+    if target.exists() { return OpenOptions::new().write(true).open(target).is_ok(); }
+    let created = OpenOptions::new().write(true).create_new(true).open(target).is_ok();
+    if created { let _ = std::fs::remove_file(target); }
+    created
+}
+
+/// Whether a file can be created in `directory`. The probe leaves nothing.
+pub fn directory_writable(directory: &Path) -> bool {
+    for attempt in 0..4 {
+        let probe = directory.join(format!(".nc-export-probe-{}-{}-{attempt}", std::process::id(), NEXT_ID.fetch_add(1, Ordering::Relaxed)));
+        if OpenOptions::new().write(true).create_new(true).open(&probe).is_ok() {
+            let _ = std::fs::remove_file(&probe);
+            return true;
+        }
+    }
+    false
+}
+
 /// One stream taken out of `ExportStreams` (to finish or abort). Dropping it
 /// without `finish` removes the staging file and keeps the target intact.
 pub struct TakenExport(Arc<Mutex<PendingExport>>);
@@ -188,6 +214,40 @@ mod tests {
         assert!(streams.begin(&dir.join("0.png"), 0).is_err());
         drop(streams);
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn destination_probe_reports_writable_places_and_leaves_nothing() {
+        let dir = directory();
+        assert!(directory_writable(&dir));
+        assert!(file_destination_writable(&dir.join("new.png")));
+        std::fs::write(dir.join("old.png"), b"old").unwrap();
+        assert!(file_destination_writable(&dir.join("old.png")));
+        assert_eq!(std::fs::read(dir.join("old.png")).unwrap(), b"old");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        assert!(!directory_writable(&dir.join("missing")));
+        assert!(!file_destination_writable(&dir.join("missing").join("new.png")));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn destination_probe_refuses_a_folder_that_cannot_be_written() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = directory();
+        std::fs::write(dir.join("old.png"), b"old").unwrap();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+        // Root writes anywhere; the refusal cannot be shown there.
+        if File::create(dir.join("root")).is_err() {
+            assert!(!directory_writable(&dir));
+            assert!(!file_destination_writable(&dir.join("new.png")));
+            // The file itself is still writable, as under a save-panel grant.
+            assert!(file_destination_writable(&dir.join("old.png")));
+            assert_eq!(std::fs::read(dir.join("old.png")).unwrap(), b"old");
+            assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        }
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
         std::fs::remove_dir_all(dir).unwrap();
     }
 
