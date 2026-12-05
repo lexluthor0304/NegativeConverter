@@ -42,3 +42,20 @@ export async function writeDesktopBlob(blob, destination, invoke, { onProgress =
     throw error;
   }
 }
+
+// Picks until the destination can be written or the user gives up. Windows'
+// Controlled folder access refuses an app it does not trust in Pictures,
+// Documents and the desktop, and a folder can be read-only anywhere: the
+// refusal used to arrive after the whole render and encode. `isWritable` asks
+// the shell (check_export_destination); a check that fails itself never
+// blocks an export. `onBlocked` tells the user before the picker reopens.
+export async function pickWritableDestination(pick, isWritable, onBlocked) {
+  for (;;) {
+    const destination = await pick();
+    if (!destination) return null;
+    let writable = true;
+    try { writable = (await isWritable(destination)) !== false; } catch { /* the write itself reports */ }
+    if (writable) return destination;
+    await onBlocked(destination);
+  }
+}

@@ -735,6 +735,29 @@ fn begin_export_write(
     streams.begin(&target, expected_bytes)
 }
 
+/// Asked by the page right after a destination is picked and before it
+/// renders anything: `false` when the system refuses the write there (a
+/// read-only folder, Windows' Controlled folder access).
+#[tauri::command]
+async fn check_export_destination(
+    grants: State<'_, ExportGrants>, path: Option<String>, directory: Option<String>,
+) -> Result<bool, String> {
+    let probe: Box<dyn FnOnce() -> bool + Send> = match (path, directory) {
+        (Some(path), None) => {
+            let target = PathBuf::from(path);
+            if !grants.allows_file(&target) { return Err("export path was not chosen in a save dialog".into()); }
+            Box::new(move || export_stream::file_destination_writable(&target))
+        }
+        (None, Some(directory)) => {
+            let directory = PathBuf::from(directory);
+            if !grants.allows_directory(&directory) { return Err("export directory was not chosen in a folder dialog".into()); }
+            Box::new(move || export_stream::directory_writable(&directory))
+        }
+        _ => return Err("choose one export destination".into()),
+    };
+    tauri::async_runtime::spawn_blocking(probe).await.map_err(|err| format!("destination check failed: {err}"))
+}
+
 #[tauri::command]
 async fn append_export_chunk(request: tauri::ipc::Request<'_>, streams: State<'_, ExportStreams>) -> Result<(), String> {
     let id = request.headers().get("x-export-id").and_then(|value| value.to_str().ok()).ok_or("missing export id")?;
@@ -1556,6 +1579,7 @@ pub fn run() {
             tether::tether_set,
             read_import_file,
             begin_export_write,
+            check_export_destination,
             append_export_chunk,
             finish_export_write,
             abort_export_write,
