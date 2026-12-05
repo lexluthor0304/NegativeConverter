@@ -76,8 +76,12 @@ export async function runSimplicitySmoke({ send, evaluate, waitFor, wait, fail, 
   if (exportResult.width !== 32 || !exportResult.icc || !exportResult.mpf) fail('HDR JPEG browser decode: '+JSON.stringify(exportResult));
   // A fresh import of three matching negative strips runs the same roll
   // analysis as the button, without modifying checkbox selection.
+  // The checkbox is in the static page, the previous document's too: wait
+  // for the new document and for what the app builds once it is wired, or
+  // the import below is dispatched on a page about to be replaced.
+  const previousDocument = await evaluate('performance.timeOrigin');
   await send('Page.navigate', { url: `${url}/?lang=en` });
-  await waitFor('automatic roll boot', `!!document.getElementById('autoRollOnImport')`);
+  await waitFor('automatic roll boot', `performance.timeOrigin !== ${previousDocument} && document.readyState === 'complete' && !!document.getElementById('autoRollOnImport') && !!document.getElementById('studioImportAutoCrop')`);
   await installDialogAutoAccept(); await wait(300);
   await evaluate(`(async () => {
     const bytes=await (await fetch('/test-fixtures/negative-strip-dx.png')).arrayBuffer();

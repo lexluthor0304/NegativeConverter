@@ -134,7 +134,7 @@ no way to see through the lens. Opening the session raises that to 59.
 | Stop live view | `0x901C`, then property `0x5021` = `0` | `1` |
 | Release the shutter | `0x100E` InitiateCapture | `0, 0` |
 | Before fetching a capture | `0x9007` | none |
-| Fetch | `0x1008` GetObjectInfo, `0x1009` GetObject | the handle from `ObjectAdded` (`0x4002`) |
+| Fetch | `0x1008` GetObjectInfo, `0x101B` GetPartialObject in pieces of 2 MiB | the handle from `ObjectAdded` (`0x4002`); handle, offset, most bytes wanted |
 
 A live view frame is a header and a JPEG. The header's length is the u32 at
 byte 16 (2016 on the M11); byte patterns that look like a JPEG start occur
@@ -152,6 +152,39 @@ stop answering until it was power-cycled. The order above is fixed in
 | Shutter command → `ObjectAdded` | 2.3 s |
 | First 512 KiB of the DNG (GetPartialObject `0x101B`) | 2.6 s after the command |
 | Whole 67.9 MB DNG | 2.1 s to transfer (33 MB/s), 4.7 s after the command |
+
+### The live view through a shot (2026-12-04)
+
+A camera answers one command at a time, so a photo fetched in one GetObject
+froze the live view for the whole transfer on top of the exposure. `fetch`
+now leaves the camera alone for 1.2 s after `ObjectAdded` while the live view
+runs (`SETTLE`: the body has the file ready about then, and a piece asked for
+earlier is simply answered late, with nothing else answered meanwhile), then
+asks for 2 MiB pieces and lets go of the camera after each, so a frame request
+goes in between. A body that lists GetPartialObject and refuses the first
+piece gets the one GetObject as before; Sony and Fujifilm are unchanged.
+
+Measured on the M11 with the self-test (41 MB and 28 MB DNGs), times from the
+shutter command:
+
+| | |
+|---|---|
+| No frame (the exposure) | 0.03 s to 1.2 s, as before: the camera's own |
+| `ObjectAdded` | 1.2–1.3 s |
+| First piece asked at once | answered 1.2 s later, nothing else in between |
+| First piece asked after 1.5 s of live view | answered in 0.16 s |
+| 2 MiB pieces, a frame after each | 0.10 s a piece: 10 frames a second, 20 MB/s |
+| 4 MiB pieces | 0.16 s a piece: 6 frames a second, 25 MB/s |
+
+So the photo lands about a second later than in one piece (33 MB/s), and the
+view moves again from 1.2 s on instead of after the transfer. The final pair
+(1.2 s wait with 2 MiB pieces) was not run together on the camera: the wait
+was measured with 4 MiB pieces and the 2 MiB pieces without the wait.
+
+On the page, importing a 60 MP DNG while the scan view runs stalls the display
+only when the first shot of a sitting opens in the editor behind it (one
+`drawImage` of the full frame; headless Chrome with a fake camera, 0.2–0.8 s);
+later shots caused no stall over 50 ms.
 
 ### Where the facts come from
 

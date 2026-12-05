@@ -182,7 +182,7 @@ fn write_atomically(path: &Path, bytes: &[u8]) -> Result<(), String> {
             }
         };
 
-        let written = file.write_all(bytes).and_then(|()| file.sync_all());
+        let written = file.write_all(bytes).and_then(|()| export_stream::sync_durably(&file));
         drop(file);
         if let Err(err) = written {
             let _ = std::fs::remove_file(&temp_path);
@@ -206,7 +206,7 @@ fn write_atomically(path: &Path, bytes: &[u8]) -> Result<(), String> {
 /// the half-written file instead of leaving it behind.
 fn write_directly(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let mut file = std::fs::File::create(path).map_err(|err| format!("write file failed: {err}"))?;
-    let written = file.write_all(bytes).and_then(|()| file.sync_all());
+    let written = file.write_all(bytes).and_then(|()| export_stream::sync_durably(&file));
     drop(file);
     if let Err(err) = written {
         let _ = std::fs::remove_file(path);
@@ -2185,6 +2185,21 @@ mod tests {
         );
         std::fs::remove_file(outside).ok();
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// On a real share: `NC_EXPORT_TEST_DIR=/Volumes/<share>/<new folder> cargo test real_share`.
+    #[test]
+    fn write_export_bytes_lands_on_a_real_share_when_one_is_named() {
+        let Some(directory) = std::env::var_os("NC_EXPORT_TEST_DIR").map(PathBuf::from) else { return };
+        let directory = directory.with_extension("bytes");
+        std::fs::create_dir_all(&directory).unwrap();
+        let target = directory.join("nc-export-probe.png");
+        write_export_bytes(&target, b"photo").unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), b"photo");
+        let left: Vec<_> = std::fs::read_dir(&directory).unwrap().flatten().map(|entry| entry.file_name()).collect();
+        assert_eq!(left, [std::ffi::OsString::from("nc-export-probe.png")]);
+        std::fs::remove_file(&target).unwrap();
+        std::fs::remove_dir(&directory).unwrap();
     }
 
     #[test]
