@@ -678,6 +678,29 @@ for (const large of [false, true]) {
 
 // ---- B: both export entry points wait for repairs (R1-042) ----
 
+{
+  const f = fixture({ repairs: true });
+  f.state.dustRemoval.mask = null;
+  const failure = new Error('Dust detection failed');
+  f.context.runDustDetectionPass = async () => ({ error: failure });
+  await assert.rejects(f.context.ensureRepairsReadyForExport(), error => error === failure);
+}
+
+for (const finishesOnLastPass of [false, true]) {
+  const f = fixture({ repairs: true });
+  f.state.dustRemoval.mask = null;
+  f.context.getLocalizedText = (_key, fallback) => fallback;
+  let attempts = 0;
+  f.context.runDustDetectionPass = async () => {
+    attempts++;
+    if (finishesOnLastPass && attempts === 4) f.state.dustRemoval.mask = new Uint8Array(4);
+  };
+  const preparing = f.context.ensureRepairsReadyForExport();
+  if (finishesOnLastPass) await preparing;
+  else await assert.rejects(preparing, /Photo repairs did not finish/);
+  assert.equal(attempts, 4);
+}
+
 for (const entry of ['prepareCurrentImageForExport', 'getCurrentExportImageData']) {
   // A detection waiting on its debounce when an export starts: the prepare
   // step (full resolution plus repairs) and the adjust step each run it, and

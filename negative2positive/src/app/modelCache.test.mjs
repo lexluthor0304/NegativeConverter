@@ -145,6 +145,45 @@ try {
   assert.equal(await writeCachedModel('k', new ArrayBuffer(1)), false);
   assert.equal(await readCachedModel('k'), null);
   assert.equal(await (await fetchModelBlob('https://x/plain.onnx')).text(), 'https://x/plain.onnx');
+
+  fetches = [];
+  assert.deepEqual([...new Uint8Array(await fetchMiganBytes(new Blob([Uint8Array.of(7, 8)])))], [7, 8]);
+  assert.deepEqual(fetches, [], 'a picked file is read directly');
+
+  // All successful mock I/O resolves in microtasks. Advance each I/O deadline
+  // to the next task, so only an operation left pending can time out.
+  const setTimer = globalThis.setTimeout;
+  globalThis.setTimeout = callback => setTimer(callback, 0);
+  try {
+    const blockedOpens = [];
+    globalThis.indexedDB = { open() { const request = {}; blockedOpens.push(request); return request; } };
+    const url = 'https://x/blocked-cache.onnx';
+    assert.equal(new TextDecoder().decode(await fetchMiganBytes(url)), url, 'a blocked cache cannot prevent a download');
+    for (const request of blockedOpens) {
+      let closed = false;
+      request.result = { close() { closed = true; } };
+      request.onsuccess();
+      assert.ok(closed, 'a late database connection is closed');
+    }
+    assert.ok(blockedOpens.length > 0);
+    delete globalThis.indexedDB;
+
+    let signal;
+    const progress = [];
+    globalThis.fetch = async (_url, options) => {
+      signal = options.signal;
+      const body = new ReadableStream({ start(controller) {
+        controller.enqueue(Uint8Array.of(1));
+        signal.addEventListener('abort', () => controller.error(signal.reason), { once: true });
+      } });
+      return { ok: true, body, headers: { get: () => '2' } };
+    };
+    await assert.rejects(fetchMiganBytes(url, { onProgress: received => progress.push(received) }), { name: 'TimeoutError' });
+    assert.deepEqual(progress, [1], 'the deadline also covers stalls after the first chunk');
+    assert.ok(signal.aborted);
+  } finally {
+    globalThis.setTimeout = setTimer;
+  }
 } finally {
   console.warn = originalWarn;
   delete globalThis.indexedDB;
