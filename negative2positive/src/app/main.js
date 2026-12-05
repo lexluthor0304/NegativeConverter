@@ -21388,8 +21388,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     async function prepareCurrentImageForExport({ onModelLoad = null } = {}) {
       await ensureFullResolutionReadyForExport();
       await ensureRepairsReadyForExport();
-      // A load in flight decides which inpainter the recipe names.
-      if (state.dustRemoval.ai && aiRepair.status === 'loading') await loadAiRepairForExport(onModelLoad, { load: false });
+      // The dust switch preloads MI-GAN even on a clean frame. A slow load
+      // must only hold up exports that actually have pixels to repair.
+      if (state.dustRemoval.ai && aiRepair.status === 'loading') {
+        const { enabled, mask } = state.dustRemoval;
+        if (!state.repairStrokes.length && !(enabled && mask && dustMaskHasPixels(mask))) return;
+        await loadAiRepairForExport(onModelLoad, { load: false });
+      }
       // A quick export after a stroke must use MI-GAN, not its temporary preview.
       // A committed repair stamped with the current recipe is that result
       // already; only a TELEA stand-in or an outdated result is repaired again.

@@ -1,4 +1,5 @@
 import { createInpaintSession } from './aiInpaint.js';
+import { defaultInferencePreference } from './inferenceBackend.js';
 
 function unavailable(message, cause) {
   const error = new Error(message, { cause });
@@ -120,7 +121,10 @@ export async function createInpaintSessionInWorker(modelBytes, options = {}, {
   if (!workerSupported) return createMainThreadSession(modelBytes, options);
   try { return await createWorkerSession(modelBytes, options); }
   catch (error) {
-    if (error?.code !== 'WORKER_UNAVAILABLE') throw error;
-    return createMainThreadSession(modelBytes, options);
+    if (error?.code === 'WORKER_UNAVAILABLE') return createMainThreadSession(modelBytes, options);
+    if ((options.prefer ?? defaultInferencePreference()) !== 'webgpu') throw error;
+    // ORT remembers a failed WASM initialization for the lifetime of the
+    // worker. Retry the same model in a fresh worker with the CPU-only build.
+    return createWorkerSession(modelBytes, { ...options, prefer: 'wasm', numThreads: 1 });
   }
 }
