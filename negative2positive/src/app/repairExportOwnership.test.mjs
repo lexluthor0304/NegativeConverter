@@ -252,6 +252,17 @@ function releasedFixture() {
   }
 }
 
+// Clicking the dust switch starts loading the model before detection knows
+// whether any repair is needed. A clean photo can export during that load.
+{
+  const { f, patched } = releasedFixture();
+  f.state.dustRemoval.mask.fill(0);
+  f.c.aiRepair.status = 'loading';
+  f.c.loadAiRepairForExport = () => assert.fail('an empty mask must not wait for MI-GAN');
+  assert.equal(await f.c.renderCurrentImageDataForExport({ format: 'png', bitDepth: 8 }), patched);
+  assert.equal(f.dustPasses.length, 0);
+}
+
 // An already failed model also fails consistently, without changing the repair.
 {
   const { f, patched } = releasedFixture();

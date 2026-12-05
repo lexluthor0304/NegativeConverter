@@ -131,16 +131,39 @@ for (const failure of ['error', 'messageerror', 'timeout', 'malformed']) {
   assert.equal(startupWorker.onerror, null);
 }
 
+// A WebGPU runtime that failed to initialize cannot host a CPU session
+// either. The new worker receives the same model and starts CPU-only.
+{
+  const attempts = [];
+  const cpuSession = { provider: 'wasm' };
+  const actual = await createInpaintSessionInWorker(bytes, { prefer: 'webgpu', memoBytes: 8192 }, {
+    workerSupported: true,
+    createWorkerSession: async (model, options) => {
+      assert.equal(model, bytes);
+      attempts.push(options);
+      if (options.prefer === 'webgpu') throw new Error('initWasm failed');
+      return cpuSession;
+    },
+    createMainThreadSession: () => assert.fail('both attempts belong in workers')
+  });
+  assert.equal(actual, cpuSession);
+  assert.deepEqual(attempts, [
+    { prefer: 'webgpu', memoBytes: 8192 },
+    { prefer: 'wasm', memoBytes: 8192, numThreads: 1 }
+  ]);
+}
+
 // Readiness separates runtime/model failures from unavailable-worker failures:
 // a malformed model, stalled initialization, or crash after ready must surface.
 for (const failure of ['model', 'timeout', 'crash']) {
-  let modelWorker, fallbackCalls = 0;
-  await assert.rejects(createInpaintSessionInWorker(bytes, {}, {
+  let modelWorker, fallbackCalls = 0, cpuAttempts = 0;
+  await assert.rejects(createInpaintSessionInWorker(bytes, { prefer: 'wasm' }, {
     workerSupported: true,
     createWorkerSession: (model, settings) => createInpaintWorkerSession(model, settings, {
       timeoutMs: 5,
       workerFactory: () => announceReady(modelWorker = {
         postMessage(message) {
+          cpuAttempts++;
           if (failure === 'model') queueMicrotask(() => this.onmessage({ data: { id: message.id, error: 'Invalid MI-GAN model' } }));
           if (failure === 'crash') queueMicrotask(() => this.onerror());
         },
@@ -150,6 +173,7 @@ for (const failure of ['model', 'timeout', 'crash']) {
     createMainThreadSession: async () => { fallbackCalls++; throw new Error('unexpected fallback'); }
   }), error => error.code !== 'WORKER_UNAVAILABLE' && /Invalid MI-GAN model|timed out|crashed/.test(error.message));
   assert.equal(fallbackCalls, 0, `${failure} after ready must not run main-thread inference`);
+  assert.equal(cpuAttempts, 1, 'CPU initialization is not retried');
   assert.equal(modelWorker.terminated, true);
   assert.equal(bytes.byteLength, 3);
 }
