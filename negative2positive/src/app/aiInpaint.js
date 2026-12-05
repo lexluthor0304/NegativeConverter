@@ -574,12 +574,12 @@ export function inpaintBackends() {
 export const loadOrt = loadInferenceRuntime;
 
 /**
- * Downloads the model once (IndexedDB afterwards; see modelCache.js). Writing
+ * Reads a picked model file or downloads a URL once (IndexedDB afterwards). Writing
  * the bundled model deletes its older keys, including the unversioned
  * models/migan_pipeline_v2.onnx key of builds before the URL was hashed.
  */
-export function fetchModelBytes(url, { onProgress = null } = {}) {
-  return fetchCachedModelBytes(url, { onProgress, family: url === DEFAULT_MODEL_URL ? DEFAULT_MODEL_FAMILY : null });
+export function fetchModelBytes(source, { onProgress = null } = {}) {
+  return fetchCachedModelBytes(source, { onProgress, family: source === DEFAULT_MODEL_URL ? DEFAULT_MODEL_FAMILY : null });
 }
 
 /**
@@ -704,9 +704,9 @@ export async function createInpaintSession(modelBytes, {
   // The page's answer for this shell, carried into the worker's realm before
   // its runtime is chosen (inferenceBackend.js).
   if (webKitGpu === true) allowWebKitGpuInference(true);
-  const ort = await loadRuntime(Number.isInteger(numThreads) ? { numThreads } : {});
-  const available = backends();
-  const attempts = defaultInferencePreference() !== 'wasm' && prefer === 'webgpu' && available.webgpu ? [['webgpu', 'wasm'], ['wasm']] : [['wasm']];
+  const useGpu = prefer === 'webgpu' && defaultInferencePreference() !== 'wasm' && backends().webgpu;
+  const ort = await loadRuntime({ preference: useGpu ? 'webgpu' : 'wasm', numThreads });
+  const attempts = useGpu ? [['webgpu', 'wasm'], ['wasm']] : [['wasm']];
   const capBytes = Number.isFinite(memoBytes) && memoBytes >= 0 ? memoBytes
     : inWorkerRealm() ? TILE_MEMO_BYTES : MAIN_REALM_TILE_MEMO_BYTES;
   let lastError = null;

@@ -1,4 +1,5 @@
 import { createInpaintSession } from './aiInpaint.js';
+import { defaultInferencePreference } from './inferenceBackend.js';
 
 function unavailable(message, cause) {
   const error = new Error(message, { cause });
@@ -117,10 +118,22 @@ export async function createInpaintSessionInWorker(modelBytes, options = {}, {
   createWorkerSession = createInpaintWorkerSession,
   createMainThreadSession = createInpaintSession
 } = {}) {
-  if (!workerSupported) return createMainThreadSession(modelBytes, options);
-  try { return await createWorkerSession(modelBytes, options); }
-  catch (error) {
-    if (error?.code !== 'WORKER_UNAVAILABLE') throw error;
-    return createMainThreadSession(modelBytes, options);
+  const cpuOptions = { ...options, prefer: 'wasm', numThreads: 1 };
+  if (workerSupported) {
+    const preferGpu = (options.prefer ?? defaultInferencePreference()) === 'webgpu';
+    // ORT remembers a failed initialization for the lifetime of its worker.
+    // A GPU failure gets one more attempt in a fresh CPU-only worker.
+    const attempts = preferGpu ? [options, cpuOptions] : [options];
+    for (const attempt of attempts) {
+      try {
+        return await createWorkerSession(modelBytes, attempt);
+      } catch (error) {
+        if (error?.code === 'WORKER_UNAVAILABLE') break;
+        if (attempt === attempts[attempts.length - 1]) throw error;
+      }
+    }
   }
+  // The page has one ORT runtime shared across model loads. Start CPU-only
+  // here, including when the replacement worker itself cannot start.
+  return createMainThreadSession(modelBytes, cpuOptions);
 }

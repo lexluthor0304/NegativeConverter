@@ -11183,6 +11183,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           applyProcessedImageToState(state.processedImageData, { deferDisplay: true });
           updateFull();
         }
+        // Background detection reports through the status line. An export
+        // awaiting this same pass also needs its failure before encoding.
+        return { error: err };
       } finally {
         if (isCurrentLoad(activation)) {
           state.dustRemoval.processing = false;
@@ -21292,28 +21295,33 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // fired inside that window waits for them, instead of writing the frame
     // uncleaned or repaired at the previous tone.
     async function ensureRepairsReadyForExport() {
-      for (let attempt = 0; attempt < 4; attempt++) {
+      const maxAttempts = 4;
+      for (let attempt = 0; attempt <= maxAttempts; attempt++) {
+        if (!hasFrameRepairs()) return;
+        if (!state.processedImageData || state.processedImageDataIsPreview) {
+          if (state.currentStep < 3) return;
+          break;
+        }
         const needed = repairsNeedSettling({
-          repairs: hasFrameRepairs() && Boolean(state.processedImageData) && !state.processedImageDataIsPreview,
-          mask: state.dustRemoval.mask, maskStale: dustMaskIsStale(),
+          repairs: true, mask: state.dustRemoval.mask, maskStale: dustMaskIsStale(),
           detectionScheduled: Boolean(dustDetectionTimer), processing: Boolean(state.dustRemoval.processing),
           pendingBrushRepairs
         });
         if (!needed) return;
+        if (attempt === maxAttempts) break;
         if (pendingBrushRepairs > 0) {
           await whenBrushRepairsSettled();
           continue;
         }
-        if (state.dustRemoval.processing && dustDetectionRun) {
-          await dustDetectionRun;
-          continue;
-        }
-        if (dustDetectionTimer) {
+        const running = state.dustRemoval.processing && dustDetectionRun;
+        if (!running && dustDetectionTimer) {
           clearTimeout(dustDetectionTimer);
           dustDetectionTimer = null;
         }
-        await runDustDetection();
+        const result = await (running || runDustDetection());
+        if (result?.error) throw result.error;
       }
+      throw new Error(getLocalizedText('exportRepairsIncomplete', 'Photo repairs did not finish. Please try exporting again.'));
     }
 
     function dustMaskIsStale() {
@@ -21388,8 +21396,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     async function prepareCurrentImageForExport({ onModelLoad = null } = {}) {
       await ensureFullResolutionReadyForExport();
       await ensureRepairsReadyForExport();
-      // A load in flight decides which inpainter the recipe names.
-      if (state.dustRemoval.ai && aiRepair.status === 'loading') await loadAiRepairForExport(onModelLoad, { load: false });
+      // The dust switch preloads MI-GAN even on a clean frame. A slow load
+      // must only hold up exports that actually have pixels to repair.
+      if (state.dustRemoval.ai && aiRepair.status === 'loading') {
+        const { enabled, mask } = state.dustRemoval;
+        if (!state.repairStrokes.length && !(enabled && mask && dustMaskHasPixels(mask))) return;
+        await loadAiRepairForExport(onModelLoad, { load: false });
+      }
       // A quick export after a stroke must use MI-GAN, not its temporary preview.
       // A committed repair stamped with the current recipe is that result
       // already; only a TELEA stand-in or an outdated result is repaired again.
@@ -30088,20 +30101,14 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         await aiRepair.release?.();
         aiRepair.release = null;
         aiRepair.resident = null;
-        let bytes; let label;
-        if (source instanceof File) {
-          bytes = await source.arrayBuffer();
-          label = source.name;
-        } else {
-          bytes = await fetchModelBytes(source, {
-            onProgress: (received, total) => {
-              aiRepair.percent = total ? Math.round((received / total) * 100) : 0;
-              updateAiRepairUI();
-            }
-          });
-          // The bundled model's URL carries Vite's content hash; show its plain name.
-          label = String(source).split('/').pop().replace(/-[\w-]{8}(\.onnx)$/, '$1');
-        }
+        const bytes = await fetchModelBytes(source, {
+          onProgress: (received, total) => {
+            aiRepair.percent = total ? Math.round((received / total) * 100) : 0;
+            updateAiRepairUI();
+          }
+        });
+        // The bundled model's URL carries Vite's content hash; show its plain name.
+        const label = source instanceof File ? source.name : String(source).split('/').pop().replace(/-[\w-]{8}(\.onnx)$/, '$1');
         const session = await createInpaintSessionInWorker(bytes, { prefer, webKitGpu: prefer === 'webgpu' && webKitGpuInferenceAllowed() });
         aiRepair.run = session.run;
         aiRepair.release = session.release;
@@ -30122,7 +30129,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       } catch (error) {
         console.warn('AI repair model failed:', error);
         aiRepair.status = 'error';
-        aiRepair.error = error?.message || String(error);
+        aiRepair.error = error?.name === 'TimeoutError'
+          ? getLocalizedText('dustAiReadTimeout', 'Reading the AI repair model timed out')
+          : error?.message || String(error);
         aiRepair.run = null;
       }
       updateAiRepairUI();

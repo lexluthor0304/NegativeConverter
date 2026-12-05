@@ -271,7 +271,11 @@ const dab = ({ x, y }) => ({ size: 0.02, points: [{ x: (x + 17) / W, y: (y + 11)
     providers.push(executionProviders[0]);
     return executionProviders[0] === 'webgpu' ? modelSession({ async run() { throw new Error('unsupported operator'); } }) : modelSession();
   } } };
-  const deps = { loadRuntime: async () => runtime, backends: () => ({ webgpu: true, wasm: true }) };
+  const runtimePreferences = [];
+  const deps = {
+    loadRuntime: async ({ preference }) => { runtimePreferences.push(preference); return runtime; },
+    backends: () => ({ webgpu: true, wasm: true })
+  };
   const session = await createInpaintSession(new Uint8Array(1), { prefer: 'webgpu', memoBytes: 4 << 20 }, deps);
   assert.deepEqual(providers, ['webgpu', 'wasm']);
   assert.equal(session.provider, 'wasm');
@@ -281,6 +285,7 @@ const dab = ({ x, y }) => ({ size: 0.02, points: [{ x: (x + 17) / W, y: (y + 11)
   await inpaintWithModel(source, selection.mask, session.run, { maskBounds: selection.bounds });
   assert.equal(session.memoStats().entries, 1);
   const reloaded = await createInpaintSession(new Uint8Array(1), { prefer: 'wasm' }, deps);
+  assert.deepEqual(runtimePreferences, ['webgpu', 'wasm'], 'a CPU request loads the CPU runtime');
   assert.equal(reloaded.memoStats().entries, 0, 'a reloaded model starts with an empty memo');
   await session.release(); await reloaded.release();
 }
