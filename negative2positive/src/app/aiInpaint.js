@@ -574,12 +574,12 @@ export function inpaintBackends() {
 export const loadOrt = loadInferenceRuntime;
 
 /**
- * Downloads the model once (IndexedDB afterwards; see modelCache.js). Writing
+ * Reads a picked model file or downloads a URL once (IndexedDB afterwards). Writing
  * the bundled model deletes its older keys, including the unversioned
  * models/migan_pipeline_v2.onnx key of builds before the URL was hashed.
  */
-export function fetchModelBytes(url, { onProgress = null } = {}) {
-  return fetchCachedModelBytes(url, { onProgress, family: url === DEFAULT_MODEL_URL ? DEFAULT_MODEL_FAMILY : null });
+export function fetchModelBytes(source, { onProgress = null } = {}) {
+  return fetchCachedModelBytes(source, { onProgress, family: source === DEFAULT_MODEL_URL ? DEFAULT_MODEL_FAMILY : null });
 }
 
 /**

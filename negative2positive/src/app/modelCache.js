@@ -8,13 +8,37 @@
 const MODEL_DB = 'nc_ai_models';
 const MODEL_STORE = 'models';
 
-function openModelDb() {
-  return new Promise((resolve, reject) => {
-    if (typeof indexedDB === 'undefined') { resolve(null); return; }
-    const request = indexedDB.open(MODEL_DB, 1);
-    request.onupgradeneeded = () => { request.result.createObjectStore(MODEL_STORE); };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+const MODEL_CACHE_TIMEOUT_MS = 5_000;
+const MODEL_READ_TIMEOUT_MS = 120_000;
+
+async function waitForModelIO(operation, timeoutMs, cancel) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new DOMException('Reading the AI model timed out.', 'TimeoutError'));
+      cancel?.();
+    }, timeoutMs);
+  });
+  try {
+    return await Promise.race([operation, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function openModelDb() {
+  if (typeof indexedDB === 'undefined') return null;
+  const request = indexedDB.open(MODEL_DB, 1);
+  request.onupgradeneeded = () => { request.result.createObjectStore(MODEL_STORE); };
+  return waitForModelIO(requestToPromise(request), MODEL_CACHE_TIMEOUT_MS, () => {
+    // An open request blocked by another tab cannot be aborted.
+    request.onsuccess = () => request.result.close();
+  });
+}
+
+function waitForModelTransaction(operation, transaction) {
+  return waitForModelIO(operation, MODEL_CACHE_TIMEOUT_MS, () => {
+    try { transaction.abort(); } catch { /* the transaction already finished */ }
   });
 }
 
@@ -40,7 +64,8 @@ export async function readCachedModel(key) {
   const db = await openModelDb();
   if (!db) return null;
   try {
-    const record = await requestToPromise(db.transaction(MODEL_STORE, 'readonly').objectStore(MODEL_STORE).get(key));
+    const transaction = db.transaction(MODEL_STORE, 'readonly');
+    const record = await waitForModelTransaction(requestToPromise(transaction.objectStore(MODEL_STORE).get(key)), transaction);
     const bytes = record?.bytes;
     return bytes instanceof ArrayBuffer || (typeof Blob === 'function' && bytes instanceof Blob) ? bytes : null;
   } finally { db.close(); }
@@ -63,11 +88,11 @@ export async function writeCachedModel(key, bytes, { family = null } = {}) {
         for (const stale of keys.result) if (stale !== key && isModelFamilyKey(stale, family)) store.delete(stale);
       };
     }
-    await new Promise((resolve, reject) => {
+    await waitForModelTransaction(new Promise((resolve, reject) => {
       transaction.oncomplete = resolve;
       transaction.onerror = () => reject(transaction.error);
       transaction.onabort = () => reject(transaction.error || new Error('model cache write aborted'));
-    });
+    }), transaction);
     return true;
   } catch (error) {
     console.warn('AI model cache write failed:', error);
@@ -75,33 +100,54 @@ export async function writeCachedModel(key, bytes, { family = null } = {}) {
   } finally { db.close(); }
 }
 
-/** Downloads the model once (IndexedDB afterwards), reporting bytes received. */
-export async function fetchModelBytes(url, { onProgress = null, family = null } = {}) {
-  const cached = await readCachedModel(url).catch(() => null);
-  if (cached) return cached instanceof ArrayBuffer ? cached : cached.arrayBuffer();
-  const response = await fetch(url);
+/** Loads a picked file or a cached/downloaded model. Each network read gets
+ * its own deadline so a slow download can continue while it makes progress. */
+export async function fetchModelBytes(source, { onProgress = null, family = null } = {}) {
+  if (typeof Blob === 'function' && source instanceof Blob) {
+    return waitForModelIO(source.arrayBuffer(), MODEL_READ_TIMEOUT_MS);
+  }
+  const cached = await readCachedModel(source).catch(() => null);
+  if (cached instanceof ArrayBuffer) return cached;
+  if (cached) {
+    const bytes = await waitForModelIO(cached.arrayBuffer(), MODEL_CACHE_TIMEOUT_MS).catch(() => null);
+    if (bytes) return bytes;
+  }
+
+  const controller = new AbortController();
+  const read = operation => waitForModelIO(operation, MODEL_READ_TIMEOUT_MS, () => controller.abort());
+  const response = await read(fetch(source, { signal: controller.signal }));
   if (!response.ok) throw new Error(`model download failed (${response.status})`);
-  const total = Number(response.headers.get('content-length')) || 0;
-  const reader = response.body?.getReader();
-  if (!reader) {
-    const bytes = await response.arrayBuffer();
-    await writeCachedModel(url, bytes, { family }).catch(() => false);
-    return bytes;
+  const reader = response.body?.getReader?.();
+  let bytes;
+  if (reader) {
+    const total = Number(response.headers.get('content-length')) || 0;
+    const chunks = [];
+    let received = 0;
+    try {
+      while (true) {
+        const { done, value } = await read(reader.read());
+        if (done) break;
+        chunks.push(value);
+        received += value.length;
+        onProgress?.(received, total);
+      }
+    } finally {
+      // On older engines a read may still be pending just after abort.
+      // Preserve the timeout that caused it.
+      try { reader.releaseLock(); } catch { /* the aborted fetch owns cleanup */ }
+    }
+    const joined = new Uint8Array(received);
+    let offset = 0;
+    for (const chunk of chunks) {
+      joined.set(chunk, offset);
+      offset += chunk.length;
+    }
+    bytes = joined.buffer;
+  } else {
+    bytes = await read(response.arrayBuffer());
   }
-  const chunks = [];
-  let received = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    received += value.length;
-    if (onProgress) onProgress(received, total);
-  }
-  const bytes = new Uint8Array(received);
-  let offset = 0;
-  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
-  await writeCachedModel(url, bytes.buffer, { family }).catch(() => false);
-  return bytes.buffer;
+  await writeCachedModel(source, bytes, { family }).catch(() => false);
+  return bytes;
 }
 
 /**
