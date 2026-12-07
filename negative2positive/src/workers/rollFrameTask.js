@@ -149,7 +149,8 @@ export function createRollFrameTask({
     const transfers = new Set();
     let packed;
     try {
-      packed = packRollSample(buildRollSample(image, msg.settings || {}, { tileMax: msg.tileMax, fullSize: msg.fullSize || null }), transfers);
+      // The worker holds LibRaw's decodes only, which are encoded with BT.709.
+      packed = packRollSample(buildRollSample(image, msg.settings || {}, { tileMax: msg.tileMax, fullSize: msg.fullSize || null, fieldTransfer: 'rec709' }), transfers);
     } catch (error) {
       // The page builds it from the planes, with the same function.
       const planeTransfers = new Set();

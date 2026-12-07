@@ -5,7 +5,7 @@
 // The planes a sample holds: its own, and the tile context a roll sample
 // carries (#247).
 function samplePlanes(sample) {
-  return [sample, sample.__image16, sample.__analysisReference, sample.__tileWorking, sample.__tileWorking?.__image16]
+  return [sample, sample.__image16, sample.__analysisReference, sample.__tileWorking, sample.__tileWorking?.__image16, sample.__fieldCells]
     .map(plane => plane?.data).filter(data => data?.buffer);
 }
 

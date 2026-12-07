@@ -7,7 +7,7 @@ const lockName = name => `negativeconverter-analysis-database:${name}`;
 
 function sampleBytes(sample) {
   const buffers = new Set([sample?.data?.buffer, sample?.__image16?.data?.buffer, sample?.__analysisReference?.data?.buffer,
-    sample?.__tileWorking?.data?.buffer, sample?.__tileWorking?.__image16?.data?.buffer]);
+    sample?.__tileWorking?.data?.buffer, sample?.__tileWorking?.__image16?.data?.buffer, sample?.__fieldCells?.data?.buffer]);
   let bytes = 0;
   for (const buffer of buffers) if (buffer) bytes += buffer.byteLength;
   return bytes;
@@ -16,7 +16,8 @@ function sampleBytes(sample) {
 // ImageData's custom __image16 property is not preserved by native structured
 // cloning. Store an explicit plain container to retain the attached precision,
 // and what the sample's canonical tile needs (#247): the base's size, the
-// small analysis reference taken from it and the tile's working image. A
+// small analysis reference taken from it, the tile's working image and the
+// cells the roll's flat field is measured from (rollFlatField.js). A
 // sample of a small base references the base's planes, which may live in
 // shared memory (#264): IndexedDB cannot store a SharedArrayBuffer, so such a
 // plane is stored as a copy.
@@ -29,6 +30,7 @@ export function serializableSample(sample) {
     ...(sample.__baseSize ? { __baseSize: { width: sample.__baseSize.width, height: sample.__baseSize.height } } : {}),
     ...(sample.__analysisReference ? { __analysisReference: plane(sample.__analysisReference) } : {}),
     ...(sample.__tileWorking ? { __tileWorking: image(sample.__tileWorking) } : {}),
+    ...(sample.__fieldCells ? { __fieldCells: { ...plane(sample.__fieldCells), transfer: sample.__fieldCells.transfer } } : {}),
   };
 }
 

@@ -77,7 +77,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { capturePhotoCropDraftState, photoCropDraftMatches, restorePhotoCropDraftState } from './photoCropDraft.js';
     import { createRepairStamps, sameRepairStrokes, captureDustPass, dustPassMatches, restoreDustPass } from './repairReuse.js';
     import { paperProfiles, paperIdsForFilmKind, normalizePaperId, normalizeToningId } from '../silvercore/engine/PaperProfiles.js';
-    import { buildFlatFieldMap, scoreBlankFrame } from './flatField.js';
+    import { buildFlatFieldMap, scoreBlankFrame, applyFlatFieldToImage16, packFlatFieldMap, unpackFlatFieldMap, FLAT_FIELD_DECLINED, declinedFlatFieldId } from './flatField.js';
+    import { estimateRollFlatFields } from './rollFlatField.js';
+    import { TRANSFER_REC709, TRANSFER_SRGB } from './transferCurves.js';
     import { alignmentSide, sampleAlignmentGray } from './imageAlignment.js';
     import { collectPairs, fitLook, sanitizeLookForSettings } from './labMatch.js';
     import { toImage16 } from './multiShot.js';
@@ -5247,8 +5249,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         // The hint's dismissal is the photo's own (never the fallback frame's).
         drcHintDismissed: Boolean(source === state ? state.drcHintDismissed : source.drcHintDismissed),
         frameMetadata: sanitizeFrameMetadata(source === state ? state.frameMetadata : (Object.hasOwn(source, 'frameMetadata') ? source.frameMetadata : fallbackSettings.frameMetadata)),
-        // Roll-level like the film base: a new file inherits the roll's flat field.
-        flatFieldId: typeof (source.flatFieldId ?? fallbackSettings.flatFieldId) === 'string' ? String(source.flatFieldId ?? fallbackSettings.flatFieldId).slice(0, 64) : null,
+        // Roll-level like the film base: a new file inherits the roll's flat
+        // field when that is a blank frame's. One measured from the roll
+        // (rollFlatField.js) belongs to the frames of its sitting, and its
+        // being switched off to one photo: neither is inherited.
+        flatFieldId: typeof source.flatFieldId === 'string' ? source.flatFieldId.slice(0, 64)
+          : typeof fallbackSettings.flatFieldId === 'string' && !declinedFlatFieldId(fallbackSettings.flatFieldId)
+            && !state.flatFields[fallbackSettings.flatFieldId]?.stats?.roll ? fallbackSettings.flatFieldId.slice(0, 64) : null,
         coreSaturation: sanitizeNumeric(source.coreSaturation, fallbackSettings.coreSaturation ?? 100, 0, 200),
         coreGlow: sanitizeNumeric(source.coreGlow, fallbackSettings.coreGlow ?? 0, 0, 100),
         // Focus recovery is the photo's own, like its dust removal: the blur it undoes is that frame's.
@@ -22045,6 +22052,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       copied.expiredBrightnessUserOverride = copied.expiredContrastUserOverride = true;
       // Measurements belong to the donor's pixels, never its colour recipe.
       copied.semanticMap = copied.expiredAnalysis = null;
+      // A flat field measured from the roll belongs to the frames of its
+      // sitting (rollFlatField.js), like the roll share: the receiving photo
+      // keeps its own, in use or switched off. A blank frame's map is part of
+      // the copied recipe, as before.
+      const rollFlatField = (id) => Boolean(id && (declinedFlatFieldId(id) || state.flatFields[id]?.stats?.roll));
 
       let count = 0;
       items.forEach(item => {
@@ -22066,6 +22078,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         // Keep the receiving frame's roll share only after interpretation
         // invalidation; its old histogram and density offset may be stale.
         next.rollFrame = recipient?.rollFrame ? structuredClone(recipient.rollFrame) : null;
+        const ownFlatField = item.settings?.flatFieldId || null;
+        if (rollFlatField(next.flatFieldId) || (!next.flatFieldId && rollFlatField(ownFlatField))) next.flatFieldId = ownFlatField;
         if (!includeCrop) {
           next.autoFrameMeta = item.settings?.autoFrameMeta ? structuredClone(item.settings.autoFrameMeta) : null;
           const existingCrop = item.settings && item.settings.cropRegion ? { ...item.settings.cropRegion } : null;
@@ -25105,7 +25119,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       state.dustRemoval.strength = photoDust.strength;
       state.dustRemoval.maxParticleSize = photoDust.maxParticleSize;
       updateDustControlsVisibility();
-      state.flatFieldId = safe.flatFieldId && state.flatFields[safe.flatFieldId] ? safe.flatFieldId : null;
+      // A map the session has, or the roll's own switched off on this photo (FLAT_FIELD_DECLINED).
+      state.flatFieldId = safe.flatFieldId && (state.flatFields[safe.flatFieldId] || declinedFlatFieldId(safe.flatFieldId)) ? safe.flatFieldId : null;
       updateFlatFieldUI();
       state.look = safe.look ? structuredClone(safe.look) : null;
       for (const key of EXPIRED_RESCUE_KEYS) state[key] = safe[key];
@@ -26000,7 +26015,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     }
     function keepWatchRollSample(item, base) {
       if (!item.settings || base.__fullSize || !keepsWatchRollSample(item)) return;
-      const sample = buildRollSample(base, item.settings);
+      const sample = buildRollSample(base, item.settings, item.file);
       sample.__itemKey = automaticRollItemKey(item);
       watchRollSamples.put(item, sample);
     }
@@ -28633,10 +28648,21 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       return buildRollAnalysisSampleOf(imageData, settings);
     }
 
+    // The curve a decoded frame is encoded with, for measuring light on it
+    // (rollFlatField.js): LibRaw writes BT.709; every other decoder (a
+    // scanner's TIFF among them) hands on what the file holds, read as sRGB.
+    function fieldTransferOf(file) {
+      const name = String(file?.name || '').toLowerCase();
+      return isRawLikeFileName(name) && !/\.tiff?$/.test(name) ? TRANSFER_REC709 : TRANSFER_SRGB;
+    }
+
     // The roll sample plus what its canonical tile needs (#247 2b); see
-    // rollSample.js.
-    function buildRollSample(base, settings) {
-      return buildRollSampleOf(base, settings, { tileMax: STUDIO_TILE_PREVIEW_MAX, sanitizeCrop: sanitizeCropRegionForImage });
+    // rollSample.js. With the frame's `file` it also carries the cells the
+    // roll's flat field is measured from.
+    function buildRollSample(base, settings, file = null) {
+      return buildRollSampleOf(base, settings, {
+        tileMax: STUDIO_TILE_PREVIEW_MAX, sanitizeCrop: sanitizeCropRegionForImage, fieldTransfer: file ? fieldTransferOf(file) : null
+      });
     }
 
     // ===========================================
@@ -30811,8 +30837,21 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         selected: item.selected !== false,
         ...savedProjectThumbnail(item, { skip: !persist && item === current })
       }));
+      // The flat-field maps the recipes name, in use or switched off: the
+      // registry lives for a session, and a frame whose map is gone converts
+      // without it.
+      const flatFields = [];
+      const named = new Set();
+      for (const entry of files) {
+        const id = declinedFlatFieldId(entry.settings?.flatFieldId) || entry.settings?.flatFieldId;
+        if (!id || named.has(id) || !state.flatFields[id]) continue;
+        named.add(id);
+        const packed = packFlatFieldMap(state.flatFields[id]);
+        if (packed) flatFields.push(packed);
+      }
       return buildRollProject({
         files,
+        flatFields,
         rollMetadata: state.rollMetadata,
         rollReference: state.rollReference,
         rollAnalysis: state.rollAnalysis,
@@ -30973,6 +31012,15 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const project = pendingProject;
       if (!project || !state.fileQueue.length) return;
       pendingProject = null;
+      // The flat-field maps the project's recipes name (before the tiles: a
+      // saved tile is restored for the flat field it was rendered with).
+      for (const packed of Array.isArray(project.roll?.flatFields) ? project.roll.flatFields.slice(0, 64) : []) {
+        const map = unpackFlatFieldMap(packed);
+        if (!map) continue;
+        state.flatFields[map.id] = map;
+        // A blank frame's map is the drawer's again, as when it was made.
+        if (!map.stats?.roll) state.flatFieldActiveId = map.id;
+      }
       const hashes = new Map();
       for (const item of state.fileQueue) hashes.set(item.file, await queueItemHash(item));
       // Native recovery already has the exact source/order mapping, including
@@ -31038,6 +31086,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       updateMetadataUI();
       updateRollReferenceUI();
       updateRollAnalysisUI();
+      updateFlatFieldUI();
       syncBatchUIState({ reason: 'project' });
       let message = getInterpolatedText('projectOpened', { count: String(restored.length) }, `Project opened: ${restored.length} photo(s) restored`);
       if (result.changed.length) message += ' · ' + getInterpolatedText('projectChanged', { count: String(result.changed.length) }, `${result.changed.length} changed since it was saved`);
@@ -32767,19 +32816,41 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       return state.fileQueue.filter((item) => (item.file === state.loadedFile ? state.flatFieldId : item.settings?.flatFieldId) === id).length;
     }
 
+    // 'off' when the scan light is not to be measured from the roll.
+    const AUTO_ROLL_FLAT_KEY = 'nc_roll_flat_field_v1';
+    // The map a photo's recipe switched off (see FLAT_FIELD_DECLINED), if the session has it.
+    function declinedFlatFieldOf(id) {
+      const declined = declinedFlatFieldId(id);
+      return declined ? state.flatFields[declined] || null : null;
+    }
+
+    // The map the drawer is about: the open photo's (in use or switched off),
+    // otherwise the one made last.
+    function activeFlatField() {
+      return state.flatFields[state.flatFieldId] || declinedFlatFieldOf(state.flatFieldId)
+        || (state.flatFieldActiveId ? state.flatFields[state.flatFieldActiveId] || null : null);
+    }
+
     function updateFlatFieldUI() {
       if (!stateReady) return;
       const status = document.getElementById('flatFieldStatus');
       const enabled = document.getElementById('flatFieldEnabled');
       if (!status || !enabled) return;
-      const active = state.flatFieldActiveId ? state.flatFields[state.flatFieldActiveId] : null;
+      const active = activeFlatField();
+      // A photo without one, in a roll whose own field other photos use (a
+      // frame the roll analysis did not take: another film type, an outlier
+      // of the import): said, so the drawer does not read as if nothing was measured.
+      const rollUsers = active ? 0 : state.fileQueue.filter((item) => state.flatFields[
+        item.file === state.loadedFile ? state.flatFieldId : item.settings?.flatFieldId]?.stats?.roll).length;
       status.textContent = active
-        ? getInterpolatedText('flatFieldStatusActive', {
+        ? getInterpolatedText(active.stats?.roll ? 'flatFieldStatusRoll' : 'flatFieldStatusActive', {
           source: active.source || active.id,
           falloff: String(Math.round((active.stats?.cornerFalloff || 0) * 100)),
           count: String(flatFieldUsageCount(active.id))
         }, `From ${active.source}`)
-        : getLocalizedText('flatFieldStatusNone', 'No flat field yet.');
+        : rollUsers
+          ? getInterpolatedText('flatFieldStatusRollOthers', { count: String(rollUsers) }, `No flat field on this photo. The roll's own is used by ${rollUsers} other photo(s).`)
+          : getLocalizedText('flatFieldStatusNone', 'No flat field yet.');
       enabled.checked = Boolean(active && state.flatFieldId === active.id);
       enabled.disabled = !active || !state.originalImageData;
       const busy = Boolean(document.body.dataset.studioBusy);
@@ -32790,7 +32861,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (useBtn) useBtn.disabled = !state.loadedBaseImageData && !state.originalImageData || busy;
       if (detectBtn) detectBtn.disabled = state.fileQueue.filter((item) => item.selected).length < 2 || busy;
       if (applyBtn) applyBtn.disabled = !active || busy;
-      if (clearBtn) clearBtn.disabled = !active || busy;
+      // Clear takes every map from the roll, also from a photo that has none.
+      if (clearBtn) clearBtn.disabled = !Object.keys(state.flatFields).length || busy;
       const warning = document.getElementById('flatFieldLensWarning');
       if (warning) {
         const lensVignetting = Boolean(state.lensCorrection?.enabled && state.lensCorrection.modes?.includeVignetting !== false && state.lensCorrection.selectedLens);
@@ -32804,22 +32876,31 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     }
 
     // Sets the roll's flat field on the selected files (never on the blank
-    // itself) and on the open file.
-    function applyFlatFieldToItems(id, items, { sourceFile = null, defaultsImage = null } = {}) {
+    // itself) and on the open file. `keepOwn`: the map is one measured from
+    // the roll, which belongs to the frames of its sitting, so a file that
+    // has its own (in use or switched off) gets that one and the others `id`.
+    function applyFlatFieldToItems(id, items, { sourceFile = null, defaultsImage = null, keepOwn = false } = {}) {
+      const idFor = (current) => {
+        if (!keepOwn) return id;
+        const own = state.flatFields[current] || declinedFlatFieldOf(current);
+        return own?.stats?.roll ? own.id : id;
+      };
       let count = 0;
       for (const item of items) {
         if (sourceFile && item.file === sourceFile) continue;
         if (item.file === state.loadedFile) {
-          if (state.flatFieldId !== id) {
-            state.flatFieldId = id;
+          const next = idFor(state.flatFieldId);
+          if (state.flatFieldId !== next) {
+            state.flatFieldId = next;
             markCurrentFileDirty();
           }
           count++;
           continue;
         }
         if (item.settings) {
-          if (item.settings.flatFieldId !== id) {
-            item.settings = { ...item.settings, flatFieldId: id };
+          const next = idFor(item.settings.flatFieldId);
+          if (item.settings.flatFieldId !== next) {
+            item.settings = { ...item.settings, flatFieldId: next };
             item.status = 'pending';
           }
         } else {
@@ -32873,8 +32954,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
 
     async function detectBlankFrameInSelection() {
       if (document.body.dataset.studioBusy || state.cropping || isDesktopBatchExportLocked()) return;
-      const selectedItems = items || state.fileQueue.filter((item) => item.selected);
-      if (selectedItems.length < (automatic ? 3 : 2)) return;
+      const selectedItems = state.fileQueue.filter((item) => item.selected);
+      if (selectedItems.length < 2) return;
       const generation = loadGeneration;
       studioAutoFrameRunning = true;
       document.body.dataset.studioBusy = 'true';
@@ -32929,25 +33010,29 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     }
 
     async function applyFlatFieldToSelected() {
-      const id = state.flatFieldActiveId;
+      const id = activeFlatField()?.id;
       if (!id || !state.flatFields[id]) return;
-      const source = state.flatFields[id].source;
+      // A blank frame is not corrected with itself; a field measured from the
+      // roll has no such frame (its source names the frames it came from).
+      const fromRoll = Boolean(state.flatFields[id].stats?.roll);
+      const source = fromRoll ? null : state.flatFields[id].source;
       const targets = state.fileQueue.filter((item) => item.selected && item.file.name !== source);
       const generation = loadGeneration;
       const defaultsImage = await flatFieldDefaultsImage(targets);
-      if (defaultsImage === false || !isCurrentLoad(generation) || state.flatFieldActiveId !== id) return;
+      if (defaultsImage === false || !isCurrentLoad(generation) || activeFlatField()?.id !== id) return;
       pushUndo('flatField');
-      const count = applyFlatFieldToItems(id, targets, { defaultsImage });
+      const before = state.flatFieldId;
+      const count = applyFlatFieldToItems(id, targets, { defaultsImage, keepOwn: fromRoll });
       updateFlatFieldUI();
       updateFileListUI();
       showToast(getInterpolatedText('flatFieldApplied', { count: String(count) }, `Flat field applied to ${count} photo(s)`));
-      if (state.flatFieldId === id) scheduleSilverSourceRefresh({ immediate: true });
+      if (state.flatFieldId !== before || state.flatFieldId === id) scheduleSilverSourceRefresh({ immediate: true });
     }
 
     function clearFlatField() {
-      if (!state.flatFieldActiveId) return;
+      if (!Object.keys(state.flatFields).length) return;
       pushUndo('flatField');
-      const hadCurrent = Boolean(state.flatFieldId);
+      const hadCurrent = Boolean(state.flatFields[state.flatFieldId]);
       for (const item of state.fileQueue) {
         if (item.settings?.flatFieldId) {
           item.settings = { ...item.settings, flatFieldId: null };
@@ -32962,9 +33047,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     }
 
     function setFlatFieldForCurrent(enabled) {
-      const id = state.flatFieldActiveId;
-      if (!id || !state.flatFields[id]) return;
-      const next = enabled ? id : null;
+      const map = activeFlatField();
+      if (!map) return;
+      // A field measured from the roll is switched off by name (see FLAT_FIELD_DECLINED).
+      const next = enabled ? map.id : map.stats?.roll ? `${FLAT_FIELD_DECLINED}${map.id}` : null;
       if (state.flatFieldId === next) return;
       pushUndo('flatField');
       state.flatFieldId = next;
@@ -32978,6 +33064,71 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     document.getElementById('flatFieldApplySelectedBtn')?.addEventListener('click', applyFlatFieldToSelected);
     document.getElementById('flatFieldClearBtn')?.addEventListener('click', clearFlatField);
     document.getElementById('flatFieldEnabled')?.addEventListener('change', (event) => setFlatFieldForCurrent(event.target.checked));
+    const rollFlatFieldInput = document.getElementById('flatFieldFromRoll');
+    if (rollFlatFieldInput) {
+      rollFlatFieldInput.checked = safeStorageGet(AUTO_ROLL_FLAT_KEY) !== 'off';
+      rollFlatFieldInput.addEventListener('change', () => safeStorageSet(AUTO_ROLL_FLAT_KEY, rollFlatFieldInput.checked ? 'on' : 'off'));
+    }
+
+    // ---- Flat field from the roll (rollFlatField.js) ----
+    // Which frames the roll's own field is measured from and set on: negatives
+    // that convert through SilverCore, carry no flat field of a blank frame
+    // and did not have the roll's switched off.
+    function rollFlatFieldEligible(settings) {
+      if (!usesSilverCoreConversion(settings) || resolveConversionMode(settings) === 'positive') return false;
+      const id = settings.flatFieldId;
+      if (declinedFlatFieldId(id)) return false;
+      const map = id ? state.flatFields[id] : null;
+      return !map || Boolean(map.stats?.roll);
+    }
+
+    // The scan light of the frames a roll analysis measured, from their own
+    // unexposed film, as flat-field maps and the map of each frame; null when
+    // the roll does not show its light (or the user does not want it looked
+    // for). `measurements` carry the cells pass 1 took from each decode.
+    async function measureRollFlatFields(measurements) {
+      if (safeStorageGet(AUTO_ROLL_FLAT_KEY) === 'off') return null;
+      const frames = measurements
+        .filter((m) => m.fieldCells && rollFlatFieldEligible(m.settings))
+        .map((m) => ({ id: m.item.id, cells: m.fieldCells, time: Number(m.item.file.lastModified) || 0 }));
+      if (frames.length < 3) return null;
+      const names = new Map(measurements.map((m) => [m.item.id, m.item.file.name]));
+      const stamp = `${Date.now().toString(36)}-${Math.floor(Math.random() * 0xffffff).toString(36)}`;
+      try {
+        return await estimateRollFlatFields(frames, {
+          // Hidden windows clamp setTimeout to 1 s or more (#241).
+          pause: yieldTaskForJob,
+          idFor: (index) => `flat-roll-${stamp}-${index}`,
+          sourceFor: (ids) => (ids.length > 1 ? `${names.get(ids[0])} – ${names.get(ids[ids.length - 1])}` : names.get(ids[0]) || '')
+        });
+      } catch (error) {
+        console.warn('The roll\'s flat field could not be measured:', error);
+        return null;
+      }
+    }
+
+    // The flat field a recipe names, and the frame geometry of one of its
+    // roll samples, as a conversion of the sample needs them.
+    function sampleFlatField(settings, sample) {
+      const flatField = settings.flatFieldId ? state.flatFields[settings.flatFieldId] || null : null;
+      return flatField && sample?.__baseSize
+        ? { flatField, flatFieldGeometry: localExposureGeometryFor(settings, sample.__baseSize) } : null;
+    }
+
+    // A roll sample with its frame's flat field applied as the conversion
+    // applies it, for what is measured on the sample itself. The sample is
+    // not written; without a flat field it is returned as it is.
+    function flatFieldedSample(sample, settings) {
+      const field = sampleFlatField(settings, sample);
+      if (!field) return sample;
+      const plane = sample.__image16?.data;
+      const data16 = plane ? new Uint16Array(plane) : Uint16Array.from(sample.data, (value) => value * 257);
+      applyFlatFieldToImage16({ width: sample.width, height: sample.height, data: data16 }, field.flatField,
+        { ...field.flatFieldGeometry, width: sample.width, height: sample.height });
+      const data = new Uint8ClampedArray(data16.length);
+      for (let i = 0; i < data.length; i++) data[i] = (data16[i] + 128) / 257;
+      return { width: sample.width, height: sample.height, data };
+    }
 
     queueMicrotask(mountLearningUI);
     queueMicrotask(mountDesktopUpdateMenuEntry);
@@ -33660,7 +33811,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           const current = getCurrentQueueItem();
           if (pending.includes(current) && eligible(current) && current.settings && canReuseLoadedRollSource(current)
             && !await samples.get(current)) {
-            await samples.put(current, buildRollSample(state.loadedBaseImageData || state.originalImageData, current.settings));
+            await samples.put(current, buildRollSample(state.loadedBaseImageData || state.originalImageData, current.settings, current.file));
           }
           // Frames are decoded and measured by the background lanes (#243):
           // one job per frame in display order from the open photo (its
@@ -33778,7 +33929,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
               try { sample = (await decoded.held.sample(rollSampleSettings(settings), { tileMax: STUDIO_TILE_PREVIEW_MAX, fullSize: full })).sample; }
               catch (error) { return itemValid() ? workerFailed(item, error) : null; }
             } else {
-              sample = buildRollSampleOf(pageImage, settings, { tileMax: STUDIO_TILE_PREVIEW_MAX, sanitizeCrop: sanitizeCropRegionForImage, fullSize: full });
+              sample = buildRollSampleOf(pageImage, settings, {
+                tileMax: STUDIO_TILE_PREVIEW_MAX, sanitizeCrop: sanitizeCropRegionForImage, fullSize: full, fieldTransfer: fieldTransferOf(item.file)
+              });
             }
             if (!itemValid()) return null;
             if (!sample) return workerFailed(item, 'no sample');
@@ -33849,7 +34002,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
                           // The planes came back (a prefetch, or room in the photo sessions).
                           await step();
                           if (!itemValid()) return null;
-                          sample = buildRollSample(image, settings);
+                          sample = buildRollSample(image, settings, item.file);
                         } else {
                           // A frame whose display proxy is still to be filled
                           // (#249: neither the spill nor the store holds it)
@@ -33870,7 +34023,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
                             console.warn('Roll frame sample failed in its worker; measuring it again:', item.file?.name, error);
                             return null;
                           }
-                          sample = built.sample || buildRollSample(built.base, settings);
+                          sample = built.sample || buildRollSample(built.base, settings, item.file);
                           planes = built.base || null;
                         }
                         if (!itemValid()) return null;
@@ -33899,7 +34052,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
                       if (!itemValid()) return null;
                       await step();
                       if (!itemValid()) return null;
-                      const payload = { settings, sample: buildRollSample(image, settings), key };
+                      const payload = { settings, sample: buildRollSample(image, settings, item.file), key };
                       // While the decode is in hand, the display proxy the
                       // frame's first open converts (#249).
                       if (!(await fillRollFrameProxy(item, image, settings, step, itemValid))) return null;
@@ -34204,7 +34357,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         // Storage-disabled/private-mode fallback stays bounded and lossless.
         if (measurement.item.file === state.loadedFile && !state.rawDecodePending && canReuseLoadedRollSource(measurement.item)) {
           assertRepairCurrent(isValid);
-          const sample = buildRollSample(state.loadedBaseImageData || state.originalImageData, measurement.settings);
+          const sample = buildRollSample(state.loadedBaseImageData || state.originalImageData, measurement.settings, measurement.item.file);
           await analysisSamples.put(measurement.item, sample);
           return sample;
         }
@@ -34214,7 +34367,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           try {
             const image = await loadFileToImageData(measurement.item.file, { claim: memoryClaim });
             assertRepairCurrent(isValid);
-            const sample = buildRollSample(image, measurement.settings);
+            const sample = buildRollSample(image, measurement.settings, measurement.item.file);
             await analysisSamples.put(measurement.item, sample);
             return sample;
           } finally {
@@ -34223,6 +34376,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         });
       }
       let roll = null;
+      let rollFields = null;
+      let flatFieldedFrames = 0;
       try {
         if (!automatic && processNegativeInFlight) await processNegativeInFlight;
         if (!isValid()) return { status: 'stale' };
@@ -34260,7 +34415,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
                 }
                 if (!item.settings) settings = settleImportFilmType(item, settings);
                 if (!isValid()) return { status: 'stale' };
-                sample = buildRollSample(imageData, settings);
+                sample = buildRollSample(imageData, settings, item.file);
                 await analysisSamples.put(item, sample);
               } finally {
                 memoryClaim?.release();
@@ -34271,7 +34426,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
               item,
               settings,
               negativeMean: measureNegativeMean(sample, (settings.coreBorderBuffer ?? 10) / 100),
-              filmBase: requiresFilmBase(settings) ? settings.filmBase : null
+              filmBase: requiresFilmBase(settings) ? settings.filmBase : null,
+              // What the roll's own flat field is measured from (rollFlatField.js).
+              fieldCells: sample.__fieldCells || null
             });
           } catch (error) {
             console.error('Roll analysis failed for', item.file.name, error);
@@ -34281,6 +34438,34 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         }
         if (!isValid()) return { status: 'stale' };
         if (!measurements.length) return { status: 'skipped' };
+        // The roll's own flat field: the scan light, measured on the frames'
+        // unexposed film. Its maps join the registry now (the conversions of
+        // pass 2 and the tiles look them up there) and are named by the
+        // recipes at the commit; a run that does not commit takes them out
+        // again. A frame the new estimate does not cover keeps what it had.
+        rollFields = await measureRollFlatFields(measurements);
+        if (!isValid()) return { status: 'stale' };
+        if (rollFields) {
+          for (const map of rollFields.maps) state.flatFields[map.id] = map;
+          for (const m of measurements) {
+            const index = rollFields.assignment.get(m.item.id);
+            if (index !== undefined) { m.settings.flatFieldId = rollFields.maps[index].id; flatFieldedFrames++; }
+          }
+        }
+        // The conversion sees a frame with its light evened out, so its mean
+        // is measured that way too (a blank frame's flat field included).
+        for (const m of measurements) {
+          if (!m.settings.flatFieldId || !state.flatFields[m.settings.flatFieldId]) continue;
+          try {
+            const sample = await sampleForMeasurement(m);
+            if (!isValid()) return { status: 'stale' };
+            m.negativeMean = measureNegativeMean(flatFieldedSample(sample, m.settings), (m.settings.coreBorderBuffer ?? 10) / 100);
+          } catch (error) {
+            console.error('Roll analysis could not measure', m.item.file.name, error);
+          }
+          // One frame's map per task: the page stays responsive (#229).
+          await yieldTaskForJob();
+        }
         // Pass 2: the roll base decides the outliers, then every inlier is analysed
         // with that base so the shared channelData matches what the conversion sees.
         const colorRoll = measurements.some((m) => m.filmBase);
@@ -34294,7 +34479,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           try {
             const sample = await sampleForMeasurement(m);
             if (!isValid()) return { status: 'stale' };
-            m.channelData = await analyzeSilverCoreFrame(sample, buildCoreConversionSettings(settings), resolveConversionMode(settings));
+            m.channelData = await analyzeSilverCoreFrame(sample, { ...buildCoreConversionSettings(settings), ...sampleFlatField(settings, sample) }, resolveConversionMode(settings));
           } catch (error) {
             console.error('Roll analysis could not analyse', m.item.file.name, error);
           }
@@ -34366,7 +34551,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           outliers: roll.frames.filter((f) => f.outlier).map((f) => measurements.find((m) => m.item.id === f.id)?.item.file.name).filter(Boolean),
           equalize
         };
+        const measuredMaps = new Set(rollFields ? rollFields.maps.map((map) => map.id) : []);
         for (const m of measurements) {
+          // One of this run's maps that left the registry meanwhile (Clear
+          // flat field) is not named.
+          if (measuredMaps.has(m.settings.flatFieldId) && !state.flatFields[m.settings.flatFieldId]) {
+            m.settings.flatFieldId = null; flatFieldedFrames--;
+          }
           m.item.settings = m.settings; m.item.isDirty = false; m.item.status = 'pending';
           // Canonical unless lens correction is active or the global dust, AI
           // or flat-field state moved while the commit waited: then the lane
@@ -34378,6 +34569,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         committed = true;
         invalidateSilverCoreCache();
       } finally {
+        // Maps of a run that did not commit: no recipe names them.
+        if (!committed && rollFields) for (const map of rollFields.maps) delete state.flatFields[map.id];
         tileConvert?.dispose();
         if (!samples) {
           await analysisSamples.clear();
@@ -34401,9 +34594,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // processNegative below paints the positive.
       if (updateCurrent) restoreSettings(currentItem.settings, { refreshDisplay: false });
       updateRollAnalysisUI();
+      updateFlatFieldUI();
       updateFileListUI();
       if (roll) {
-        showToast(getInterpolatedText('rollAnalysisToast', { usable: String(roll.usable), count: String(roll.count), outliers: String(roll.outlierCount) }, `Roll analysis: ${roll.usable} of ${roll.count} frames locked, ${roll.outlierCount} outlier(s)`), 3200);
+        const told = getInterpolatedText('rollAnalysisToast', { usable: String(roll.usable), count: String(roll.count), outliers: String(roll.outlierCount) }, `Roll analysis: ${roll.usable} of ${roll.count} frames locked, ${roll.outlierCount} outlier(s)`);
+        showToast(flatFieldedFrames
+          ? `${told} · ${getInterpolatedText('rollFlatFieldToast', { count: String(flatFieldedFrames) }, `uneven scan light evened out on ${flatFieldedFrames} photo(s)`)}`
+          : told, flatFieldedFrames ? 4200 : 3200);
       }
       if (state.originalImageData && (!automatic || updateCurrent)) await processNegative({ quiet: automatic });
       return { status: 'committed' };
