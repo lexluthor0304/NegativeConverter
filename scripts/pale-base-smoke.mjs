@@ -18,7 +18,9 @@ export async function runPaleBaseSmoke({ send, evaluate, waitFor, wait, fail, in
   const settings = `window.__ncTwoStage.status().settings`;
   const open = async ({ detect, type = null }) => {
     const previous = await evaluate('performance.timeOrigin');
-    await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&debug=1` });
+    // The photo starts corrected (?rescueDefault=on, as in a roll the user
+    // switched the correction on for): its measurement is what this checks.
+    await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&debug=1&rescueDefault=on` });
     await waitFor('pale-base boot', `performance.timeOrigin !== ${previous} && document.readyState === 'complete' && !!window.__ncTwoStage
       && !!document.getElementById('importFilmTypeAuto')`);
     await installDialogAutoAccept();

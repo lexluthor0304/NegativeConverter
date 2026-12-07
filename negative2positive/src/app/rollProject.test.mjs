@@ -172,4 +172,26 @@ const files = [
   assert.equal(parseRollProject(serializeRollProject(buildRollProject({ files: frames }))).roll.flatFields, undefined);
 }
 
+// The colour correction switched on for the whole roll travels with it, so a
+// photo added to the reopened roll starts corrected. Optional as the maps
+// are: only `true` is written, and a project without it (every older one)
+// reads as a roll without the choice. Each file keeps its own switch.
+{
+  const frames = [
+    { name: 'a.dng', size: 1, hash: 'a', settings: { expiredEnabled: true } },
+    { name: 'b.dng', size: 2, hash: 'b', settings: { expiredEnabled: false } },
+    { name: 'c.dng', size: 3, hash: 'c', studioColors: { expiredEnabled: true } }
+  ];
+  const project = buildRollProject({ files: frames, colorCorrection: true });
+  assert.equal(project.version, PROJECT_VERSION);
+  const back = parseRollProject(serializeRollProject(project));
+  assert.equal(back.roll.colorCorrection, true);
+  assert.deepEqual(back.files.map(file => file.settings ? file.settings.expiredEnabled : file.studioColors.expiredEnabled), [true, false, true],
+    'a photo switched off in a corrected roll stays off');
+  for (const off of [{}, { colorCorrection: false }, { colorCorrection: 'yes' }, { colorCorrection: 1 }]) {
+    assert.equal('colorCorrection' in buildRollProject({ files: frames, ...off }).roll, false, `not written for ${JSON.stringify(off)}`);
+  }
+  assert.equal(parseRollProject(serializeRollProject(buildRollProject({ files: frames }))).roll.colorCorrection, undefined);
+}
+
 console.log('rollProject.test.mjs passed');

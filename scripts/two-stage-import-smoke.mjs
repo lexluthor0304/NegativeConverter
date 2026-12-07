@@ -264,9 +264,14 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
       if (navigations.length > 8) navigations.shift();
     }
   });
-  const boot = async (query, { holdSemantic = false } = {}) => {
+  // The photos start as a new photo does, without the automatic colour
+  // correction: the automatic gray point is what crosses the stand-in, the
+  // swap and the lanes. `corrected` starts them with it, as in a roll the
+  // user switched it on for (?rescueDefault=on): its measurement crosses
+  // them instead.
+  const boot = async (query, { holdSemantic = false, corrected = false } = {}) => {
     const previous = await evaluate('performance.timeOrigin');
-    await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&debug=1${query}` });
+    await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&debug=1${corrected ? '&rescueDefault=on' : ''}${query}` });
     await waitFor('two-stage boot', `performance.timeOrigin !== ${previous} && document.readyState === 'complete' && !!document.getElementById('studioImportAutoCrop') && !!window.__ncTwoStage`);
     await installDialogAutoAccept();
     await wait(800);
@@ -370,6 +375,7 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
   // is held.
   const scenarios = async ({ label, a, b, c = null, cropFile = a, twoStage, extra = '', only = null, formats = FORMATS, duringFormats = formats }) => {
     const nameA = basename(a), nameB = basename(b);
+    const fileLabel = label;
     // TWO_STAGE_SCENES=adopt,failure-lanes runs only those scenes (their
     // references still run).
     const scenes = (process.env.TWO_STAGE_SCENES || '').split(',').filter(Boolean);
@@ -563,11 +569,14 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
     // R2-052: the stand-in's crop detector hits, then the photo is left
     // before the full base installs. Export All must replay the same edits
     // and measure the image window on the full base, as one decode does.
-    if (runs('crop-leave')) {
+    // Once as a new photo (the automatic gray point measured on the full
+    // base) and once corrected (the rescue's one measurement of it).
+    if (runs('crop-leave')) for (const corrected of [false, true]) {
+      const label = `${fileLabel}${corrected ? ' corrected' : ''}`;
       const cropMode = `document.getElementById('canvasContainer').classList.contains('crop-mode')`;
       const flow = async (held, cropRecipe = null) => {
         const scene = `${label} crop then leave, ${held ? 'two stages' : 'one stage'}`;
-        await boot(held ? two : one, { holdSemantic: true });
+        await boot(held ? two : one, { holdSemantic: true, corrected });
         await evaluate(`(() => { const el = document.getElementById('studioImportAutoCrop'); if (el.checked) el.click(); })()`);
         if (held) await evaluate('window.__ncTwoStage.holdFullDecodes()');
         await importFiles([cropFile, b]);
@@ -634,9 +643,9 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
       const learnedValues = settings => ({ coreTemperature: settings.coreTemperature, coreContrast: settings.coreContrast });
       same(label + ': learned values as the sliders show them', learnedValues(resolved.settings), learnedValues(reference.settings));
       same(label + ': settled crop white balance', wb(resolved.settings), wb(reference.settings));
-      // The rescue (every photo's default): the lane's one measurement of the
-      // cropped full decode, and the strengths it sets, must be what the
-      // opened photo ended with.
+      // The rescue, where the photos start with it: the lane's one measurement
+      // of the cropped full decode, and the strengths it sets, must be what
+      // the opened photo ended with (without it, neither has one).
       const rescue = settings => ({
         ...Object.fromEntries(['expiredEnabled', 'expiredBrightness', 'expiredContrast', 'expiredBrightnessUserOverride', 'expiredContrastUserOverride', 'cropRegion', 'rotationAngle', 'mirrored', 'coreBorderBuffer'].map(key => [key, settings[key]])),
         imageArea: settings.autoFrameMeta?.imageArea ?? null, analysisArea: settings.autoFrameMeta?.analysisArea ?? null, method: settings.autoFrameMeta?.method ?? null,
@@ -649,6 +658,10 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
       const measured = run => run.measurements.map(m => `${m.frame.join('x')}/${m.sample.join('x')}${m.analysisPreview ? 'p' : ''}${m.region ? 'r' : ''}`).join(' ');
       for (const [name, run] of [['two stages', staged], ['one stage', single]]) console.log(`${label}: crop then leave, ${name}: rescue measurements ${measured(run)}`);
       same(label + ': settled crop rescue measurement', rescue(resolved.settings), rescue(reference.settings));
+      if (Boolean(resolved.settings.expiredEnabled) !== corrected || corrected !== Boolean(resolved.settings.expiredAnalysis)) {
+        fail(label + ': crop then leave ' + (corrected ? 'without the correction it started with' : 'corrected although it started without'));
+      }
+      if (!corrected && !resolved.settings.wbAutoConfidence) fail(label + ': crop then leave has no automatic gray point: ' + JSON.stringify(wb(resolved.settings)));
       for (const format of Object.keys(single.all)) sameExports(`${label}: crop then leave Export All ${format}`, staged.all[format], single.all[format]);
       console.log(`ok: ${label}: crop-hit then leave before stage 2 exports one stage's decoded samples in every format, with learned defaults`);
     }
@@ -747,10 +760,11 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
           await importFiles([cropFile]);
           await waitFor(scene + ': photo', `${ready} && ${filename(basename(cropFile))} && ${staged ? `${status}.pending` : exact}`, 150_000);
           // The pending hits need Apply to convert before its detection
-          // answers; with the rescue on (every photo's default) Apply waits
-          // for it, so this photo runs with the rescue off (one history entry
-          // under the scene's own, which Undo and Redo never reach).
-          await evaluate(`document.getElementById('expiredEnabled').click()`);
+          // answers; a photo with the rescue waits with Apply for it, so this
+          // photo runs without it, as a new photo does (switched off where it
+          // has it: one history entry under the scene's own, which Undo and
+          // Redo never reach).
+          await evaluate(`(() => { const box = document.getElementById('expiredEnabled'); if (box.checked) box.click(); })()`);
           await waitFor(scene + ': rescue off', `${ready} && !document.getElementById('expiredEnabled').checked && !window.__ncAnalysis.converting()`, 60_000);
           const base = (await evaluate(status)).base, scale = staged ? base.scale : 1;
           recipe ||= { confirm: { left: 0, top: 0, width: Math.floor(base.width * .35) / scale, height: Math.floor(base.height * .35) / scale },

@@ -45,9 +45,9 @@ function drcNegativePng(width = 1500, height = 1000) {
 }
 
 export async function runDynamicRangeSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port }) {
-  // Without the automatic colour correction: its second, asynchronous
-  // measurement would move the frames compared below.
-  await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&debug=1&rescueDefault=off` });
+  // The photos have no colour correction (a new photo's state): its second,
+  // asynchronous measurement would move the frames compared below.
+  await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&debug=1` });
   await waitFor('drc: boot', `!!document.getElementById('studioImportAutoCrop') && !!window.__ncDynamicRange`);
   await installDialogAutoAccept();
 

@@ -224,10 +224,10 @@ export function decodePng(dataUrl) {
 export async function bootPhotoSession({ send, evaluate, until, installDialogAutoAccept, port, query = '', keepAutoCrop = false }) {
     const origin = await evaluate('performance.timeOrigin');
     // The photo-session smokes compare the settled pixels of warm, cold,
-    // tiered and stored opens; the rescue's second, asynchronous measurement
-    // (every photo's default) would move them between opens, so their
-    // photos start without it. The rescue has smokes of its own.
-    await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&rescueDefault=off${query}` });
+    // tiered and stored opens of photos without the rescue (a new photo's
+    // state): its second, asynchronous measurement would move them between
+    // opens. The rescue has smokes of its own.
+    await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en${query}` });
     await until('fresh photo-session workspace', `performance.timeOrigin !== ${origin} && document.readyState === 'complete' && !!document.getElementById('applyFilmTypeToRollBtn')`);
     await installDialogAutoAccept();
     await evaluate(`(${installPhotoSessionProbe.toString()})()`);

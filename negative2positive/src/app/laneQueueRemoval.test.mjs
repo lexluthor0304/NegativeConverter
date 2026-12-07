@@ -38,7 +38,7 @@ function withQueue(f) {
     getLocalizedText: (_key, fallback) => fallback, i18n: { en: {} }, currentLang: 'en',
     // The Clear queue handler and the drop's reset.
     stopHotFolder: async () => {}, sanitizeRollMetadata: value => value, updateMetadataUI: noop, pendingProject: null,
-    clearProjectRecovery: async () => {}, resetRollReferenceState: noop, updateExportButtons: noop,
+    clearProjectRecovery: async () => {}, resetRollReferenceState: noop, resetRollState: noop, updateExportButtons: noop,
     updateMirrorButtonState: noop, isProjectFileName: name => name.endsWith('.ncproj'), applyPendingProject: noop,
     openProjectFile: noop, canvasContainer: { style: {} },
     loadFile: file => { loads.push(file.name); },

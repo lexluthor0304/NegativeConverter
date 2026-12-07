@@ -96,7 +96,7 @@ export async function runRollFlatFieldSmoke({ send, evaluate, waitFor, wait, fai
   const KEYS = ['nc_auto_roll_import_v1', 'nc_roll_flat_field_v1'];
   let before = null;
   const boot = async ({ measure = true } = {}) => {
-    await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&debug=1&rescueDefault=off` });
+    await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&debug=1` });
     await waitFor('flat roll boot', `!!document.getElementById('autoRollOnImport')&&!!document.getElementById('studioImportAutoCrop')&&!!document.getElementById('flatFieldFromRoll')&&!!window.__ncDynamicRange`);
     await installDialogAutoAccept();
     await wait(1500);
