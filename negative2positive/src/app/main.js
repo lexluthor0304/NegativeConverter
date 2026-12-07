@@ -282,11 +282,12 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // VITE_GPU_DISPLAY_MODES=force), where users keep the CPU display (#253);
     // the modes' self-test still decides. Builds leave it unset.
     const GPU_DISPLAY_MODES_FORCED = import.meta.env.VITE_GPU_DISPLAY_MODES === 'force';
-    // ?rescueDefault=off: photos start without the expired-film rescue (the
-    // automatic colour correction). For the photo-session smokes, whose
-    // settled-pixel comparisons the rescue's second, asynchronous
-    // measurement would move; the rescue has smokes of its own.
-    const RESCUE_DEFAULT_ON = new URLSearchParams(window.location.search).get('rescueDefault') !== 'off';
+    // ?rescueDefault=on: every photo starts with the automatic colour
+    // correction (the expired-film rescue), as the photos of a roll do once
+    // the user has switched it on for the whole roll (startsColorCorrected).
+    // For the smokes of what such a photo measures on its way in; the
+    // correction is the user's choice and off until they make it.
+    const RESCUE_DEFAULT_ON = new URLSearchParams(window.location.search).get('rescueDefault') === 'on';
     // The default export bridge, for the callers without an operation of their
     // own (contact sheet, multi-shot merge, watch folder). A single export
     // makes its own bridge and a batch export its own pool (#250); both pass
@@ -2574,8 +2575,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // Expired-film rescue (pipeline/expiredRescue.js). The strengths are
       // colour settings; the analysis is this frame's own measurement.
       // `expiredSession` is the separate entry: photos added while it is on
-      // start rescued.
+      // start rescued. `colorCorrectRoll` is the roll's choice of the
+      // automatic colour correction (the rescue under its everyday name):
+      // set by "whole roll", it is what photos new to the roll start with.
       expiredSession: false,
+      colorCorrectRoll: false,
       expiredEnabled: false,
       expiredLevels: 100,
       expiredNeutralize: 100,
@@ -3091,6 +3095,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
 
     function getUndoLabel(label) {
       if (label === 'rollFilmType') return getLocalizedText('applyFilmTypeToRoll', 'Apply film type to roll');
+      if (studioWorkspace && label === 'colorCorrect') return studioWorkspace.text('colorCorrect');
+      if (studioWorkspace && label === 'rollColorCorrect') return studioWorkspace.text('colorCorrectRoll');
       if (studioWorkspace && label === 'studioStyle') return studioWorkspace.text('look');
       if (studioWorkspace && label === 'studioReset') return studioWorkspace.text('reset');
       const map = undoLabelMap[currentLang] || undoLabelMap.en;
@@ -3138,11 +3144,25 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // with the live state so Undo/Redo is atomic across the whole import.
       // A tile goes with its rank and settings key (#235): a restored camera
       // JPEG or analysis look is neither ready nor a converted tile.
-      if (label === 'rollAnalysis' || label === 'rollFilmType') {
+      if (label === 'rollAnalysis' || label === 'rollFilmType' || label === 'rollColorCorrect') {
         settings.rollTransaction = {
           analysis: structuredClone(state.rollAnalysis),
           frames: state.fileQueue.map(item => ({ id: item.id, filmTypeOverride: item.filmTypeOverride ? { ...item.filmTypeOverride } : null, settings: item.settings ? structuredClone(item.settings) : null, thumbnail: item.thumbnail, thumbnailKind: item.thumbnailKind, thumbnailKey: item.thumbnailKey, status: item.status }))
         };
+        // The roll's colour correction also reaches the photos without a
+        // recipe (their Studio colours, a stand-in window's edits), marks
+        // recipes for an automatic gray point and sets the roll's choice.
+        if (label === 'rollColorCorrect') {
+          settings.rollTransaction.colorCorrectRoll = Boolean(state.colorCorrectRoll);
+          settings.rollTransaction.frames.forEach((frame, index) => {
+            const item = state.fileQueue[index];
+            frame.colorCorrection = {
+              studioColors: item.studioColors ? structuredClone(item.studioColors) : null,
+              pendingEdits: item.pendingEdits ? structuredClone(item.pendingEdits) : null,
+              automaticSettings: item.automaticSettings
+            };
+          });
+        }
       }
       settings.semanticMap = state.semanticMap ? structuredClone(state.semanticMap) : null;
       settings.rollFrame = state.rollFrame ? structuredClone(state.rollFrame) : null;
@@ -3276,7 +3296,16 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         for (const frame of s.rollTransaction.frames) {
           const item = state.fileQueue.find(item => item.id === frame.id);
           if (item) Object.assign(item, { settings: frame.settings ? structuredClone(frame.settings) : null, thumbnail: frame.thumbnail, thumbnailKind: frame.thumbnailKind, thumbnailKey: frame.thumbnailKey, status: frame.status, filmTypeOverride: frame.filmTypeOverride, isDirty: false });
+          if (item && frame.colorCorrection) {
+            const kept = frame.colorCorrection;
+            item.studioColors = kept.studioColors ? structuredClone(kept.studioColors) : null;
+            if (kept.pendingEdits) item.pendingEdits = structuredClone(kept.pendingEdits);
+            else delete item.pendingEdits;
+            if (kept.automaticSettings === undefined) delete item.automaticSettings;
+            else item.automaticSettings = kept.automaticSettings;
+          }
         }
+        if (Object.hasOwn(s.rollTransaction, 'colorCorrectRoll')) state.colorCorrectRoll = s.rollTransaction.colorCorrectRoll;
         invalidateSilverCoreCache();
         updateRollAnalysisUI();
         updateFileListUI();
@@ -4206,6 +4235,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       state.rollReference.applyCrop = false;
       resetRollAnalysisState();
       resetFlatFieldState();
+    }
+
+    // A new batch is a new roll: its reference, analysis and flat fields,
+    // and the roll's choice of the automatic colour correction.
+    function resetRollState() {
+      resetRollReferenceState();
+      state.colorCorrectRoll = false;
     }
 
     function resetRollAnalysisState() {
@@ -16912,10 +16948,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     document.getElementById('positiveModeSelect').addEventListener('change', event => {
       pushUndo('filmType');
       Object.assign(state, withoutFilmTypeAnalysis(state, { ...state, positiveMode: event.target.value === 'edit' ? 'edit' : 'correct' }));
-      // Edit mode is the user's to edit: the automatic colour correction
-      // (every photo's default) is off there and back on in correct mode.
+      // Edit mode is the user's to edit: the automatic colour correction is
+      // off there. Correct mode has it again where the roll has it
+      // (startsColorCorrected), or where it was switched on in edit mode.
       // The expired-roll session chose the rescue explicitly and keeps it.
-      if (!state.expiredSession) state.expiredEnabled = state.positiveMode === 'edit' ? false : RESCUE_DEFAULT_ON;
+      if (!state.expiredSession) state.expiredEnabled = state.positiveMode === 'edit' ? false : Boolean(state.expiredEnabled) || startsColorCorrected();
       updateExpiredRescueUI();
       updateWBSliders();
       markCurrentFileDirty();
@@ -19349,6 +19386,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         } : {}),
         diagnostics: () => structuredClone(state.autoFrame.lastDiagnostics),
         whiteBalance: () => ({ wbR: state.wbR, wbG: state.wbG, wbB: state.wbB, wbAutoConfidence: state.wbAutoConfidence }),
+        // The colour correction of each queued photo, opened or not, and the roll's choice.
+        colorCorrection: () => ({ roll: Boolean(state.colorCorrectRoll), photos: state.fileQueue.map(item => itemColorCorrected(item)),
+          automatic: state.fileQueue.map(item => Boolean(item.automaticSettings)),
+          // Whether the open photo still has its first conversion's gray-point sample.
+          sample: Boolean(autoWbSampleFor(autoWbSampleKey())) }),
         // The 16-bit plane of the frame on screen (#233): kept in the preview
         // worker, on its way back, or attached.
         plane: () => ({ retained: Boolean(corePreviewRetained), committing: Boolean(corePreviewCommit),
@@ -20431,8 +20473,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         markCurrentFileDirty();
 
         await afterGeometry(ready, async isCurrent => {
-          // With the rescue on (every photo's default now, the automatic
-          // colour correction), the conversion waits for the detection, as
+          // With the rescue on (the automatic colour correction, where the
+          // user switched it on), the conversion waits for the detection, as
           // before, but after the paint and off the main thread: the
           // measurement is taken once per source, so it must read the
           // frame inside the area the detection decides.
@@ -20719,6 +20761,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       resetFrontierGuideImageState();
       resetRollReferenceState();
       state.expiredSession = false;
+      state.colorCorrectRoll = false;
       state.expiredEnabled = false;
       state.expiredAnalysis = null;
       state.expiredBrightnessUserOverride = state.expiredContrastUserOverride = false;
@@ -22722,12 +22765,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         repairStrokes: [],
         look: null,
         ...EXPIRED_RESCUE_DEFAULTS,
-        // The automatic colour correction (the former one-click button):
-        // every photo starts rescued and maybeAnalyzeExpiredRescue measures
-        // it once per conversion source, with no undo step. The Expired tab
-        // stays reserved for the explicit session; its checkbox turns the
-        // correction off per photo. (?rescueDefault=off for the smokes.)
-        expiredEnabled: RESCUE_DEFAULT_ON,
+        // The automatic colour correction is the user's choice: off until
+        // they press "One-click color correction" for the photo, or for the
+        // whole roll, whose photos then start corrected, like the photos of
+        // the expired-roll session (startsColorCorrected). A photo that
+        // starts corrected is measured once per conversion source by
+        // maybeAnalyzeExpiredRescue, with no undo step.
+        expiredEnabled: startsColorCorrected(),
         expiredAnalysis: null,
         expiredBrightnessUserOverride: false,
         expiredContrastUserOverride: false,
@@ -25481,7 +25525,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       void clearProjectRecovery();
       state.currentFileIndex = 0;
       state.batchSessionActive = false;
-      resetRollReferenceState();
+      resetRollState();
       updateFileListUI();
       syncBatchUIState({ reason: 'clearFileListBtn' });
       updateExportButtons();
@@ -25665,7 +25709,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       updateMirrorButtonState();
       state.loadedBaseImageData = null;
       state.batchSessionActive = false;
-      resetRollReferenceState();
+      resetRollState();
       syncBatchUIState({ reason: 'fileInput_change_reset' });
 
       addFilesToQueue(files);
@@ -25696,7 +25740,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       updateMirrorButtonState();
       state.loadedBaseImageData = null;
       state.batchSessionActive = false;
-      resetRollReferenceState();
+      resetRollState();
       syncBatchUIState({ reason: 'folderInput_change_reset' });
 
       addFilesToQueue(files);
@@ -25745,7 +25789,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       updateMirrorButtonState();
       state.loadedBaseImageData = null;
       state.batchSessionActive = false;
-      resetRollReferenceState();
+      resetRollState();
       syncBatchUIState({ reason: 'drop_reset' });
 
       addFilesToQueue(files);
@@ -28742,8 +28786,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // photo keeps its full frame and skips the detection altogether (on a
     // large scan the worker times out and the main-thread fallback freezes
     // the page for a minute). The colour analysis then uses the frame inside
-    // the border buffer. The automatic colour correction of every other
-    // photo (expiredEnabled by default) does not change how it is framed.
+    // the border buffer. The automatic colour correction of any other photo
+    // (the Edit pane's switch) does not change how it is framed.
     function expiredImportKeepsFullFrame(settings) {
       return Boolean(state.expiredSession) && Boolean(settings?.expiredEnabled) && sanitizePresetType(settings?.filmType || 'color') === 'positive';
     }
@@ -29081,9 +29125,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // Turning the rescue on measures the frame on screen and drops
       // automatic gains: with the frame's 16-bit plane and after a pending
       // crop-area hit, which sets the analysis area and those gains (R1-023,
-      // R1-071). The whole action waits for them; the session entry (the
-      // menu, outside the busy panel) toggled meanwhile drops it.
-      if (next && measurementInputsPending()) {
+      // R1-071). Turning it off estimates those gains again. The whole
+      // action waits for them; the session entry (the menu, outside the busy
+      // panel) toggled meanwhile drops it.
+      if (measurementInputsPending()) {
         const session = state.expiredSession;
         void settleMeasurementInputs(() => setExpiredEnabled(enabled, { reanalyze, undoLabel }), () => state.expiredSession === session)
           .then(ran => { if (!ran) updateExpiredRescueUI(); });
@@ -29092,25 +29137,165 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       pushUndo(undoLabel);
       state.expiredEnabled = next;
       if (next) {
-        // Gains from the automatic gray point would fight the per-band balance.
-        if (state.wbAutoConfidence && state.wbAutoConfidence !== 'low') {
-          state.wbR = 1;
-          state.wbG = 1;
-          state.wbB = 1;
-          state.wbAutoConfidence = null; state.wbSemanticApplied = false;
-          updateWBSliders();
-          updateGrayPointGuideUI();
-        }
+        dropAutomaticGrayPoint();
         if (reanalyze) resetExpiredStrengthsInState({ force: true });
         if (state.processedImageData && (reanalyze || !hasCurrentExpiredAnalysis())) {
           runExpiredAnalysis(state.processedImageData, { force: reanalyze });
         }
+      } else {
+        estimateGrayPointWithoutCorrection();
       }
       markCurrentFileDirty();
       updateExpiredRescueUI();
       studioWorkspace?.sync();
       schedulePreviewUpdate();
       scheduleFullUpdate();
+    }
+
+    // Gains from the automatic gray point would fight the correction's
+    // per-band balance: a corrected photo has none.
+    function dropAutomaticGrayPoint() {
+      if (!state.wbAutoConfidence || state.wbAutoConfidence === 'low') return;
+      state.wbR = 1;
+      state.wbG = 1;
+      state.wbB = 1;
+      state.wbAutoConfidence = null; state.wbSemanticApplied = false;
+      updateWBSliders();
+      updateGrayPointGuideUI();
+    }
+
+    // A photo without the correction has the automatic gray point: the gains
+    // automaticWhiteBalanceResult leaves alone while the correction is on,
+    // and which turning it on dropped. Estimated in the order a photo that
+    // was never corrected got them, so it looks like one: the first
+    // conversion's estimate, on that conversion's sample when this source
+    // has one, then the semantic pass's where the photo has a map
+    // (scheduleSemanticColour). The user's own white balance stays, and B&W
+    // film and positives have no such gains (automaticWhiteBalanceResult).
+    function estimateGrayPointWithoutCorrection() {
+      const frame = state.processedImageData;
+      if (!frame) return;
+      const positive = { data: frame.data, width: frame.width, height: frame.height };
+      const wbSample = autoWbSampleFor(autoWbSampleKey());
+      const first = automaticWhiteBalanceResult(positive, { ...state, semanticMap: null },
+        { meta: state.autoFrame.lastDiagnostics, base: baseSizeSource(), wbSample });
+      if (!first) return;
+      Object.assign(state, first);
+      if (state.semanticMap) {
+        const anchored = estimateAutoWhiteBalance(downsampleImageDataForMaxDim(wbSample || positive, 512), { anchors: state.semanticMap });
+        if (anchored.anchored && anchored.confidence !== 'low') {
+          state.wbR = anchored.wbR; state.wbG = anchored.wbG; state.wbB = anchored.wbB;
+          state.wbSemanticApplied = true;
+          state.wbAutoConfidence = anchored.confidence;
+        }
+      }
+      updateWBSliders();
+      updateGrayPointGuideUI();
+    }
+
+    // What a photo new to the session starts with: the automatic colour
+    // correction is the user's choice, so off, unless they switched it on
+    // for the whole roll or entered the expired-roll session.
+    function startsColorCorrected() {
+      return RESCUE_DEFAULT_ON || Boolean(state.expiredSession) || Boolean(state.colorCorrectRoll);
+    }
+
+    // The Studio's "One-click color correction": the open photo's switch.
+    // On measures this frame (a measurement it still has is kept, so off and
+    // on again is the same picture); off brings the automatic gray point back.
+    function toggleColorCorrection() {
+      if (!state.processedImageData || state.cropping || singleExportActive || isDesktopBatchExportLocked() || document.body.dataset.studioBusy) return;
+      setExpiredEnabled(!state.expiredEnabled, { undoLabel: 'colorCorrect' });
+    }
+
+    // One queued photo's correction, as the open photo's switch sets it: a
+    // recipe loses the automatic gains the correction replaces, or is marked
+    // to have them estimated again by its next conversion (the lanes estimate
+    // only for an automatic recipe; opening the photo always does). A photo
+    // without a recipe takes the choice with its Studio colours.
+    function setItemColorCorrection(item, on) {
+      if (item.settings) {
+        const next = cloneSettings(item.settings);
+        next.expiredEnabled = on;
+        if (on) {
+          if (next.wbAutoConfidence && next.wbAutoConfidence !== 'low') {
+            next.wbR = next.wbG = next.wbB = 1;
+            next.wbAutoConfidence = null; next.wbSemanticApplied = false;
+          }
+        } else if (frameWantsAutoWhiteBalance(next)) {
+          item.automaticSettings = true;
+        }
+        item.settings = next;
+      } else {
+        item.studioColors = { ...(item.studioColors || {}), expiredEnabled: on };
+      }
+      // A choice made in a stand-in's window (its kept edits, #255) would
+      // override the roll's, with the gains that window estimated.
+      if (item.pendingEdits && Object.hasOwn(item.pendingEdits, 'expiredEnabled')) {
+        const edits = { ...item.pendingEdits, expiredEnabled: on };
+        if (on && edits.wbAutoConfidence && edits.wbAutoConfidence !== 'low') {
+          Object.assign(edits, { wbR: 1, wbG: 1, wbB: 1, wbAutoConfidence: null, wbSemanticApplied: false });
+        }
+        item.pendingEdits = edits;
+      }
+      item.isDirty = false;
+      item.status = 'pending';
+    }
+
+    // Whether a queued photo has the correction, opened or not.
+    function itemColorCorrected(item, current = getCurrentQueueItem()) {
+      if (item === current && state.originalImageData) return Boolean(state.expiredEnabled);
+      if (item.pendingEdits && Object.hasOwn(item.pendingEdits, 'expiredEnabled')) return Boolean(item.pendingEdits.expiredEnabled);
+      if (item.settings) return Boolean(item.settings.expiredEnabled);
+      if (item.studioColors && Object.hasOwn(item.studioColors, 'expiredEnabled')) return Boolean(item.studioColors.expiredEnabled);
+      return startsColorCorrected();
+    }
+
+    // Whether "whole roll" has anything to do: another photo of the roll
+    // differs from the open one. (The roll's choice alone does not show the
+    // button: a roll opened from an older project has none, and the next
+    // photo added to it would differ and bring the button.)
+    function rollColorCorrectionDiffers() {
+      if (state.fileQueue.length < 2) return false;
+      const on = Boolean(state.expiredEnabled);
+      const current = getCurrentQueueItem();
+      return state.fileQueue.some(item => itemColorCorrected(item, current) !== on);
+    }
+
+    // The open photo's choice for every photo of the roll and for the photos
+    // added to it later. One undo step for the whole roll, as the film type's
+    // (captureSnapshot's rollTransaction).
+    async function applyColorCorrectionToRoll() {
+      const blocked = () => state.currentStep < 3 || !state.processedImageData || document.body.dataset.studioBusy
+        || state.cropping || singleExportActive || isDesktopBatchExportLocked() || state.fileQueue.length < 2;
+      if (blocked()) return;
+      // This photo's settings are persisted below: a pending crop-area hit
+      // first, and a two-stage import's full decode (#255), as for the film type.
+      if (hasPendingCropDetection()) {
+        const generation = loadGeneration;
+        await settlePendingCropDetection();
+        if (!isCurrentLoad(generation) || blocked()) return;
+      }
+      if (!currentPhotoExact()) {
+        const current = getCurrentQueueItem();
+        if (!await ensureFullDecodeWithNotice('color-correct-roll') || getCurrentQueueItem() !== current || blocked()) return;
+      }
+      const on = Boolean(state.expiredEnabled);
+      const current = getCurrentQueueItem();
+      persistCurrentFileSettings({ silent: true, force: true });
+      // The open photo keeps its recipe: no edit of its own.
+      pushUndo('rollColorCorrect', { manualEdit: false });
+      state.colorCorrectRoll = on;
+      let count = 0;
+      for (const item of state.fileQueue) {
+        if (item === current) continue;
+        setItemColorCorrection(item, on);
+        count++;
+      }
+      updateFileListUI();
+      studioWorkspace?.sync();
+      scheduleProjectRecovery();
+      showToast(studioWorkspace.text(on ? 'colorCorrectRollDone' : 'colorCorrectRollCleared').replace('{count}', String(count + 1)), 3500);
     }
 
     // The session-level entry: photos added while it is on start rescued, and
@@ -29121,7 +29306,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       state.expiredSession = next;
       if (next) expiredTabPending = true;
       // Entering turns the rescue on for the open photo; leaving only hides
-      // the tab, since the correction is every photo's default.
+      // the tab: each photo keeps its correction, which the Edit pane's
+      // switch turns off.
       if (next && state.originalImageData && !state.expiredEnabled) setExpiredEnabled(true);
       else updateExpiredRescueUI();
       if (next && state.processedImageData && expiredTabPending) {
@@ -29149,10 +29335,16 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     function resetStudioColors() {
       if (state.currentStep < 3) return;
       pushUndo('studioReset');
+      const corrected = Boolean(state.expiredEnabled);
       // Studio colours never depend on the pixels createDefaultSettings
       // analyses, so the working planes serve (no frame is built).
       Object.assign(state, pickStudioColors(createDefaultSettings(state.croppedImageData || state.originalImageData)));
+      // The defaults hold the roll's choice of the colour correction
+      // (startsColorCorrected): where Reset changes the photo's, the
+      // automatic gray point goes or comes back with it, as for the switch.
+      if (state.expiredEnabled && !corrected) dropAutomaticGrayPoint();
       refreshExpiredAfterColorReset();
+      if (corrected && !state.expiredEnabled) estimateGrayPointWithoutCorrection();
       ['r', 'g', 'b'].forEach(ch => updateCurveFromPoints(ch));
       updateSlidersFromState();
       renderCurve();
@@ -29174,8 +29366,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       patch.expiredBrightnessUserOverride = patch.expiredContrastUserOverride = true;
       const targets = state.fileQueue.filter((item) => item.selected && item.file !== state.loadedFile);
       for (const item of targets) {
+        const corrected = itemColorCorrected(item);
         if (item.settings) item.settings = { ...item.settings, ...patch };
         else item.studioColors = { ...(item.studioColors || {}), ...patch };
+        if (corrected !== Boolean(patch.expiredEnabled)) setItemColorCorrection(item, Boolean(patch.expiredEnabled));
         item.isDirty = false;
         item.status = 'pending';
       }
@@ -30852,6 +31046,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       return buildRollProject({
         files,
         flatFields,
+        colorCorrection: Boolean(state.colorCorrectRoll),
         rollMetadata: state.rollMetadata,
         rollReference: state.rollReference,
         rollAnalysis: state.rollAnalysis,
@@ -31062,6 +31257,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       }
       state.fileQueue = [...restored, ...result.extra.map((file) => byFile.get(file)).filter(Boolean)];
       state.rollMetadata = sanitizeRollMetadata(project.roll?.metadata);
+      state.colorCorrectRoll = project.roll?.colorCorrection === true;
       const reference = project.roll?.reference;
       if (reference && typeof reference === 'object') {
         state.rollReference = {
@@ -31378,7 +31574,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       updateMirrorButtonState();
       state.loadedBaseImageData = null;
       state.batchSessionActive = false;
-      resetRollReferenceState();
+      resetRollState();
       syncBatchUIState({ reason: 'projectInput_change_reset' });
       addFilesToQueue(files);
       if (projectFile) {
@@ -34683,10 +34879,12 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         },
         onReset: () => {
           if (state.currentStep < 3) return;
-          // The defaults turn the rescue on: without a current measurement
-          // Reset measures the frame on screen (refreshExpiredAfterColorReset),
-          // so it waits like any other measurement (R1-023).
-          if (state.processedImageData && !hasCurrentExpiredAnalysis()) void settleMeasurementInputs(resetStudioColors);
+          // Where the defaults turn the rescue on without a current
+          // measurement, or off, Reset measures the frame on screen
+          // (refreshExpiredAfterColorReset, the automatic gray point), so
+          // it waits like any other measurement (R1-023).
+          const measures = startsColorCorrected() ? !hasCurrentExpiredAnalysis() : Boolean(state.expiredEnabled);
+          if (state.processedImageData && measures) void settleMeasurementInputs(resetStudioColors);
           else resetStudioColors();
         },
         onSync: async () => {
@@ -34698,8 +34896,12 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           const colors = pickStudioColors(state);
           const targets = state.fileQueue.filter(item => item.selected && item.file !== state.loadedFile);
           targets.forEach(item => {
+            const corrected = itemColorCorrected(item);
             if (item.settings) item.settings = mergeStudioColors(item.settings, colors);
             else item.studioColors = structuredClone(colors);
+            // The colour correction comes with the colours: where it changes
+            // a photo's, its automatic gray point goes or comes back with it.
+            if (corrected !== Boolean(colors.expiredEnabled)) setItemColorCorrection(item, Boolean(colors.expiredEnabled));
             item.isDirty = false;
             item.status = 'pending';
           });
@@ -34713,6 +34915,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           document.getElementById('applyConvertBtn').click();
         },
         onExpiredMode: () => setExpiredSession(!state.expiredSession),
+        onColorCorrect: toggleColorCorrection,
+        onColorCorrectRoll: () => { void applyColorCorrectionToRoll(); },
+        colorCorrectRollDiffers: rollColorCorrectionDiffers,
         onConfirm: message => appConfirm(message),
         onExportBorder: enabled => setExportSprocketMode(enabled),
         onAutoCrop: enabled => {
@@ -34747,9 +34952,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       });
       // The tools whose OpenCV half runs in the auto-frame worker (#245)
       // start it when they come into reach, hiding its cold boot after the
-      // 30 s idle release: the Expired tab and the lab-match drawer on
-      // opening (crop mode in beginCropMode).
+      // 30 s idle release: the colour correction's button under the pointer
+      // or focused, the Expired tab and the lab-match drawer on opening
+      // (crop mode in beginCropMode).
       const warmAnalysisWorker = () => { void warmUpAutoFrameWorker(); };
+      const colorCorrectButton = document.getElementById('studioColorCorrect');
+      colorCorrectButton?.addEventListener('pointerenter', warmAnalysisWorker);
+      colorCorrectButton?.addEventListener('focus', warmAnalysisWorker);
       document.getElementById('studioTab-expired')?.addEventListener('click', warmAnalysisWorker);
       const labMatchDrawer = document.getElementById('studioLabMatch');
       labMatchDrawer?.addEventListener('toggle', () => { if (labMatchDrawer.open) warmAnalysisWorker(); });

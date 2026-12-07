@@ -25,6 +25,11 @@ export const studioText = {
     photoSwitchHint: '正在本机加载与处理，你可以继续选择其他照片。', photoSwitchTile: '打开中…',
     empty: '添加照片后开始调色', photos: '照片', sync: '同步调色', selected: '已选 {count} 张',
     syncHint: '只同步色彩，不改变其他照片的裁切、片基和修复。', synced: '已同步到 {count} 张照片',
+    colorCorrect: '一键色彩校正', colorCorrectHint: '自动校正偏色、雾化与明暗，之后可用 CMYD 微调。',
+    colorCorrectApplied: '已应用色彩校正 · 再按一次可关闭',
+    colorCorrectRoll: '整卷色彩校正', colorCorrectRollOn: '整卷都校正', colorCorrectRollOff: '整卷都不校正',
+    colorCorrectRollHint: '用于这一卷的每张照片，之后加入的照片也照此处理。',
+    colorCorrectRollDone: '已为整卷 {count} 张照片开启色彩校正', colorCorrectRollCleared: '已为整卷 {count} 张照片关闭色彩校正',
     syncCrop: '同步裁剪', syncCropHint: '把当前照片的裁剪框、旋转和镜像复制到其他所选照片，色彩不变。', cropSynced: '裁剪已同步到 {count} 张照片',
     export: '导出', sampleHint: '在照片上点击应为中性灰的区域；按 Esc 取消。',
     retry: '重新转换', advancedHint: '只在需要时展开。这里保留原来的精细控制。',
@@ -76,6 +81,11 @@ export const studioText = {
     photoSwitchHint: 'Loading and processing on your device. You can choose another photo.', photoSwitchTile: 'Opening…',
     empty: 'Add a photo to start editing', photos: 'Photos', sync: 'Sync color', selected: '{count} selected',
     syncHint: 'Only color is synced. Each photo keeps its crop, film base and retouching.', synced: 'Color synced to {count} photos',
+    colorCorrect: 'One-click color correction', colorCorrectHint: 'Corrects color cast, fog and tone. Fine-tune with CMYD afterwards.',
+    colorCorrectApplied: 'Color correction is on · press again to turn it off',
+    colorCorrectRoll: 'Color correction for the whole roll', colorCorrectRollOn: 'Correct the whole roll', colorCorrectRollOff: 'Turn it off for the whole roll',
+    colorCorrectRollHint: 'For every photo of this roll, and for photos added to it later.',
+    colorCorrectRollDone: 'Color correction is on for all {count} photos of the roll', colorCorrectRollCleared: 'Color correction is off for all {count} photos of the roll',
     syncCrop: 'Sync crop', syncCropHint: 'Copies this photo\'s crop, rotation and mirroring to the other selected photos. Their color stays.', cropSynced: 'Crop synced to {count} photos',
     export: 'Export', sampleHint: 'Click an area that should be neutral gray. Press Esc to cancel.',
     retry: 'Convert again', advancedHint: 'Optional controls for a more precise finish.',
@@ -126,6 +136,11 @@ export const studioText = {
     photoSwitchHint: 'この端末で読み込み・処理中です。他の写真も選択できます。', photoSwitchTile: '読み込み中…',
     empty: '写真を追加すると色調整できます', photos: '写真', sync: '色調整を同期', selected: '{count} 枚選択中',
     syncHint: '色だけを同期します。切り抜き・フィルムベース・修復は各写真の設定を保ちます。', synced: '{count} 枚に色調整を同期しました',
+    colorCorrect: 'ワンクリック色補正', colorCorrectHint: '色かぶり・かぶり・明暗を自動補正。CMYD で微調整できます。',
+    colorCorrectApplied: '色補正を適用中 · もう一度押すと解除します',
+    colorCorrectRoll: 'ロール全体の色補正', colorCorrectRollOn: 'ロール全体を補正', colorCorrectRollOff: 'ロール全体の補正を解除',
+    colorCorrectRollHint: 'このロールのすべての写真と、あとから追加する写真に適用します。',
+    colorCorrectRollDone: 'ロールの {count} 枚すべてに色補正を適用しました', colorCorrectRollCleared: 'ロールの {count} 枚すべての色補正を解除しました',
     syncCrop: '切り抜きを同期', syncCropHint: 'この写真の切り抜き・回転・反転を他の選択写真にコピーします。色は変わりません。', cropSynced: '{count} 枚に切り抜きを同期しました',
     export: '書き出し', sampleHint: '写真の中の無彩色の部分をクリック。Esc で終了します。',
     retry: '再変換', advancedHint: '必要なときだけ使える、細かな仕上げのための設定。',
@@ -255,6 +270,7 @@ const STUDIO_SYNC_IDS = [
   'studioLoupe', 'studioScan', 'saveSettingsBtn', 'applyToSelectedBtn', 'exportBtn', 'filmSettingsSection',
   'studioPhotoSwitchFeedback', 'studioPhotoSwitchMessage', 'studioPhotoSwitchHint', 'canvasContainer',
   'previewToolbar', 'canvasTransformWrapper', 'studioBorderPreviewOff', 'sprocketPreviewBtn',
+  'studioColorCorrect', 'studioColorCorrectStatus', 'studioColorCorrectRoll',
 ];
 // Shown once a photo is converted, hidden before.
 const STUDIO_STEP3_SECTIONS = ['toneSection', 'colorSection', 'cmySection', 'additionalSection', 'consoleSection',
@@ -408,7 +424,7 @@ export function createPhotoSortControl({ select, onSortFiles }) {
   };
 }
 
-export function mountStudioWorkspace({ getState, getLanguage, getText, isExportLocked, isCropAreaDetecting = () => false, onTabSelect = () => {}, onStyle, onReset, onResetAll, onRestart, onNewSession, onSync, onSyncCrop = () => {}, onSortFiles, onRetry, onConfirm, onExportBorder, onAutoCrop, onRestoreFrame, onConfirmAnalysis, onMergeShots, onLoupe, onScan, onSaveProject, onOpenProject, onRestoreProject, onExpiredMode }) {
+export function mountStudioWorkspace({ getState, getLanguage, getText, isExportLocked, isCropAreaDetecting = () => false, onTabSelect = () => {}, onStyle, onReset, onResetAll, onRestart, onNewSession, onSync, onSyncCrop = () => {}, onSortFiles, onRetry, onConfirm, onExportBorder, onAutoCrop, onRestoreFrame, onConfirmAnalysis, onMergeShots, onLoupe, onScan, onSaveProject, onOpenProject, onRestoreProject, onExpiredMode, onColorCorrect = () => {}, onColorCorrectRoll = () => {}, colorCorrectRollDiffers = () => false }) {
   const $ = id => document.getElementById(id);
   const t = key => (studioText[getLanguage()] || studioText.en)[key];
   const move = (id, target) => target.append($(id));
@@ -679,6 +695,18 @@ export function mountStudioWorkspace({ getState, getLanguage, getText, isExportL
     return drawer;
   };
   panes.edit.insertBefore($('consoleSection'), basic);
+  // The automatic colour correction is the user's choice: the photo's
+  // switch, ahead of the manual CMYD controls, and the same choice for the
+  // whole roll once the open photo differs from it.
+  const colorCorrection = document.createElement('section');
+  colorCorrection.className = 'studio-color-correction';
+  colorCorrection.innerHTML = `<button type="button" id="studioColorCorrect" aria-pressed="false" aria-describedby="studioColorCorrectHint">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.6 6.4L21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6Z"/><path d="M20 2v4M18 4h4"/></svg>
+    <span data-studio="colorCorrect"></span></button>
+    <p id="studioColorCorrectHint" data-studio="colorCorrectHint"></p>
+    <p id="studioColorCorrectStatus" role="status" data-studio="colorCorrectApplied" hidden></p>
+    <button type="button" id="studioColorCorrectRoll" data-studio="colorCorrectRollOn" hidden></button>`;
+  panes.edit.insertBefore(colorCorrection, $('consoleSection'));
   makeDrawer(panes.edit, 'studioTestStrip', 'testStrip', ['testStripSection']);
   makeDrawer(panes.edit, 'studioLabMatch', 'labMatch', ['labMatchSection']);
   makeDrawer(panes.edit, 'studioMetadata', 'metadata', ['metadataSection'], 'metadataHint');
@@ -883,6 +911,8 @@ export function mountStudioWorkspace({ getState, getLanguage, getText, isExportL
   $('studioScan').addEventListener('click', () => onScan?.());
   $('studioReset').addEventListener('click', onReset);
   $('studioSync').addEventListener('click', onSync);
+  $('studioColorCorrect').addEventListener('click', () => onColorCorrect());
+  $('studioColorCorrectRoll').addEventListener('click', () => onColorCorrectRoll());
   $('studioSyncCrop').addEventListener('click', onSyncCrop);
   $('studioRetry').addEventListener('click', onRetry);
   basic.querySelectorAll('[data-model]').forEach(button => button.addEventListener('click', () => onStyle(button.dataset.model)));
@@ -952,10 +982,11 @@ export function mountStudioWorkspace({ getState, getLanguage, getText, isExportL
     set(body, '.studio-ready', ready);
     // The sampling hint names the kind of sample; the loop below writes it.
     set(node.studioSampleHint, 'dataset.studio', state.samplingMode === 'filmBase' ? 'baseSampleHint' : 'sampleHint');
+    // What the roll's button would do: the open photo's choice for the roll.
+    set(node.studioColorCorrectRoll, 'dataset.studio', state.expiredEnabled ? 'colorCorrectRollOn' : 'colorCorrectRollOff');
     for (const element of studioNodes) set(element, 'textContent', t(element.dataset.studio));
-    // The tab belongs to the explicit session: the rescue itself is on for
-    // every photo (main.js createDefaultSettings) as the automatic colour
-    // correction, which needs no tab of its own.
+    // The tab belongs to the explicit session: outside it the rescue is the
+    // Edit pane's colour correction switch, which needs no tab of its own.
     const expiredFlow = Boolean(state.expiredSession);
     set(body, '.studio-expired', expiredFlow);
     set(node['studioTab-expired'], 'hidden', !expiredFlow);
@@ -1033,6 +1064,15 @@ export function mountStudioWorkspace({ getState, getLanguage, getText, isExportL
     set(node.studioSelection, 'textContent', t('selected').replace('{count}', count));
     set(node.studioSync, 'disabled', Boolean(!ready || busy || state.cropping || isExportLocked() || !otherSelected));
     set(node.studioSync, 'title', t('syncHint'));
+    // The colour correction: pressed while the open photo has it, and the
+    // roll's button only while the roll differs from this photo.
+    const corrected = ready && Boolean(state.expiredEnabled);
+    set(node.studioColorCorrect, 'disabled', Boolean(!ready || locked));
+    set(node.studioColorCorrect, '@aria-pressed', String(corrected));
+    set(node.studioColorCorrectStatus, 'hidden', !corrected || !state.expiredAnalysis);
+    set(node.studioColorCorrectRoll, 'hidden', !ready || !colorCorrectRollDiffers());
+    set(node.studioColorCorrectRoll, 'disabled', Boolean(!ready || locked));
+    set(node.studioColorCorrectRoll, 'title', t('colorCorrectRollHint'));
     set(node.studioSyncCrop, 'disabled', Boolean(!ready || busy || state.cropping || isExportLocked() || !otherSelected));
     // One press cleans the open photo and the other selected ones (main.js: toggleDustForSelection).
     if (node.dustQuickBtn) set(node.dustQuickBtn, 'disabled', Boolean(!ready || busy || state.cropping || isExportLocked()));

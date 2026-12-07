@@ -88,8 +88,9 @@ export function restorableProjectThumbnail(entry, current) {
  * @param {object} input
  * @param {Array<{name:string,size:number,lastModified?:number,path?:string,hash?:string,settings?:object,studioColors?:object,selected?:boolean,thumbnail?:string,thumbnailContext?:object}>} input.files in roll order
  * @param {object[]} [input.flatFields] packFlatFieldMap() of each map a recipe names
+ * @param {boolean} [input.colorCorrection] the roll's choice of the automatic colour correction: photos added to it start corrected
  */
-export function buildRollProject({ files = [], flatFields = [], rollMetadata = {}, rollReference = null, rollAnalysis = null, lensCorrection = null, app = 'NeoAnalogLab Negative Converter', appVersion = '' } = {}) {
+export function buildRollProject({ files = [], flatFields = [], colorCorrection = false, rollMetadata = {}, rollReference = null, rollAnalysis = null, lensCorrection = null, app = 'NeoAnalogLab Negative Converter', appVersion = '' } = {}) {
   return {
     kind: PROJECT_KIND,
     version: PROJECT_VERSION,
@@ -104,7 +105,11 @@ export function buildRollProject({ files = [], flatFields = [], rollMetadata = {
       // (flatField.js). Older readers ignore it, so the version stays 1; a
       // project without it restores its frames without their flat field, as
       // every project did before.
-      ...(Array.isArray(flatFields) && flatFields.length ? { flatFields } : {})
+      ...(Array.isArray(flatFields) && flatFields.length ? { flatFields } : {}),
+      // Optional, as the maps are: the colour correction switched on for the
+      // whole roll. Each file's recipe has its own switch; this is what a
+      // photo added to the roll later starts with.
+      ...(colorCorrection === true ? { colorCorrection: true } : {})
     },
     lensCorrection: lensCorrection || null,
     files: files.map((entry, index) => ({
