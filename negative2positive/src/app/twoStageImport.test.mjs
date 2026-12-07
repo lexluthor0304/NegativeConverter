@@ -62,6 +62,7 @@ import { applyLearnedDefaults, learnedDefaultsKey, snapLearnedDefaults } from '.
 import { decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget, ROLL_MONOCHROME } from './rollFilmType.js';
 import { createSemanticAnalyzer } from './semanticModel.js';
 import { sanitizeSemanticMap } from './semanticAnchors.js';
+import { declinedFlatFieldId } from './flatField.js';
 
 const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
 function functionSource(name) {
@@ -1425,7 +1426,8 @@ function flatFieldFixture({ twoStage, old = false }) {
     geometryFramePixels: async () => f.state.loadedBaseImageData,
     getInterpolatedText: (_key, _values, fallback) => fallback
   });
-  vm.runInContext(['applyFlatFieldToSelected', 'applyFlatFieldToItems', 'flatFieldDefaultsImage'].map(functionSource).join('\n'), f.context);
+  f.target.declinedFlatFieldId = declinedFlatFieldId;
+  vm.runInContext(['applyFlatFieldToSelected', 'applyFlatFieldToItems', 'flatFieldDefaultsImage', 'activeFlatField', 'declinedFlatFieldOf'].map(functionSource).join('\n'), f.context);
   if (old) vm.runInContext(OLD_FLAT_FIELD_DEFAULTS, f.context);
   return f;
 }
@@ -1460,6 +1462,31 @@ function flatFieldFixture({ twoStage, old = false }) {
   await loadedStandIn(control);
   await control.context.applyFlatFieldToSelected();
   assert.equal(control.others[0].settings.filmBase.r, 190, 'control: measured on the stand-in');
+  // A field measured from the roll (rollFlatField.js) belongs to the frames
+  // of its sitting. Applied to the selection, a photo that has its own keeps
+  // it, one that had it switched off gets it back, and the shown one goes to
+  // the photos that have none. No frame is left out as "the blank".
+  const rolled = flatFieldFixture({ twoStage: false });
+  await loadedSingle(rolled);
+  const sitting = (id, source) => ({ id, source, stats: { roll: true } });
+  Object.assign(rolled.state, {
+    flatFields: { a: sitting('a', rolled.item.file.name), b: sitting('b', 'B.DNG – C.DNG') }, flatFieldActiveId: null, flatFieldId: 'off:a'
+  });
+  rolled.others[0].settings = { filmBase: { r: 2, g: 2, b: 2 }, flatFieldId: 'b' };
+  rolled.others[1].settings = { filmBase: { r: 3, g: 3, b: 3 }, flatFieldId: 'off:b' };
+  rolled.others[2].settings = { filmBase: { r: 1, g: 1, b: 1 } };
+  await rolled.context.applyFlatFieldToSelected();
+  assert.equal(rolled.state.flatFieldId, 'a', 'the open photo has its own field back (its file is the map\'s only source)');
+  assert.deepEqual(rolled.others.map(other => other.settings.flatFieldId), ['b', 'b', 'a']);
+
+  // Clear takes the maps from the roll, also from a photo that has none
+  // (one the roll analysis did not take).
+  vm.runInContext(['clearFlatField', 'resetFlatFieldState'].map(functionSource).join('\n'), rolled.context);
+  rolled.state.flatFieldId = null;
+  rolled.context.clearFlatField();
+  assert.deepEqual(Object.keys(rolled.state.flatFields), [], 'the registry is empty');
+  assert.deepEqual(rolled.others.map(other => other.settings.flatFieldId), [null, null, null], 'and no recipe names a map');
+  rolled.context.clearFlatField();
 }
 
 // ---- stage 2's reservation and the ledger (#255 review R2-057) --------------------------------

@@ -7,6 +7,7 @@ import vm from 'node:vm';
 import {
   buildRollProject, serializeRollProject, parseRollProject, matchProjectFiles, projectThumbnailContext, restorableProjectThumbnail
 } from './rollProject.js';
+import { declinedFlatFieldId, packFlatFieldMap, unpackFlatFieldMap } from './flatField.js';
 
 const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
 function functionSource(name) {
@@ -33,6 +34,7 @@ function session({ dust = false, automatic = false } = {}) {
   const context = vm.createContext({
     state, console, structuredClone,
     projectThumbnailContext, restorableProjectThumbnail, buildRollProject, matchProjectFiles,
+    declinedFlatFieldId, packFlatFieldMap, unpackFlatFieldMap, updateFlatFieldUI: noop,
     pendingProject: null,
     getCurrentQueueItem: () => state.fileQueue[state.currentFileIndex],
     persistCurrentFileSettings: noop, extractCurrentSettings: () => ({ live: true }),
@@ -112,6 +114,64 @@ const text = serializeRollProject(saved.context.buildCurrentProject({ persist: t
   reopened.context.pendingProject = project;
   await reopened.context.applyPendingProject();
   assert.deepEqual(Array.from(reopened.state.fileQueue, item => Boolean(item.thumbnail)), [false, false, false, false, true]);
+}
+
+// The flat-field maps the recipes name are saved with the roll and are back
+// in the registry before the tiles are matched: a tile rendered under a map
+// is restored under the same map, and a frame whose field was switched off
+// can have it back.
+{
+  const gains = new Float32Array(64 * 64 * 3);
+  for (let i = 0; i < 64 * 64; i++) gains.fill(1 + (i % 64) / 100, i * 3, i * 3 + 3);
+  const map = id => ({ id, source: 'f0.dng – f1.dng', width: 64, height: 64, gains, transfer: 'rec709', stats: { roll: true, frames: 2, measured: true, cornerFalloff: 0.39 } });
+  const rolled = session();
+  rolled.state.flatFields = { 'flat-roll-a-0': map('flat-roll-a-0'), 'flat-roll-old-0': map('flat-roll-old-0'), unused: map('unused') };
+  rolled.items[0].settings.flatFieldId = 'flat-roll-a-0';
+  rolled.items[1].settings.flatFieldId = 'flat-roll-a-0';
+  rolled.items[2].settings.flatFieldId = 'off:flat-roll-old-0';
+  rolled.items[4].settings.flatFieldId = 'gone';
+  // A blank frame's map beside them (its gains differ by channel).
+  const blankGains = Float32Array.from({ length: 64 * 64 * 3 }, (_, i) => 1 + (i % 3) / 10 + (i % 64) / 200);
+  rolled.state.flatFields.blank = { id: 'blank', source: 'blank.dng', width: 64, height: 64, gains: blankGains, stats: { cornerFalloff: 0.2 } };
+  rolled.items[3].settings.flatFieldId = 'blank';
+  for (const item of rolled.items) Object.assign(item, { thumbnail: tile(item.id), thumbnailKind: 'processed', thumbnailKey: rolled.context.photoSettingsKey(item) });
+  const built = rolled.context.buildCurrentProject({ persist: true });
+  assert.deepEqual(Array.from(built.roll.flatFields, packed => packed.id), ['flat-roll-a-0', 'flat-roll-old-0', 'blank'],
+    'each map a recipe names, once: in use or switched off; not the one nobody names');
+  assert.equal(built.files[0].thumbnailContext.flatFieldId, 'flat-roll-a-0');
+  assert.equal(built.files[2].thumbnailContext.flatFieldId, null, 'a switched-off field renders without a map');
+  const project = parseRollProject(serializeRollProject(built));
+
+  const reopened = session();
+  for (const item of reopened.items) { item.settings = null; item.thumbnail = null; }
+  reopened.context.pendingProject = project;
+  await reopened.context.applyPendingProject();
+  assert.deepEqual(Object.keys(reopened.state.flatFields).sort(), ['blank', 'flat-roll-a-0', 'flat-roll-old-0']);
+  assert.deepEqual(reopened.state.flatFields.blank.gains, blankGains, 'a blank frame\'s map keeps its three channels');
+  assert.equal(reopened.state.flatFields.blank.transfer, undefined, 'and the power it was built with');
+  assert.equal(reopened.state.flatFieldActiveId, 'blank', 'a blank frame\'s map is the drawer\'s again; the roll\'s own belong to their frames');
+  assert.equal(reopened.state.fileQueue[3].settings.flatFieldId, 'blank');
+  const back = reopened.state.flatFields['flat-roll-a-0'];
+  assert.deepEqual(back.gains, gains, 'the gains are the ones saved');
+  assert.equal(back.transfer, 'rec709');
+  assert.equal(back.stats.cornerFalloff, 0.39);
+  const [f0, f1, f2] = reopened.state.fileQueue;
+  assert.equal(f0.settings.flatFieldId, 'flat-roll-a-0');
+  assert.equal(f2.settings.flatFieldId, 'off:flat-roll-old-0');
+  assert.equal(f0.thumbnail, tile(0), 'the tile rendered under the map is restored under it');
+  assert.equal(f1.thumbnail, tile(1));
+  assert.equal(f2.thumbnail, tile(2));
+
+  // A project saved before the block existed, or with a damaged one, opens without maps.
+  const plain = session();
+  for (const item of plain.items) { item.settings = null; item.thumbnail = null; }
+  const damaged = structuredClone(project);
+  damaged.roll.flatFields = [{ ...damaged.roll.flatFields[0], gains: 'AAAA' }, null, 7];
+  plain.context.pendingProject = damaged;
+  await plain.context.applyPendingProject();
+  assert.deepEqual(Object.keys(plain.state.flatFields), []);
+  assert.equal(plain.state.fileQueue[0].settings.flatFieldId, 'flat-roll-a-0', 'the recipe keeps the name; the frame converts without the map');
+  assert.equal(plain.state.fileQueue[0].thumbnail, null, 'and its tile, rendered under the map, is rendered again');
 }
 
 console.log('projectThumbnails: tiles saved with their context, restored for matched frames only, invalidated by recipe changes');

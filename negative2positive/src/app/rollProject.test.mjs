@@ -139,4 +139,59 @@ const files = [
   assert.ok(withTiles - plain < 1_000_000, `116 tiles add ${withTiles - plain} bytes`);
 }
 
+// The flat-field maps the recipes name travel with the roll, packed
+// (flatField.js): the block is optional, so a project without maps reads as
+// it always did and the version stays 1.
+{
+  const { packFlatFieldMap, unpackFlatFieldMap } = await import('./flatField.js');
+  const gains = new Float32Array(64 * 64 * 3);
+  for (let i = 0; i < 64 * 64; i++) gains.fill(1 + (i % 64) / 90 + Math.floor(i / 64) / 300, i * 3, i * 3 + 3);
+  const map = { id: 'flat-roll-abc-0', source: 'L1000001.DNG – L1000006.DNG', width: 64, height: 64, gains, transfer: 'rec709', stats: { roll: true, frames: 6, measured: true, cornerFalloff: 0.3 } };
+  const frames = [
+    { name: 'L1000001.DNG', size: 1, hash: 'a', settings: { flatFieldId: 'flat-roll-abc-0' } },
+    { name: 'L1000002.DNG', size: 2, hash: 'b', settings: { flatFieldId: 'off:flat-roll-abc-0' } }
+  ];
+  const project = buildRollProject({ files: frames, flatFields: [packFlatFieldMap(map)] });
+  assert.equal(project.version, PROJECT_VERSION);
+  const text = serializeRollProject(project);
+  const back = parseRollProject(text);
+  assert.equal(back.roll.flatFields.length, 1);
+  const restored = unpackFlatFieldMap(back.roll.flatFields[0]);
+  assert.deepEqual(restored.gains, gains, 'the gains come back bit for bit');
+  assert.equal(restored.id, 'flat-roll-abc-0');
+  assert.equal(restored.transfer, 'rec709');
+  assert.equal(restored.stats.roll, true);
+  assert.equal(back.files[0].settings.flatFieldId, 'flat-roll-abc-0');
+  assert.equal(back.files[1].settings.flatFieldId, 'off:flat-roll-abc-0', 'a switched-off field keeps its name');
+  // One map of a roll adds about 22 KiB of text, not the 190 KiB of a number list.
+  const plain = serializeRollProject(buildRollProject({ files: frames })).length;
+  assert.ok(text.length - plain < 24 * 1024, `one map adds ${text.length - plain} bytes`);
+
+  assert.equal('flatFields' in buildRollProject({ files: frames }).roll, false, 'no maps, no block');
+  assert.equal('flatFields' in buildRollProject({ files: frames, flatFields: [] }).roll, false);
+  assert.equal(parseRollProject(serializeRollProject(buildRollProject({ files: frames }))).roll.flatFields, undefined);
+}
+
+// The colour correction switched on for the whole roll travels with it, so a
+// photo added to the reopened roll starts corrected. Optional as the maps
+// are: only `true` is written, and a project without it (every older one)
+// reads as a roll without the choice. Each file keeps its own switch.
+{
+  const frames = [
+    { name: 'a.dng', size: 1, hash: 'a', settings: { expiredEnabled: true } },
+    { name: 'b.dng', size: 2, hash: 'b', settings: { expiredEnabled: false } },
+    { name: 'c.dng', size: 3, hash: 'c', studioColors: { expiredEnabled: true } }
+  ];
+  const project = buildRollProject({ files: frames, colorCorrection: true });
+  assert.equal(project.version, PROJECT_VERSION);
+  const back = parseRollProject(serializeRollProject(project));
+  assert.equal(back.roll.colorCorrection, true);
+  assert.deepEqual(back.files.map(file => file.settings ? file.settings.expiredEnabled : file.studioColors.expiredEnabled), [true, false, true],
+    'a photo switched off in a corrected roll stays off');
+  for (const off of [{}, { colorCorrection: false }, { colorCorrection: 'yes' }, { colorCorrection: 1 }]) {
+    assert.equal('colorCorrection' in buildRollProject({ files: frames, ...off }).roll, false, `not written for ${JSON.stringify(off)}`);
+  }
+  assert.equal(parseRollProject(serializeRollProject(buildRollProject({ files: frames }))).roll.colorCorrection, undefined);
+}
+
 console.log('rollProject.test.mjs passed');

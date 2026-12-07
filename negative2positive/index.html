@@ -1372,7 +1372,7 @@
         </div>
       </div>
 
-      <!-- Flat field: a blank light-source frame removes the light pad's falloff. Moved into the Retouch tab. -->
+      <!-- Flat field: a blank light-source frame, or the roll's own unexposed film, removes the light pad's falloff. Moved into the Retouch tab. -->
       <div class="control-section task-secondary" id="flatFieldSection" style="display: none;">
         <div class="section-content">
           <div class="control-group">
@@ -1382,6 +1382,10 @@
               <span data-i18n="flatFieldEnable">Correct this photo with the flat field</span>
             </label>
             <div class="info-box" id="flatFieldLensWarning" data-i18n="flatFieldLensWarning" style="display: none;">Lens vignetting correction is also on; the flat field already removes the falloff, so switch one of them off.</div>
+            <label class="roll-reference-option">
+              <input type="checkbox" id="flatFieldFromRoll" checked>
+              <span data-i18n="flatFieldFromRoll">Measure the scan light from the roll itself</span>
+            </label>
             <div class="film-base-buttons">
               <button class="film-base-btn" id="flatFieldUseCurrentBtn" data-i18n="flatFieldUseCurrent">Use this photo as flat field</button>
               <button class="film-base-btn" id="flatFieldDetectBtn" data-i18n="flatFieldDetect">Find blank frame in selection</button>
@@ -1391,6 +1395,7 @@
               <button class="film-base-btn" id="flatFieldClearBtn" data-i18n="flatFieldClear">Clear flat field</button>
             </div>
             <div class="control-group-hint" data-i18n="flatFieldHint">Shoot one empty frame of the light source with the same lens and exposure. Its brightness map divides every frame in linear light before inversion, removing corner falloff and colour unevenness of the pad.</div>
+            <div class="control-group-hint" data-i18n="flatFieldFromRollHint">Without a blank frame: analysing a roll also measures the scan light on the unexposed film its frames show (deep shadows, a night sky) and evens it out. A roll that shows none is left as it is.</div>
           </div>
         </div>
       </div>

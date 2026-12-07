@@ -12,6 +12,8 @@
 // - A pending crop-area detection (#245): turning the rescue on, the
 //   gray-point click, lab match, Copy recipe and Apply film type to roll
 //   wait for it, then use the hit's analysis area and white balance.
+// - Turning the rescue off (the colour correction's switch) estimates the
+//   automatic gray point again: it waits for both in the same way.
 // - A new load, an edit, leaving the sampling mode or turning the expired-roll
 //   entry off again while they wait: nothing is measured or persisted.
 // - Nothing pending: each runs within the click, as before.
@@ -57,7 +59,7 @@ const MEASURE_FUNCTIONS = [
   'settleCorePreviewPlane',
   // The barrier and the measurements behind it.
   'measurementInputsPending', 'settleMeasurementInputs', 'handleSamplingClick', 'sampleGrayPoint', 'sampleFilmBase',
-  'clampBetween', 'setExpiredEnabled', 'setExpiredSession', 'analyzeExpiredAgain', 'runExpiredAnalysis', 'expiredAnalysisSample',
+  'clampBetween', 'setExpiredEnabled', 'dropAutomaticGrayPoint', 'estimateGrayPointWithoutCorrection', 'setExpiredSession', 'analyzeExpiredAgain', 'runExpiredAnalysis', 'expiredAnalysisSample',
   'applyExpiredAnalysisDefaults', 'resetExpiredStrengthsInState', 'hasCurrentExpiredAnalysis', 'expiredSourceKey',
   'baseSizeSource', 'sanitizeNumeric', 'cropImageData', 'sanitizeCropRegionForImage', 'resetStudioColors',
   'refreshExpiredAfterColorReset', 'runLabMatch', 'renderCurrentForMatching', 'currentRecipeCode', 'copyRecipe',
@@ -108,8 +110,8 @@ function measureContext(base = makeBase(90, 64, 7)) {
     downsampleImageDataForMaxDim, pickStudioColors,
     // OpenCV's fog surface is the second phase, measured on the same frame.
     runExpiredSpatialAnalysis: () => Promise.resolve(false),
-    // Reset colour's defaults: the session decides whether the rescue stays on.
-    // As main.js: the rescue (the automatic colour correction) is every photo's default.
+    // Reset colour's defaults, as main.js's in a roll whose colour correction
+    // the user switched on (startsColorCorrected): the rescue is on.
     createDefaultSettings: () => ({ ...EXPIRED_RESCUE_DEFAULTS, expiredEnabled: true, coreExposure: 0 }),
     // Lab match around our rendering: the reference, alignment and fit are stand-ins.
     labMatchRunning: false, labMatchReferenceFile: { name: 'lab.jpg' },
@@ -289,6 +291,44 @@ function showRetained(t, frame) {
   assert.equal(t.analysed[0].plane16, false);
   assert.notEqual(t.analysed[0].image, frame, 'without a plane the 8-bit downsample is measured');
   assert.notDeepEqual(t.state.expiredAnalysis, atOnce.analysis, 'and gives another analysis');
+}
+
+{
+  // Turning the rescue off (the colour correction's switch) right after a
+  // slider release waits for the plane too, then estimates the automatic
+  // gray point in the same undo step; nothing pending, it runs within the click.
+  for (const retained of [true, false]) {
+    const t = measureContext();
+    const { frame, plane } = agedFrame(64, 64);
+    const estimates = [];
+    t.target.automaticWhiteBalanceResult = (processed, settings) => {
+      estimates.push({ frame: processed.data === frame.data, corrected: settings.expiredEnabled, map: settings.semanticMap });
+      return { wbR: 1.1, wbG: 1, wbB: 0.9, wbAutoConfidence: 'high' };
+    };
+    Object.assign(t.state, { expiredEnabled: true, semanticMap: null });
+    if (retained) showRetained(t, frame);
+    else t.state.processedImageData = frame;
+    t.c.setExpiredEnabled(false, { undoLabel: 'colorCorrect' });
+    if (retained) {
+      assert.equal(t.state.expiredEnabled, true, 'switching the correction off waits for the plane');
+      assert.equal(estimates.length, 0);
+      assert.equal(t.body.dataset.studioBusy, 'true');
+      assert.equal(t.commits.length, 1);
+      t.commits[0].resolve(plane);
+      await settle();
+    }
+    assert.equal(t.state.expiredEnabled, false);
+    assert.deepEqual(estimates, [{ frame: true, corrected: false, map: null }], 'the gray point is estimated on the frame, as an uncorrected photo\'s');
+    assert.deepEqual(whiteBalanceOf(t.state), { wbR: 1.1, wbG: 1, wbB: 0.9, wbAutoConfidence: 'high' });
+    assert.equal(t.analysed.length, 0, 'nothing is measured for the rescue');
+    assert.deepEqual(t.target.undoStack.map(entry => entry.label), ['colorCorrect'], 'one undo step');
+    assert.equal(t.body.dataset.studioBusy, undefined);
+    // On again drops the estimate and measures.
+    t.c.setExpiredEnabled(true, { undoLabel: 'colorCorrect' });
+    assert.deepEqual(whiteBalanceOf(t.state), { wbR: 1, wbG: 1, wbB: 1, wbAutoConfidence: null }, 'on drops the automatic gray point');
+    assert.equal(t.analysed.length, 1);
+    assert.deepEqual(t.target.undoStack.map(entry => entry.label), ['colorCorrect', 'colorCorrect']);
+  }
 }
 
 {
@@ -478,6 +518,38 @@ const hitView = t => ({
     return hitView(t);
   };
   assert.deepEqual(await run(true), await run(false), 'colour correct during the detection leaves what it leaves after the hit');
+}
+
+{
+  // Turning the rescue off during the detection: the automatic gray point is
+  // estimated after the hit, on the hit's positive with its diagnostics, as
+  // when switched off after the hit.
+  const run = async atOnce => {
+    const t = detectionContext();
+    const estimates = [];
+    t.target.automaticWhiteBalanceResult = (processed, settings, context) => {
+      const frame = t.state.processedImageData;
+      estimates.push({ outcome: processed.data === frame.data ? frame.outcome : null, method: context.meta.method, corrected: settings.expiredEnabled });
+      return { ...HIT_WB };
+    };
+    await t.apply();
+    // A corrected photo: the hit's conversion estimates no gray point.
+    t.state.expiredEnabled = true;
+    if (!atOnce) await t.hitLands();
+    assert.deepEqual(whiteBalanceOf(t.state), { wbR: 1, wbG: 1, wbB: 1, wbAutoConfidence: null });
+    t.c.setExpiredEnabled(false, { undoLabel: 'colorCorrect' });
+    if (atOnce) {
+      assert.equal(t.state.expiredEnabled, true, 'the switch waits for the detection');
+      assert.equal(t.body.dataset.studioBusy, 'true');
+      assert.equal(estimates.length, 0);
+      await t.hitLands();
+    }
+    assert.equal(t.state.expiredEnabled, false);
+    assert.deepEqual(estimates, [{ outcome: 'hit', method: 'manual-image-window', corrected: false }], 'estimated on the hit\'s positive, with its diagnostics');
+    assert.deepEqual(whiteBalanceOf(t.state), HIT_WB);
+    return hitView(t);
+  };
+  assert.deepEqual(await run(true), await run(false), 'the correction switched off during the detection leaves what it leaves after the hit');
 }
 
 {

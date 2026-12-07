@@ -19,7 +19,20 @@ carries a per-frame exposure offset, and flags frames that do not belong.
    `docs/batch-export-pipeline.md`), a 900 px sample with
    the file's rotation, mirror and crop applied is kept, and the frame's film
    base and mean negative luminance are recorded.
-2. **Roll base and outliers.** `aggregateRollAnalysis` (`src/app/rollAnalysis.js`)
+2. **The roll's own flat field.** The frames' unexposed film shows the light
+   the roll was scanned on (`docs/camera-scanning.md`, "Flat field from the
+   roll itself"). `measureRollFlatFields` hands the cells pass 1 took from
+   each decode (`sample.__fieldCells`) and the files' times to
+   `estimateRollFlatFields` (`rollFlatField.js`), for the negatives that
+   convert through SilverCore and carry no blank frame's flat field. A roll
+   that shows its light gets one gain map per sitting: the maps join
+   `state.flatFields`, the frames name theirs in `flatFieldId`, and the
+   frame's mean negative luminance is measured again on the evened sample
+   (also under a blank frame's map), because that is what the conversion
+   sees. A few thin frames are enough (night scenes, a blank frame); a
+   roll without any shows no unexposed film and nothing changes. A run that
+   does not commit takes its maps out of the registry.
+3. **Roll base and outliers.** `aggregateRollAnalysis` (`src/app/rollAnalysis.js`)
    compares the base chromaticity of every frame (channel shares, independent
    of light-box brightness). Rebate and manual samples weigh 3, auto samples
    1 + confidence. Frames whose red or blue share differs by more than 0.03
@@ -84,14 +97,15 @@ carries a per-frame exposure offset, and flags frames that do not belong.
    reading is 1.7 times the roll's blue, and two frames of a dark tunnel at
    2.4 times: locked to the roll, the tunnel came out red and yellow with
    clipped shadows.
-3. **Pass 2, shared analysis.** Every inlier sample is analysed with the roll
+4. **Pass 2, shared analysis.** Every inlier sample is analysed with the roll
    base through `analyzeSilverCoreFrame` (silverAdapter.js), which applies film
    base compensation, B&W mix, pre-tone saturation and the analysis crop exactly
-   as a conversion would and returns the engine's channelData. The roll
+   as a conversion would (under the frame's flat field too) and returns the
+   engine's channelData. The roll
    channelData takes the 20th percentile of the dark ends, the 80th percentile
    of the bright ends and the median mean point, so one odd frame cannot
    flatten the roll.
-4. **Apply.** Each analysed file gets `settings.rollFrame = { rollId, locked,
+5. **Apply.** Each analysed file gets `settings.rollFrame = { rollId, locked,
    channelData, offsetStops, equalize, outlier, reasons }`. Inliers also take
    the roll film base (unless theirs was sampled manually). Outliers keep their
    own analysis and show the "≠ roll" badge on the strip.

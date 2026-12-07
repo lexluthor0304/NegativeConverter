@@ -7,8 +7,11 @@ import {
   scoreBlankFrame,
   sampleFlatFieldGain,
   applyFlatFieldToImage16,
-  sanitizeFlatFieldMap
+  sanitizeFlatFieldMap,
+  packFlatFieldMap,
+  unpackFlatFieldMap
 } from './flatField.js';
+import { transferCurve } from './transferCurves.js';
 
 if (typeof globalThis.ImageData === 'undefined') {
   globalThis.ImageData = class ImageData {
@@ -203,6 +206,131 @@ const blank = makeImage((x, y) => {
       }
     }
   }
+}
+
+// A map measured from the roll names the curve its frames are encoded with
+// (rollFlatField.js): the light is multiplied in that curve's linear light,
+// exactly, whatever the pixel's level and the channel's place under the mask.
+{
+  const W2 = 96; const H2 = 64;
+  const gainAt = (u) => 1 + 0.8 * u;                       // up to 1.8x at the right edge
+  const gains = new Float32Array(64 * 64 * 3);
+  for (let my = 0; my < 64; my++) for (let mx = 0; mx < 64; mx++) gains.fill(gainAt(mx / 63), (my * 64 + mx) * 3, (my * 64 + mx) * 3 + 3);
+  const geometry = { baseWidth: W2, baseHeight: H2, rotationAngle: 0, mirrored: false, rotatedWidth: W2, rotatedHeight: H2, cropRegion: null, width: W2, height: H2 };
+  const levels = [0.004, 0.03, 0.12, 0.3];                   // linear, per row band: toe to upper mid-tones
+  for (const transfer of ['rec709', 'srgb']) {
+    const { toLinear, fromLinear } = transferCurve(transfer);
+    const frame = { width: W2, height: H2, data: new Uint16Array(W2 * H2 * 4) };
+    for (let y = 0; y < H2; y++) for (let x = 0; x < W2; x++) {
+      const level = levels[Math.floor(y / (H2 / levels.length))]; const o = (y * W2 + x) * 4;
+      // An orange mask: the three channels sit a stop and more apart.
+      frame.data[o] = Math.round(fromLinear(level * 2.5) * 65535);
+      frame.data[o + 1] = Math.round(fromLinear(level) * 65535);
+      frame.data[o + 2] = Math.round(fromLinear(level * 0.5) * 65535);
+      frame.data[o + 3] = 65535;
+    }
+    const before = Uint16Array.from(frame.data);
+    const map = sanitizeFlatFieldMap({ id: 'roll', source: 'roll', width: 64, height: 64, gains, transfer, stats: { roll: true } });
+    assert.equal(map.transfer, transfer, 'the sanitiser keeps the curve');
+    applyFlatFieldToImage16(frame, map, geometry);
+    let worst = 0;
+    for (let y = 0; y < H2; y++) for (let x = 0; x < W2; x++) {
+      const gain = gainAt(Math.min(1, Math.max(0, (x + 0.5) / W2)));
+      for (let ch = 0; ch < 3; ch++) {
+        const o = (y * W2 + x) * 4 + ch;
+        const want = toLinear(before[o] / 65535) * gain;
+        if (want >= 1) { assert.equal(frame.data[o], 65535); continue; }
+        // The map is bilinear between its points; allow that and one code of rounding.
+        worst = Math.max(worst, Math.abs(toLinear(frame.data[o] / 65535) / want - 1));
+      }
+      assert.equal(frame.data[(y * W2 + x) * 4 + 3], 65535, 'alpha is left alone');
+    }
+    assert.ok(worst < 0.012, `${transfer}: linear light times the gain (${worst.toFixed(4)})`);
+    // The colour of the film does not drift with the light it sits under.
+    const ratioAt = (x, y) => toLinear(frame.data[(y * W2 + x) * 4] / 65535) / toLinear(frame.data[(y * W2 + x) * 4 + 2] / 65535);
+    for (const y of [4, 20, 36]) assert.ok(Math.abs(ratioAt(4, y) / ratioAt(60, y) - 1) < 0.01, `${transfer}: same colour left and right at row ${y}`);
+
+    // Read as a 2.2 power the same map bends: by level and by channel.
+    const bent = { width: W2, height: H2, data: Uint16Array.from(before) };
+    applyFlatFieldToImage16(bent, { ...map, transfer: undefined }, geometry);
+    const o = (4 * W2 + 90) * 4 + 1;
+    const got = toLinear(bent.data[o] / 65535) / toLinear(before[o] / 65535);
+    assert.ok(Math.abs(got / gainAt(90.5 / W2) - 1) > 0.03, `${transfer}: the 2.2 power is not this curve`);
+  }
+  // A blank frame's map carries no curve and is applied as before.
+  assert.equal('transfer' in sanitizeFlatFieldMap({ width: 64, height: 64, gains }), false);
+  assert.equal('transfer' in sanitizeFlatFieldMap({ width: 64, height: 64, gains, transfer: 'gamma22' }), false);
+  assert.equal('transfer' in sanitizeFlatFieldMap({ width: 64, height: 64, gains, transfer: 'bogus' }), false);
+}
+
+// A region of a frame under a map with its own curve gets the frame's own
+// gains, like the 2.2 path above (#248): the band conversion and the detail
+// layer apply a roll's field to parts of a frame.
+{
+  const width = 97; const height = 61;
+  const gains = new Float32Array(16 * 16 * 3);
+  for (let i = 0; i < 16 * 16; i++) gains.fill(1 + (i % 16) / 20 + Math.floor(i / 16) / 40, i * 3, i * 3 + 3);
+  const frame = { width, height, data: new Uint16Array(width * height * 4) };
+  for (let i = 0; i < frame.data.length; i++) frame.data[i] = (i * 2654435761) % 60000;
+  for (const transfer of ['rec709', 'srgb']) {
+    const map = { id: 'roll', width: 16, height: 16, gains, transfer, stats: { roll: true } };
+    for (const geometry of [
+      { baseWidth: 400, baseHeight: 250, rotationAngle: 0, mirrored: false, rotatedWidth: 400, rotatedHeight: 250, cropRegion: null, width, height },
+      { baseWidth: 400, baseHeight: 250, rotationAngle: 7, mirrored: true, rotatedWidth: 428, rotatedHeight: 297, cropRegion: { left: 30, top: 20, width: 360, height: 226 }, width, height }
+    ]) {
+      const whole = applyFlatFieldToImage16({ width, height, data: frame.data.slice() }, map, geometry);
+      assert.notDeepEqual(whole.data, frame.data, 'the map changes the frame');
+      for (const window of [{ x: 13, y: 9, width: 31, height: 17 }, { x: width - 12, y: height - 5, width: 12, height: 5 }, { x: 0, y: 20, width, height: 8 }]) {
+        const region = { width: window.width, height: window.height, data: new Uint16Array(window.width * window.height * 4) };
+        for (let y = 0; y < window.height; y++) {
+          region.data.set(frame.data.subarray(((window.y + y) * width + window.x) * 4, ((window.y + y) * width + window.x + window.width) * 4), y * window.width * 4);
+        }
+        applyFlatFieldToImage16(region, map, { ...geometry, window: { x: window.x, y: window.y } });
+        for (let y = 0; y < window.height; y++) for (let x = 0; x < window.width; x++) for (let c = 0; c < 4; c++) {
+          assert.equal(region.data[(y * window.width + x) * 4 + c], whole.data[((window.y + y) * width + window.x + x) * 4 + c],
+            `${transfer}: a window gets the frame's own gains`);
+        }
+      }
+    }
+  }
+}
+
+// A map as a project file keeps it: exact, compact, and refused when it is not one.
+{
+  const map = buildFlatFieldMap(blank, { id: 'flat-blank', source: 'blank.dng' });
+  const packed = packFlatFieldMap(map);
+  assert.equal(packed.channels, 3, 'a blank frame\'s map has a colour');
+  assert.equal(typeof packed.gains, 'string');
+  const text = JSON.stringify(packed);
+  const back = unpackFlatFieldMap(JSON.parse(text));
+  assert.deepEqual(back.gains, map.gains, 'the gains come back exactly');
+  assert.equal(back.id, 'flat-blank'); assert.equal(back.source, 'blank.dng');
+  assert.equal(back.stats.cornerFalloff, map.stats.cornerFalloff);
+  assert.equal('transfer' in back, false);
+
+  // A field measured from the roll: one channel, its curve, its marks.
+  const gains = new Float32Array(64 * 64 * 3);
+  for (let i = 0; i < 64 * 64; i++) gains.fill(1 + (i % 64) / 100, i * 3, i * 3 + 3);
+  const roll = { id: 'flat-roll-1', source: 'roll', width: 64, height: 64, gains, transfer: 'rec709', stats: { roll: true, frames: 6, measured: true, cornerFalloff: 0.31, junk: { a: 1 } } };
+  const packedRoll = packFlatFieldMap(roll);
+  assert.equal(packedRoll.channels, 1);
+  assert.ok(JSON.stringify(packedRoll).length < 24 * 1024, 'about 22 KiB of text');
+  const rollBack = unpackFlatFieldMap(JSON.parse(JSON.stringify(packedRoll)));
+  assert.deepEqual(rollBack.gains, gains);
+  assert.equal(rollBack.transfer, 'rec709');
+  assert.deepEqual(rollBack.stats, { cornerFalloff: 0.31, roll: true, frames: 6, measured: true }, 'only the known marks travel');
+
+  assert.equal(packFlatFieldMap(null), null);
+  assert.equal(packFlatFieldMap({ ...roll, id: '' }), null, 'a map without an id cannot be named by a frame');
+  assert.equal(unpackFlatFieldMap(null), null);
+  assert.equal(unpackFlatFieldMap({ ...packedRoll, gains: packedRoll.gains.slice(4) }), null, 'the wrong length');
+  assert.equal(unpackFlatFieldMap({ ...packedRoll, gains: `${packedRoll.gains.slice(0, -4)}!!!!` }), null, 'not base64');
+  assert.equal(unpackFlatFieldMap({ ...packedRoll, channels: 2 }), null);
+  assert.equal(unpackFlatFieldMap({ ...packedRoll, width: 4096 }), null);
+  assert.equal(unpackFlatFieldMap({ ...packedRoll, id: 7 }), null);
+  // Gains outside what a map may hold are brought back inside, as for any map.
+  const wild = new Float32Array(2 * 2 * 3).fill(9);
+  assert.equal(unpackFlatFieldMap(packFlatFieldMap({ id: 'w', width: 2, height: 2, gains: wild })).gains[0], 4);
 }
 
 console.log('flatField.test.mjs passed');

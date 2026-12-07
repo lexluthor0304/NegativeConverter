@@ -6,6 +6,7 @@ import { buildReducedGeometrySample, reducedTileGeometry, renderReducedGeometry 
 import { sampleAnalysisArea } from './analysisRegion.js';
 import { sanitizeCropRect } from './imageGeometry.js';
 import { TILE_ANALYSIS_REFERENCE_PIXELS } from './thumbnailSources.js';
+import { sampleFieldCells, sanitizeFieldCells } from './rollFlatField.js';
 
 export const ROLL_SAMPLE_MAX_DIM = 900;
 
@@ -29,8 +30,14 @@ export function tileAnalysisReference(settings, base) {
  * samples the frame where the lane's tile does. A sample that is the base
  * itself (a small frame without geometry) is wrapped, so the base gains no
  * fields. `tileMax` is the tile preview's long side.
+ *
+ * `fieldTransfer` names the curve the base is encoded with ('rec709' for a
+ * LibRaw decode, 'srgb' otherwise): with it the sample also carries the
+ * base as a grid of cells in linear light (`__fieldCells`, about 25 KiB),
+ * from which the roll's flat field is measured (rollFlatField.js). They
+ * feed no recipe by themselves.
  */
-export function buildRollSample(base, settings, { tileMax, sanitizeCrop = sanitizeCropRect, fullSize = null }) {
+export function buildRollSample(base, settings, { tileMax, sanitizeCrop = sanitizeCropRect, fullSize = null, fieldTransfer = null }) {
   // A half-size analysis decode (#252 part 6, off by default): the recipe's
   // geometry refers to the full frame, whose size the decode reports.
   const full = fullSize && (fullSize.width !== base.width || fullSize.height !== base.height) ? fullSize : null;
@@ -52,6 +59,7 @@ export function buildRollSample(base, settings, { tileMax, sanitizeCrop = saniti
     : renderReducedGeometry(base, geometry, { step: frame.step });
   sample.__tileWorking = working !== base ? working
     : { width: base.width, height: base.height, data: base.data, ...(base.__image16 ? { __image16: base.__image16 } : {}) };
+  sample.__fieldCells = fieldTransfer ? sampleFieldCells(base, { transfer: fieldTransfer }) : null;
   return sample;
 }
 
@@ -79,7 +87,8 @@ export function packRollSample(sample, transfers) {
     ...image(sample),
     __baseSize: { ...sample.__baseSize },
     __analysisReference: sample.__analysisReference ? plane(sample.__analysisReference) : null,
-    __tileWorking: image(sample.__tileWorking)
+    __tileWorking: image(sample.__tileWorking),
+    __fieldCells: sample.__fieldCells ? { ...plane(sample.__fieldCells), transfer: sample.__fieldCells.transfer } : null
   };
 }
 
@@ -98,5 +107,6 @@ export function restoreRollSample(packed, { toImageData = (data, width, height) 
     ? { width: packed.__analysisReference.width, height: packed.__analysisReference.height, data: packed.__analysisReference.data }
     : null;
   sample.__tileWorking = image(packed.__tileWorking);
+  sample.__fieldCells = sanitizeFieldCells(packed.__fieldCells);
   return sample;
 }

@@ -160,16 +160,22 @@ export async function runExpiredFilmSmoke({ send, evaluate, waitFor, wait, fail,
     }
     const { original, aged } = references.get(key);
     let errShown = 0; let errAged = 0; let n = 0; let sum = 0; const cast = [0, 0, 0];
+    // The same balance of the scene before it aged, and of the aged frame.
+    const castOriginal = [0, 0, 0]; const castAged = [0, 0, 0];
     // Signed error per third of the width: an uneven fog leaves the left
     // third brighter than the right one, a flattened frame does not.
     const thirds = [0, 0, 0]; const thirdsAged = [0, 0, 0]; const thirdCounts = [0, 0, 0];
     for (let i = 0; i < shown.data.length; i += 4) {
       const L = 0.2126 * shown.data[i] + 0.7152 * shown.data[i + 1] + 0.0722 * shown.data[i + 2];
+      const originalL = 0.2126 * original[i] + 0.7152 * original[i + 1] + 0.0722 * original[i + 2];
+      const agedL = 0.2126 * aged[i] + 0.7152 * aged[i + 1] + 0.0722 * aged[i + 2];
       const third = Math.min(2, Math.floor((((i / 4) % shown.width) / shown.width) * 3));
       for (let c = 0; c < 3; c++) {
         errShown += Math.abs(shown.data[i + c] - original[i + c]);
         errAged += Math.abs(aged[i + c] - original[i + c]);
         cast[c] += shown.data[i + c] - L;
+        castOriginal[c] += original[i + c] - originalL;
+        castAged[c] += aged[i + c] - agedL;
         sum += shown.data[i + c];
         thirds[third] += shown.data[i + c] - original[i + c];
         thirdsAged[third] += aged[i + c] - original[i + c];
@@ -179,7 +185,8 @@ export async function runExpiredFilmSmoke({ send, evaluate, waitFor, wait, fail,
     }
     const tilt = (thirds[0] / thirdCounts[0]) - (thirds[2] / thirdCounts[2]);
     const tiltAged = (thirdsAged[0] / thirdCounts[0]) - (thirdsAged[2] / thirdCounts[2]);
-    return { errShown: errShown / n, errAged: errAged / n, mean: sum / n, cast: cast.map(v => Math.round(v / (n / 3) * 10) / 10), tilt, tiltAged, canvas: rect.id, width: shown.width, height: shown.height };
+    return { errShown: errShown / n, errAged: errAged / n, mean: sum / n, cast: cast.map(v => Math.round(v / (n / 3) * 10) / 10),
+      castOriginal: castOriginal.map(v => Math.round(v / (n / 3) * 10) / 10), castAged: castAged.map(v => Math.round(v / (n / 3) * 10) / 10), tilt, tiltAged, canvas: rect.id, width: shown.width, height: shown.height };
   };
   const rescued = await measure();
   if (rescued.canvas !== 'glCanvas') fail(`the rescued preview must render on #glCanvas (${rescued.canvas})`);
@@ -353,14 +360,21 @@ export async function runExpiredFilmSmoke({ send, evaluate, waitFor, wait, fail,
   if (!second.enabled || second.state !== 'analysed' || !/^Source: Color, converted/.test(second.lines[0])) fail(`negative diagnosis: ${JSON.stringify(second)}`);
   await capture('expired-negative.png');
   const negativeShown = await measure();
-  if (negativeShown.canvas !== 'glCanvas' || !(Math.max(...negativeShown.cast) - Math.min(...negativeShown.cast) < 14)) fail(`rescued negative preview carries a cast: ${JSON.stringify(negativeShown)}`);
-  console.log(`ok: expired negative converted then rescued (channel spread ${(Math.max(...negativeShown.cast) - Math.min(...negativeShown.cast)).toFixed(1)})`);
+  // The rescue gives the frame back the colour balance (each channel's mean
+  // against the luminance) of the scene before it aged. Not "no cast": the
+  // scene is warm, its channels 24.8 apart, and this preview shows the whole
+  // negative, rebate too. On this frame: 7.7 from the scene's balance
+  // rescued, 15.7 converted without the rescue, 29.6 for the aged frame.
+  const fromScene = cast => Math.hypot(...cast.map((value, k) => value - negativeShown.castOriginal[k]));
+  const balance = fromScene(negativeShown.cast), agedBalance = fromScene(negativeShown.castAged);
+  if (negativeShown.canvas !== 'glCanvas' || !(balance < agedBalance * 0.4)) fail(`rescued negative preview is not back to the scene's colour balance: ${JSON.stringify({ balance, agedBalance, ...negativeShown })}`);
+  console.log(`ok: expired negative converted then rescued (colour balance ${balance.toFixed(1)} from the scene before it aged, the aged frame ${agedBalance.toFixed(1)})`);
 
   // The menu entry leaves the flow: the tab goes away and the photo is no longer rescued.
   await evaluate(`document.getElementById('studioExpiredMode').click()`);
   await wait(700);
   const left = await evaluate(`(() => ({ flow: document.body.classList.contains('studio-expired'), hidden: document.getElementById('studioTab-expired').hidden, enabled: document.getElementById('expiredEnabled').checked, active: document.querySelector('.studio-tabs [aria-selected="true"]').id }))()`);
-  // Leaving keeps the correction: it is every photo's default, the tab is the session's.
+  // Leaving keeps the correction on the photos that have it: only the tab is the session's.
   if (left.flow || !left.hidden || !left.enabled || left.active === 'studioTab-expired') fail(`leaving the flow: ${JSON.stringify(left)}`);
   // Compare exported pixels: enabling rescue switches between WebGL and CPU
   // previews, and a hidden backing canvas can contain an older render.
@@ -376,13 +390,14 @@ export async function runExpiredFilmSmoke({ send, evaluate, waitFor, wait, fail,
     })()`);
   };
   const autoPixels = await exportColorPixels();
-  // The ordinary workflow corrects colour automatically (the former one-click
-  // button): no entry above CMYD, the rescue measured and on, its tab hidden,
-  // the session off. The checkbox (in the hidden tab) switches it off per
-  // photo in one undo step; geometry, type and the active tab stay.
+  // Outside the session the correction is the Edit pane's switch above CMYD
+  // (the user's choice, color-correction-smoke.mjs): this photo kept the
+  // correction the session gave it, so the switch is pressed, the rescue
+  // measured, its tab hidden, the session off. One press switches it off in
+  // one undo step; geometry, type and the active tab stay.
   await evaluate(`(() => { document.getElementById('studioTab-edit').click(); const advanced = document.getElementById('studioAdvancedPanels'); if (advanced.getAttribute('aria-pressed') === 'true') advanced.click(); })()`);
   const ordinary = await evaluate(`(() => ({
-    button: !!document.getElementById('studioColorCorrect'),
+    button: document.getElementById('studioColorCorrect')?.getAttribute('aria-pressed'),
     enabled: document.getElementById('expiredEnabled').checked,
     state: document.getElementById('expiredDiagnosis').dataset.state,
     active: document.querySelector('.studio-tabs [aria-selected="true"]').id,
@@ -390,15 +405,15 @@ export async function runExpiredFilmSmoke({ send, evaluate, waitFor, wait, fail,
     tabHidden: document.getElementById('studioTab-expired').hidden,
     advanced: document.getElementById('studioAdvancedPanels').getAttribute('aria-pressed'),
     session: document.getElementById('studioExpiredMode').getAttribute('aria-pressed') }))()`);
-  if (ordinary.button || !ordinary.enabled || ordinary.state !== 'analysed' || ordinary.active !== 'studioTab-edit' || ordinary.type !== 'color' || !ordinary.tabHidden || ordinary.advanced !== 'false' || ordinary.session !== 'false') fail('automatic colour correction in the ordinary workflow: ' + JSON.stringify(ordinary));
-  await capture('automatic-color-correction.png');
-  await evaluate(`document.getElementById('expiredEnabled').click()`);
-  await waitFor('automatic correction switched off', `!document.getElementById('expiredEnabled').checked`);
+  if (ordinary.button !== 'true' || !ordinary.enabled || ordinary.state !== 'analysed' || ordinary.active !== 'studioTab-edit' || ordinary.type !== 'color' || !ordinary.tabHidden || ordinary.advanced !== 'false' || ordinary.session !== 'false') fail('the colour correction switch in the ordinary workflow: ' + JSON.stringify(ordinary));
+  await capture('color-correction-switch.png');
+  await evaluate(`document.getElementById('studioColorCorrect').click()`);
+  await waitFor('colour correction switched off', `!document.getElementById('expiredEnabled').checked && document.getElementById('studioColorCorrect').getAttribute('aria-pressed') === 'false'`);
   await wait(1600);
   const offPixels = await exportColorPixels();
-  if (offPixels.pixels === autoPixels.pixels || offPixels.width !== autoPixels.width || offPixels.height !== autoPixels.height) fail('switching the automatic correction off did not change the exported pixels');
+  if (offPixels.pixels === autoPixels.pixels || offPixels.width !== autoPixels.width || offPixels.height !== autoPixels.height) fail('switching the colour correction off did not change the exported pixels');
   await evaluate(`document.getElementById('undoBtn').click()`);
-  await waitFor('automatic correction undo', `document.getElementById('expiredEnabled').checked`);
+  await waitFor('colour correction undo', `document.getElementById('expiredEnabled').checked && document.getElementById('studioColorCorrect').getAttribute('aria-pressed') === 'true'`);
   await wait(1000);
   const undonePixels = await exportColorPixels();
   if (undonePixels.pixels !== autoPixels.pixels) fail('undoing the switch-off changed exported pixels');
@@ -406,7 +421,7 @@ export async function runExpiredFilmSmoke({ send, evaluate, waitFor, wait, fail,
   await evaluate(`document.getElementById('expiredAnalyzeBtn').click()`);
   await waitFor('analyse again', `document.getElementById('expiredDiagnosis').dataset.state === 'analysed' && !document.body.dataset.studioBusy`);
   await wait(1000);
-  console.log('ok: the ordinary workflow corrects colour automatically without a button; the checkbox switches it off, undo restores it, Analyse again re-measures');
+  console.log('ok: outside the session the Edit pane\'s switch shows the photo\'s correction and switches it off, undo restores it, Analyse again re-measures');
 
   await evaluate(`document.getElementById('studioExpiredMode').click()`);
   await wait(700);
@@ -433,7 +448,9 @@ export async function runExpiredLiveTypeSmoke({ send, evaluate, waitFor, wait, f
   const settings = `window.__ncTwoStage.status().settings`;
   const map = { width: 2, height: 1, labels: [0, 4], confidence: .95, model: 'efficientvit-b1-ade20k-v1' };
   const previous = await evaluate('performance.timeOrigin');
-  await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&debug=1` });
+  // The photo starts corrected, as in a roll whose correction the user
+  // switched on (?rescueDefault=on): its measurement is what the crossings move.
+  await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&debug=1&rescueDefault=on` });
   await waitFor('live-type boot', `performance.timeOrigin !== ${previous} && document.readyState === 'complete'
     && !!document.getElementById('uploadExpiredBtn') && !!window.__ncTwoStage`);
   await installDialogAutoAccept();

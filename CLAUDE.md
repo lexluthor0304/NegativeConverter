@@ -184,10 +184,14 @@ a post-conversion stage on the positive: `pipeline/expiredRescue.js` measures
 fog, cast, crossover and exposure by density, and its colour table (over
 luminance) plus shared tone curve run first in the Step-3 adjustment chain
 (8-bit and 16-bit); `app/expiredRescueOpenCv.js` adds the OpenCV fog surface.
-Negatives convert as usual first; positives are rescued directly. The stage is
-on for every photo by default (the automatic colour correction, measured once
-per conversion source with no undo step); the tab and its controls appear only
-in the explicit expired-roll session. A positive in edit mode keeps it off outside the
+Negatives convert as usual first; positives are rescued directly. Outside
+that entry the stage is the automatic colour correction, and the user's
+choice: off for a new photo, switched per photo by the Edit pane's "One-click
+color correction", and for every photo of the roll and the ones added later
+by "whole roll" under it (measured once per conversion source; it replaces
+the automatic gray point, which comes back when it is switched off). The tab
+and its controls appear only in the explicit expired-roll session, whose
+photos start corrected. A positive in edit mode keeps it off outside the
 expired-roll session (its export stays the source). See `docs/expired-film-rescue.md`.
 
 ### Camera Scan (tethered capture)
@@ -203,6 +207,17 @@ Offered from the shell's `tether` capability. A camera is only reachable from an
 app bundle (`npx tauri build --debug --bundles app`, not `tauri dev`), and the
 App Store build needs `com.apple.security.device.usb`. See
 `docs/tethered-capture.md`.
+
+### Roll Flat Field
+A roll analysis also measures the light the roll was scanned on, from the
+frames' own unexposed film (`app/rollFlatField.js`): an underexposed roll and
+frames with deep shadows show it. It becomes one flat-field map per sitting in
+`state.flatFields` (`stats.roll`, applied through the frames' own transfer
+curve, `map.transfer`), named by each frame's `flatFieldId` and saved with the
+project; a roll that shows no unexposed film is left as it is. A photo
+switches it off as `off:<id>`, and a copied look never moves it between
+photos. The blank-frame flat field of the Retouch tab is unchanged. See
+`docs/camera-scanning.md`.
 
 ### Focus Recovery
 A slider on the Retouch tab for photos shot slightly out of focus: a

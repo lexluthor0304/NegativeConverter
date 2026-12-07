@@ -43,11 +43,11 @@ const IMPORT_FIXTURE = `
     const input = document.getElementById('fileInput'); input.files = dt.files;
     input.dispatchEvent(new Event('change', { bubbles: true }));`;
 const READY = `document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy && !window.__ncGeometry.pending()`;
-// Every photo starts with the automatic colour correction (the expired
-// rescue) on, and a rescued frame's Apply waits for its crop-area detection.
-// These checks cover Apply's paint-first path, so the rescue is switched off
-// per photo; its own measurement barrier is covered by switching it back on
-// while a detection runs.
+// A photo with the automatic colour correction (the expired rescue, the
+// user's switch) waits with its Apply for the crop-area detection. These
+// checks cover Apply's paint-first path, a new photo's, so the rescue is
+// off (switched off where a photo has it); its own measurement barrier is
+// covered by switching it on while a detection runs.
 const rescueOff = async ({ evaluate, waitFor }, label) => {
   await evaluate(`(() => { const box = document.getElementById('expiredEnabled'); if (box.checked) box.click(); })()`);
   await waitFor(label + ': rescue off', `${READY} && !document.getElementById('expiredEnabled').checked && !window.__ncAnalysis.converting()`, 60_000);
@@ -245,7 +245,7 @@ export async function runCropApplySmoke({ send, evaluate, waitFor, wait, fail, i
   await expectLoadingOverlayIdle({ evaluate, waitFor, fail }, 'Apply Crop');
   console.log(`ok: Apply showed the indeterminate strip (${overlayShows.length} overlay states, last ${overlayShows.at(-1) ? 'indeterminate' : 'progress'}); the hidden overlay is idle afterwards`);
 
-  // ---- Switching the rescue on (the former one-click correction) measures in the worker, Analyse again then falls back to the page ----
+  // ---- Switching the rescue on (the one-click correction's checkbox) measures in the worker, Analyse again then falls back to the page ----
   const correct = async (label) => {
     // Both measurements read the same settled full-resolution positive.
     await waitFor(label + ': full resolution settled', `${ready} && window.__ncAnalysis.fullResolution()`, 120_000);

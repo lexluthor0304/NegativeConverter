@@ -11,6 +11,7 @@
 // linear light, before film base compensation and the histogram analysis.
 
 import { workingPointToBase } from './localExposure.js';
+import { encodeLut, ENCODE_STEPS, linearLut16, normalizeTransfer, TRANSFER_GAMMA22 } from './transferCurves.js';
 
 const DEFAULT_SIZE = 64;
 const GAIN_MIN = 0.5;
@@ -239,6 +240,11 @@ export function sampleFlatFieldGain(map, u, v, channel) {
 // Applies the map to a 16-bit RGBA working buffer in place. `geometry` is the
 // frame geometry (baseWidth, baseHeight, rotationAngle, mirrored,
 // rotatedWidth, rotatedHeight, cropRegion, width, height) of that buffer.
+//
+// The light is multiplied in linear light. A map that names the curve its
+// frames are encoded with (`map.transfer`, a field measured from the roll)
+// goes through that curve exactly; a map without one is a blank frame's, and
+// keeps the 2.2 power it was built with.
 export function applyFlatFieldToImage16(image16, map, geometry) {
   if (!image16 || !map || !geometry) return image16;
   const { width, height, data } = image16;
@@ -251,6 +257,31 @@ export function applyFlatFieldToImage16(image16, map, geometry) {
   const originX = window ? window.x : 0;
   const originY = window ? window.y : 0;
   const max = 65535;
+  const transfer = normalizeTransfer(map.transfer);
+  if (transfer !== TRANSFER_GAMMA22) {
+    const toLinear = linearLut16(transfer); const encoded = encodeLut(transfer);
+    for (let y = 0; y < height; y++) {
+      const fy = originY + y;
+      const start = workingPointToBase({ x: 0.5, y: fy + 0.5 }, geometry);
+      const end = workingPointToBase({ x: frameWidth - 0.5, y: fy + 0.5 }, geometry);
+      const du = frameWidth > 1 ? (end.x - start.x) / (frameWidth - 1) : 0;
+      const dv = frameWidth > 1 ? (end.y - start.y) / (frameWidth - 1) : 0;
+      let u = start.x; let v = start.y;
+      for (let x = 0; x < originX; x++) { u += du; v += dv; }
+      for (let x = 0; x < width; x++, u += du, v += dv) {
+        const o = (y * width + x) * 4;
+        for (let ch = 0; ch < 3; ch++) {
+          const gain = sampleFlatFieldGain(map, u, v, ch);
+          if (gain === 1) continue;
+          const linear = toLinear[data[o + ch]] * gain;
+          if (linear >= 1) { data[o + ch] = max; continue; }
+          const idx = linear * ENCODE_STEPS; const i0 = Math.floor(idx); const f = idx - i0;
+          data[o + ch] = Math.round((encoded[i0] * (1 - f) + encoded[i0 + 1] * f) * max);
+        }
+      }
+    }
+    return image16;
+  }
   const steps = 4096;
   const toLinear = new Float32Array(steps + 1);
   for (let i = 0; i <= steps; i++) toLinear[i] = Math.pow(i / steps, 2.2);
@@ -294,6 +325,89 @@ export function sanitizeFlatFieldMap(input) {
     width,
     height,
     gains: clean,
-    stats: input.stats && typeof input.stats === 'object' ? { ...input.stats } : {}
+    stats: input.stats && typeof input.stats === 'object' ? { ...input.stats } : {},
+    // The curve the map's frames are encoded with; absent on a blank frame's map.
+    ...(normalizeTransfer(input.transfer) !== TRANSFER_GAMMA22 ? { transfer: normalizeTransfer(input.transfer) } : {})
   };
+}
+
+// A field measured from the roll (rollFlatField.js) that was switched off on
+// one photo stays named in that photo's recipe behind this prefix: no map has
+// such an id, so the photo converts without one, the next roll analysis
+// leaves it alone, and the switch can bring the same map back.
+export const FLAT_FIELD_DECLINED = 'off:';
+
+/** The id of the map a recipe's flat-field id declines, or null. */
+export function declinedFlatFieldId(id) {
+  return typeof id === 'string' && id.startsWith(FLAT_FIELD_DECLINED) && id.length > FLAT_FIELD_DECLINED.length
+    ? id.slice(FLAT_FIELD_DECLINED.length) : null;
+}
+
+// A map as a project file keeps it (rollProject.js): the registry of maps
+// lives for a session, and a frame that names a map the next session does
+// not have converts without it. The gains travel as base64 of their float
+// bytes (little-endian), exactly, and once when the three channels are equal
+// (a field measured from the roll): about 22 KiB of text for such a map.
+const PACKED_STATS = ['cornerFalloff', 'uniformity', 'castSpread', 'roll', 'frames', 'measured'];
+
+function bytesToBase64(bytes) {
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(text);
+}
+
+function base64ToBytes(text) {
+  const decoded = atob(text);
+  const bytes = new Uint8Array(decoded.length);
+  for (let i = 0; i < decoded.length; i++) bytes[i] = decoded.charCodeAt(i);
+  return bytes;
+}
+
+/** A JSON-safe copy of a flat-field map, or null. */
+export function packFlatFieldMap(map) {
+  const clean = sanitizeFlatFieldMap(map);
+  if (!clean || !map.id) return null;
+  const cells = clean.width * clean.height;
+  let channels = 1;
+  for (let i = 0; i < cells * 3; i += 3) {
+    if (clean.gains[i] !== clean.gains[i + 1] || clean.gains[i] !== clean.gains[i + 2]) { channels = 3; break; }
+  }
+  const bytes = new Uint8Array(cells * channels * 4);
+  const view = new DataView(bytes.buffer);
+  for (let i = 0; i < cells * channels; i++) view.setFloat32(i * 4, clean.gains[channels === 1 ? i * 3 : i], true);
+  const stats = {};
+  for (const key of PACKED_STATS) {
+    const value = clean.stats[key];
+    if (typeof value === 'number' && Number.isFinite(value) || typeof value === 'boolean') stats[key] = value;
+  }
+  return {
+    id: clean.id, source: clean.source, width: clean.width, height: clean.height,
+    ...(clean.transfer ? { transfer: clean.transfer } : {}),
+    stats, channels, gains: bytesToBase64(bytes)
+  };
+}
+
+/** The map a project file kept, or null when it is not one. */
+export function unpackFlatFieldMap(packed) {
+  if (!packed || typeof packed !== 'object' || typeof packed.id !== 'string' || !packed.id || typeof packed.gains !== 'string') return null;
+  const width = Number(packed.width); const height = Number(packed.height);
+  const channels = packed.channels === 1 ? 1 : packed.channels === 3 ? 3 : 0;
+  if (!channels || !Number.isInteger(width) || !Number.isInteger(height) || width < 2 || height < 2 || width > 256 || height > 256) return null;
+  const cells = width * height;
+  // Refused before decoding: a project file is somebody else's text.
+  if (packed.gains.length !== Math.ceil(cells * channels * 4 / 3) * 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(packed.gains)) return null;
+  let bytes;
+  try { bytes = base64ToBytes(packed.gains); } catch { return null; }
+  if (bytes.length !== cells * channels * 4) return null;
+  const view = new DataView(bytes.buffer);
+  const gains = new Float32Array(cells * 3);
+  for (let i = 0; i < cells; i++) {
+    for (let ch = 0; ch < 3; ch++) gains[i * 3 + ch] = view.getFloat32((channels === 1 ? i : i * 3 + ch) * 4, true);
+  }
+  const stats = {};
+  for (const key of PACKED_STATS) {
+    const value = packed.stats && packed.stats[key];
+    if (typeof value === 'number' && Number.isFinite(value) || typeof value === 'boolean') stats[key] = value;
+  }
+  return sanitizeFlatFieldMap({ id: packed.id, source: packed.source, width, height, gains, stats, transfer: packed.transfer });
 }

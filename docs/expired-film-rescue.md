@@ -1,21 +1,55 @@
 # Expired film rescue (过期卷抢救)
 
-Every photo is colour-corrected automatically: `createDefaultSettings` turns
-the rescue on for each new photo and `maybeAnalyzeExpiredRescue` measures the
+The automatic colour correction is the user's choice. A new photo has none:
+`createDefaultSettings` starts it with what `startsColorCorrected()` says,
+which is off unless the user switched the correction on for the whole roll
+(`state.colorCorrectRoll`) or entered the expired-roll session.
+
+- **One-click color correction / 一键色彩校正** (`#studioColorCorrect`, the
+  Edit pane, above CMYD) is the open photo's switch, one undo step in each
+  direction (`toggleColorCorrection` → `setExpiredEnabled`). On measures the
+  converted positive; a measurement the photo still has is kept, so off and
+  on again is the same picture.
+- **Correct the whole roll / Turn it off for the whole roll**
+  (`#studioColorCorrectRoll`, under the switch) appears only while another
+  photo of the roll differs from the open one. It gives the open photo's
+  choice to every photo, opened or not, and to the photos added later
+  (`applyColorCorrectionToRoll`): one undo step for the roll
+  (`captureSnapshot`'s roll transaction, as the film type's), saved with the
+  project (`roll.colorCorrection`, optional, `rollProject.js`). A queued
+  photo takes it in its recipe, or with its Studio colours while it has no
+  recipe yet (`setItemColorCorrection`, `itemColorCorrected`).
+
+The correction and the automatic gray point exclude each other: the
+per-band balance would fight a global gain, so
+`automaticWhiteBalanceResult` estimates nothing for a corrected frame.
+Switching the correction on drops automatic gains (`dropAutomaticGrayPoint`);
+switching it off estimates them again
+(`estimateGrayPointWithoutCorrection`): the first conversion's estimate, on
+that conversion's sample where this source still has one, then the anchored
+one where the photo has a semantic map, which is what a photo that was
+never corrected carries. A queued recipe that loses the correction is
+marked automatic (`item.automaticSettings`) and its next conversion
+estimates the gains, as a lane does for a recipe nobody edited. The user's
+own white balance (a sampled gray point, the gain sliders) stays in both
+directions.
+
+Where a photo starts corrected, `maybeAnalyzeExpiredRescue` measures the
 converted positive once per conversion source (file, crop, film type), right
-after the automatic conversion, with no undo step (the former **One-click
-color correction / 一键色彩校正** button did the same on demand and is gone).
-Pressing Reset colour measures the uncorrected conversion again instead of
-stacking corrections. CMYD remains available for manual refinement. The
+after the automatic conversion, with no undo step. Reset colour puts a photo
+back to what a new photo of this roll starts with, and measures the
+uncorrected conversion again instead of stacking corrections. CMYD remains
+available for manual refinement. The
 Expired tab and its per-photo checkbox, Analyze and Reset belong to the
-explicit expired-roll entry; leaving that entry hides the tab and keeps the
-correction. A positive in edit mode is the user's to edit: outside the
-session the positive-mode select turns the correction off for edit mode
-and back on for correct mode (its export stays the source); the session
-keeps the rescue in either mode. Because the measurement is taken once per source, Apply Crop
+explicit expired-roll entry; leaving that entry hides the tab and each photo
+keeps its correction (the Edit pane's switch turns it off). A positive in
+edit mode is the user's to edit: outside the session the positive-mode
+select turns the correction off for edit mode, and correct mode keeps what
+the photo had or takes the roll's choice (its export stays the source); the
+session keeps the rescue in either mode. Because the measurement is taken once per source, Apply Crop
 converts after its crop-area detection has settled while the rescue is on
-(docs/crop-apply-and-analysis-worker.md); with the rescue switched off for a
-photo, Apply converts at once with the miss outcome as before. With an
+(docs/crop-apply-and-analysis-worker.md); with the rescue off for a
+photo, Apply converts at once with the miss outcome. With an
 analysis area, a measurement reads the engine's analysis-area preview: the
 base's area sample converted with the frame's levels, the same pixels
 whether the frame is the opened photo's display level, a light-table tile or
@@ -34,15 +68,14 @@ the border buffer. On a software WebGL renderer (CI's headless Chrome) a
 rescued photo keeps the CPU display (#253); the smoke harness starts its
 dev server with `VITE_GPU_DISPLAY_MODES=force` so its GL-pixel checks see
 the same display as on a GPU (`GPU_DISPLAY_MODES_FORCED`, the modes'
-self-test still decides), and builds leave it unset. The photo-session
-smokes (`scripts/photo-session-smoke.mjs` boots them with
-`?rescueDefault=off`, as does the GPU preview smoke) start their photos
-without the rescue: they compare
-the settled pixels of warm, cold, tiered and stored opens, which the
-rescue's second, asynchronous measurement would move between opens; the
-rescue has smokes of its own. Right after a slider release (the
+self-test still decides), and builds leave it unset. The smokes of what a
+corrected photo measures on its way in (the two-stage import, the pale
+base, the live film-type crossings) boot with `?rescueDefault=on`, which
+starts every photo corrected as a roll with the choice does; the other
+smokes run on photos without the correction, a new photo's state. Right after a slider release (the
 plane still in the preview worker) or while Apply Crop's crop-area detection
-runs, they wait for them, as do the rescue checkbox, Analyze and Reset colour
+runs, the switch (both directions), the rescue checkbox, Analyze and Reset
+colour wait for them
 (`settleMeasurementInputs`, docs/crop-apply-and-analysis-worker.md).
 Preview, export, saved projects and color sync share the existing rescue
 settings.
@@ -282,11 +315,18 @@ format continues to share strengths, never a per-frame measurement.
 `state.expiredSession` is the session-level entry: photos added while it is
 on start rescued, and the Studio shows the rescue tab first. It is switched
 on by the welcome-screen button "Rescue an expired roll" and the menu entry,
-and off by the menu entry or closing the session.
+and off by the menu entry or closing the session. `state.colorCorrectRoll`
+is the roll's own choice outside it ("whole roll" under the Edit pane's
+switch): photos added to the roll start with it, a new batch of files or a
+closed session clears it, and a project carries it.
 
 The automatic gray point is skipped for rescued frames (a global gain on top
-of the per-band balance would fight it); a gray point sampled by hand still
-applies after the rescue.
+of the per-band balance would fight it) and estimated again when the rescue
+is switched off; a gray point sampled by hand still applies after the rescue.
+A photo that started corrected (the roll's choice, the session) has no
+semantic map for the gray point: its one semantic pass weighted the rescue's
+measurement instead. Switched off, it gets the first conversion's estimate,
+the gains a photo exported without being opened has.
 
 A fogged, borderless positive scan (a lab's JPEG of an expired roll) keeps
 its full frame on import in the rescue flow and skips the frame detection:
@@ -304,9 +344,23 @@ node negative2positive/src/pipeline/expiredRescue.test.mjs
 node negative2positive/src/app/expiredRescueOpenCv.test.mjs
 node negative2positive/src/app/expiredMeasurement.test.mjs
 node negative2positive/src/app/interpretationRoutes.test.mjs
+node negative2positive/src/app/colorCorrectionChoice.test.mjs
 node scripts/smoke-test.mjs --expired-only
+node scripts/smoke-test.mjs --color-correction-only
 node scripts/smoke-test.mjs --interpretation-routes-only
 ```
+
+`colorCorrectionChoice.test.mjs` runs the real main.js functions of the
+choice: what a photo starts with, the gray point going and coming back
+(the first conversion's sample, the semantic map, the user's own white
+balance), a queued photo's recipe or Studio colours, and "whole roll".
+`measurementBarriers.test.mjs` holds the switch's two directions behind a
+retained plane and a pending crop-area detection. The colour-correction
+smoke drives the Studio on a three-photo roll: off until chosen, the switch
+both ways with the exported pixels compared (off again is the uncorrected
+export, on again the corrected one), the whole roll in one undo step with a
+photo nobody opened and a photo added later, one photo switched off in a
+corrected roll, the roll switched off, Reset colour, and the saved project.
 
 `expiredMeasurement.test.mjs` runs the real main.js functions: a fog-surface
 request with other inputs measures again, and the stored measurement equals

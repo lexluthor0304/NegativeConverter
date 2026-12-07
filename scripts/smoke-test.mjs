@@ -26,6 +26,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { runPositiveImportSmoke } from './positive-import-smoke.mjs';
 import { runBwRollImportSmoke } from './bw-roll-import-smoke.mjs';
+import { runRollFlatFieldSmoke } from './roll-flat-field-smoke.mjs';
 import { runStudioSmoke } from './studio-smoke.mjs';
 import { runStudioAutoCropSmoke } from './studio-auto-crop-smoke.mjs';
 import { runStudioColorAnalysisSmoke } from './studio-color-analysis-smoke.mjs';
@@ -54,6 +55,7 @@ import { runCameraSmoke } from './camera-smoke.mjs';
 import { runRollHomeSmoke } from './roll-home-smoke.mjs';
 import { runTechnicalDepthSmoke } from './technical-depth-smoke.mjs';
 import { runExpiredFilmSmoke, runExpiredLiveTypeSmoke } from './expired-film-smoke.mjs';
+import { runColorCorrectionSmoke } from './color-correction-smoke.mjs';
 import { runPaleBaseSmoke } from './pale-base-smoke.mjs';
 import { runNativeFilmFontSmoke } from './native-film-font-smoke.mjs';
 import { runExportGainMapSmoke } from './export-gain-map-smoke.mjs';
@@ -138,7 +140,7 @@ const viteBin = join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js');
 const vite = spawn(process.execPath, [viteBin, '--config', 'negative2positive/vite.config.js', '--port', String(PORT), '--strictPort'], {
   cwd: ROOT,
   stdio: ['ignore', 'pipe', 'pipe'],
-  // The GPU display modes (the look, the rescue, every photo's default)
+  // The GPU display modes (the look, the rescue where a photo has it)
   // run on a software renderer here, as the display-modes smoke forces
   // them: CI's headless Chrome is SwiftShader, where users keep the CPU
   // display (#253). The GL-pixel checks of the smokes then see the same
@@ -722,6 +724,12 @@ if (process.argv.includes('--bw-roll-only')) {
   console.log('SMOKE PASS');
   process.exit(0);
 }
+if (process.argv.includes('--roll-flat-field-only')) {
+  await runRollFlatFieldSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT });
+  if (pageErrors.filter(e => !/ResizeObserver loop/.test(e)).length) fail(pageErrors.join('\n'));
+  console.log('SMOKE PASS');
+  process.exit(0);
+}
 if (process.argv.includes('--native-font-only')) {
   await runNativeFilmFontSmoke({ send, evaluate, waitFor, wait, fail, port: PORT, root: ROOT });
   if (pageErrors.filter(e => !/ResizeObserver loop/.test(e)).length) fail(pageErrors.join('\n'));
@@ -845,6 +853,12 @@ if (process.argv.includes('--crop-apply-only')) {
 }
 if (process.argv.includes('--expired-only')) {
   await runExpiredFilmSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT, root: ROOT });
+  if (pageErrors.filter(e => !/ResizeObserver loop/.test(e)).length) fail(pageErrors.join('\n'));
+  console.log('SMOKE PASS');
+  process.exit(0);
+}
+if (process.argv.includes('--color-correction-only')) {
+  await runColorCorrectionSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT });
   if (pageErrors.filter(e => !/ResizeObserver loop/.test(e)).length) fail(pageErrors.join('\n'));
   console.log('SMOKE PASS');
   process.exit(0);
@@ -1469,12 +1483,15 @@ if (process.env.AUTOFRAME_RAW_DIR) unit('raw auto frame', 1.0, () => runStudioRa
 
 if (!process.argv.some(arg => arg.endsWith('-only'))) unit('positive import', 0.3, () => runPositiveImportSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT }));
 if (!process.argv.some(arg => arg.endsWith('-only'))) unit('bw roll import', 0.5, () => runBwRollImportSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT }));
+if (!process.argv.some(arg => arg.endsWith('-only'))) unit('roll flat field', 0.6, () => runRollFlatFieldSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT }));
 // The pale-base scenario (a mask-less negative, and Color pressed while its
 // full frame is late) rides with the expired film's unit: the colour
-// correction is what it checks, and the shard plan stays as it was.
+// correction is what it checks, and the shard plan stays as it was. So does
+// the correction as the user's choice (the switch, the whole roll).
 if (!process.argv.some(arg => arg.endsWith('-only'))) unit('expired film', 0.6, async () => {
   await runExpiredFilmSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT, root: ROOT });
   await runPaleBaseSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT });
+  await runColorCorrectionSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT });
 });
 if (!process.argv.some(arg => arg.endsWith('-only'))) unit('native film font', 0.2, () => runNativeFilmFontSmoke({ send, evaluate, waitFor, wait, fail, port: PORT, root: ROOT }));
 if (!process.argv.some(arg => arg.endsWith('-only'))) unit('export gain map', 0.2, () => runExportGainMapSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT, root: ROOT }));

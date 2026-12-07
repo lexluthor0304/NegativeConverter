@@ -34,6 +34,7 @@ import { sanitizeFilmEdgeForSettings } from './filmEdgeReader.js';
 import { normalizeAngleDegrees } from './imageGeometry.js';
 import { computeFilmStats } from './rawPostDecode.js';
 import { rollFrameFilmType } from '../workers/rollFrameTask.js';
+import { applyFlatFieldToImage16, declinedFlatFieldId } from './flatField.js';
 
 // Test the actual orchestration functions, not a second scheduler. Deferred
 // decoders/analysis replies make navigation and recipe races deterministic.
@@ -85,7 +86,7 @@ function fixture({ count = 4, prepared = false, realRoll = false, verdicts = nul
     loadedBaseImageData: pixels(0), originalImageData: pixels(0),
     currentStep: 3, rollReference: { applyLock: false }, rollAnalysis: {},
     importFilmTypeAuto: true, cropping: false, positiveMode: 'correct', rollMetadata: {},
-    autoFrame: { enabled: true }
+    autoFrame: { enabled: true }, flatFields: {}
   };
   const timers = new Map(), decoded = [], analyzed = [], groups = [], stores = [], restored = [], renders = [], undos = [], metaApplied = [];
   const markerMap = new Map();
@@ -120,7 +121,16 @@ function fixture({ count = 4, prepared = false, realRoll = false, verdicts = nul
     hiddenJobs: createHiddenJobGate({ isHidden: () => false }), hiddenJobBytesFor: async () => 0,
     createJobMarker, jobMarkerStorage: markerStorage, recoveryWrites: 0,
     parkedPhoto: null,
-    safeStorageGet: () => context.off ? 'off' : null,
+    safeStorageGet: key => (key === 'flat' ? (context.flatOff ? 'off' : null) : context.off ? 'off' : null),
+    // The roll's own flat field (rollFlatField.js): the real orchestration
+    // around an estimator the cases set. The fixture's samples carry no
+    // cells, so it measures nothing unless a case gives them some.
+    AUTO_ROLL_FLAT_KEY: 'flat', flatOff: false, declinedFlatFieldId, applyFlatFieldToImage16,
+    estimateRollFlatFields: async () => null, updateFlatFieldUI: noop,
+    localExposureGeometryFor: (settings, source) => ({
+      baseWidth: source.width, baseHeight: source.height, rotationAngle: 0, mirrored: false,
+      rotatedWidth: source.width, rotatedHeight: source.height, cropRegion: settings.cropRegion || null
+    }),
     studioBackgroundReady: () => state.currentStep >= 3 && context.getCurrentQueueItem()?.file === state.loadedFile
       && !context.document.body.dataset.studioBusy && !context.processNegativeInFlight,
     getCurrentQueueItem: () => items[state.currentFileIndex],
@@ -263,7 +273,7 @@ function fixture({ count = 4, prepared = false, realRoll = false, verdicts = nul
   vm.runInContext([...DISPLAY_SESSION_HELPERS, 'getCurrentQueueItem', 'noteManualEdit', 'pushUndo', 'automaticRollItemKey', 'scheduleAutomaticRollImport', 'createRollAnalysisWorkers', 'decodeRollFrame', 'decodeRollFrameOnPage',
     'rollAnalysisHalfSize', 'scaleHalfSizeCrop', ...FILM_TYPE_FUNCTIONS,
     'renderFrameAnalysisThumbnail', 'releaseFrameThumbnailWorkers', 'renderSampleTile', 'publishSampleTile', 'renderRollSampleTiles',
-    ...(realRoll ? ['runRollAnalysis'] : []),
+    ...(realRoll ? ['runRollAnalysis', 'measureRollFlatFields', 'rollFlatFieldEligible', 'sampleFlatField', 'flatFieldedSample'] : []),
     ...SCHEDULER_FUNCTIONS.filter(name => name !== 'backgroundRest'), ...MEMORY_FUNCTIONS]
     .map(functionSource).join('\n'), context);
   // Lanes rest a macrotask, not a timer; tiles are not part of these tests.
@@ -972,7 +982,7 @@ const MERGE_FUNCTIONS = ['getImageDataPixelCount', 'clampBetween', 'sanitizeNume
   'autoFrameEffectiveAngle', 'rotate180CropRegion', 'mirrorCropForRotatedFrame', 'analyzeStudioImportFrame', 'mergeImportFilmEdge'];
 function useRealMerge(f) {
   Object.assign(f.context, {
-    detectedImportSettings, cachedDetectFilmType, cachedAutoDetectFilmBase, EXPIRED_RESCUE_DEFAULTS, RESCUE_DEFAULT_ON: true, sanitizeFrameMetadata,
+    detectedImportSettings, cachedDetectFilmType, cachedAutoDetectFilmBase, EXPIRED_RESCUE_DEFAULTS, startsColorCorrected: () => true, sanitizeFrameMetadata,
     canAutoApplyImportFrame, imageAreaFromDetection, sanitizeFilmEdgeForSettings, normalizeAngleDegrees,
     recordPerfStages: () => {}, updateMetadataUI: () => {},
     // #278: no frame's focal length or aperture is known.
@@ -1559,6 +1569,153 @@ for (const failedStep of ['detectionError', 'edgeError', 'incomplete']) {
   assert.equal(f.timers.size, 0, 'recovery finishes without retrying forever');
   assert.equal(f.context.workerResidents.size, 0, 'recovery releases every roll realm');
   assert.equal(f.context.memoryBudget.snapshot().reserved, 0, 'recovery releases all frame claims');
+}
+
+// ---- The roll's own flat field (rollFlatField.js) in the roll analysis -----------------------------
+// Pass 1 hands the estimator each eligible frame's cells and file time; its
+// maps join the registry, the frames it covers name theirs, and both the
+// frame's mean and its tone analysis are taken on the evened frame. The
+// estimator itself is rollFlatField.test.mjs's.
+function flatRollFixture({ count = 5 } = {}) {
+  const f = fixture({ count, prepared: true, realRoll: true });
+  f.items.forEach((item, index) => { item.file.lastModified = 1000 + index * 10; });
+  const cells = () => ({ width: 48, height: 32, transfer: 'srgb', data: new Float32Array(48 * 32 * 4) });
+  // A sample with pixels (the flat field is applied to it) and the cells of its base.
+  f.context.buildRollSample = image => ({
+    ...image, data: new Uint8ClampedArray(image.width * image.height * 4).fill(100),
+    __baseSize: { width: image.width, height: image.height }, __analysisReference: null, __fieldCells: cells()
+  });
+  f.context.loadFileToImageData = async file => ({ width: 10, height: 10, id: Number(file.name.split('.')[0]) });
+  // Twice the light everywhere: unmistakable in a mean.
+  const gains = new Float32Array(4 * 4 * 3).fill(2);
+  f.estimates = [];
+  f.context.estimateRollFlatFields = async (frames, options) => {
+    // The list is the app realm's: copied into this one for the assertions.
+    frames = Array.from(frames);
+    f.estimates.push({ frames: frames.map(frame => ({ id: frame.id, time: frame.time, cells: frame.cells })), options });
+    await options.pause();
+    const covered = frames.filter(frame => frame.id !== 2);
+    if (!covered.length) return null;
+    const map = { id: options.idFor(0), source: options.sourceFor(covered.map(frame => frame.id), true), width: 4, height: 4, gains,
+      transfer: 'srgb', stats: { roll: true, frames: covered.length, measured: true, cornerFalloff: 0.3 } };
+    return { maps: [map], assignment: new Map(covered.map(frame => [frame.id, 0])), sittings: [], summary: {} };
+  };
+  f.means = []; f.analyses = [];
+  f.context.measureNegativeMean = sample => { f.means.push({ id: sample.id ?? null, value: sample.data[0] }); return 0.4; };
+  f.context.analyzeSilverCoreFrame = async (image, settings) => {
+    f.analyses.push({ id: image.id, flatField: settings.flatField?.id || null, geometry: settings.flatFieldGeometry || null });
+    return channels;
+  };
+  return f;
+}
+{
+  const f = flatRollFixture();
+  // A blank frame's flat field and a field switched off on one photo are the user's.
+  f.state.flatFields.ff = { id: 'ff', source: 'blank.dng', width: 4, height: 4, gains: new Float32Array(4 * 4 * 3).fill(1.5), stats: {} };
+  f.items[3].settings.flatFieldId = 'ff';
+  f.items[4].settings.flatFieldId = 'off:flat-roll-old';
+  const result = await f.context.runRollAnalysis({ items: f.items, automatic: true });
+  assert.equal(result.status, 'committed');
+  assert.equal(f.estimates.length, 1, 'one estimate per analysis');
+  assert.deepEqual(f.estimates[0].frames.map(frame => [frame.id, frame.time]), [[0, 1000], [1, 1010], [2, 1020]],
+    'the estimator sees the frames that may take the roll\'s field, with their file times');
+  assert.ok(f.estimates[0].frames.every(frame => frame.cells.data instanceof Float32Array), 'and the cells pass 1 took');
+  const maps = Object.values(f.state.flatFields).filter(map => map.stats.roll);
+  assert.equal(maps.length, 1, 'the map joined the registry');
+  assert.match(maps[0].id, /^flat-roll-[a-z0-9]+-[a-z0-9]+-0$/);
+  assert.equal(maps[0].source, '0.png – 1.png', 'named after the frames it came from');
+  assert.deepEqual(f.items.map(item => item.settings.flatFieldId), [maps[0].id, maps[0].id, undefined, 'ff', 'off:flat-roll-old'],
+    'covered frames name it; an uncovered frame, a blank frame\'s field and a switched-off field stay');
+  // The mean is taken again on the evened frame (gain 2 in linear sRGB: 100 -> 139),
+  // also under a blank frame's map (1.5 with the 2.2 power: 100 -> 121); the sample is not written.
+  assert.deepEqual(f.means.slice(0, 5).map(mean => mean.value), [100, 100, 100, 100, 100], 'pass 1 measures the frames as decoded');
+  assert.deepEqual(f.means.slice(5).map(mean => mean.value), [139, 139, 121], 'then the frames a flat field evens, as the conversion sees them');
+  for (const store of f.stores) for (const sample of store.values.values()) assert.equal(sample.data[0], 100);
+  // The tone analysis runs on the evened frame, in the frame's geometry.
+  assert.deepEqual(f.analyses.map(a => [a.id, a.flatField]), [[0, maps[0].id], [1, maps[0].id], [2, null], [3, 'ff'], [4, null]]);
+  assert.deepEqual(f.analyses[0].geometry, { baseWidth: 10, baseHeight: 10, rotationAngle: 0, mirrored: false, rotatedWidth: 10, rotatedHeight: 10, cropRegion: null });
+  assert.ok(f.toasts.some(toast => /uneven scan light evened out on 2 photo\(s\)/.test(toast.text)), 'the toast says so');
+  // Its tiles were rendered under the recipe that names the map.
+  assert.ok(f.tileRenders.filter(render => render.settings.flatFieldId === maps[0].id).length === 2);
+}
+
+// Switched off, nothing is measured; a roll that shows no field changes nothing.
+{
+  const off = flatRollFixture();
+  off.context.flatOff = true;
+  assert.equal((await off.context.runRollAnalysis({ items: off.items, automatic: true })).status, 'committed');
+  assert.equal(off.estimates.length, 0);
+  assert.deepEqual(Object.keys(off.state.flatFields), []);
+  assert.ok(off.items.every(item => !item.settings.flatFieldId));
+  assert.equal(off.means.length, 5, 'no second measurement');
+  assert.ok(!off.toasts.some(toast => /scan light/.test(toast.text)));
+
+  const none = flatRollFixture();
+  none.context.estimateRollFlatFields = async () => null;
+  assert.equal((await none.context.runRollAnalysis({ items: none.items, automatic: true })).status, 'committed');
+  assert.deepEqual(Object.keys(none.state.flatFields), []);
+  assert.ok(none.items.every(item => !item.settings.flatFieldId));
+
+  // An estimator that throws costs the roll its flat field, never its analysis.
+  const broken = flatRollFixture();
+  broken.context.estimateRollFlatFields = async () => { throw new Error('singular'); };
+  const warn = console.warn; console.warn = () => {};
+  try { assert.equal((await broken.context.runRollAnalysis({ items: broken.items, automatic: true })).status, 'committed'); }
+  finally { console.warn = warn; }
+  assert.ok(broken.items.every(item => item.settings.rollFrame?.locked && !item.settings.flatFieldId));
+
+  // Frames without cells (a sample of another build's worker) are no evidence;
+  // fewer than three leave the roll alone.
+  const few = flatRollFixture();
+  const build = few.context.buildRollSample;
+  few.context.buildRollSample = image => ({ ...build(image), ...(image.id > 1 ? { __fieldCells: null } : {}) });
+  assert.equal((await few.context.runRollAnalysis({ items: few.items, automatic: true })).status, 'committed');
+  assert.equal(few.estimates.length, 0);
+}
+
+// A run that goes stale after the maps joined the registry takes them out again.
+{
+  const f = flatRollFixture();
+  const held = deferred();
+  let registered = null;
+  f.context.analyzeSilverCoreFrame = async () => {
+    registered ||= Object.keys(f.state.flatFields).slice();
+    await held.promise;
+    return channels;
+  };
+  const pending = f.context.runRollAnalysis({ items: f.items, automatic: true });
+  await flush();
+  assert.equal(registered.length, 1, 'the conversions of pass 2 find the map in the registry');
+  f.items[1].userEdited = true;
+  held.resolve();
+  assert.equal((await pending).status, 'stale');
+  assert.deepEqual(Object.keys(f.state.flatFields), [], 'no recipe names the maps of a run that did not commit');
+  assert.ok(f.items.every(item => !item.settings.flatFieldId));
+}
+
+// Clear flat field while the analysis is still running takes this run's maps
+// out of the registry: the commit names none of them and says nothing.
+{
+  const f = flatRollFixture();
+  f.context.analyzeSilverCoreFrame = async () => {
+    for (const id of Object.keys(f.state.flatFields)) delete f.state.flatFields[id];
+    return channels;
+  };
+  assert.equal((await f.context.runRollAnalysis({ items: f.items, automatic: true })).status, 'committed');
+  assert.deepEqual(f.items.map(item => item.settings.flatFieldId ?? null), [null, null, null, null, null]);
+  assert.ok(f.toasts.some(toast => /^Roll analysis/.test(toast.text)) && !f.toasts.some(toast => /scan light/.test(toast.text)));
+}
+
+// Analysed again, a roll takes the new measurement: the frames move to the new
+// map (their old one is no reason to leave them out).
+{
+  const f = flatRollFixture({ count: 4 });
+  assert.equal((await f.context.runRollAnalysis({ items: f.items, automatic: true })).status, 'committed');
+  const first = f.items[0].settings.flatFieldId;
+  assert.equal((await f.context.runRollAnalysis({ items: f.items, automatic: false })).status, 'committed');
+  assert.deepEqual(f.estimates[1].frames.map(frame => frame.id), [0, 1, 2, 3]);
+  assert.notEqual(f.items[0].settings.flatFieldId, first);
+  assert.ok(f.state.flatFields[f.items[0].settings.flatFieldId]);
 }
 
 console.log('automaticRollImport tests passed');
