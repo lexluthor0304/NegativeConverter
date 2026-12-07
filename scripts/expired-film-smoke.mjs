@@ -160,16 +160,22 @@ export async function runExpiredFilmSmoke({ send, evaluate, waitFor, wait, fail,
     }
     const { original, aged } = references.get(key);
     let errShown = 0; let errAged = 0; let n = 0; let sum = 0; const cast = [0, 0, 0];
+    // The same balance of the scene before it aged, and of the aged frame.
+    const castOriginal = [0, 0, 0]; const castAged = [0, 0, 0];
     // Signed error per third of the width: an uneven fog leaves the left
     // third brighter than the right one, a flattened frame does not.
     const thirds = [0, 0, 0]; const thirdsAged = [0, 0, 0]; const thirdCounts = [0, 0, 0];
     for (let i = 0; i < shown.data.length; i += 4) {
       const L = 0.2126 * shown.data[i] + 0.7152 * shown.data[i + 1] + 0.0722 * shown.data[i + 2];
+      const originalL = 0.2126 * original[i] + 0.7152 * original[i + 1] + 0.0722 * original[i + 2];
+      const agedL = 0.2126 * aged[i] + 0.7152 * aged[i + 1] + 0.0722 * aged[i + 2];
       const third = Math.min(2, Math.floor((((i / 4) % shown.width) / shown.width) * 3));
       for (let c = 0; c < 3; c++) {
         errShown += Math.abs(shown.data[i + c] - original[i + c]);
         errAged += Math.abs(aged[i + c] - original[i + c]);
         cast[c] += shown.data[i + c] - L;
+        castOriginal[c] += original[i + c] - originalL;
+        castAged[c] += aged[i + c] - agedL;
         sum += shown.data[i + c];
         thirds[third] += shown.data[i + c] - original[i + c];
         thirdsAged[third] += aged[i + c] - original[i + c];
@@ -179,7 +185,8 @@ export async function runExpiredFilmSmoke({ send, evaluate, waitFor, wait, fail,
     }
     const tilt = (thirds[0] / thirdCounts[0]) - (thirds[2] / thirdCounts[2]);
     const tiltAged = (thirdsAged[0] / thirdCounts[0]) - (thirdsAged[2] / thirdCounts[2]);
-    return { errShown: errShown / n, errAged: errAged / n, mean: sum / n, cast: cast.map(v => Math.round(v / (n / 3) * 10) / 10), tilt, tiltAged, canvas: rect.id, width: shown.width, height: shown.height };
+    return { errShown: errShown / n, errAged: errAged / n, mean: sum / n, cast: cast.map(v => Math.round(v / (n / 3) * 10) / 10),
+      castOriginal: castOriginal.map(v => Math.round(v / (n / 3) * 10) / 10), castAged: castAged.map(v => Math.round(v / (n / 3) * 10) / 10), tilt, tiltAged, canvas: rect.id, width: shown.width, height: shown.height };
   };
   const rescued = await measure();
   if (rescued.canvas !== 'glCanvas') fail(`the rescued preview must render on #glCanvas (${rescued.canvas})`);
@@ -353,8 +360,15 @@ export async function runExpiredFilmSmoke({ send, evaluate, waitFor, wait, fail,
   if (!second.enabled || second.state !== 'analysed' || !/^Source: Color, converted/.test(second.lines[0])) fail(`negative diagnosis: ${JSON.stringify(second)}`);
   await capture('expired-negative.png');
   const negativeShown = await measure();
-  if (negativeShown.canvas !== 'glCanvas' || !(Math.max(...negativeShown.cast) - Math.min(...negativeShown.cast) < 14)) fail(`rescued negative preview carries a cast: ${JSON.stringify(negativeShown)}`);
-  console.log(`ok: expired negative converted then rescued (channel spread ${(Math.max(...negativeShown.cast) - Math.min(...negativeShown.cast)).toFixed(1)})`);
+  // The rescue gives the frame back the colour balance (each channel's mean
+  // against the luminance) of the scene before it aged. Not "no cast": the
+  // scene is warm, its channels 24.8 apart, and this preview shows the whole
+  // negative, rebate too. On this frame: 7.7 from the scene's balance
+  // rescued, 15.7 converted without the rescue, 29.6 for the aged frame.
+  const fromScene = cast => Math.hypot(...cast.map((value, k) => value - negativeShown.castOriginal[k]));
+  const balance = fromScene(negativeShown.cast), agedBalance = fromScene(negativeShown.castAged);
+  if (negativeShown.canvas !== 'glCanvas' || !(balance < agedBalance * 0.4)) fail(`rescued negative preview is not back to the scene's colour balance: ${JSON.stringify({ balance, agedBalance, ...negativeShown })}`);
+  console.log(`ok: expired negative converted then rescued (colour balance ${balance.toFixed(1)} from the scene before it aged, the aged frame ${agedBalance.toFixed(1)})`);
 
   // The menu entry leaves the flow: the tab goes away and the photo is no longer rescued.
   await evaluate(`document.getElementById('studioExpiredMode').click()`);
