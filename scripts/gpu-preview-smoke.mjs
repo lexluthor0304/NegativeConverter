@@ -61,28 +61,34 @@ function installGpuProbe() {
     };
   }
   const post = Worker.prototype.postMessage;
-  const listened = new WeakSet();
+  // Each conversion client numbers its own requests from 1 (the preview's,
+  // the full-resolution render's), so a reply answers the request of its
+  // number posted to the same worker.
+  const workers = new WeakMap();
+  let workerCount = 0;
   Worker.prototype.postMessage = function (message, ...args) {
     const preview = message?.cacheInput && ['convert', 'prepare', 'analyze'].includes(message.type);
     const full = message?.type === 'convert' && !message.cacheInput;
     if (preview || full) {
-      probe.posts.push({ type: full ? 'full' : message.type, id: message.id, exposure: message.settings?.exposure, time: performance.now() });
-      if (message.type === 'analyze') probe.analyzePending++;
-      probe.lastActivity = performance.now();
-      if (!listened.has(this)) {
-        listened.add(this);
+      let worker = workers.get(this);
+      if (!worker) {
+        worker = ++workerCount;
+        workers.set(this, worker);
         this.addEventListener('message', event => {
           const reply = event.data;
+          const request = probe.posts.find(p => p.worker === worker && p.id === reply?.id);
           if (reply?.type === 'analyzed') { probe.analyzePending = Math.max(0, probe.analyzePending - 1); probe.lastAnalyzed = performance.now(); }
-          if (reply?.type === 'error' && probe.posts.some(p => p.id === reply.id && p.type === 'analyze')) probe.analyzePending = Math.max(0, probe.analyzePending - 1);
+          if (reply?.type === 'error' && request?.type === 'analyze') probe.analyzePending = Math.max(0, probe.analyzePending - 1);
           if (reply?.type === 'result' && reply.rgba) {
-            const request = probe.posts.find(p => p.id === reply.id);
             probe.results.push({ id: reply.id, type: request?.type, exposure: request?.exposure, width: reply.width, height: reply.height,
               rgba: probe.captureResults && request?.type === 'convert' ? new Uint8Array(reply.rgba).slice() : null, time: performance.now() });
           }
           probe.lastActivity = performance.now();
         });
       }
+      probe.posts.push({ type: full ? 'full' : message.type, id: message.id, worker, exposure: message.settings?.exposure, time: performance.now() });
+      if (message.type === 'analyze') probe.analyzePending++;
+      probe.lastActivity = performance.now();
     }
     return post.call(this, message, ...args);
   };
