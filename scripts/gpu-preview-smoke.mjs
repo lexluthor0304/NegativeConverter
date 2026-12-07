@@ -414,8 +414,11 @@ export async function runGpuPreviewSmoke({ send, evaluate, waitFor, fail, instal
     // A display-only drag converts nothing while its GPU inputs stay; the
     // rescue's second, asynchronous measurement would be one more input, and
     // this photo has none (a new photo's state; the rescue has smokes of its
-    // own).
-    await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en${query}` });
+    // own). The normal preview tier: the parity checks compare a drag's last
+    // GPU frame with the exact frame of the same size, and on a slow machine
+    // the adaptive tier draws a drag at about 1 MP (#263; the preview tier
+    // smoke covers that).
+    await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&previewTier=normal${query}` });
     await until('fresh GPU preview workspace', `performance.timeOrigin !== ${origin} && document.readyState === 'complete' && !!document.getElementById('studioImportAutoCrop')`);
     await installDialogAutoAccept();
     await evaluate(`(${installGpuProbe.toString()})()`);
