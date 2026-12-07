@@ -128,14 +128,21 @@ export async function runRollFlatFieldSmoke({ send, evaluate, waitFor, wait, fai
       const input=document.getElementById('folderInput');input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}))})()`);
     await waitFor('flat roll analysed', `${ready}&&window.__flatRoll.toasts.some(text=>/^Roll analysis:/.test(text))`, 240000);
   };
-  // The project as saved now; `tiles`: once every frame has its final tile.
+  // The project as saved now; `tiles`: once every frame has its final tile,
+  // the same in three saves a second apart (the open photo's tile is drawn
+  // again a moment after the roll analysis, or Clear, changes its field).
   const save = async ({ tiles = false } = {}) => {
+    let previous = null, same = 0;
     for (let attempt = 0; ; attempt++) {
       await evaluate(`document.getElementById('studioSaveProject').click()`);
       await waitFor('flat roll project', `window.__flatRoll.projects.length>0`, 60000);
       const project = JSON.parse(await evaluate(`window.__flatRoll.projects.shift()`));
-      if (!tiles || project.files.every(file => file.thumbnail)) return project;
+      if (!tiles) return project;
+      const shown = JSON.stringify(project.files.map(file => file.thumbnail || null));
+      same = project.files.every(file => file.thumbnail) && shown === previous ? same + 1 : 0;
+      if (same >= 2) return project;
       if (attempt >= 60) fail('the light table never settled: ' + JSON.stringify(project.files.map(file => Boolean(file.thumbnail))));
+      previous = shown;
       await wait(1000);
     }
   };
