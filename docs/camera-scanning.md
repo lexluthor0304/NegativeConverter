@@ -35,6 +35,190 @@ pad; the status line shows the falloff and how many photos use the map.
 Lens vignetting correction and the flat field remove the same falloff; the
 drawer warns when both are on.
 
+### Flat field from the roll itself
+
+A blank frame is not always there: the roll is already scanned, the light
+was a flash that cannot be shot at film exposure without clipping, or the
+strip was moved between sittings so that one blank frame fits none of them.
+A roll analysis therefore also measures the light from the roll, with no
+step for the user: on the frames' own **unexposed film**.
+
+Unexposed film is the same everywhere on a roll and nothing on a frame is
+less dense. Where a frame shows it (the deep shadows of a thin frame, a
+night sky, a blank frame), what the scan recorded is the light itself, up to
+one factor per frame and channel:
+
+```
+ln m_i(x) = L_s(x) + b_i − D_i(x),   D_i ≥ 0,   D_i = 0 on unexposed film
+```
+
+`L_s` is the light of the sitting `s` the frame was scanned in (a strip in
+the holder, nothing moved), `b_i` the frame's own factor (exposure, the
+decoder's automatic brightness, the camera's white balance) and `D_i` the
+picture. An **underexposed roll** needs this most and gives it most easily:
+its picture spans a few tenths of a stop of density, the light's falloff can
+be a whole stop, the conversion's contrast stretches both, and most of each
+frame is unexposed film.
+
+`rollFlatField.js` does the measuring:
+
+- **Cells.** `sampleFieldCells` reads the unrotated base of each decode as a
+  48×32 grid (32×48 for a portrait base) in linear light: per cell the median
+  of a 12×12 lattice of small block means in the three channels and the
+  relative texture of the green one. The grid rides on the frame's roll
+  sample (`__fieldCells`, about 25 KiB; `rollSample.js`, through the
+  roll-frame worker, the sample store and the sample cache), so no frame is
+  decoded for it. The curve the base is encoded with is named there: BT.709
+  for a LibRaw decode, sRGB for everything else (`fieldTransferOf` in
+  `main.js`; `transferCurves.js`).
+- **Candidates.** A frame's candidates are its smooth, quiet cells of the
+  colour of its own least dense film, within reach below the level its
+  brightest cells have. Everything is relative to the frame (its own bright
+  end, its own colour), so `b_i` drops out.
+- **Not taken on trust.** Smooth picture content looks like film too. A
+  frame whose candidates are not its least dense part (other cells sit above
+  them once the field is divided out, in any channel) shows no unexposed
+  film and is left out. Two frames are different pictures when what they
+  show beside the film does not correlate; the roll needs one sitting in
+  which **two different pictures** agree on the field over 150 cells, and
+  measured cells over 70 % of the frame's tiles, or nothing is measured.
+- **Only film counts.** A candidate has to be as quiet as the roll's
+  quietest film (denser film is grainier). That level is read off the
+  frames that are film: a frame whose candidates are far quieter than the
+  other frames' (below 15 % of the usual frame's quiet end) shows no film
+  there. It is no evidence, and it does not set the level either, or every
+  cell of real film would be too grainy to count. Measured: unexposed film
+  among frames whose candidates are picture is down to a third of the usual
+  frame, the bare light past the end of a strip a thirteenth, the drawn
+  paper of a contact sheet nothing.
+- **Kinds.** Frames are measured with those of their own kind, the same
+  grid and the same curve, each kind as a roll of its own: a field is a
+  picture of the frame as it was decoded, a map is applied through one
+  curve, and each decoder leaves its own texture. So the roll's contact
+  sheet saved beside the scans (it is typed like a B&W roll and analysed
+  with it), or the JPEG beside every RAW file, changes nothing for the
+  others.
+- **Sittings.** Frames share a field until the evidence contradicts it, and
+  a pause in the files' times that is long against the usual gap starts a
+  new one (a strip being changed). A sitting with enough evidence of its own
+  gets its own map, a surface of low order over the roll's field with detail
+  only where two pictures agree; the others take the roll's.
+- **Maps.** Each field becomes a 64×64 gain map like a blank frame's, with
+  `stats.roll` and `transfer`. A field flatter than 6 % is dropped.
+
+The maps are **achromatic**: thin exposure tints the film it sits on, so the
+colour of the light is not measured (a blank frame gives that). They are
+applied through the exact curve of their frames (`map.transfer`,
+`applyFlatFieldToImage16`); a blank frame's map keeps the 2.2 power it has
+always been built and applied with.
+
+In the app (`runRollAnalysis`, `docs/roll-analysis.md`) the estimate runs
+between pass 1 and the roll base, over the negatives that convert through
+SilverCore and carry no blank frame's flat field. Its maps join
+`state.flatFields`, the frames it covers name theirs in `flatFieldId`, the
+frame's mean and the tone analysis of pass 2 are taken on the evened frame,
+and the tiles show it. A run that does not commit takes its maps out again.
+The toast of the roll analysis says how many photos were evened; the drawer
+shows the open photo's field ("Measured from the roll itself (first – last
+frame) · corner falloff · used by N photos").
+
+- **Correct this photo with the flat field** switches the roll's field off
+  for one photo: its recipe keeps the map's name behind `off:`
+  (`FLAT_FIELD_DECLINED`), so the photo converts without it, a later roll
+  analysis leaves it alone and the switch brings the same map back.
+- **Apply to selected** gives each selected photo its own sitting's field
+  back and the shown one to photos that have none. **Clear flat field**
+  removes every map and name, from any photo of the roll.
+- **Measure the scan light from the roll itself** (on by default,
+  `nc_roll_flat_field_v1`) turns the measuring off for later analyses.
+- A roll's field is not inherited by other photos the way a blank frame's
+  is: it belongs to the frames of its sitting. A look copied to other
+  photos (the Convert pane's Apply to selected, the roll reference) leaves
+  each receiving photo's own field in place, in use or switched off
+  (`applySettingsToItems`); a blank frame's map travels with the look as
+  before, and replaces it.
+- The maps the recipes name are saved with the roll (`roll.flatFields` in
+  the project file and the recovery copy, `packFlatFieldMap`: the gains as
+  base64 of their float bytes, about 22 KiB of text per roll map) and are
+  back in the registry before the recipes are restored. A blank frame's
+  map is saved the same way, with its three channels, and is the drawer's
+  map again. Before this a project restored its frames without their flat
+  field.
+
+Measured on thirteen rolls scanned with a Leica M11 (60 MP DNG; the app
+itself in headless Chrome, each folder's files through the file picker, the
+roll's contact sheet among them where the folder holds one, 2026-12-07):
+
+| roll | frames in the roll analysis | maps | corners darker |
+|---|---|---|---|
+| colour, two to three stops under, scanned on a flash | 28 of 33 on import, 33 after the roll was retyped and analysed | 7 (6 sittings measured) | 31–52 % |
+| B&W, an aquarium: dark water over most frames | 37 of 37 | 5 (4 sittings measured) | 10–42 % |
+| B&W, normally exposed, one blank frame and a few dark ones | 34 of 36, and its contact sheet | 1 | 33 % |
+| colour, normally exposed, a third of it night scenes | 20 of 36 on import: none, the night frames were typed positive; 36 after the roll was retyped and analysed | 2 | 27 and 30 % |
+| five colour and two B&W rolls, normally exposed | 18 to 39 frames of each on import; two of the colour rolls again over all their 26 and 40 frames after they were retyped | none | |
+| two colour rolls typed positive nearly throughout | 5 of 38 and none of 35 on import; both again over all their frames after they were retyped | none | |
+
+The seven maps of the thin roll are within 1.2 % (90th percentile; 5 % at
+most) of the estimate made outside the app from 16-bit decodes without the
+decoder's automatic brightness. Its frames came out with white corners and a
+dark middle before (the conversion stretches a thin frame, and the falloff
+with it); with the maps the unexposed film is even to the frame's edge, in
+the tiles and in the full-resolution exports (three of its frames exported
+at 9536×6336 with the field and with it switched off for the photo). On
+the aquarium roll the dark water no longer lightens towards the corners; one
+of its sittings was lit evenly (10 %, its frames' corners are black without
+any correction) and the others were not (34 to 42 %). The two normally
+exposed rolls show what a few thin frames are enough for: the blank frame of
+the B&W roll, a dark middle in a white surround before, comes out even, and
+the night skies of the colour roll lose the pale haze they had towards the
+corners, while the daylight frames of both barely change. Before frames were
+measured by kind, the contact sheet in each of these two folders kept
+anything from being measured: its paper, far quieter than film, was taken
+for the roll's quietest film. The estimate itself takes 0.4 to 0.9 s for 33
+to 37 frames in Node (0.1 s where it finds nothing); the import of the 33
+frames took 72 and 77 s with it and 72 s without.
+
+**Limits.**
+
+- A roll that shows no unexposed film is left as it is: nine of the eleven
+  normally exposed rolls above were. That is intended (a field guessed from
+  picture content would be wrong), and it is where a blank frame still
+  helps.
+- Negatives only. A slide's clear film is its highlights, which this has not
+  been measured on.
+- A scan that shows the perforations or the holder's opening has cells
+  brighter than the film: its frames fail the ceiling test and nothing is
+  measured.
+- Two different pictures that are both featureless over most of the frame
+  (fog, a blank wall) in a roll without any unexposed film could pass for
+  it.
+- A frame the import typed as another film than its roll is not in the
+  roll's analysis and gets no map. On these camera scans that is many
+  frames: the import typed 5 of the thin roll's 33 frames positive, 16 of
+  the 36 of the roll with the night scenes (8 of its 12 night frames, so
+  the import measured nothing there), and 3 to 34 frames of six other
+  colour rolls (`filmTypeDetection.js`: `noMask`, medium confidence, and
+  `warmScene`, low). Once the film type is applied to the whole roll,
+  **Analyse roll** measures them with the others: all 33 frames of the thin
+  roll then name a map, the maps of the 28 are the import's within 0.2 %
+  (the page's decode and the roll-frame worker's give the same cells), and
+  the roll with the night scenes gets its two.
+- Frames that arrive one by one (watch folder, tethered capture) are
+  analysed as a roll once the folder has been quiet for 2.5 s and at least
+  three of them are new, from the samples their decodes left
+  (`keepWatchRollSample`): each such group is measured on its own, so a
+  strip of fewer than three frames, or one whose frames show too little
+  unexposed film between them, waits for **Analyse roll** over the roll.
+- Frames decoded to another grid (a portrait orientation flag among
+  landscape frames) or through another curve are a kind of their own: a few
+  of them among the others have too little unexposed film between them and
+  are left as they are. Frames turned by half a turn share the grid; their
+  fields are turned against each other, and the evidence tells them apart
+  as sittings, they are not turned back.
+- A blank frame of the bare light among the scans is not film and is not
+  used here; **Find blank frame in selection** makes the flat field from
+  it, which also measures the light's colour.
+
 ## Lab match (#154)
 
 **Lab match** drawer in the Edit tab. Pick the lab's JPEG of the same frame
@@ -227,6 +411,30 @@ close and on page hide.
 
 - `flatField.test.mjs`, `imageAlignment.test.mjs`, `labMatch.test.mjs`,
   `multiShot.test.mjs` — unit tests (`npm test`).
+- The roll's own flat field: `rollFlatField.test.mjs` (the model above as
+  synthetic rolls: the light recovered within 2 %, sittings, a roll without
+  unexposed film, smooth picture content, one frame, a flat light; a
+  contact sheet, two pages of one and a frame of the bare light among the
+  frames change no map; two kinds of frames are each measured as alone),
+  `transferCurves.test.mjs`, `rollSample.test.mjs` (the cells on a sample,
+  through the worker's packing and the stores), `flatField.test.mjs` (a map
+  with its own curve, on regions of a frame, packed and unpacked),
+  `automaticRollImport.test.mjs` (the roll analysis registers, names,
+  re-measures and withdraws maps), `rollProject.test.mjs` and
+  `projectThumbnails.test.mjs` (saved with the roll and back before the
+  tiles are matched), `twoStageImport.test.mjs` (Apply to selected, Clear),
+  `interpretationRoutes.test.mjs` (a copied look keeps the receiving
+  photo's own field).
+- `scripts/roll-flat-field-smoke.mjs`
+  (`npm run test:smoke -- --roll-flat-field-only`) — eight thin colour
+  frames drawn in the page on a light that falls 53 % to the far corner:
+  the import's roll analysis measures it within 0.4 % (90th percentile) and
+  says so, every frame names the map, and the unexposed film of the
+  converted tiles is even within one level of 255 from the hot spot to the
+  far corner (124 to 143 levels apart once the map is cleared). One photo
+  switches it off and on with undo and redo, and its PNG export follows
+  (1 level with the map, 146 without); the project file brings the map back
+  bit for bit, and with the drawer's switch off nothing is measured.
 - `scripts/camera-smoke.mjs` (`npm run test:smoke -- --camera-only`) —
   flat field from a blank pad frame (corner deviation 0.40 → 0.02), lab
   match against a warmer, cropped, downscaled copy of the preview, average

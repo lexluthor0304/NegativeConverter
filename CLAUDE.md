@@ -204,6 +204,17 @@ app bundle (`npx tauri build --debug --bundles app`, not `tauri dev`), and the
 App Store build needs `com.apple.security.device.usb`. See
 `docs/tethered-capture.md`.
 
+### Roll Flat Field
+A roll analysis also measures the light the roll was scanned on, from the
+frames' own unexposed film (`app/rollFlatField.js`): an underexposed roll and
+frames with deep shadows show it. It becomes one flat-field map per sitting in
+`state.flatFields` (`stats.roll`, applied through the frames' own transfer
+curve, `map.transfer`), named by each frame's `flatFieldId` and saved with the
+project; a roll that shows no unexposed film is left as it is. A photo
+switches it off as `off:<id>`, and a copied look never moves it between
+photos. The blank-frame flat field of the Retouch tab is unchanged. See
+`docs/camera-scanning.md`.
+
 ### Focus Recovery
 A slider on the Retouch tab for photos shot slightly out of focus: a
 deconvolution of the luminance (damped Richardson-Lucy with a Gaussian of the
