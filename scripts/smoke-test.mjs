@@ -26,6 +26,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { runPositiveImportSmoke } from './positive-import-smoke.mjs';
 import { runBwRollImportSmoke } from './bw-roll-import-smoke.mjs';
+import { runRollFlatFieldSmoke } from './roll-flat-field-smoke.mjs';
 import { runStudioSmoke } from './studio-smoke.mjs';
 import { runStudioAutoCropSmoke } from './studio-auto-crop-smoke.mjs';
 import { runStudioColorAnalysisSmoke } from './studio-color-analysis-smoke.mjs';
@@ -718,6 +719,12 @@ if (process.argv.includes('--positive-only')) {
 }
 if (process.argv.includes('--bw-roll-only')) {
   await runBwRollImportSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT });
+  if (pageErrors.filter(e => !/ResizeObserver loop/.test(e)).length) fail(pageErrors.join('\n'));
+  console.log('SMOKE PASS');
+  process.exit(0);
+}
+if (process.argv.includes('--roll-flat-field-only')) {
+  await runRollFlatFieldSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT });
   if (pageErrors.filter(e => !/ResizeObserver loop/.test(e)).length) fail(pageErrors.join('\n'));
   console.log('SMOKE PASS');
   process.exit(0);
@@ -1469,6 +1476,7 @@ if (process.env.AUTOFRAME_RAW_DIR) unit('raw auto frame', 1.0, () => runStudioRa
 
 if (!process.argv.some(arg => arg.endsWith('-only'))) unit('positive import', 0.3, () => runPositiveImportSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT }));
 if (!process.argv.some(arg => arg.endsWith('-only'))) unit('bw roll import', 0.5, () => runBwRollImportSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT }));
+if (!process.argv.some(arg => arg.endsWith('-only'))) unit('roll flat field', 0.6, () => runRollFlatFieldSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT }));
 // The pale-base scenario (a mask-less negative, and Color pressed while its
 // full frame is late) rides with the expired film's unit: the colour
 // correction is what it checks, and the shard plan stays as it was.

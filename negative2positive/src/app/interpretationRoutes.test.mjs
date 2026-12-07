@@ -666,6 +666,21 @@ if (selection === 'all' || selection === 'copy-preservation') {
     assert.equal(recipient.settings.expiredAnalysis, null, 'changed copied measurement input excludes old recipient rescue');
     if (patch.cropRegion || patch.mirrored) assert.equal(recipient.settings.semanticMap, null, 'changed copied geometry excludes old anchors');
   }
+  // A flat field measured from the roll belongs to the frames of its sitting:
+  // a copied look leaves the receiving photo's own in place, in use or
+  // switched off, and with it the measurement taken under it. A blank
+  // frame's map is copied as before.
+  state.flatFields = { blank: { id: 'blank', stats: {} }, a: { id: 'a', stats: { roll: true } }, b: { id: 'b', stats: { roll: true } } };
+  for (const [given, own, kept] of [['a', 'b', 'b'], ['a', 'off:b', 'off:b'], ['off:a', 'b', 'b'], ['a', null, null],
+    ['a', 'blank', 'blank'], [null, 'b', 'b'], [null, 'off:b', 'off:b'], ['blank', 'b', 'blank'], ['blank', 'off:b', 'blank'],
+    ['blank', null, 'blank'], [null, 'blank', null], [null, null, null]]) {
+    recipient.settings = { ...c.cloneSettings(old), flatFieldId: own };
+    c.applySettingsToItems({ ...donor, flatFieldId: given }, [recipient]);
+    assert.equal(recipient.settings.flatFieldId, kept, `flat field ${given} over ${own}`);
+    assert.equal(Boolean(recipient.settings.expiredAnalysis), own === kept,
+      `flat field ${given} over ${own}: the measurement stays with the field it was taken under`);
+  }
+  state.flatFields = {};
   recipient.settings = c.cloneSettings(old);
   recipient.pendingFrameEdit = { baseline: c.cloneSettings(old) };
   recipient.pendingEdits = { filmType: 'positive', positiveMode: 'edit', wbR: .7, expiredContrast: 12 };

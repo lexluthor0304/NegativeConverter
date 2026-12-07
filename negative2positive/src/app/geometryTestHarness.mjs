@@ -7,6 +7,7 @@ import vm from 'node:vm';
 import { DISABLED_GPU_PREVIEW_SCHEDULER } from './gpuPreviewScheduler.js';
 import { step3FrameReference } from './displayCanvas.js';
 import { INERT_FOCUS_STAGE } from './focusStage.js';
+import { declinedFlatFieldId, FLAT_FIELD_DECLINED, packFlatFieldMap, unpackFlatFieldMap } from './flatField.js';
 
 if (!globalThis.ImageData) {
   globalThis.ImageData = class ImageData {
@@ -280,6 +281,8 @@ export function createHarness(base, { historyBudget = 768 * 1024 * 1024, session
     },
     applyLensCorrectionWithSettings: async source => source,
     sampleAnalysisArea: analysisRegion.sampleAnalysisArea,
+    // A recipe's flat field by name: in use, switched off, saved (flatField.js).
+    declinedFlatFieldId, FLAT_FIELD_DECLINED, packFlatFieldMap, unpackFlatFieldMap,
     // #254 follow-up: exact displays and live dodge composites (no stroke here).
     exactFrames: new WeakMap(), exactDisplays: new WeakMap(), liveComposites: new WeakMap(), convertedPixelsRevision: 0,
     displayFilterOf: displayPreviewModule.displayFilterOf, displayResampleMode: displayPreviewModule.displayResampleMode,
