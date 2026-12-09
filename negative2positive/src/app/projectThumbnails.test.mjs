@@ -1,6 +1,7 @@
 // Light-table tiles saved in and restored from roll projects (#247 part 5),
 // through the app's own buildCurrentProject and applyPendingProject.
 // Run with: node negative2positive/src/app/projectThumbnails.test.mjs
+import { rawColourOf, pinRawColour, RAW_COLOUR_CAMERA, RAW_COLOUR_SRGB } from './rawColour.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -33,6 +34,7 @@ function session({ dust = false, automatic = false } = {}) {
   const switched = [];
   const context = vm.createContext({
     state, console, structuredClone,
+    rawColourOf, pinRawColour, RAW_COLOUR_CAMERA, RAW_COLOUR_SRGB,
     projectThumbnailContext, restorableProjectThumbnail, buildRollProject, matchProjectFiles,
     declinedFlatFieldId, packFlatFieldMap, unpackFlatFieldMap, updateFlatFieldUI: noop,
     pendingProject: null,
