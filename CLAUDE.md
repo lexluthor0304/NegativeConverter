@@ -228,6 +228,16 @@ switches it off as `off:<id>`, and a copied look never moves it between
 photos. The blank-frame flat field of the Retouch tab is unchanged. See
 `docs/camera-scanning.md`.
 
+### Several Pictures On One Scan
+"Split selected" in the batch tools cuts the pictures of scans that hold a
+grid of them into photos of their own: the lines are found over the selected
+scans together (`app/scanCells.js`), each picture is cut from the full decode
+with the scan's bare light taken out and queued as a 16-bit PNG
+(`app/scanCellPlanes.js`, `splitSelectedScans`). The queue item's `scanCell`
+gives it the rebate's film base, no frame detection and no roll flat field;
+the project records it and cuts the pictures again from the scans
+(`restoreScanCells`). See `docs/scan-cells.md`.
+
 ### Focus Recovery
 A slider on the Retouch tab for photos shot slightly out of focus: a
 deconvolution of the luminance (damped Richardson-Lucy with a Gaussian of the
