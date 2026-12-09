@@ -232,10 +232,13 @@ photos. The blank-frame flat field of the Retouch tab is unchanged. See
 "Split selected" in the batch tools cuts the pictures of scans that hold a
 grid of them into photos of their own: the lines are found over the selected
 scans together (`app/scanCells.js`), each picture is cut from the full decode
-with the scan's bare light taken out and queued as a 16-bit PNG
-(`app/scanCellPlanes.js`, `splitSelectedScans`). The queue item's `scanCell`
-gives it the rebate's film base, no frame detection and no roll flat field;
-the project records it and cuts the pictures again from the scans
+with the scan's bare light taken out (`app/scanCellPlanes.js`), and a
+negative's pictures are developed there into positives
+(`app/scanCellDevelop.js`: densities over the rebate's base, the roll's
+curves from all its pictures, a tone per picture) and queued as 16-bit PNGs
+in Edit only mode (`splitSelectedScans`). The queue item's `scanCell` keeps
+frame detection and flat fields off it; the project records it, and the
+roll's curves, and cuts the pictures again from the scans
 (`restoreScanCells`). See `docs/scan-cells.md`.
 
 ### Focus Recovery
