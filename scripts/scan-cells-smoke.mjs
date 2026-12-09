@@ -1,9 +1,9 @@
 // Several pictures on one scan in the real app (scanCells.js,
 // docs/scan-cells.md): four scans of a film strip, each holding a 2 x 4 grid
 // of pictures butted together, are imported; "Split selected" cuts the 32
-// pictures into photos of their own, typed and framed without a detection,
-// with the film's base read off the scan's rebate; the scans stay,
-// deselected. The project file records where every picture came from, and
+// pictures and develops each into a positive of its own, from the film's
+// base on the scan's rebate and the roll's curves, framed without a
+// detection; the scans stay, deselected. The project file records where every picture came from, and
 // opening it with the scans alone cuts the same pictures again.
 const COUNT = 4;
 const WIDTH = 1200; const HEIGHT = 800;
@@ -104,13 +104,22 @@ export async function runScanCellsSmoke({ send, evaluate, waitFor, wait, fail, i
         fail(`picture ${cell.name} was cut from the wrong place: ${JSON.stringify(cell.scanCell)}`);
       }
     }
-    const first = cells.find(file => file.name === 'grid-scan-1-1.png').settings;
-    if (first?.autoFrameMeta?.method !== 'scan-cell' || first.cropRegion || first.filmBase?.method !== 'rebate') {
-      fail('a cut picture was framed or based on its own: ' + JSON.stringify({ frame: first?.autoFrameMeta, crop: first?.cropRegion, base: first?.filmBase }));
+    const first = cells.find(file => file.name === 'grid-scan-1-1.png');
+    const settings = first.settings;
+    if (settings?.autoFrameMeta?.method !== 'scan-cell' || settings.cropRegion) {
+      fail('a cut picture was framed on its own: ' + JSON.stringify({ frame: settings?.autoFrameMeta, crop: settings?.cropRegion }));
     }
-    // The base is the rebate's: sRGB 0.30 / 0.15 / 0.06.
-    if (Math.abs(first.filmBase.r - 149) > 6 || Math.abs(first.filmBase.g - 108) > 6 || Math.abs(first.filmBase.b - 70) > 6) fail('the film base is not the rebate\'s: ' + JSON.stringify(first.filmBase));
-    console.log(`ok: ${toast}; each is a photo of its own with the rebate's film base (${first.filmBase.r}, ${first.filmBase.g}, ${first.filmBase.b})`);
+    // Developed: a positive to edit, with the rebate's base (sRGB 0.30 / 0.15 / 0.06) and the roll's curves.
+    if (settings.filmType !== 'positive' || settings.positiveMode !== 'edit' || first.filmTypeOverride?.filmType !== 'positive' || settings.expiredEnabled) {
+      fail('a developed picture is not a positive to edit: ' + JSON.stringify({ type: settings.filmType, mode: settings.positiveMode, override: first.filmTypeOverride }));
+    }
+    const base = first.scanCell.filmBase;
+    if (!base || Math.abs(base.r16 / 257 - 149) > 6 || Math.abs(base.g16 / 257 - 108) > 6 || Math.abs(base.b16 / 257 - 70) > 6) fail('the film base is not the rebate\'s: ' + JSON.stringify(base));
+    const curves = project.roll.cellCurves || [];
+    if (curves.length !== 1 || cells.some(file => file.scanCell.develop?.curves !== curves[0].id)) fail('the pictures do not share the roll\'s curves: ' + JSON.stringify(curves.map(c => c.id)));
+    // The scan is orange and dark; its positive is neither.
+    const shown = await evaluate(`(()=>{const f=window.__ncDynamicRange.frame();return f?{w:f.width,h:f.height}:null})()`);
+    console.log(`ok: ${toast}; each is a developed positive of its own (base ${Math.round(base.r16 / 257)}, ${Math.round(base.g16 / 257)}, ${Math.round(base.b16 / 257)}; curves ${curves[0].id}; frame ${JSON.stringify(shown)})`);
 
     // ---- 2. The project and the scans alone bring the pictures back. ----
     const text = JSON.stringify(project);
