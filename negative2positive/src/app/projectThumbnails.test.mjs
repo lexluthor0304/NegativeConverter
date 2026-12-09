@@ -34,7 +34,7 @@ function session({ dust = false, automatic = false } = {}) {
   const switched = [];
   const context = vm.createContext({
     state, console, structuredClone,
-    rawColourOf, pinRawColour, RAW_COLOUR_CAMERA, RAW_COLOUR_SRGB,
+    rawColourOf, pinRawColour, RAW_COLOUR_CAMERA, RAW_COLOUR_SRGB, restoreScanCells: async () => {},
     projectThumbnailContext, restorableProjectThumbnail, buildRollProject, matchProjectFiles,
     declinedFlatFieldId, packFlatFieldMap, unpackFlatFieldMap, updateFlatFieldUI: noop,
     pendingProject: null,
