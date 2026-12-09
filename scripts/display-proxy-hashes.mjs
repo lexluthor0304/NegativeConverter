@@ -41,7 +41,7 @@ export const DISPLAY_PROXY_CODE_FILES = [
   'app/embeddedPreviewRender.js', 'app/rawEmbeddedPreview.js', 'app/jpegHeader.js', 'app/nefJpegPreview.js',
   'app/crossOriginIsolation.js', 'workers/isolationProbe.js', 'app/imageDimensions.js', 'app/rawDecodeEstimate.js',
   'app/filmStatsCache.js', 'app/filmBaseDetection.js', 'app/filmTypeDetection.js', 'app/orderStatistics.js',
-  'silvercore/util/garbledCheck.js'
+  'silvercore/util/garbledCheck.js', 'app/rawColour.js'
 ];
 
 // The decoder package's files, relative to node_modules/libraw-wasm/dist
