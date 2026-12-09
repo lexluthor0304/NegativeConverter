@@ -92,7 +92,7 @@ export function restorableProjectThumbnail(entry, current) {
  * @param {object[]} [input.flatFields] packFlatFieldMap() of each map a recipe names
  * @param {boolean} [input.colorCorrection] the roll's choice of the automatic colour correction: photos added to it start corrected
  */
-export function buildRollProject({ files = [], flatFields = [], colorCorrection = false, rollMetadata = {}, rollReference = null, rollAnalysis = null, lensCorrection = null, app = 'NeoAnalogLab Negative Converter', appVersion = '' } = {}) {
+export function buildRollProject({ files = [], flatFields = [], colorCorrection = false, cellCurves = [], rollMetadata = {}, rollReference = null, rollAnalysis = null, lensCorrection = null, app = 'NeoAnalogLab Negative Converter', appVersion = '' } = {}) {
   return {
     kind: PROJECT_KIND,
     version: PROJECT_VERSION,
@@ -111,7 +111,10 @@ export function buildRollProject({ files = [], flatFields = [], colorCorrection 
       // Optional, as the maps are: the colour correction switched on for the
       // whole roll. Each file's recipe has its own switch; this is what a
       // photo added to the roll later starts with.
-      ...(colorCorrection === true ? { colorCorrection: true } : {})
+      ...(colorCorrection === true ? { colorCorrection: true } : {}),
+      // Optional: the curves the roll's cut pictures were developed with
+      // (scanCellDevelop.js), named by the files' scanCell records.
+      ...(Array.isArray(cellCurves) && cellCurves.length ? { cellCurves } : {})
     },
     lensCorrection: lensCorrection || null,
     files: files.map((entry, index) => ({

@@ -47,15 +47,18 @@ function gainLattice(field, grid, source, rect) {
  * light's field taken out. `source`: { width, height, data: Uint16Array
  * RGBA }; `rect`: { left, top, width, height } in its pixels; `transfer`:
  * the curve the scan's samples are encoded with; `field`, `grid`: a
- * bareLightField fit and the cell grid it was fitted on, or null.
+ * bareLightField fit and the cell grid it was fitted on, or null; `flare`:
+ * the stray light in linear [r, g, b], or null.
  */
-export function cutScanCell(source, rect, { transfer = 'srgb', field = null, grid = null } = {}) {
+export function cutScanCell(source, rect, { transfer = 'srgb', field = null, grid = null, flare = null } = {}) {
   const left = Math.max(0, Math.round(rect.left)); const top = Math.max(0, Math.round(rect.top));
   const width = Math.min(source.width - left, Math.round(rect.width)); const height = Math.min(source.height - top, Math.round(rect.height));
   if (!(width > 0) || !(height > 0)) return null;
   const linear = linearTable(transfer);
   const { gains, gw } = gainLattice(field && grid ? field : null, grid, source, { left, top, width, height });
   const data = new Uint16Array(width * height * 4);
+  // Stray light the holder shows: taken off before the light's field.
+  const [fr, fg, fb] = flare || [0, 0, 0];
   for (let y = 0; y < height; y++) {
     const gy = y / FIELD_STEP; const j = Math.floor(gy); const ty = gy - j;
     let from = ((top + y) * source.width + left) * 4; let to = y * width * 4;
@@ -63,9 +66,9 @@ export function cutScanCell(source, rect, { transfer = 'srgb', field = null, gri
       const gx = x / FIELD_STEP; const i = Math.floor(gx); const tx = gx - i;
       const c = j * gw + i;
       const gain = (gains[c] * (1 - tx) + gains[c + 1] * tx) * (1 - ty) + (gains[c + gw] * (1 - tx) + gains[c + gw + 1] * tx) * ty;
-      data[to] = encode(linear[source.data[from]] * gain);
-      data[to + 1] = encode(linear[source.data[from + 1]] * gain);
-      data[to + 2] = encode(linear[source.data[from + 2]] * gain);
+      data[to] = encode((linear[source.data[from]] - fr) * gain);
+      data[to + 1] = encode((linear[source.data[from + 1]] - fg) * gain);
+      data[to + 2] = encode((linear[source.data[from + 2]] - fb) * gain);
       data[to + 3] = 65535;
     }
   }
@@ -165,7 +168,9 @@ export function scanCellName(name, index, count) {
  * The record a project keeps of a picture cut from a scan, from which it is
  * cut again when the project is opened: the scan (`parent`), the box on its
  * full decode (`rect`), the light taken out (`field`, `grid`, `transfer`),
- * the film's base, and which picture of how many it is. Null when `value`
+ * the stray light, the film's base, how it was developed (`develop`: the
+ * roll's curves by id, or null for a picture left as the scan has it), and
+ * which picture of how many it is. Null when `value`
  * does not describe one.
  */
 export function scanCellRecord(value) {
@@ -185,7 +190,10 @@ export function scanCellRecord(value) {
     field: fieldOk ? { coefficients: Array.from(field.coefficients), across: field.across } : null,
     grid: fieldOk ? { width: number(grid.width), height: number(grid.height) } : null,
     filmBase: base && [base.r16, base.g16, base.b16].every((v) => number(v) !== null) ? { r16: number(base.r16), g16: number(base.g16), b16: number(base.b16) } : null,
-    filmType: value.filmType === 'color' || value.filmType === 'bw' ? value.filmType : null,
-    cameraColour: value.cameraColour === true
+    flare: Array.isArray(value.flare) && value.flare.length === 3 && value.flare.every(Number.isFinite) ? value.flare.map(Number) : null,
+    develop: value.develop && typeof value.develop === 'object'
+      ? { curves: typeof value.develop.curves === 'string' ? value.develop.curves.slice(0, 40) : null, monochrome: value.develop.monochrome === true,
+        ...(Array.isArray(value.develop.inset) && value.develop.inset.length === 2 && value.develop.inset.every((v) => Number.isInteger(v) && v >= 0)
+          ? { inset: value.develop.inset.slice() } : {}) } : null
   };
 }
