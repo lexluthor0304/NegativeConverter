@@ -1,7 +1,7 @@
 // The pictures on a scan (scanCells.js) and their cut planes
 // (scanCellPlanes.js), on synthetic scans of a film strip under a holder.
 import assert from 'node:assert/strict';
-import { scanPlane, findScanCells } from './scanCells.js';
+import { scanPlane, findScanCells, scanPictureArea } from './scanCells.js';
 import { cutScanCell, cropPlane, insetCell, pictureWithin, cellIsEmpty, rebateBase, scanCellName, scanCellRecord } from './scanCellPlanes.js';
 
 const W = 1200; const H = 800;
@@ -99,5 +99,16 @@ assert.equal(scanCellName('roll.tif', 3, 12), 'roll-03.png');
   assert.deepEqual(record.field, { coefficients: [0, 0, 0, 0, 0, 0], across: 'y' });
   assert.equal(scanCellRecord({ parent: { name: 'a' }, rect: { left: 0, top: 0, width: 0, height: 4 } }), null);
   assert.equal(scanCellRecord(null), null);
+}
+// One scan alone: the exposed area between the rebate strips, the frame of
+// an import (autoFrameAnalyzer.js) when no window and no format fits.
+{
+  const area = scanPictureArea(scan(7));
+  assert.ok(area, 'the exposed area of a single scan is found');
+  assert.ok(Math.abs(area.left - 100) <= 8 && Math.abs(area.top - 190) <= 8 && Math.abs(area.width - 1000) <= 14 && Math.abs(area.height - 420) <= 14, `the area: ${JSON.stringify(area)}`);
+  assert.equal(area.gapless, true, 'pictures that meet have no frame line between them');
+  // No perforations: nothing says this is film in a holder.
+  const plain = { width: 400, height: 300, data: new Uint8ClampedArray(400 * 300 * 4).fill(128) };
+  assert.equal(scanPictureArea(plain), null);
 }
 console.log('scanCells.test.mjs: ok');
