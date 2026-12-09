@@ -153,7 +153,8 @@ src-tauri/                      # Tauri desktop packaging
   libraw-wasm's threaded build on pages with shared memory, `new LibRaw()`) and the RGB16 gates that hold
   them to the same pixels: `docs/raw-decoding.md`. A RAW whose embedded preview shows a film base clipped
   by the camera's matrix (orange without any blue) is decoded in camera colour instead, its whole roll with
-  it (`src/app/rawColour.js`; same doc, "Camera colour"). `libraw-wasm` is pinned exactly; the native gate names
+  it (`src/app/rawColour.js`; same doc, "Camera colour"). Such a decode ends with a chroma pass that makes the
+  starved red and blue follow green (`silvercore/util/starvedChroma.js`). `libraw-wasm` is pinned exactly; the native gate names
   that release
 - **Web Workers** for non-blocking RAW processing and export encoding
 - **UPNG.js** (npm: `upng-js`) for 16-bit PNG support
@@ -220,7 +221,9 @@ frames' own unexposed film (`app/rollFlatField.js`): an underexposed roll and
 frames with deep shadows show it. It becomes one flat-field map per sitting in
 `state.flatFields` (`stats.roll`, applied through the frames' own transfer
 curve, `map.transfer`), named by each frame's `flatFieldId` and saved with the
-project; a roll that shows no unexposed film is left as it is. A photo
+project. A roll that shows too little unexposed film but the bare light
+through its perforations gets its field from that light
+(`app/bareLightField.js`); a roll that shows neither is left as it is. A photo
 switches it off as `off:<id>`, and a copied look never moves it between
 photos. The blank-frame flat field of the Retouch tab is unchanged. See
 `docs/camera-scanning.md`.

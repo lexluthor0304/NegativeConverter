@@ -81,6 +81,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { paperProfiles, paperIdsForFilmKind, normalizePaperId, normalizeToningId } from '../silvercore/engine/PaperProfiles.js';
     import { buildFlatFieldMap, scoreBlankFrame, applyFlatFieldToImage16, packFlatFieldMap, unpackFlatFieldMap, FLAT_FIELD_DECLINED, declinedFlatFieldId } from './flatField.js';
     import { estimateRollFlatFields } from './rollFlatField.js';
+    import { estimateBareLightFields } from './bareLightField.js';
     import { TRANSFER_REC709, TRANSFER_SRGB } from './transferCurves.js';
     import { alignmentSide, sampleAlignmentGray } from './imageAlignment.js';
     import { collectPairs, fitLook, sanitizeLookForSettings } from './labMatch.js';
@@ -33388,12 +33389,15 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const names = new Map(measurements.map((m) => [m.item.id, m.item.file.name]));
       const stamp = `${Date.now().toString(36)}-${Math.floor(Math.random() * 0xffffff).toString(36)}`;
       try {
-        return await estimateRollFlatFields(frames, {
+        const options = {
           // Hidden windows clamp setTimeout to 1 s or more (#241).
           pause: yieldTaskForJob,
           idFor: (index) => `flat-roll-${stamp}-${index}`,
           sourceFor: (ids) => (ids.length > 1 ? `${names.get(ids[0])} – ${names.get(ids[ids.length - 1])}` : names.get(ids[0]) || '')
-        });
+        };
+        // The film first; where it shows too little of itself, the light
+        // seen through the perforations (bareLightField.js).
+        return await estimateRollFlatFields(frames, options) || await estimateBareLightFields(frames, options);
       } catch (error) {
         console.warn('The roll\'s flat field could not be measured:', error);
         return null;
