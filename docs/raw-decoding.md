@@ -87,6 +87,57 @@ What each target runs today (the vendored deterministic build
   vendored build's single-threaded module and its threaded module at 1, 4
   and 8 threads give one RGB16 hash (`be64623a95441caa…`).
 
+## Camera colour
+
+Every RAW is decoded to sRGB through the camera's matrix, with one exception
+(`app/rawColour.js`). A colour negative's orange base under a white light is
+a saturated colour. Where the scan was exposed for the light and not for the
+film (bare light in the frame: perforations, the gap beside a strip), the
+base sits low on the scale and the matrix gives its blue a negative value,
+which the decode clips to zero. On the roll this was found on (33 Leica DNGs
+of Vision3 500T, scanned with their perforations) the film base read
+R 24225, G 11353, B 595 of 65535 and blue had no density at all in the thin
+parts of every frame; nothing after the decode brings that back, and the
+roll's layer curves (`docs/expired-film-rescue.md`) were refused.
+
+Such a file is decoded with `outputColor: 0`: the channels as the sensor
+recorded them, white-balanced as before, without the matrix. The same roll
+then reads B 3775 at the base and its layers are measured. Colours are
+lower in saturation than through the matrix; a negative is inverted channel
+by channel either way.
+
+- **Decided before the decode, from the embedded preview.** The camera's own
+  JPEG shows the same clipping. `probeRawColour` reads the smallest preview
+  through `rawEmbeddedPreview.js` (a few kilobytes of the file) and takes the
+  share of its lit pixels that are orange or red without any blue
+  (`starvedShare`); from 35 % the preview shows a clipped base. On that roll
+  the share is 74 to 91 %.
+- **One roll, one decode.** `settleRawColour` lets the file and up to six
+  photos spread through the queue vote; from 30 % of them (and two photos,
+  where there are two) the whole queue is camera colour, a dense frame
+  included, which shows little of the base. Otherwise the file is sRGB. A
+  file without a usable preview does not vote and is sRGB by itself.
+- **Kept.** The choice is held per file (name and size) for the session and
+  written to the project file (`files[].rawColour: "camera"`). Every photo
+  of a project without the field is pinned to sRGB when the project is
+  opened, so a recipe measured on an sRGB decode keeps that decode; this
+  covers every project saved before camera colour existed.
+- **Where.** `loadRawImageData` / `loadRawImageDataPreview`
+  (`imageFileLoaders.js`), the four call sites' common path, add
+  `cameraColour` to the decode's options; `librawDecodeSettings` turns it
+  into the output colour. The native decoder reproduces the sRGB settings
+  only (`nativeDecodeOptions` returns null for anything else), so
+  camera-colour files decode with libraw-wasm.
+- The store key of the display proxies hashes `rawColour.js`
+  (`scripts/display-proxy-hashes.mjs`).
+
+Limits: a RAW without an embedded JPEG preview is never camera colour; a
+positive whose preview is mostly saturated red would be (35 % of its lit
+area without any blue); there is no switch in the interface yet. TIFF, PNG
+and JPEG scans have no matrix to leave out.
+
+Tests: `rawColour.test.mjs`, `node scripts/smoke-test.mjs --raw-colour-only`.
+
 ## Gates
 
 | gate | what it holds | how to run |
