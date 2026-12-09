@@ -160,6 +160,10 @@ export function detectFilmType(image, { fallback = 'positive', filmEdge = null, 
   // A masked negative need not be orange: under a cool white balance, or with
   // a blue subject, its mask reads red to magenta (blue at or above green).
   if (magentaMask(all)) return { filmType: 'color', confidence: 'medium', reason: 'magentaMask' };
+  // A scan exposed for the bare light it shows (perforations, the gap beside
+  // a strip) leaves the film too dark for the orange tests above, whose
+  // floors are absolute.
+  if (orangeUnderLight(all)) return { filmType: 'color', confidence: 'medium', reason: 'orangeUnderLight' };
   // Camera white balance and the film base can tint a monochrome scan.
   // Require nearly all pixels to follow the same RGB ratios after a bounded
   // gain correction; low saturation alone also describes many colour scenes.
@@ -314,6 +318,43 @@ export const PALE_REBATE = Object.freeze({ spread: .06, sidesDiffer: .04, clippe
 // The twelve frames have 84 to 99 % such pixels, 1.86 to 3.25 in the dark
 // fifth and 1.15 to 1.44 in the bright fifth; of 834 finished photos none
 // meets all four, and the two nearest fail two of them.
+// Orange film beside bare light. The light is the brightest thing in the
+// frame, short of clipping and about neutral (the camera balanced on it);
+// everything else sits far below it, and nearly all of it has a masked
+// negative's ratios (red over green over blue), however dark. A print with
+// a white border has highlights that reach its border, a slide's rebate is
+// not orange, and a B&W negative under a warm light shares the light's tint.
+// On 33 frames of Vision3 500T scanned with their perforations (Leica,
+// 2026-12): light 6 % of the lit samples at 0.71-0.92, the rest below 0.23,
+// 95.6-98.9 % of it orange; the tests above typed 5 of them.
+function orangeUnderLight(pixels) {
+  const n = pixels.length;
+  if (n < 256) return false;
+  const luma = new Float64Array(n);
+  for (let i = 0; i < n; i++) luma[i] = .2126 * pixels.channel('r', i) + .7152 * pixels.channel('g', i) + .0722 * pixels.channel('b', i);
+  const top = Float64Array.from(luma).sort()[Math.floor((n - 1) * .995)];
+  const light = [], film = [];
+  for (let i = 0; i < n; i++) (luma[i] > top * .5 ? light : film).push(i);
+  if (light.length < n * .004 || light.length > n * .6 || film.length < 128) return false;
+  const middle = (indices, value) => {
+    const values = Float64Array.from(indices, value).sort();
+    return values[values.length >> 1];
+  };
+  const lightLuma = middle(light, i => luma[i]);
+  if (lightLuma < .4) return false;
+  const lightRG = middle(light, i => pixels.channel('r', i) / Math.max(pixels.channel('g', i), 1e-6));
+  const lightGB = middle(light, i => pixels.channel('g', i) / Math.max(pixels.channel('b', i), 1e-6));
+  if (lightRG < .75 || lightRG > 1.33 || lightGB < .75 || lightGB > 1.33) return false;
+  const filmLuma = Float64Array.from(film, i => luma[i]).sort();
+  if (filmLuma[Math.floor((filmLuma.length - 1) * .99)] > lightLuma * .45) return false;
+  let orange = 0;
+  for (const i of film) {
+    const r = pixels.channel('r', i), g = pixels.channel('g', i), b = pixels.channel('b', i);
+    if (r > g * 1.18 && g > b * 1.18) orange++;
+  }
+  return orange >= film.length * .9;
+}
+
 function magentaMask(pixels) {
   const count = pixels.length;
   let redLargest = 0, magenta = 0;

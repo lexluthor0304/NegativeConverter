@@ -42,6 +42,7 @@ export const studioText = {
     batch: '批量工具', batchHint: '同步调色只复制色彩。处理设置还包括片基、白平衡校正和镜头等；两者都保留各照片的构图。',
     allSettings: '同步片基与处理设置…', saveSettings: '保存当前照片设置', clearQueue: '清空照片列表…', newSession: '关闭照片，重新开始…',
     mergeHint: '把同一格底片的 2–5 次拍摄合成一个 16 位文件：平均叠加降噪，HDR 合并不同曝光。', mergeAverage: '合成已选：平均叠加', mergeHdr: '合成已选：HDR 包围曝光',
+    splitHint: '一张扫描上有多张照片（例如一格底片上拍了 2×4 张小画面）时，把每张切成独立的照片。', splitScans: '拆分已选：一张扫描多张照片',
     clearConfirm: '清空照片列表后，将无法再切换到这些照片。请先导出需要保留的结果。继续吗？',
     newConfirm: '关闭当前照片和列表？未导出的结果将丢失，原始文件不会被删除。',
     hidePanel: '收起调整', showPanel: '展开调整', hideStrip: '收起照片条', showStrip: '展开照片条', tabs: '照片工具',
@@ -98,6 +99,7 @@ export const studioText = {
     batch: 'Batch tools', batchHint: 'Sync color copies color only. Processing settings also copy film base, WB gains and lens settings. Both preserve each photo\'s geometry.',
     allSettings: 'Sync base & processing settings…', saveSettings: 'Save current photo settings', clearQueue: 'Clear photo list…', newSession: 'Close photos & start again…',
     mergeHint: 'Merge 2–5 shots of the same frame into one 16-bit file: average stacks for less noise, HDR combines exposure brackets.', mergeAverage: 'Merge selected: average', mergeHdr: 'Merge selected: HDR brackets',
+    splitHint: 'When one scan holds several pictures (a camera that exposes a grid of small pictures on each frame), cut every picture into a photo of its own.', splitScans: 'Split selected: several pictures per scan',
     clearConfirm: 'Clear the photo list? Export any results you want to keep first.', newConfirm: 'Close this photo and the list? Unexported results will be lost. Original files will not be deleted.',
     hidePanel: 'Hide controls', showPanel: 'Show controls', hideStrip: 'Hide photos', showStrip: 'Show photos', tabs: 'Photo tools',
     recipe: 'Recipe', recipeHint: 'Share this photo\'s conversion as a short code or QR; paste a friend\'s code or upload their QR image to review and apply it. No crop or file data travels.',
@@ -153,6 +155,7 @@ export const studioText = {
     batch: '一括操作', batchHint: '色同期は色だけをコピーします。処理設定はベース・WB補正・レンズなども同期します。どちらも各写真の構図を保ちます。',
     allSettings: 'ベースと処理設定を同期…', saveSettings: '現在の写真の設定を保存', clearQueue: '写真一覧を空にする…', newSession: '写真を閉じてやり直す…',
     mergeHint: '同じコマの 2〜5 枚の撮影を 1 つの 16 bit ファイルに合成します。平均でノイズを減らし、HDR で露出ブラケットを統合します。', mergeAverage: '選択を合成：平均', mergeHdr: '選択を合成：HDR ブラケット',
+    splitHint: '1 枚のスキャンに複数の写真がある場合（1 コマに小さな写真を格子状に写すカメラなど）、それぞれを独立した写真に切り分けます。', splitScans: '選択を分割：1 スキャンに複数の写真',
     clearConfirm: '写真一覧を空にしますか？必要な結果を先に書き出してください。', newConfirm: '現在の写真と一覧を閉じますか？未保存の結果は失われますが、元ファイルは削除しません。',
     hidePanel: '調整を隠す', showPanel: '調整を表示', hideStrip: '写真一覧を隠す', showStrip: '写真一覧を表示', tabs: '写真ツール',
     recipe: 'レシピ', recipeHint: 'この写真の変換設定を短いコードや QR で共有し、友達のコードを貼り付けるか QR 画像を読み込み、確認して適用できます。切り抜きやファイル情報は含みません。',
@@ -266,7 +269,7 @@ const STUDIO_SYNC_IDS = [
   'studioExport', 'studioStatus', 'studioFilename', 'studioSelection', 'studioSync', 'studioSyncCrop', 'dustQuickBtn', 'exportZipBtn', 'exportSingleBtn',
   'exportAllBtn', 'studioUndo', 'studioRedo', 'undoBtn', 'redoBtn', 'studioRetry', 'studioApplyLens', 'studioResetAll',
   'studioRestart', 'exportSprocketBtn', 'studioExportBorder', 'studioClearQueue', 'studioSaveProject',
-  'studioOpenProject', 'studioRestoreProject', 'studioWelcomeRestore', 'studioWelcomeRestoreBtn', 'studioMergeAverage', 'studioMergeHdr', 'studioNewSession', 'studioAdd',
+  'studioOpenProject', 'studioRestoreProject', 'studioWelcomeRestore', 'studioWelcomeRestoreBtn', 'studioMergeAverage', 'studioMergeHdr', 'studioSplitScans', 'studioNewSession', 'studioAdd',
   'studioLoupe', 'studioScan', 'saveSettingsBtn', 'applyToSelectedBtn', 'exportBtn', 'filmSettingsSection',
   'studioPhotoSwitchFeedback', 'studioPhotoSwitchMessage', 'studioPhotoSwitchHint', 'canvasContainer',
   'previewToolbar', 'canvasTransformWrapper', 'studioBorderPreviewOff', 'sprocketPreviewBtn',
@@ -424,7 +427,7 @@ export function createPhotoSortControl({ select, onSortFiles }) {
   };
 }
 
-export function mountStudioWorkspace({ getState, getLanguage, getText, isExportLocked, isCropAreaDetecting = () => false, onTabSelect = () => {}, onStyle, onReset, onResetAll, onRestart, onNewSession, onSync, onSyncCrop = () => {}, onSortFiles, onRetry, onConfirm, onExportBorder, onAutoCrop, onRestoreFrame, onConfirmAnalysis, onMergeShots, onLoupe, onScan, onSaveProject, onOpenProject, onRestoreProject, onExpiredMode, onColorCorrect = () => {}, onColorCorrectRoll = () => {}, colorCorrectRollDiffers = () => false }) {
+export function mountStudioWorkspace({ getState, getLanguage, getText, isExportLocked, isCropAreaDetecting = () => false, onTabSelect = () => {}, onStyle, onReset, onResetAll, onRestart, onNewSession, onSync, onSyncCrop = () => {}, onSortFiles, onRetry, onConfirm, onExportBorder, onAutoCrop, onRestoreFrame, onConfirmAnalysis, onSplitScans, onMergeShots, onLoupe, onScan, onSaveProject, onOpenProject, onRestoreProject, onExpiredMode, onColorCorrect = () => {}, onColorCorrectRoll = () => {}, colorCorrectRollDiffers = () => false }) {
   const $ = id => document.getElementById(id);
   const t = key => (studioText[getLanguage()] || studioText.en)[key];
   const move = (id, target) => target.append($(id));
@@ -849,7 +852,7 @@ export function mountStudioWorkspace({ getState, getLanguage, getText, isExportL
   const strip = document.createElement('section');
   strip.className = 'studio-filmstrip';
   strip.id = 'studioFilmstrip';
-  strip.innerHTML = `<div class="studio-strip-header"><button id="studioToggleStrip" type="button" aria-controls="fileListSection" aria-expanded="true" data-studio="photos"></button><button id="studioToggleLightTable" type="button" aria-pressed="false" data-studio="lightTable"></button><label class="studio-photo-sort" for="studioPhotoSort"><span data-studio="photoSort"></span><select id="studioPhotoSort"><option value="modified-desc" data-studio="sortModifiedDesc"></option><option value="modified-asc" data-studio="sortModifiedAsc"></option><option value="name-asc" data-studio="sortNameAsc"></option><option value="name-desc" data-studio="sortNameDesc"></option></select></label><button id="studioReviewFilter" type="button" aria-pressed="false" hidden></button><span id="studioSelection"></span><button id="studioSync" type="button" data-studio="sync"></button><button id="studioSyncCrop" type="button" data-studio="syncCrop"></button><details id="studioBatchMenu"><summary data-studio="batch"></summary><div class="studio-batch-content"><p data-studio="batchHint"></p><div id="studioBatchActions"></div><p data-studio="mergeHint"></p><button id="studioMergeAverage" type="button" data-studio="mergeAverage"></button><button id="studioMergeHdr" type="button" data-studio="mergeHdr"></button><p data-studio="projectHint"></p><button id="studioSaveProject" type="button" data-studio="saveProject"></button><button id="studioOpenProject" type="button" data-studio="openProject"></button><button id="studioRestoreProject" type="button" data-studio="restoreProject" hidden></button><button id="studioClearQueue" type="button" data-studio="clearQueue"></button></div></details></div>`;
+  strip.innerHTML = `<div class="studio-strip-header"><button id="studioToggleStrip" type="button" aria-controls="fileListSection" aria-expanded="true" data-studio="photos"></button><button id="studioToggleLightTable" type="button" aria-pressed="false" data-studio="lightTable"></button><label class="studio-photo-sort" for="studioPhotoSort"><span data-studio="photoSort"></span><select id="studioPhotoSort"><option value="modified-desc" data-studio="sortModifiedDesc"></option><option value="modified-asc" data-studio="sortModifiedAsc"></option><option value="name-asc" data-studio="sortNameAsc"></option><option value="name-desc" data-studio="sortNameDesc"></option></select></label><button id="studioReviewFilter" type="button" aria-pressed="false" hidden></button><span id="studioSelection"></span><button id="studioSync" type="button" data-studio="sync"></button><button id="studioSyncCrop" type="button" data-studio="syncCrop"></button><details id="studioBatchMenu"><summary data-studio="batch"></summary><div class="studio-batch-content"><p data-studio="batchHint"></p><div id="studioBatchActions"></div><p data-studio="mergeHint"></p><button id="studioMergeAverage" type="button" data-studio="mergeAverage"></button><button id="studioMergeHdr" type="button" data-studio="mergeHdr"></button><p data-studio="splitHint"></p><button id="studioSplitScans" type="button" data-studio="splitScans"></button><p data-studio="projectHint"></p><button id="studioSaveProject" type="button" data-studio="saveProject"></button><button id="studioOpenProject" type="button" data-studio="openProject"></button><button id="studioRestoreProject" type="button" data-studio="restoreProject" hidden></button><button id="studioClearQueue" type="button" data-studio="clearQueue"></button></div></details></div>`;
   document.querySelector('.app-main').append(strip);
   move('fileListSection', strip);
   const photoSort = createPhotoSortControl({ select: $('studioPhotoSort'), onSortFiles });
@@ -862,6 +865,7 @@ export function mountStudioWorkspace({ getState, getLanguage, getText, isExportL
   $('studioClearQueue').addEventListener('click', async () => {
     if (await onConfirm(t('clearConfirm'))) $('clearFileListBtn').click();
   });
+  $('studioSplitScans').addEventListener('click', () => { $('studioBatchMenu').open = false; onSplitScans?.(); });
   for (const [id, mode] of [['studioMergeAverage', 'average'], ['studioMergeHdr', 'hdr']]) {
     $(id).addEventListener('click', () => { $('studioBatchMenu').open = false; onMergeShots?.(mode); });
   }
@@ -1106,6 +1110,7 @@ export function mountStudioWorkspace({ getState, getLanguage, getText, isExportL
     const mergeable = !locked && count >= 2 && count <= 5;
     set(node.studioMergeAverage, 'disabled', !mergeable);
     set(node.studioMergeHdr, 'disabled', !mergeable);
+    set(node.studioSplitScans, 'disabled', locked || count < 1);
     set(node.studioNewSession, 'disabled', Boolean(locked));
     set(node.studioAdd, 'disabled', Boolean(locked));
     set(node.studioLoupe, 'disabled', Boolean(locked));

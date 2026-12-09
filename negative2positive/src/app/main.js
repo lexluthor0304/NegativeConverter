@@ -82,6 +82,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { buildFlatFieldMap, scoreBlankFrame, applyFlatFieldToImage16, packFlatFieldMap, unpackFlatFieldMap, FLAT_FIELD_DECLINED, declinedFlatFieldId } from './flatField.js';
     import { estimateRollFlatFields } from './rollFlatField.js';
     import { estimateBareLightFields } from './bareLightField.js';
+    import { scanPlane, findScanCells } from './scanCells.js';
+    import { cutScanCell, cellIsEmpty, cropPlane, insetCell, pictureWithin, rebateBase, scanCellName } from './scanCellPlanes.js';
     import { TRANSFER_REC709, TRANSFER_SRGB } from './transferCurves.js';
     import { alignmentSide, sampleAlignmentGray } from './imageAlignment.js';
     import { collectPairs, fitLook, sanitizeLookForSettings } from './labMatch.js';
@@ -22722,6 +22724,24 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       };
     }
 
+    const CAMERA_COLOUR_SATURATION = 140;
+    function startingSaturationOf(item) {
+      return item && (item.scanCell?.cameraColour || item.file && rawColourOf(item.file) === RAW_COLOUR_CAMERA) ? CAMERA_COLOUR_SATURATION : 100;
+    }
+
+    function scanCellDefaults(cell, detected) {
+      return {
+        filmBase: cell.filmBase ? sanitizeFilmBaseForSettings({
+          r: Math.round(cell.filmBase.r16 / 257), g: Math.round(cell.filmBase.g16 / 257), b: Math.round(cell.filmBase.b16 / 257),
+          ...cell.filmBase, method: 'rebate', confidence: 0.92, precision: 16
+        }) : detected,
+        autoFrameMeta: {
+          confidence: 1, confidenceLevel: 'high', detectedFormat: 'unknown', method: 'scan-cell', appliedMode: 'none',
+          rotateOnly: false, frameIncomplete: false, imageArea: null
+        }
+      };
+    }
+
     function createDefaultSettings(imageData, item = null, inputs = defaultSettingsInputs(item)) {
       const trace = createPerfTrace('createDefaultSettings', { pixels: getImageDataPixelCount(imageData) });
       const importSettings = detectedImportSettings(imageData, { automatic: inputs.automatic, filmType: inputs.filmType, positiveMode: inputs.positiveMode, positiveMonochrome: inputs.positiveMonochrome, detect: cachedDetectFilmType });
@@ -22746,6 +22766,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         focusRecovery: 0,
         ...importSettings,
         filmBase: filmBase,
+        // A picture cut from a scan (splitSelectedScans) is the picture and
+        // nothing else: its film base was read off the scan's rebate, and
+        // there is no frame to look for.
+        ...(item?.scanCell ? scanCellDefaults(item.scanCell, filmBase) : {}),
         filmEdge: null,
         rollFrame: null,
         lensCorrection,
@@ -22789,7 +22813,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         drcHintDismissed: false,
         frameMetadata: sanitizeFrameMetadata({}),
         flatFieldId: state.flatFieldId || null,
-        coreSaturation: 100,
+        // A decode in the camera's own colour (rawColour.js) has no matrix
+        // to spread its primaries: its colours start fuller.
+        coreSaturation: startingSaturationOf(item),
         coreGlow: 0,
         coreFade: 0,
         coreCurvePrecision: 'auto',
@@ -27412,7 +27438,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       allowCrop = true, silent = false, analyzeInWorker = analyzeFrameInWorker, detection = undefined,
       autoFrame = state.autoFrame, filmType = state.filmType, signal = null
     } = {}) {
-      if (!autoFrame.enabled || settings.cropRegion) return settings;
+      // A picture cut from a scan is the picture: nothing to look for.
+      if (!autoFrame.enabled || settings.cropRegion || settings.autoFrameMeta?.method === 'scan-cell') return settings;
       detection = await (detection ?? runImportDetections(source, {
         silent, analyzer: analyzeInWorker, autoFrame, filmType, frameFilmType: settings.filmType, signal
       }).then(outcome => outcome.detection));
@@ -31123,6 +31150,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         filmTypeOverride: sanitizeFilmTypeOverride(item.filmTypeOverride),
         // The colour its RAW decode keeps (rawColour.js); absent: sRGB.
         ...(rawColourOf(item.file) === RAW_COLOUR_CAMERA ? { rawColour: RAW_COLOUR_CAMERA } : {}),
+        // A picture cut from a scan (splitSelectedScans): where it came from.
+        ...(item.scanCell ? { scanCell: item.scanCell } : {}),
         selected: item.selected !== false,
         ...savedProjectThumbnail(item, { skip: !persist && item === current })
       }));
@@ -31312,6 +31341,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         if (!map.stats?.roll) state.flatFieldActiveId = map.id;
       }
       const hashes = new Map();
+      await restoreScanCells(project);
       for (const item of state.fileQueue) hashes.set(item.file, await queueItemHash(item));
       // Native recovery already has the exact source/order mapping, including
       // same-name, same-size originals; never rematch those by filename/hash.
@@ -31324,6 +31354,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         const item = byFile.get(file);
         if (!item) continue;
         item.savedSettings = true;
+        if (entry.scanCell) item.scanCell = entry.scanCell;
         item.filmTypeOverride = sanitizeFilmTypeOverride(entry.filmTypeOverride);
         // The decode its recipe was measured on: a project saved before
         // camera colour, or without it, keeps the sRGB decode.
@@ -32000,6 +32031,182 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       document.getElementById('batchProgressFill').style.width = `${Math.round(view.fraction * 100)}%`;
       if (view.key) document.getElementById('batchProgressText').textContent = getInterpolatedText(view.key, view.params, view.fallback);
       document.getElementById('batchProgressCurrent').textContent = Number.isInteger(view.index) ? names[view.index] || '' : '';
+    }
+
+    // One picture of a scan as a 16-bit PNG file: `hint` says where it lies on
+    // the decoded scan and what light to take out (the record a project
+    // keeps of it, from which restoreScanCells cuts it again). Null for a
+    // box with nothing on it, when asked to skip those.
+    async function scanCellFile(source, hint, parentFile, { signal = null, skipEmpty = false } = {}) {
+      const cut = cutScanCell(source, hint.rect, { transfer: hint.transfer, field: hint.field, grid: hint.grid });
+      if (!cut) return null;
+      // Without the rebate a line left at its border, then a little inside.
+      const plane = cropPlane(cut, insetCell(pictureWithin(cut, hint.filmBase)));
+      if (skipEmpty && cellIsEmpty(plane, hint.filmBase)) return null;
+      const frame = { width: plane.width, height: plane.height, data: new Uint8ClampedArray(0), __image16: plane };
+      const blob = await attachMetadataToBlob(await imageDataToBlob(frame, 'png', null, 16, null, null, { signal }), 'png', null);
+      return new File([blob], scanCellName(parentFile.name, hint.index, hint.count), {
+        type: 'image/png', lastModified: (Number(parentFile.lastModified) || 0) + hint.index
+      });
+    }
+
+    function scanSource16(image) {
+      return image.__image16?.data instanceof Uint16Array
+        ? image.__image16
+        : { width: image.width, height: image.height, data: Uint16Array.from(image.data, (value) => value * 257) };
+    }
+
+    // The pictures a project cut from scans that are in the queue again, cut
+    // again from those scans: they were never files on disk.
+    async function restoreScanCells(project) {
+      const queued = new Set(state.fileQueue.map((item) => item.file.name));
+      const wanted = new Map();
+      for (const entry of project.files) {
+        const cell = entry.scanCell;
+        if (!cell || queued.has(entry.name)) continue;
+        const parent = state.fileQueue.find((item) => item.file.name === cell.parent.name && item.file.size === cell.parent.size);
+        if (!parent) continue;
+        if (!wanted.has(parent)) wanted.set(parent, []);
+        wanted.get(parent).push(cell);
+      }
+      if (!wanted.size) return;
+      const files = []; const hints = new Map();
+      for (const [parent, cells] of wanted) {
+        try {
+          const record = project.files.find((entry) => entry.name === parent.file.name && entry.size === parent.file.size);
+          pinRawColour(parent.file, record?.rawColour === RAW_COLOUR_CAMERA ? RAW_COLOUR_CAMERA : RAW_COLOUR_SRGB);
+          const source = scanSource16(await loadFileToImageData(parent.file));
+          for (const cell of cells) {
+            const file = await scanCellFile(source, cell, parent.file);
+            if (file) { files.push(file); hints.set(file, cell); }
+          }
+        } catch (error) {
+          console.warn('The pictures of a scan could not be cut again:', parent.file.name, error);
+        }
+        await yieldTaskForJob();
+      }
+      for (const item of addFilesToQueue(files, { automaticRoll: false })) item.scanCell = hints.get(item.file);
+    }
+
+    // Several pictures on one scan (scanCells.js, docs/scan-cells.md): the
+    // selected scans are searched together for the lines that divide them,
+    // and every picture becomes a photo of its own, a 16-bit PNG cut from
+    // the decoded scan with the scan's light taken out, queued like the
+    // result of a merge. The scans stay in the queue, deselected.
+    async function splitSelectedScans() {
+      if (document.body.dataset.studioBusy || state.cropping || isDesktopBatchExportLocked()) return;
+      const scans = state.fileQueue.filter((item) => item.selected && !item.scanCell);
+      if (!scans.length) return;
+      studioAutoFrameRunning = true;
+      document.body.dataset.studioBusy = 'true';
+      studioWorkspace?.sync();
+      const abort = new AbortController();
+      let uiOpen = true;
+      const closeUi = () => {
+        if (!uiOpen) return;
+        uiOpen = false;
+        abort.abort();
+        setBatchProgressCancel(null);
+        showBatchProgress(false);
+        studioAutoFrameRunning = false;
+        delete document.body.dataset.studioBusy;
+        studioWorkspace?.sync();
+      };
+      setBatchProgressCancel(closeUi);
+      showBatchProgress(true);
+      const progress = (done, name) => {
+        if (!uiOpen) return;
+        document.getElementById('batchProgressFill').style.width = `${Math.round(done * 100)}%`;
+        document.getElementById('batchProgressText').textContent = getLocalizedText('scanCellsProgress', 'Finding the pictures on each scan');
+        document.getElementById('batchProgressCurrent').textContent = name || '';
+      };
+      const files = []; const hints = new Map();
+      let failure = null; let found = null;
+      try {
+        persistCurrentFileSettings({ silent: true, force: true });
+        // The lines are found on small planes of all the scans together:
+        // half-size decodes are enough for them.
+        const planes = [];
+        for (let i = 0; i < scans.length; i++) {
+          progress(0.4 * i / scans.length, scans[i].file.name);
+          try {
+            const image = await loadFileToImageData(scans[i].file, { halfSize: true, signal: abort.signal });
+            planes.push(scanPlane(image, { transfer: fieldTransferOf(scans[i].file) }));
+          } catch (error) {
+            if (error?.name === 'AbortError') throw error;
+            console.warn('A scan could not be read for its pictures:', scans[i].file.name, error);
+            planes.push(null);
+          }
+          abort.signal.throwIfAborted();
+          await yieldTaskForJob();
+        }
+        found = findScanCells(planes);
+        // A scan typed as a positive (a blank frame, the roll's end) takes the
+        // type most of the scans have.
+        const types = scans.map((item) => item.settings?.filmType).filter((type) => type === 'color' || type === 'bw');
+        const rollType = types.length ? (types.filter((type) => type === 'color').length * 2 >= types.length ? 'color' : 'bw') : null;
+        const pictures = found ? found.scans.reduce((sum, scan) => sum + scan.cells.length, 0) : 0;
+        if (found && found.rows * Math.max(...found.columns) > 1 && pictures) {
+          let done = 0;
+          for (let i = 0; i < scans.length; i++) {
+            const layout = found.scans[i];
+            if (!layout.cells.length) continue;
+            const item = scans[i];
+            const image = await loadFileToImageData(item.file, { signal: abort.signal });
+            abort.signal.throwIfAborted();
+            const source = scanSource16(image);
+            // The lines were found on a half-size decode of a RAW file.
+            const scale = source.width / (planes[i].sourceWidth || source.width);
+            const scaled = (rect) => ({ ...rect, left: rect.left * scale, top: rect.top * scale, width: rect.width * scale, height: rect.height * scale });
+            const options = { transfer: fieldTransferOf(item.file), field: layout.field, grid: layout.grid };
+            const base = rebateBase(source, layout.rebates.map(scaled), options);
+            const filmType = ['color', 'bw'].includes(item.settings?.filmType) ? item.settings.filmType : rollType;
+            for (let c = 0; c < layout.cells.length; c++) {
+              progress(0.4 + 0.6 * done++ / pictures, item.file.name);
+              const hint = {
+                filmBase: base, filmType, cameraColour: rawColourOf(item.file) === RAW_COLOUR_CAMERA,
+                parent: { name: item.file.name, size: item.file.size }, index: c + 1, count: layout.cells.length,
+                rect: scaled(layout.cells[c]), ...options
+              };
+              const file = await scanCellFile(source, hint, item.file, { signal: abort.signal, skipEmpty: true });
+              abort.signal.throwIfAborted();
+              if (!file) continue;
+              files.push(file);
+              hints.set(file, hint);
+            }
+            await yieldTaskForJob();
+          }
+        }
+      } catch (error) {
+        failure = error;
+      } finally {
+        closeUi();
+      }
+      if (failure) {
+        if (failure.name === 'AbortError') return;
+        console.error('Splitting the scans failed:', failure);
+        void appAlert(getLocalizedText('scanCellsFailed', 'The scans could not be split into pictures.'));
+        return;
+      }
+      if (!files.length) {
+        void appAlert(getLocalizedText('scanCellsNone', 'No dividing lines were found on the selected scans, so nothing was split.'));
+        return;
+      }
+      for (const item of scans) item.selected = false;
+      // The pictures are typed and their film base set before the roll's
+      // analysis looks at them.
+      const imported = addFilesToQueue(files, { automaticRoll: false });
+      for (const item of imported) {
+        const hint = hints.get(item.file);
+        if (!hint) continue;
+        item.scanCell = hint;
+        if (hint.filmType) item.filmTypeOverride = { filmType: hint.filmType, positiveMode: 'correct' };
+      }
+      if (imported.length >= 3) scheduleAutomaticRollImport(imported);
+      showToast(getInterpolatedText('scanCellsDone', { count: String(imported.length), scans: String(new Set(files.map((file) => hints.get(file).parent.name)).size) },
+        `${imported.length} pictures cut from ${scans.length} scan(s)`), 3600);
+      const index = state.fileQueue.findIndex((item) => item === imported[0]);
+      if (index >= 0) await switchToFile(index);
     }
 
     // Aligns the selected shots to the first one, merges them in linear light
@@ -33383,7 +33590,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     async function measureRollFlatFields(measurements) {
       if (safeStorageGet(AUTO_ROLL_FLAT_KEY) === 'off') return null;
       const frames = measurements
-        .filter((m) => m.fieldCells && rollFlatFieldEligible(m.settings))
+        // A picture cut from a scan had the scan's light taken out when it was cut.
+        .filter((m) => m.fieldCells && !m.item.scanCell && rollFlatFieldEligible(m.settings))
         .map((m) => ({ id: m.item.id, cells: m.fieldCells, time: Number(m.item.file.lastModified) || 0 }));
       if (frames.length < 3) return null;
       const names = new Map(measurements.map((m) => [m.item.id, m.item.file.name]));
@@ -35078,6 +35286,12 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           void processNegative();
         },
         onConfirmAnalysis: () => beginCropMode({ analysisOnly: true }),
+        onSplitScans: () => {
+          splitSelectedScans().catch((error) => {
+            console.error('Splitting the scans failed:', error);
+            void appAlert(getLocalizedText('scanCellsFailed', 'The scans could not be split into pictures.'));
+          });
+        },
         onMergeShots: (mode) => {
           mergeSelectedShots(mode).catch((error) => {
             console.error('Multi-shot merge failed:', error);

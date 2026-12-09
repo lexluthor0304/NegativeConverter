@@ -28,6 +28,7 @@ import { runPositiveImportSmoke } from './positive-import-smoke.mjs';
 import { runBwRollImportSmoke } from './bw-roll-import-smoke.mjs';
 import { runRollFlatFieldSmoke } from './roll-flat-field-smoke.mjs';
 import { runRawColourSmoke } from './raw-colour-smoke.mjs';
+import { runScanCellsSmoke } from './scan-cells-smoke.mjs';
 import { runRollLayerCurvesSmoke } from './roll-layer-curves-smoke.mjs';
 import { runStudioSmoke } from './studio-smoke.mjs';
 import { runStudioAutoCropSmoke } from './studio-auto-crop-smoke.mjs';
@@ -734,6 +735,12 @@ if (process.argv.includes('--roll-flat-field-only')) {
 }
 if (process.argv.includes('--roll-layer-curves-only')) {
   await runRollLayerCurvesSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT });
+  if (pageErrors.filter(e => !/ResizeObserver loop/.test(e)).length) fail(pageErrors.join('\n'));
+  console.log('SMOKE PASS');
+  process.exit(0);
+}
+if (process.argv.includes('--scan-cells-only')) {
+  await runScanCellsSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT });
   if (pageErrors.filter(e => !/ResizeObserver loop/.test(e)).length) fail(pageErrors.join('\n'));
   console.log('SMOKE PASS');
   process.exit(0);

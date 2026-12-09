@@ -106,6 +106,14 @@ and 12 of 14 sampled frames came out `positive`/`noMask`, uninverted. The
 mask is still there, over the whole frame and deeper where the film is
 denser, and `magentaMask` reads it (`color`, medium confidence):
 
+A camera scan with the lamp set for the bare light shows the film dark beside
+it: the orange never reaches the thresholds above. `orangeUnderLight` reads
+it (`color`, medium confidence): the frame shows neutral light (through the
+perforations, around the film), everything else is at most 0.45 of it, and
+nine tenths of that are orange (red over green and green over blue by 1.18).
+A warm print reaches its light, a toned black-and-white film is not orange
+enough, and a slide has neutral and blue areas.
+
 - red is the largest channel of at least 90 % of the samples;
 - at least 75 % have red a tenth over green and blue not under 0.85 of green;
 - in the darkest fifth red is at least 1.7 times green and blue at least 0.8

@@ -293,5 +293,25 @@ assert.notEqual(detectFilmType(fadedSlide).filmType, 'color', 'a slide faded to 
 // A magenta subject on white: no mask in the paper.
 const magentaSubject = fixture((x, y) => (x > 40 && x < 120 && y > 30 && y < 90 ? [200, 60, 150] : [245, 244, 240]));
 assert.notEqual(detectFilmType(magentaSubject).filmType, 'color');
-console.log('filmTypeDetection: red-to-magenta masks and the positives that are not passed');
+// A scan exposed for the bare light in it: a holder (black), two rows of
+// perforations (light), and film far below the light.
+const underLight = (film, light = [222, 220, 216]) => fixture((x, y) => {
+  if (x < 16 || x >= 144 || y < 8 || y >= 112) return [2, 2, 2];
+  if ((y > 12 && y < 24 || y > 96 && y < 108) && x % 16 > 5 && x % 16 < 12) return light;
+  return film(x, y);
+}, true);
+const darkOrange = (x, y) => { const t = (x * 7 + y * 3) % 40; return y > 28 && y < 92 ? [16 + t * .5, 6 + t * .2, 2 + t * .07] : [58, 30, 10]; };
+assert.deepEqual(detectFilmType(underLight(darkOrange)), { filmType: 'color', confidence: 'medium', reason: 'orangeUnderLight' }, 'dark orange film beside bare light');
+// The camera balanced a little off the light: still the light.
+assert.equal(detectFilmType(underLight(darkOrange, [196, 220, 240])).reason, 'orangeUnderLight');
+// A print with a white border: its highlights reach the border.
+const warmPrint = (x, y) => { const t = (x * 7 + y * 3) % 100; return [60 + t * 1.7, 30 + t * 1.3, 12 + t * .9]; };
+assert.notEqual(detectFilmType(underLight(warmPrint)).reason, 'orangeUnderLight', 'a warm picture that reaches its light is not film under it');
+// A B&W negative under a warm light: the light has the film's tint.
+const tinted = (x, y) => { const t = (x * 7 + y * 3) % 40; return [30 + t, 20 + t * .66, 11 + t * .37]; };
+assert.notEqual(detectFilmType(underLight(tinted, [230, 150, 84])).reason, 'orangeUnderLight', 'a light of the film\'s own tint is not bare light over a mask');
+// A slide with its perforations: no mask under the light.
+const slide = (x, y) => (y > 28 && y < 92 ? [(x * 3) % 60, (y * 5) % 70, (x + y) % 80] : [3, 3, 3]);
+assert.notEqual(detectFilmType(underLight(slide)).filmType, 'color', 'a slide beside bare light is not a negative');
+console.log('filmTypeDetection: red-to-magenta masks and the positives that are not passed, orange film under bare light');
 

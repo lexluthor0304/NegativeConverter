@@ -4,6 +4,8 @@
 // order. Reopening matches the originals by hash, then by name, and reports
 // what is missing or changed. A recovery copy lives in IndexedDB.
 
+import { scanCellRecord } from './scanCellPlanes.js';
+
 export const PROJECT_VERSION = 1;
 export const PROJECT_KIND = 'neoanaloglab-roll';
 export const PROJECT_EXTENSION = '.ncroll.json';
@@ -126,6 +128,9 @@ export function buildRollProject({ files = [], flatFields = [], colorCorrection 
       // Optional: the colour the file's RAW decode keeps (rawColour.js). A
       // file without it is decoded to sRGB, as every file was before.
       ...(entry.rawColour === 'camera' ? { rawColour: 'camera' } : {}),
+      // Optional: a picture cut from a scan of the roll (scanCellPlanes.js),
+      // which is cut again from that scan when the project is opened.
+      ...(scanCellRecord(entry.scanCell) ? { scanCell: scanCellRecord(entry.scanCell) } : {}),
       // Optional (#247): older readers ignore both, so the version stays 1.
       ...(isProjectThumbnail(entry.thumbnail) && entry.thumbnailContext
         ? { thumbnail: entry.thumbnail, thumbnailContext: entry.thumbnailContext } : {})
@@ -181,7 +186,7 @@ export function parseRollProject(text) {
   if (!Array.isArray(project.files)) throw new Error('not-a-project');
   project.files = project.files
     .filter((entry) => entry && typeof entry === 'object' && entry.name)
-    .map((entry, index) => ({ ...entry, order: Number.isInteger(entry.order) ? entry.order : index }))
+    .map((entry, index) => ({ ...entry, scanCell: scanCellRecord(entry.scanCell) || undefined, order: Number.isInteger(entry.order) ? entry.order : index }))
     .sort((a, b) => a.order - b.order);
   project.roll = project.roll && typeof project.roll === 'object' ? project.roll : { metadata: {}, reference: null, analysis: null };
   return project;
