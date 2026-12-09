@@ -40,6 +40,12 @@ export const LAYER_MIN_FRAMES = 6;
 // per-channel levels already answer) leaves of a curve; below this the
 // layers of the roll still agree and nothing is corrected.
 export const LAYER_MIN_DEPARTURE = 0.02;
+// A departure no aged film has: what was measured is not the film (a holder,
+// bare light, a frame that is no negative), and there are no curves.
+export const LAYER_MAX_DEPARTURE = 0.3;
+// How far above the film base (in density) a value still is film. Brighter
+// is bare light: a perforation, the gap beside a strip.
+export const LAYER_BASE_MARGIN = 0.05;
 // The ends of a curve continue with the slope of its last nodes, held within
 // these, so a density no frame of the roll showed is not thrown far.
 const SLOPE_MIN = 0.5;
@@ -48,6 +54,8 @@ const SLOPE_MAX = 2;
 const SHIFT_MAX = 0.6;
 
 const PIXEL_MAX_16 = 65535;
+// Below this a value is clipped black and has no density to read.
+const VALUE_FLOOR = Math.ceil(PIXEL_MAX_16 * Math.pow(10, -2.4));
 const BIN_SCALE = LAYER_BINS / LAYER_DENSITY_MAX;
 const GREEN_SCALE = LAYER_GREEN_BINS / LAYER_DENSITY_MAX;
 // The share of the roll a green density needs before its median counts, and
@@ -78,7 +86,11 @@ export function createLayerHistograms() {
  * width, height }) to `histograms`. Transparent pixels (outside a rotated
  * sample) are skipped when `skipTransparent` is set.
  */
-export function accumulateLayerHistograms(image16, bounds, histograms, { skipTransparent = false } = {}) {
+export function accumulateLayerHistograms(image16, bounds, histograms, { skipTransparent = false, ceiling = null } = {}) {
+  // `ceiling`: per channel, the highest value that is still film (the base
+  // and its margin); a pixel above it in any channel is left out, and so is
+  // one without a value in green.
+  const maxR = ceiling ? ceiling[0] : PIXEL_MAX_16; const maxG = ceiling ? ceiling[1] : PIXEL_MAX_16; const maxB = ceiling ? ceiling[2] : PIXEL_MAX_16;
   const { data, width } = image16;
   binTables();
   const bins = binOfValue; const greenBins = greenBinOfValue;
@@ -93,9 +105,11 @@ export function accumulateLayerHistograms(image16, bounds, histograms, { skipTra
     const end = (y * width + right) * 4;
     for (; i < end; i += 4) {
       if (skipTransparent && data[i + 3] === 0) continue;
-      const row = greenBins[data[i + 1]];
-      rg[row + bins[data[i]]]++;
-      bg[row + bins[data[i + 2]]]++;
+      const red = data[i]; const green = data[i + 1]; const blue = data[i + 2];
+      if (red > maxR || green > maxG || blue > maxB || green < VALUE_FLOOR) continue;
+      const row = greenBins[green];
+      rg[row + bins[red]]++;
+      bg[row + bins[blue]]++;
       total++;
     }
   }
@@ -229,14 +243,15 @@ function curveFromTable(table) {
 /**
  * The roll's layer curves from its frames' density tables
  * (accumulateLayerHistograms), or null: too few frames, a channel without
- * range, or layers that still agree up to a straight line. Every frame
+ * range, layers that still agree up to a straight line, or a departure no
+ * film has (LAYER_MAX_DEPARTURE). Every frame
  * weighs the same, whatever its size.
  *
  * Returns { version, id, frames, r: { x0, x1, y[] }, b: {...}, departure:
  * { r, b } }: a curve maps the channel's density x in [x0, x1] to the green
  * density the roll's neutral has there.
  */
-export function buildLayerCurves(frames, { minFrames = LAYER_MIN_FRAMES, minDeparture = LAYER_MIN_DEPARTURE } = {}) {
+export function buildLayerCurves(frames, { minFrames = LAYER_MIN_FRAMES, minDeparture = LAYER_MIN_DEPARTURE, maxDeparture = LAYER_MAX_DEPARTURE } = {}) {
   const usable = (Array.isArray(frames) ? frames : []).filter((f) => f && f.total > 0 && f.rg && f.bg);
   if (usable.length < minFrames) return null;
   const cells = LAYER_GREEN_BINS * LAYER_BINS;
@@ -254,6 +269,7 @@ export function buildLayerCurves(frames, { minFrames = LAYER_MIN_FRAMES, minDepa
   const r = red.curve; const b = blue.curve;
   const departure = { r: red.departure, b: blue.departure };
   if (Math.max(departure.r, departure.b) < minDeparture) return null;
+  if (Math.max(departure.r, departure.b) > maxDeparture) return null;
   return {
     version: LAYER_CURVE_VERSION,
     id: curveId([r.x0, r.x1, ...r.y, b.x0, b.x1, ...b.y]),

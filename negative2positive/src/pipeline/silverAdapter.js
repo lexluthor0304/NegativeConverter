@@ -9,7 +9,7 @@ import {
 } from '../silvercore/util/image16.js';
 import { applyFilmBaseCompensationToBuffer } from './filmBaseCompensation.js';
 import { analyzeImage, analyzeGreyImage, greyChannelLevels, adjustSaturation, analysisBoundsFor } from '../silvercore/engine/ImageProcessor.js';
-import { createLayerHistograms, accumulateLayerHistograms } from './layerCurves.js';
+import { createLayerHistograms, accumulateLayerHistograms, LAYER_BASE_MARGIN } from './layerCurves.js';
 import { normalizePaperId, normalizeToningId } from '../silvercore/engine/PaperProfiles.js';
 import { applyExposureStopsToGrey, applyExposureStopsToGreyRect, applyExposureStopsToImage16Rect, hasExposureStops, exposureStopsCover, exposeRgbaRun, exposeGreyValue } from '../silvercore/util/localExposure.js';
 import {
@@ -25,7 +25,7 @@ import { applyFlatFieldToImage16 } from '../app/flatField.js';
 import { analysisPixelBounds } from '../app/analysisRegion.js';
 import { LARGE_IMAGE_PIXELS } from '../app/imageMemoryBudget.js';
 import { drcEnabled, sampleDrcInput, solveDrcMap, buildDrcStage, exposeDrcReference, drcMapKey, drcMethodParams, drcPrepKey, estimateDrcEffect, drcPictureOf, drcPictureKey } from './dynamicRange.js';
-import { computeFilmBaseGains } from './filmBaseCompensation.js';
+import { computeFilmBaseGains, compensatedFilmBaseLevels } from './filmBaseCompensation.js';
 
 // EnhancedProfiles.js owns the list of shipped 3D-LUT profiles and their .bin URLs;
 // deriving the whitelist from it keeps the two in step. A hand-copied list here is
@@ -1274,17 +1274,22 @@ export async function measureSilverCoreLayers(imageData, settings = {}, mode = '
   if (mode !== 'color' || !settings || !settings.filmBase) return null;
   const params = await buildSilverCoreParams(mode, { ...settings, analysisOverride: null });
   const input = cloneImage16(toImage16(imageData));
+  const options = {
+    method: settings.filmBaseCompensation || settings.filmBaseMethod || 'density',
+    strength: settings.filmBaseStrength ?? 1,
+  };
   _preprocessBuffer(input.data, input.width, input.height, {
     base: settings.filmBase,
-    options: {
-      method: settings.filmBaseCompensation || settings.filmBaseMethod || 'density',
-      strength: settings.filmBaseStrength ?? 1,
-    },
+    options,
     flatField: settings.flatField || null,
     flatFieldGeometry: settings.flatFieldGeometry || null,
   });
+  // Film only: what is brighter than the base is bare light (a perforation,
+  // the gap beside a strip) and says nothing about the layers.
+  const levels = compensatedFilmBaseLevels(settings.filmBase, options);
+  const margin = Math.pow(10, LAYER_BASE_MARGIN);
   const histograms = accumulateLayerHistograms(input, analysisBoundsFor(input.width, input.height, params),
-    createLayerHistograms(), { skipTransparent: Boolean(params.excludeTransparent) });
+    createLayerHistograms(), { skipTransparent: Boolean(params.excludeTransparent), ceiling: levels && levels.map((level) => level * margin) });
   return histograms.total > 0 ? histograms : null;
 }
 

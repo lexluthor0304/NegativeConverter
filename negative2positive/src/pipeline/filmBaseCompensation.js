@@ -70,6 +70,18 @@ export function computeFilmBaseGains(base, options = {}) {
   };
 }
 
+/**
+ * Where the film base sits on the compensated plane, per channel (16-bit):
+ * `[r, g, b]`, or null without a usable base. Nothing on the film is
+ * brighter; what is, is bare light.
+ */
+export function compensatedFilmBaseLevels(base, options = {}) {
+  const safeBase = sanitizeFilmBase(base);
+  const gains = safeBase && computeFilmBaseGains(base, options);
+  if (!gains) return null;
+  return [safeBase.r * gains.r, safeBase.g * gains.g, safeBase.b * gains.b];
+}
+
 // The roll's layer curves (layerCurves.js) follow the gains in the same
 // tables: one set is kept, as for the gains.
 let curveLuts = null;
