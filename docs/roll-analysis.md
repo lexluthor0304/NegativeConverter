@@ -121,6 +121,12 @@ exposure response so the offset is expressed in stops, not slider units.
 **Equalise exposure across frames** (default on) toggles the offsets; the roll
 lock stays. **Clear roll analysis** removes every `rollFrame`.
 
+A colour roll whose dye layers have aged apart also gets `rollFrame.layers`:
+the roll's layer curves and the shared channelData measured under them
+(`layerCurves.js`; `docs/expired-film-rescue.md`, "The layers of a roll").
+They are measured in pass 2 from the same samples and used by a frame only
+while its colour correction is on; a healthy roll's record has no such key.
+
 The record is per file: "Apply to selected" and the roll reference copy the
 look but leave each frame's own `rollFrame` in place.
 
@@ -137,6 +143,9 @@ Unit tests (`npm test`):
   three strips read off their pictures keep the lighter stock an outlier), a
   frame without a rebate in a roll that has them, the exposure mapping round
   trip at seven offsets, and the settings sanitiser.
+- `layerCurves.test.mjs` and `layerCurves.conversion.test.mjs`: the roll's
+  layer curves (an aged roll, a healthy one, the record, the conversion's
+  caches); `scripts/roll-layer-curves-smoke.mjs` in the app.
 - `silverAdapter.test.mjs` and `CurveEngine.test.mjs` still pass with the
   `analysisOverride` parameter added.
 

@@ -6,7 +6,9 @@ import vm from 'node:vm';
 import { runBatchPipeline } from './batchExportScheduler.js';
 import { createHiddenJobGate } from './hiddenJobGate.js';
 import { createJobMarker, readJobMarker, JOB_MARKER_KEYS } from './jobMarker.js';
-import { aggregateRollAnalysis, groupAutomaticRollFrames, sanitizeRollFrameForSettings } from './rollAnalysis.js';
+import { aggregateRollAnalysis, groupAutomaticRollFrames, sanitizeRollFrameForSettings, rollFrameLayers } from './rollAnalysis.js';
+import { buildLayerCurves } from '../pipeline/layerCurves.js';
+import { dropExpiredMeasurement } from './filmTypeOverride.js';
 import { decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget, ROLL_MONOCHROME } from './rollFilmType.js';
 import { applyAutomaticFilmType, applyFilmTypeOverride, sanitizeFilmTypeOverride } from './filmTypeOverride.js';
 import { applyLearnedDefaults, learnedDefaultsKey, withoutLearnedDefaults, snapLearnedDefaults, LEARNED_NUMERIC_KEYS, LEARNED_CATEGORY_KEYS } from './learnedDefaults.js';
@@ -201,6 +203,8 @@ function fixture({ count = 4, prepared = false, realRoll = false, verdicts = nul
     measureNegativeMean: () => 0.4,
     requiresFilmBase: () => true,
     analyzeSilverCoreFrame: async image => { analyzed.push(image.id); return channels; },
+    // No frame of these rolls gives layer tables: the roll has no layer curves.
+    measureSilverCoreLayers: async () => null, buildLayerCurves, rollFrameLayers, dropExpiredMeasurement,
     buildCoreConversionSettings: settings => settings,
     resolveConversionMode: () => 'color', usesSilverCoreConversion: () => true,
     downsampleImageDataForMaxDim: image => image,

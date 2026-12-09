@@ -21,6 +21,7 @@ import { PAPER_IDS, TONING_IDS, paperProfiles } from '../silvercore/engine/Paper
 import { bwMixWeights } from '../silvercore/engine/Presets.js';
 import { filmPresets } from '../silvercore/engine/FilmPresets.js';
 import { sanitizeFlatFieldMap } from '../app/flatField.js';
+import { sanitizeLayerCurves, LAYER_NODES } from './layerCurves.js';
 import { applyAdjustmentsToPixels, computeAdjustmentParams } from '../workers/pixelAdjustments.js';
 import { applyAdjustmentsToPixels16, downconvertPlane16 } from '../workers/pixelAdjustments16.js';
 import { analyzeExpiredFilm, EXPIRED_RESCUE_DEFAULTS, EXPIRED_SPATIAL_VERSION } from './expiredRescue.js';
@@ -139,6 +140,12 @@ const override = [
   { whitePointOrigin: 8000, blackPointOrigin: 41000, meanPoint: 0.45, settingName: 'ToneCurvePV2012Green' },
   { whitePointOrigin: 6000, blackPointOrigin: 30000, meanPoint: 0.5, settingName: 'ToneCurvePV2012Blue' },
 ];
+// A roll's layer curves (layerCurves.js): red with a fogged toe, blue with a shoulder.
+const layerCurves = sanitizeLayerCurves({ version: 1, frames: 8,
+  r: { x0: 0.05, x1: 0.9, y: Array.from({ length: LAYER_NODES }, (_, i) => { const x = 0.05 + 0.85 * i / (LAYER_NODES - 1); return x - 0.12 * Math.exp(-x / 0.2); }) },
+  b: { x0: 0.02, x1: 0.7, y: Array.from({ length: LAYER_NODES }, (_, i) => { const x = 0.02 + 0.68 * i / (LAYER_NODES - 1); return x + 0.5 * x * x; }) },
+  departure: { r: 0.05, b: 0.06 } });
+assert.ok(layerCurves, 'the fixture curves are valid');
 const papers = (kind) => PAPER_IDS.filter((id) => id !== 'none' && paperProfiles[id].kind === kind);
 const recipes = {
   color: [
@@ -148,6 +155,8 @@ const recipes = {
     { filmType: 'color', colorModel: 'standard', filmBase: { r: 210, g: 140, b: 90 }, ...flat, ...strokes },
     { filmType: 'color', analysisRegion: { left: 0.1, top: 0.2, width: 0.5, height: 0.6 }, highlights: -30, shadows: 20 },
     { filmType: 'color', filmBase: { r: 210, g: 140, b: 90 }, analysisOverride: override },
+    { filmType: 'color', filmBase: { r: 210, g: 140, b: 90 }, layerCurves },
+    { filmType: 'color', filmBase: { r: 210, g: 140, b: 90 }, analysisOverride: override, layerCurves, ...flat },
     { filmType: 'color', enhancedProfile: 'frontier', profileStrength: 80, paper: papers('ra4')[0], paperToning: TONING_IDS.at(-1), paperToningStrength: 60 },
     { filmType: 'color', filmPreset: Object.keys(filmPresets).find((id) => filmPresets[id].category === 'color') },
   ],
@@ -156,6 +165,7 @@ const recipes = {
     { filmType: 'bw', bwMix: Object.keys(bwMixWeights).at(-1), preSaturation: 130, ...strokes },
     { filmType: 'bw', ...flat, paper: papers('bw')[0], paperToning: 'sepia', paperToningStrength: 70 },
     { filmType: 'bw', analysisOverride: override, enhancedProfile: 'natural', profileStrength: 120 },
+    { filmType: 'bw', layerCurves },
     { filmType: 'bw', filmPreset: Object.keys(filmPresets).find((id) => filmPresets[id].category === 'bw') },
   ],
   positive: [

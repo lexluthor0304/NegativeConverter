@@ -4,6 +4,7 @@
 // the tiers needs defined. Never imported by the app.
 
 import { displayFilterOf, displayResampleMode } from './displayPreview.js';
+import { rollFrameLayers } from './rollAnalysis.js';
 
 // Helpers every reader of the base, the source or the working planes calls,
 // and those every frame that lands goes through (the live dodge composite and
@@ -36,6 +37,8 @@ export function emptyDisplayProxySpill() {
 export function displaySessionStubs(overrides = {}) {
   return {
     cpuPreviewRenderer: { whenIdle: () => null },
+    // How a frame's source is read includes its roll's layer curves (layerReading).
+    rollFrameLayers,
     displayViewportPending: false, prepareBeforeAfterReference: () => {},
     captureSnapshotWithPendingDisplay: () => null,
     coreReprocessSettledListeners: new Set(),

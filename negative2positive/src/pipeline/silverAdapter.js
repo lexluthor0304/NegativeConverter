@@ -8,7 +8,8 @@ import {
   cloneImage16,
 } from '../silvercore/util/image16.js';
 import { applyFilmBaseCompensationToBuffer } from './filmBaseCompensation.js';
-import { analyzeImage, analyzeGreyImage, greyChannelLevels, adjustSaturation } from '../silvercore/engine/ImageProcessor.js';
+import { analyzeImage, analyzeGreyImage, greyChannelLevels, adjustSaturation, analysisBoundsFor } from '../silvercore/engine/ImageProcessor.js';
+import { createLayerHistograms, accumulateLayerHistograms, LAYER_BASE_MARGIN } from './layerCurves.js';
 import { normalizePaperId, normalizeToningId } from '../silvercore/engine/PaperProfiles.js';
 import { applyExposureStopsToGrey, applyExposureStopsToGreyRect, applyExposureStopsToImage16Rect, hasExposureStops, exposureStopsCover, exposeRgbaRun, exposeGreyValue } from '../silvercore/util/localExposure.js';
 import {
@@ -24,7 +25,7 @@ import { applyFlatFieldToImage16 } from '../app/flatField.js';
 import { analysisPixelBounds } from '../app/analysisRegion.js';
 import { LARGE_IMAGE_PIXELS } from '../app/imageMemoryBudget.js';
 import { drcEnabled, sampleDrcInput, solveDrcMap, buildDrcStage, exposeDrcReference, drcMapKey, drcMethodParams, drcPrepKey, estimateDrcEffect, drcPictureOf, drcPictureKey } from './dynamicRange.js';
-import { computeFilmBaseGains } from './filmBaseCompensation.js';
+import { computeFilmBaseGains, compensatedFilmBaseLevels } from './filmBaseCompensation.js';
 
 // EnhancedProfiles.js owns the list of shipped 3D-LUT profiles and their .bin URLs;
 // deriving the whitelist from it keeps the two in step. A hand-copied list here is
@@ -583,6 +584,7 @@ function filmBaseCompensationEqual(a, b) {
     && aBase.b16 === bBase.b16
     && aOptions.method === bOptions.method
     && aOptions.strength === bOptions.strength
+    && (aOptions.layerCurves?.id || '') === (bOptions.layerCurves?.id || '')
     && (a.flatFieldKey || '') === (b.flatFieldKey || '');
 }
 
@@ -593,6 +595,12 @@ function flatFieldKeyOf(settings) {
   const g = settings.flatFieldGeometry || {};
   const crop = g.cropRegion ? `${g.cropRegion.left ?? g.cropRegion.x}|${g.cropRegion.top ?? g.cropRegion.y}|${g.cropRegion.width}|${g.cropRegion.height}` : '';
   return `${map.id || 'map'}|${g.baseWidth}x${g.baseHeight}|${g.rotationAngle || 0}|${g.mirrored ? 1 : 0}|${crop}`;
+}
+
+// The roll's layer curves a conversion of `settings` in `mode` applies, or null.
+function layerCurvesOf(settings, mode) {
+  const curves = mode === 'color' && settings && settings.filmBase ? settings.layerCurves : null;
+  return curves && curves.id && curves.r && curves.b ? curves : null;
 }
 
 // The film-base / flat-field preprocessing a conversion of `settings` in `mode` bakes
@@ -613,7 +621,10 @@ function filmBaseCompensationFor(settings, mode) {
         base: mode === 'color' && settings && settings.filmBase ? settings.filmBase : null,
         options: {
           method: settings.filmBaseCompensation || settings.filmBaseMethod || 'density',
-          strength: settings.filmBaseStrength ?? 1
+          strength: settings.filmBaseStrength ?? 1,
+          // The roll's layer curves follow the gains (layerCurves.js): colour
+          // negatives with a film base only.
+          layerCurves: layerCurvesOf(settings, mode)
         },
         flatField: flatFieldKey ? settings.flatField : null,
         flatFieldGeometry: flatFieldKey ? settings.flatFieldGeometry : null,
@@ -627,7 +638,7 @@ function filmBaseKeyOf(filmBaseCompensation) {
   const base = filmBaseCompensation ? filmBaseCompensation.base : null;
   const options = filmBaseCompensation ? filmBaseCompensation.options : null;
   return (base
-    ? `${base.r}|${base.g}|${base.b}|${base.r16}|${base.g16}|${base.b16}|${options.method}|${options.strength}`
+    ? `${base.r}|${base.g}|${base.b}|${base.r16}|${base.g16}|${base.b16}|${options.method}|${options.strength}${options.layerCurves ? `|${options.layerCurves.id}` : ''}`
     : '') + (filmBaseCompensation && filmBaseCompensation.flatFieldKey ? `|ff:${filmBaseCompensation.flatFieldKey}` : '');
 }
 
@@ -1245,6 +1256,7 @@ export async function analyzeSilverCoreFrame(imageData, settings = {}, mode = 'c
     options: {
       method: settings.filmBaseCompensation || settings.filmBaseMethod || 'density',
       strength: settings.filmBaseStrength ?? 1,
+      layerCurves: layerCurvesOf(settings, mode),
     },
     flatField: settings.flatField || null,
     flatFieldGeometry: settings.flatFieldGeometry || null,
@@ -1252,6 +1264,33 @@ export async function analyzeSilverCoreFrame(imageData, settings = {}, mode = 'c
   if (monochromeConversion(mode, params)) toGrayscaleInPlace(input, params.bwMix);
   if (params.preSaturation !== 100) adjustSaturation(input, params.preSaturation);
   return analyzeImage(input, params);
+}
+
+// The frame's densities per layer for the roll's layer curves
+// (layerCurves.js): the pixels a conversion analyses (flat field, film-base
+// gains, analysis crop), before any curve. Colour negatives with a film base
+// only; null otherwise.
+export async function measureSilverCoreLayers(imageData, settings = {}, mode = 'color') {
+  if (mode !== 'color' || !settings || !settings.filmBase) return null;
+  const params = await buildSilverCoreParams(mode, { ...settings, analysisOverride: null });
+  const input = cloneImage16(toImage16(imageData));
+  const options = {
+    method: settings.filmBaseCompensation || settings.filmBaseMethod || 'density',
+    strength: settings.filmBaseStrength ?? 1,
+  };
+  _preprocessBuffer(input.data, input.width, input.height, {
+    base: settings.filmBase,
+    options,
+    flatField: settings.flatField || null,
+    flatFieldGeometry: settings.flatFieldGeometry || null,
+  });
+  // Film only: what is brighter than the base is bare light (a perforation,
+  // the gap beside a strip) and says nothing about the layers.
+  const levels = compensatedFilmBaseLevels(settings.filmBase, options);
+  const margin = Math.pow(10, LAYER_BASE_MARGIN);
+  const histograms = accumulateLayerHistograms(input, analysisBoundsFor(input.width, input.height, params),
+    createLayerHistograms(), { skipTransparent: Boolean(params.excludeTransparent), ceiling: levels && levels.map((level) => level * margin) });
+  return histograms.total > 0 ? histograms : null;
 }
 
 /**

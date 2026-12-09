@@ -38,7 +38,7 @@ function run({ filmType = 'color', positiveMode = 'correct', expiredEnabled = fa
     sanitizeSemanticMap: map => map,
     setTimeout: fn => timers.push(fn),
   });
-  vm.runInContext([...DISPLAY_SESSION_HELPERS, 'autoWbSampleFor', 'expiredInterpretation', 'scheduleSemanticColour'].map(functionSource).join('\n'), context);
+  vm.runInContext([...DISPLAY_SESSION_HELPERS, 'autoWbSampleFor', 'expiredInterpretation', 'layerReading', 'scheduleSemanticColour'].map(functionSource).join('\n'), context);
   context.scheduleSemanticColour(item, 1);
   return { item, downsamples, analyses, timers, state };
 }
@@ -150,7 +150,7 @@ for (const [label, options] of [
     await new Promise(resolve => setTimeout(resolve, 5));
     return { seen, state, frame, map };
   };
-  const current = await rescuePass('', [...DISPLAY_SESSION_HELPERS, 'autoWbSampleFor', 'expiredInterpretation', 'scheduleSemanticColour']);
+  const current = await rescuePass('', [...DISPLAY_SESSION_HELPERS, 'autoWbSampleFor', 'expiredInterpretation', 'layerReading', 'scheduleSemanticColour']);
   const at1703835 = await rescuePass(reference, []);
   assert.equal(current.seen.model[0], current.frame, 'the model reads the frame on screen');
   assert.equal(at1703835.seen.model[0], at1703835.frame);

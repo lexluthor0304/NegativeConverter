@@ -192,7 +192,11 @@ by "whole roll" under it (measured once per conversion source; it replaces
 the automatic gray point, which comes back when it is switched off). The tab
 and its controls appear only in the explicit expired-roll session, whose
 photos start corrected. A positive in edit mode keeps it off outside the
-expired-roll session (its export stays the source). See `docs/expired-film-rescue.md`.
+expired-roll session (its export stays the source). While it is on, a locked
+frame of a colour roll whose dye layers aged apart also converts through the
+roll's layer curves (`src/pipeline/layerCurves.js`, measured by the roll
+analysis, applied with the film-base compensation), so the switch converts
+the photo again before the rescue is measured. See `docs/expired-film-rescue.md`.
 
 ### Camera Scan (tethered capture)
 macOS and Windows desktop. The Leica M11 series was measured on the camera, on a Mac; other Leica bodies, Sony
