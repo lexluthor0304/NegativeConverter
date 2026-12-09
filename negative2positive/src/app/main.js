@@ -1,4 +1,4 @@
-import { applyAutomaticFilmType, applyFilmTypeOverride, applyInterpretationPatch, filmEdgeChoice, filmInterpretationChanged, filmTypeChoiceOf, filmTypeFieldsOfChoice, isMonochromeFilm, isMonochromePositive, sanitizeFilmTypeOverride, withoutFilmTypeAnalysis } from './filmTypeOverride.js';
+import { applyAutomaticFilmType, applyFilmTypeOverride, applyInterpretationPatch, filmEdgeChoice, filmInterpretationChanged, filmTypeChoiceOf, filmTypeFieldsOfChoice, isMonochromeFilm, isMonochromePositive, sanitizeFilmTypeOverride, withoutFilmTypeAnalysis, dropExpiredMeasurement } from './filmTypeOverride.js';
 import { decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget, ROLL_MONOCHROME } from './rollFilmType.js';
 import { createPhotoSessionCache, backingBuffers } from './photoSessionCache.js';
 import { displayProxyKey, displayPlaneHash } from './displayProxy.js';
@@ -68,7 +68,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { createOpenCvTaskRunner, cropDetectionMessage, expiredSpatialMessage, alignmentMessage, alignAndWarp } from './openCvAnalysisTasks.js';
     import { readFilmEdge, sanitizeFilmEdgeForSettings, formatFilmEdgeFrames } from './filmEdgeReader.js';
     import { loadDxFilmTable, describeDxFilm, shortFilmName } from './dxFilmDatabase.js';
-    import { groupAutomaticRollFrames, aggregateRollAnalysis, measureNegativeMean, sanitizeRollFrameForSettings, rollFrameExposureUnits } from './rollAnalysis.js';
+    import { groupAutomaticRollFrames, aggregateRollAnalysis, measureNegativeMean, sanitizeRollFrameForSettings, rollFrameExposureUnits, rollFrameLayers } from './rollAnalysis.js';
+    import { buildLayerCurves, describeLayerCurves } from '../pipeline/layerCurves.js';
     import { filtrationFromSliders, slidersFromFiltration, stopsFromExposureUnits, exposureUnitsFromStops, contrastForGradeValue, gradeValueForContrast, gradeLabelForValue, TEST_STRIP_AXES, formatAxisValue, testStripValues } from './enlarger.js';
     import { sanitizeLocalExposureForSettings, sanitizeLocalExposureStrokes, sanitizeStrokePoint, workingPointToBase, basePointToWorking, strokeBrush, MAX_STROKE_POINTS } from './localExposure.js';
     import { createBrushFeedback, BRUSH_FEEDBACK_STYLES, pointerSamples, movedEnough, resampleStrokePoints, createStrokeRecorder, DENSE_STROKE_POINTS } from './brushFeedback.js';
@@ -116,7 +117,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { createPreviewTierController, previewTierMaxPixels, capBackingSize, parsePreviewTierOverride } from './previewTier.js';
     import { describeWebglRenderer, startsReducedReason, formatRenderEnvironmentLine, formatPreviewSessionLine } from './renderEnvironment.js';
     import {
-      invalidateSilverCoreCache, analyzeSilverCoreFrame, trySilverCoreParams, silverCoreAnalysisKey, silverCorePreparedKey, setDrcExposerFactory, drcPrepFor } from '../pipeline/silverAdapter.js';
+      invalidateSilverCoreCache, analyzeSilverCoreFrame, measureSilverCoreLayers, trySilverCoreParams, silverCoreAnalysisKey, silverCorePreparedKey, setDrcExposerFactory, drcPrepFor } from '../pipeline/silverAdapter.js';
     import { Engine } from '../silvercore/engine/Engine.js';
     import { loadProfile } from '../silvercore/engine/EnhancedProfiles.js';
     import { toImageData8 } from '../silvercore/util/image16.js';
@@ -5383,7 +5384,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         borderBuffer: safe.coreBorderBuffer,
         // Roll analysis: shared histogram levels for every locked frame and the
         // per-frame density offset folded into the exposure the engine sees.
-        analysisOverride: safe.rollFrame?.locked ? safe.rollFrame.channelData : null,
+        // With the colour correction on, an aged roll's layer curves and the
+        // levels measured under them (layerCurves.js).
+        analysisOverride: safe.rollFrame?.locked ? (rollFrameLayers(safe.rollFrame, safe.expiredEnabled)?.channelData || safe.rollFrame.channelData) : null,
+        layerCurves: rollFrameLayers(safe.rollFrame, safe.expiredEnabled)?.curves || null,
         brightness: safe.coreBrightness,
         exposure: Math.max(-300, Math.min(300, safe.coreExposure + rollFrameExposureUnits(safe.rollFrame))),
         contrast: safe.coreContrast,
@@ -8838,7 +8842,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // Each frame says how its source was read (film type, positive mode),
       // so a measurement of the rescue never takes a frame of another
       // interpretation for the current one.
-      const interpretation = `${settings.filmType}|${settings.positiveMode}${settings.filmType === 'positive' && settings.positiveMonochrome === true ? '|mono' : ''}`;
+      const interpretation = `${settings.filmType}|${settings.positiveMode}${settings.filmType === 'positive' && settings.positiveMonochrome === true ? '|mono' : ''}${layerReading(settings)}`;
       const tagged = (frame) => { if (frame && typeof frame === 'object') frame.__interpretation = interpretation; return frame; };
       if (preview || interactive) {
         try {
@@ -28723,7 +28727,57 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // How the source is read (film type, positive mode): a measurement of one
     // interpretation does not describe another.
     function expiredInterpretation() {
-      return `${state.filmType}|${state.positiveMode}${isMonochromePositive(state) ? '|mono' : ''}`;
+      return `${state.filmType}|${state.positiveMode}${isMonochromePositive(state) ? '|mono' : ''}${layerReading(state)}`;
+    }
+
+    // The roll's layer curves a frame of `settings` converts with, as part of
+    // how its source is read (layerCurves.js): with the colour correction on,
+    // a locked frame of an aged colour roll converts through them, so its
+    // positive is another one than without.
+    function layerReading(settings) {
+      const layers = rollFrameLayers(settings.rollFrame, settings.expiredEnabled);
+      return layers ? `|${layers.curves.id}` : '';
+    }
+
+    // The colour correction's switch changed the conversion of the open
+    // photo (its roll has layer curves): the frame converts again, and the
+    // automatic gray point of a photo without the correction is estimated on
+    // that frame, as remeasureExpiredAfterRetype measures the rescue on it.
+    function estimateGrayPointAfterLayerSwitch() {
+      const generation = loadGeneration;
+      const token = coreReprocessToken;
+      const owed = () => isCurrentLoad(generation) && !processNegativeInFlight && !state.expiredEnabled;
+      const reading = () => `${state.filmType}|${state.positiveMode}${state.filmType === 'positive' && state.positiveMonochrome === true ? '|mono' : ''}${layerReading(state)}`;
+      const settled = () => displayedFrameToken > token && Boolean(state.processedImageData)
+        && (state.processedImageData.__interpretation === undefined || state.processedImageData.__interpretation === reading());
+      setTimeout(async () => {
+        if (!owed()) return;
+        const owned = !document.body.dataset.studioBusy;
+        if (owned) {
+          document.body.dataset.studioBusy = 'true';
+          studioWorkspace?.sync();
+        }
+        try {
+          await flushScheduledCoreReprocess();
+          const deadline = Date.now() + 30000;
+          while (owed() && !settled() && Date.now() < deadline) {
+            await new Promise(resolve => setTimeout(resolve, 100));
+            await flushScheduledCoreReprocess();
+          }
+        } catch (error) {
+          console.warn('Colour correction: the frame without the layer curves did not settle', error);
+        } finally {
+          if (owned && isCurrentLoad(generation) && !geometryBusyOwner) {
+            delete document.body.dataset.studioBusy;
+            studioWorkspace?.sync();
+          }
+        }
+        if (!owed() || !settled()) return;
+        estimateGrayPointWithoutCorrection();
+        markCurrentFileDirty();
+        schedulePreviewUpdate();
+        scheduleFullUpdate();
+      }, 0);
     }
 
     // A retype of the converted photo through its settings (an automatic
@@ -28741,7 +28795,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // (convertFromCurrentSource tags each frame; an untagged one, restored
       // from a session, counts as current).
       const ofThisReading = (frame) => Boolean(frame) && (frame.__interpretation === undefined
-        || frame.__interpretation === `${state.filmType}|${state.positiveMode}${state.filmType === 'positive' && state.positiveMonochrome === true ? '|mono' : ''}`);
+        || frame.__interpretation === `${state.filmType}|${state.positiveMode}${state.filmType === 'positive' && state.positiveMonochrome === true ? '|mono' : ''}${layerReading(state)}`);
       setTimeout(async () => {
         if (!owed()) return;
         const owned = !document.body.dataset.studioBusy;
@@ -28999,7 +29053,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // A frame of another reading than the photo's (a retype that has not
       // reached the full-resolution frame yet) would be measured as this one.
       if (processed.__interpretation !== undefined
-        && processed.__interpretation !== `${state.filmType}|${state.positiveMode}${state.filmType === 'positive' && state.positiveMonochrome === true ? '|mono' : ''}`) return false;
+        && processed.__interpretation !== `${state.filmType}|${state.positiveMode}${state.filmType === 'positive' && state.positiveMonochrome === true ? '|mono' : ''}${layerReading(state)}`) return false;
       const sample = expiredAnalysisSample(
         processed,
         { ...state, autoFrameMeta: state.autoFrame.lastDiagnostics },
@@ -29075,6 +29129,15 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         lines.push(type === 'positive'
           ? getLocalizedText('expiredDiagSourcePositive', 'Source: positive scan, rescued directly')
           : getInterpolatedText('expiredDiagSourceNegative', { type: getLocalizedText(type === 'bw' ? 'bwFilm' : 'colorFilm', type) }, 'Source: negative, converted first'));
+        // A colour negative: what the roll's layer curves did before the
+        // conversion (layerCurves.js), or why there are none.
+        if (type === 'color') {
+          const layers = describeLayerCurves(rollFrameLayers(state.rollFrame, true)?.curves);
+          lines.push(layers
+            ? getInterpolatedText('expiredDiagLayers', { count: String(layers.frames) }, `Film layers: balanced on the negative, measured on ${layers.frames} photos of the roll`)
+            : getLocalizedText(state.rollFrame?.locked ? 'expiredDiagLayersAgree' : 'expiredDiagLayersNone',
+              state.rollFrame?.locked ? 'Film layers: the roll\'s layers still agree, nothing to balance' : 'Film layers: not measured. Analyse a roll of 6 photos or more to balance them'));
+        }
         lines.push(getInterpolatedText('expiredDiagFog', { fog: String(info.fogPercent), range: String(info.rangePercent) }, `Fog: black point raised ${info.fogPercent}%`));
         lines.push(info.cast
           ? getInterpolatedText('expiredDiagCast', { hue: expiredHueName(info.cast), strength: String(info.castPercent) }, `Overall cast: ${info.cast}`)
@@ -29135,7 +29198,32 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         return;
       }
       pushUndo(undoLabel);
+      // A locked frame of an aged colour roll converts through the roll's
+      // layer curves while the correction is on (layerCurves.js): the switch
+      // then changes the conversion, and what it measures is the frame
+      // converted after it.
+      const relayered = Boolean(state.expiredEnabled) !== next && Boolean(rollFrameLayers(state.rollFrame, true)) && usesSilverCoreConversion(state);
       state.expiredEnabled = next;
+      if (relayered) {
+        // The first conversion's sample was converted the other way.
+        state.autoWbSample = null;
+        if (next) {
+          dropAutomaticGrayPoint();
+          if (reanalyze) resetExpiredStrengthsInState({ force: true });
+          if (reanalyze || !hasCurrentExpiredAnalysis()) {
+            dropExpiredMeasurement(state);
+            expiredAnalysisKey = null;
+          }
+          remeasureExpiredAfterRetype();
+        } else {
+          estimateGrayPointAfterLayerSwitch();
+        }
+        markCurrentFileDirty();
+        updateExpiredRescueUI();
+        studioWorkspace?.sync();
+        scheduleSilverSourceRefresh({ commit: true });
+        return;
+      }
       if (next) {
         dropAutomaticGrayPoint();
         if (reanalyze) resetExpiredStrengthsInState({ force: true });
@@ -34675,7 +34763,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           try {
             const sample = await sampleForMeasurement(m);
             if (!isValid()) return { status: 'stale' };
-            m.channelData = await analyzeSilverCoreFrame(sample, { ...buildCoreConversionSettings(settings), ...sampleFlatField(settings, sample) }, resolveConversionMode(settings));
+            const conversion = { ...buildCoreConversionSettings(settings), ...sampleFlatField(settings, sample), layerCurves: null };
+            m.channelData = await analyzeSilverCoreFrame(sample, conversion, resolveConversionMode(settings));
+            // What the roll's layer curves are measured from (layerCurves.js).
+            m.layers = colorRoll ? await measureSilverCoreLayers(sample, conversion, resolveConversionMode(settings)) : null;
+            m.analysed = conversion;
           } catch (error) {
             console.error('Roll analysis could not analyse', m.item.file.name, error);
           }
@@ -34687,12 +34779,38 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           negativeMean: m.negativeMean
         })));
         if (!isValid()) return { status: 'stale' };
+        // The roll's layer curves: what its dye layers no longer agree on,
+        // from the inliers' densities, and the roll's levels under them. A
+        // frame converts with them while its colour correction is on.
+        let rollLayers = null;
+        const layerCurves = colorRoll ? buildLayerCurves(measurements.filter((m) => m.layers && !roll.frames.find((f) => f.id === m.item.id)?.outlier).map((m) => m.layers)) : null;
+        for (const m of measurements) m.layers = null;
+        if (layerCurves) {
+          for (const m of measurements) {
+            if (!isValid()) return { status: 'stale' };
+            if (!m.analysed || !m.channelData) continue;
+            try {
+              const sample = await sampleForMeasurement(m);
+              if (!isValid()) return { status: 'stale' };
+              m.layerChannelData = await analyzeSilverCoreFrame(sample, { ...m.analysed, layerCurves }, resolveConversionMode(m.settings));
+            } catch (error) {
+              console.error('Roll analysis could not analyse the layers of', m.item.file.name, error);
+            }
+          }
+          const under = aggregateRollAnalysis(measurements.map((m) => ({
+            id: m.item.id, filmBase: m.filmBase, channelData: m.layerChannelData, negativeMean: m.negativeMean
+          })));
+          if (under.channelData) rollLayers = { curves: layerCurves, channelData: under.channelData };
+        }
+        for (const m of measurements) m.analysed = null;
+        if (!isValid()) return { status: 'stale' };
         const rollId = `roll-${Date.now().toString(36)}`;
         const equalize = Boolean(state.rollAnalysis.equalize);
         for (const m of measurements) {
           const frame = roll.frames.find((f) => f.id === m.item.id);
           if (!frame) continue;
           const next = m.settings;
+          const layersBefore = next.rollFrame?.layers?.curves?.id || null;
           next.rollFrame = sanitizeRollFrameForSettings({
             rollId,
             locked: !frame.outlier && Boolean(roll.channelData),
@@ -34700,8 +34818,12 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
             offsetStops: frame.offsetStops,
             equalize,
             outlier: frame.outlier,
-            reasons: frame.reasons
+            reasons: frame.reasons,
+            layers: frame.outlier || !requiresFilmBase(next) ? null : rollLayers
           });
+          // A rescue measured on a positive of other layer curves (or of
+          // none) is not this frame's any more: it is measured again.
+          if ((next.rollFrame?.layers?.curves?.id || null) !== layersBefore) dropExpiredMeasurement(next);
           if (!frame.outlier && colorRoll && roll.filmBase && requiresFilmBase(next) && next.filmBase?.method !== 'manual') {
             next.filmBase = { ...roll.filmBase };
           }
@@ -34807,14 +34929,19 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       pushUndo('rollAnalysis');
       for (const item of state.fileQueue) {
         if (item.settings?.rollFrame) {
-          item.settings = { ...item.settings, rollFrame: null };
+          // Without the roll's layer curves the positive is another one.
+          item.settings = item.settings.rollFrame.layers
+            ? dropExpiredMeasurement({ ...item.settings, rollFrame: null }) : { ...item.settings, rollFrame: null };
           item.status = 'pending';
         }
       }
+      const relayered = Boolean(rollFrameLayers(state.rollFrame, state.expiredEnabled));
+      if (relayered) { dropExpiredMeasurement(state); expiredAnalysisKey = null; }
       state.rollFrame = null;
       resetRollAnalysisState();
       markCurrentFileDirty();
       updateFileListUI();
+      if (relayered) remeasureExpiredAfterRetype();
       if (usesSilverCoreConversion(state)) scheduleSilverSourceRefresh({ immediate: true });
       else schedulePreviewUpdate();
     }

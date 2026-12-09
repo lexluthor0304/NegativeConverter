@@ -1,3 +1,5 @@
+import { layerCurveLut } from './layerCurves.js';
+
 const PIXEL_MAX_16 = 65535;
 // 一組だけ保持し、写真枚数に比例したメモリー増加を防ぐ（384 KiB）。
 let gainLuts = null;
@@ -68,9 +70,43 @@ export function computeFilmBaseGains(base, options = {}) {
   };
 }
 
+// The roll's layer curves (layerCurves.js) follow the gains in the same
+// tables: one set is kept, as for the gains.
+let curveLuts = null;
+
+function layerCurveLutsFor(gains, curves) {
+  if (!curveLuts || curveLuts.id !== curves.id || curveLuts.rGain !== gains.r || curveLuts.gGain !== gains.g || curveLuts.bGain !== gains.b) {
+    curveLuts = {
+      r: layerCurveLut(gains.r, curves.r), g: layerCurveLut(gains.g, null), b: layerCurveLut(gains.b, curves.b),
+      id: curves.id, rGain: gains.r, gGain: gains.g, bGain: gains.b
+    };
+  }
+  return curveLuts;
+}
+
 export function applyFilmBaseCompensationToBuffer(data, base, options = {}) {
   const gains = computeFilmBaseGains(base, options);
   if (!gains) return null;
+
+  // The layer curves are tables whatever the size: every value of a plane
+  // goes through its channel's table (gain, then curve).
+  if (options.layerCurves) {
+    const { r, g, b } = layerCurveLutsFor(gains, options.layerCurves);
+    if (data instanceof Uint16Array) {
+      for (let i = 0; i < data.length; i += 4) {
+        data[i] = r[data[i]];
+        data[i + 1] = g[data[i + 1]];
+        data[i + 2] = b[data[i + 2]];
+      }
+    } else {
+      for (let i = 0; i < data.length; i += 4) {
+        data[i] = r[clamp(Math.round(data[i]), 0, PIXEL_MAX_16)];
+        data[i + 1] = g[clamp(Math.round(data[i + 1]), 0, PIXEL_MAX_16)];
+        data[i + 2] = b[clamp(Math.round(data[i + 2]), 0, PIXEL_MAX_16)];
+      }
+    }
+    return gains;
+  }
 
   // 大きな 16-bit 画像は同じ整数値の丸め・乗算を繰り返さず、完全一致の表を参照する。
   // 小さな標本と他の配列型は従来経路のままにして、表の構築コストを避ける。

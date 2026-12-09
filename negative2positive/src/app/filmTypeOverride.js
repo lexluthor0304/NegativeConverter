@@ -99,12 +99,20 @@ export function withoutFilmTypeAnalysis(previous, next) {
   // Brightness and contrast still holding the values that measurement set go
   // back to the defaults for the new one to fill; values the user moved stay
   // (#229 review R1-017).
-  if (next.expiredAnalysis) {
-    const measured = defaultExpiredRescueParams(next.expiredAnalysis);
-    for (const key of ['expiredBrightness', 'expiredContrast']) {
-      if (!next[`${key}UserOverride`] && next[key] === measured[key]) next[key] = EXPIRED_RESCUE_DEFAULTS[key];
-    }
-    next.expiredAnalysis = null;
-  }
+  dropExpiredMeasurement(next);
   return next;
+}
+
+// Drops the rescue's measurement of `settings` (in place) with the
+// brightness and contrast it set; values the user moved stay. Also for a
+// frame whose roll layer curves changed (layerCurves.js): the positive it
+// was measured on is no longer the frame's.
+export function dropExpiredMeasurement(settings) {
+  if (!settings.expiredAnalysis) return settings;
+  const measured = defaultExpiredRescueParams(settings.expiredAnalysis);
+  for (const key of ['expiredBrightness', 'expiredContrast']) {
+    if (!settings[`${key}UserOverride`] && settings[key] === measured[key]) settings[key] = EXPIRED_RESCUE_DEFAULTS[key];
+  }
+  settings.expiredAnalysis = null;
+  return settings;
 }

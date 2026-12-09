@@ -4,6 +4,7 @@
 // film base and one shared channelData, flag frames that do not belong to the
 // roll, and turn per-frame density differences into exposure offsets.
 // Pure functions; no DOM, no engine imports.
+import { sanitizeLayerCurves } from '../pipeline/layerCurves.js';
 
 const ROLL_REASONS = Object.freeze(['base-colour', 'base-density', 'no-base']);
 
@@ -322,7 +323,7 @@ export function sanitizeRollFrameForSettings(input) {
   const channelData = sanitizeChannelData(input.channelData);
   const offset = Number(input.offsetStops);
   const reasons = Array.isArray(input.reasons) ? input.reasons.filter((r) => ROLL_REASONS.includes(r)).slice(0, 4) : [];
-  return {
+  const record = {
     rollId: typeof input.rollId === 'string' ? input.rollId.slice(0, 40) : null,
     locked: Boolean(input.locked) && channelData !== null,
     channelData,
@@ -331,6 +332,25 @@ export function sanitizeRollFrameForSettings(input) {
     outlier: Boolean(input.outlier),
     reasons
   };
+  // The roll's layer curves and the roll's levels measured under them
+  // (layerCurves.js): a locked frame of an aged colour roll only, so every
+  // other record is what it was.
+  const layers = record.locked ? sanitizeRollLayers(input.layers) : null;
+  if (layers) record.layers = layers;
+  return record;
+}
+
+function sanitizeRollLayers(input) {
+  if (!input || typeof input !== 'object') return null;
+  const curves = sanitizeLayerCurves(input.curves);
+  const channelData = sanitizeChannelData(input.channelData);
+  return curves && channelData ? { curves, channelData } : null;
+}
+
+// The layer curves a frame converts with: the roll's, while the frame is
+// locked to the roll and its colour correction is on. Null otherwise.
+export function rollFrameLayers(rollFrame, colorCorrected) {
+  return colorCorrected && rollFrame && rollFrame.locked && !rollFrame.outlier && rollFrame.layers ? rollFrame.layers : null;
 }
 
 // A thin (bright) negative inverts to a dark positive, so a positive offset
