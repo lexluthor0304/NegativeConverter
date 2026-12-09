@@ -1,4 +1,5 @@
 import { allocPlane16, sharedPlanesAvailable, markDerivedEightBit } from './crossOriginIsolation.js';
+import { settleRawColour, noteRawDecode, RAW_COLOUR_CAMERA } from './rawColour.js';
 
 // The lists live in importFormats.js (#268, #321); kept here for importers.
 export { RAW_LIKE_EXTENSIONS, isRawLikeFileName } from './importFormats.js';
@@ -116,14 +117,24 @@ export function isPngFile(file) {
     || /\.png$/i.test(String(file?.name || ''));
 }
 
+// The colour the file is decoded into (rawColour.js), decided from its
+// embedded preview before its first decode and the same for every later one.
+async function withRawColour(options) {
+  const file = options?.sourceBlob;
+  const decided = !file || typeof file.name !== 'string' || options.cameraColour !== undefined;
+  const camera = decided ? options?.cameraColour === true : await settleRawColour(file) === RAW_COLOUR_CAMERA;
+  noteRawDecode(camera);
+  return camera && !decided ? { ...options, cameraColour: true } : options;
+}
+
 export async function loadRawImageData(buffer, fileName, options) {
   const { loadRawFile } = await import('./rawFileLoader.js');
-  return loadRawFile(buffer, fileName, options);
+  return loadRawFile(buffer, fileName, await withRawColour(options));
 }
 
 export async function loadRawImageDataPreview(buffer, fileName, options) {
   const { loadRawFile } = await import('./rawFileLoader.js');
-  return loadRawFile(buffer, fileName, { ...options, preview: true });
+  return loadRawFile(buffer, fileName, { ...(await withRawColour(options)), preview: true });
 }
 
 function throwIfAborted(signal) {

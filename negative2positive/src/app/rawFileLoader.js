@@ -18,17 +18,22 @@ export { rawResultToRgb16 } from './rawResultToRgb16.js';
 /**
  * LibRaw's settings for every decode: the camera's white balance (automatic
  * where the file has none) and colour matrix, AHD, sRGB output, `outputBps`
- * 16 or 8, optionally half size. The native desktop decoder reproduces exactly
+ * 16 or 8, optionally half size; `cameraColour` leaves the matrix out
+ * (rawColour.js). The native desktop decoder reproduces exactly
  * these (nativeRawDecoder.js) and the RGB16 gate decodes with them (#264,
  * scripts/raw-decode-gate-smoke.mjs).
  */
-export function librawDecodeSettings({ outputBps = 16, halfSize = false } = {}) {
+export function librawDecodeSettings({ outputBps = 16, halfSize = false, cameraColour = false } = {}) {
   return {
     noInterpolation: false,
     useAutoWb: true,
     useCameraWb: true,
     useCameraMatrix: 3,
-    outputColor: 1,
+    // Camera colour (rawColour.js): the channels as the sensor recorded them,
+    // white-balanced, without the matrix that clips a film base outside sRGB.
+    // The native decoder reproduces the sRGB settings only, so these decode
+    // with libraw-wasm (nativeDecodeOptions).
+    outputColor: cameraColour ? 0 : 1,
     outputBps,
     halfSize
   };
@@ -461,7 +466,7 @@ export async function loadRawFile(buffer, fileName, options = {}) {
     try {
       const libRawInput = new Uint8Array(buffer);
       await withTimeout(
-        raw.open(libRawInput, librawDecodeSettings({ outputBps: use8Bit ? 8 : 16, halfSize: useHalfSize })),
+        raw.open(libRawInput, librawDecodeSettings({ outputBps: use8Bit ? 8 : 16, halfSize: useHalfSize, cameraColour: options.cameraColour === true })),
         openTimeoutMs,
         killWorker,
       );

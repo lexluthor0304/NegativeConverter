@@ -123,6 +123,9 @@ export function buildRollProject({ files = [], flatFields = [], colorCorrection 
       settings: entry.settings || null,
       studioColors: entry.studioColors || null,
       filmTypeOverride: entry.filmTypeOverride || null,
+      // Optional: the colour the file's RAW decode keeps (rawColour.js). A
+      // file without it is decoded to sRGB, as every file was before.
+      ...(entry.rawColour === 'camera' ? { rawColour: 'camera' } : {}),
       // Optional (#247): older readers ignore both, so the version stays 1.
       ...(isProjectThumbnail(entry.thumbnail) && entry.thumbnailContext
         ? { thumbnail: entry.thumbnail, thumbnailContext: entry.thumbnailContext } : {})

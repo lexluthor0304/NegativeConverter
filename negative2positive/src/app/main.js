@@ -68,6 +68,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { createOpenCvTaskRunner, cropDetectionMessage, expiredSpatialMessage, alignmentMessage, alignAndWarp } from './openCvAnalysisTasks.js';
     import { readFilmEdge, sanitizeFilmEdgeForSettings, formatFilmEdgeFrames } from './filmEdgeReader.js';
     import { loadDxFilmTable, describeDxFilm, shortFilmName } from './dxFilmDatabase.js';
+    import { rawColourOf, pinRawColour, setRawColourPeers, rawColourDecodes, RAW_COLOUR_CAMERA, RAW_COLOUR_SRGB } from './rawColour.js';
     import { groupAutomaticRollFrames, aggregateRollAnalysis, measureNegativeMean, sanitizeRollFrameForSettings, rollFrameExposureUnits, rollFrameLayers } from './rollAnalysis.js';
     import { buildLayerCurves, describeLayerCurves } from '../pipeline/layerCurves.js';
     import { filtrationFromSliders, slidersFromFiltration, stopsFromExposureUnits, exposureUnitsFromStops, contrastForGradeValue, gradeValueForContrast, gradeLabelForValue, TEST_STRIP_AXES, formatAxisValue, testStripValues } from './enlarger.js';
@@ -2474,6 +2475,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // ===========================================
     // Application State
     // ===========================================
+    // A RAW's decode colour is decided with the roll it is in (rawColour.js).
+    setRawColourPeers(() => state.fileQueue.map(item => item.file));
     const state = {
       // Workflow state
       currentStep: 1,  // 1=crop, 2=film base, 3=adjust
@@ -19367,6 +19370,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       window.__ncAnalysis = {
         tasks: runOpenCvTask.stats, detection: cropDetectionStats, cropView: cropViewStats,
         pendingDetection: () => Boolean(cropDetection),
+        rawDecodes: () => ({ ...rawColourDecodes }),
         converting: () => Boolean(processNegativeInFlight),
         expiredMeasurements: () => expiredMeasurementLog.map(entry => ({ ...entry })),
         expiredSpatialPending: () => Boolean(expiredSpatialRun),
@@ -31116,6 +31120,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         settings: item === current && state.originalImageData && !persist && !item.provisional && !state.provisional ? extractCurrentSettings() : (item.settings || null),
         studioColors: item.studioColors || null,
         filmTypeOverride: sanitizeFilmTypeOverride(item.filmTypeOverride),
+        // The colour its RAW decode keeps (rawColour.js); absent: sRGB.
+        ...(rawColourOf(item.file) === RAW_COLOUR_CAMERA ? { rawColour: RAW_COLOUR_CAMERA } : {}),
         selected: item.selected !== false,
         ...savedProjectThumbnail(item, { skip: !persist && item === current })
       }));
@@ -31318,6 +31324,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         if (!item) continue;
         item.savedSettings = true;
         item.filmTypeOverride = sanitizeFilmTypeOverride(entry.filmTypeOverride);
+        // The decode its recipe was measured on: a project saved before
+        // camera colour, or without it, keeps the sRGB decode.
+        pinRawColour(file, entry.rawColour === RAW_COLOUR_CAMERA ? RAW_COLOUR_CAMERA : RAW_COLOUR_SRGB);
         item.settings = sanitizeProjectSettings(entry.settings);
         item.studioColors = entry.studioColors && typeof entry.studioColors === 'object' ? structuredClone(entry.studioColors) : null;
         item.selected = entry.selected !== false;

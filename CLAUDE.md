@@ -151,7 +151,9 @@ src-tauri/                      # Tauri desktop packaging
   so `npm run test:rust` compiles it); `nativeRawDecoder.js` uses it only where its output is verified
   identical to the page's libraw-wasm (`docs/native-raw-decode.md`). Which decoder runs where (native,
   libraw-wasm's threaded build on pages with shared memory, `new LibRaw()`) and the RGB16 gates that hold
-  them to the same pixels: `docs/raw-decoding.md`. `libraw-wasm` is pinned exactly; the native gate names
+  them to the same pixels: `docs/raw-decoding.md`. A RAW whose embedded preview shows a film base clipped
+  by the camera's matrix (orange without any blue) is decoded in camera colour instead, its whole roll with
+  it (`src/app/rawColour.js`; same doc, "Camera colour"). `libraw-wasm` is pinned exactly; the native gate names
   that release
 - **Web Workers** for non-blocking RAW processing and export encoding
 - **UPNG.js** (npm: `upng-js`) for 16-bit PNG support
