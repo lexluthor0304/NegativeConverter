@@ -168,7 +168,7 @@ console.log('Semantic model loads once per page session and reaches each worker 
       pushUndo() {}, updateWBSliders() {}, updateGrayPointGuideUI() {}, markCurrentFileDirty() {},
       persistCurrentFileSettings() {}, schedulePreviewUpdate() {}
     });
-    vm.runInContext([...DISPLAY_SESSION_HELPERS, 'autoWbSampleFor', 'expiredInterpretation', 'scheduleSemanticColour'].map(functionSource).join('\n'), context);
+    vm.runInContext([...DISPLAY_SESSION_HELPERS, 'autoWbSampleFor', 'expiredInterpretation', 'layerReading', 'scheduleSemanticColour'].map(functionSource).join('\n'), context);
     context.scheduleSemanticColour(item, 1);
     return { context, state, workers, measured };
   };
