@@ -5,7 +5,8 @@ grid of half-second exposures, a multi-lens camera), and a strip may be
 scanned whole. One conversion cannot suit pictures that were exposed
 differently: the app has one black point, one white point and one colour
 balance per photo. **Batch tools → Split selected: several pictures per scan**
-cuts every picture into a photo of its own.
+cuts every picture into a photo of its own, and develops the pictures of a
+negative into positives while it does.
 
 ## Finding the pictures (`src/app/scanCells.js`)
 
@@ -27,7 +28,12 @@ takes the planes of all the selected scans together:
 4. The pictures' extent along the film: one width for the roll (the median),
    placed per scan where its edges are strongest.
 5. Lines along the film, per band, from the roll's average profile; each
-   scan shifts the comb as a whole as far as its own profile says.
+   scan shifts the comb as a whole as far as its own profile says. A camera
+   divides its frame evenly: of three or more lines, those evenly apart
+   (within a tenth of their spacing) and strongest together stay
+   (`evenLines`), so a subject's own edge that a few scans share is not
+   taken for a line. Eight scans of the roll gave five columns in one row
+   before that; any two or more give four now.
 
 The result is `{ rows, columns, scans }`; each scan has its `cells`
 (rectangles in its own pixels), the `rebates` beside them and the light
@@ -46,41 +52,111 @@ base; the holder's edge outside it may be passed), `insetCell` draws the box
 in by 1.2 %, and `cellIsEmpty` drops a box of unexposed film or bare light
 (the roll's end).
 
+## Developing (`src/app/scanCellDevelop.js`)
+
+Pictures cut from a negative are developed at the cut: the file that joins
+the queue is the positive. The app's conversion has one set of levels per
+photo and a colour correction that reads each photo alone, and on pictures
+this small and this differently exposed neither held: a picture of one pale
+wall was "corrected" to yellow, and the roll's shared levels left some
+pictures two stops bright. The development is the one the roll this was
+built on (Vision3 500T, three years expired, 33 scans of 8 pictures) was
+first printed with offline, and is checked against those prints.
+
+1. **Densities.** Each layer's light, less the stray light the holder shows
+   (`scanDensities`: the median of the holder beside the film) and the
+   scan's bare-light field, over the film's base on the rebate of the same
+   scan: `D = -log10(T / base)`, at most 1.8. The light is blurred a little
+   first (Gaussian, 0.8 / 0.6 / 1.4 px for red, green, blue): the mean of a
+   noisy layer's logarithm is under the logarithm of its mean, and blue on
+   dense film is mostly noise. For the same reason the split decodes its
+   scans without the decode's own chroma pass (`rawChroma`,
+   `docs/raw-decoding.md`, "Starved chroma"): that pass works on the logs of
+   a reduced grid, which darkened blue by 0.01 to 0.02 D here (a blue cast
+   after the print's gamma) and handed green's grain on to blue.
+2. **The roll's curves** (`buildCellCurves`). The densities of all the
+   pictures of the selected scans are pooled (reduced planes, 5 x 5 means,
+   each picture read 10 % inside its lines), and red and blue are mapped
+   onto green percentile by percentile (0.3, 1 … 99, 99.7; smoothed; past
+   the ends the slope goes on, held between a half and two). What the dye
+   layers no longer agree on comes out for the roll as a whole, and no
+   picture is balanced on its own. A scan with bare light over more than
+   5 % of its pictures (a light leak, the roll's end) is left out of the
+   pool and takes the roll's median base instead of its own rebate. Fewer
+   than 16 pictures give no curves: the layers then keep their own
+   densities. Black-and-white film has one layer: green's.
+3. **Quiet layers.** Blue, then red, follow green where they share its
+   structure: a guided filter on the densities at full size (windows of 29
+   and 11 px, structure under 0.02² and 0.015² D² counts as noise). On a
+   flat patch of that roll the print's blue-yellow noise (Lab b, against a
+   25 px mean) is 3.1 at one pixel and 1.7 at 4 px, where the offline print
+   has 2.7 and 1.7; through the decode's pass it was 6.4 and 3.0.
+4. **Colour.** The layers are spread about their mean density by 1.8,
+   fading to 0.45 on the base's fog (under 0.15 D), where their difference
+   is noise.
+5. **Tone, per picture.** Scene light is `0.18 · 10^((D − middle) / 0.45)`.
+   `middle` is the picture's median green density, held between 1.2 and 3.3
+   stops under its 99.7th percentile, so highlights neither clip nor sink;
+   60 % of its thinnest tone (0.3rd percentile) is taken out as black, 92 %
+   where the picture reaches the film's base. A shoulder
+   (`s (1 + s / 64) / (1 + s)`, white at 8) and sRGB finish it.
+
+The tones are read off the picture's box between the lines, 2 % of the
+film's width and height inside them (`TONE_AREA_INSET`, `cellTone`;
+`scanCell.develop.inset` keeps the pixels), not off the trimmed picture.
+Where two pictures overlap the film was exposed twice, and that band is no
+highlight of either; and the trimmed picture's edges move with its content.
+A median between a bright sky and a dark ground falls on either side with a
+few rows more or less: read off the trimmed picture, one such picture of the
+roll printed 14 L darker than the offline print; off the box, 3.
+
+Against the offline prints, on seven scans of that roll (56 pictures,
+screenshots of the app's display against the prints' JPEGs, 6 x 6 block
+means in Lab): mean ΔE 1.3 to 3.3 per scan; a and b within 1.3 of the print
+on every picture; L within 1.2 on 47 pictures, within 3.1 on 54, and 4.4 and
+6.1 off on two. What is left is where the lines are: the offline prints
+split the rows at a fixed height, the app at the line it finds, and the
+medians follow.
+
+Pictures cut from positives are left as the scan has them.
+
 ## In the queue (`splitSelectedScans` in `main.js`)
 
 The lines are found on half-size decodes; the pictures are cut from full
 decodes, one scan at a time, and encoded as 16-bit PNG files named
 `<scan>-<n>.png`. They are queued like the result of a multi-shot merge, and
-the scans stay in the queue, deselected. Each picture's queue item carries
-`scanCell`, from which its default settings come
-(`scanCellDefaults`):
+the scans stay in the queue, deselected. The film type is the scans' (the
+majority's where one was typed a positive, as a blank frame is; a scan
+nobody typed yet is read with `detectFilmType`). Each picture's queue item
+carries `scanCell`:
 
-- film type: the scan's (the roll's majority where the scan was typed a
-  positive, as a blank frame is);
-- film base: the rebate's (`method: 'rebate'`);
+- a developed picture is a positive in Edit only mode (`adoptScanCell`), so
+  the app shows the file as it is and every adjustment still applies; it
+  never starts with the colour correction;
 - frame: `autoFrameMeta.method: 'scan-cell'`, no crop and no detection
   (`analyzeStudioImportFrame` returns at once);
-- no roll flat field: the light was taken out at the cut;
-- saturation 140 when the scan was decoded in the camera's own colour
-  (`startingSaturationOf`; such a RAW starts there too): that decode has no
-  matrix to spread its primaries.
+- no flat field: the light was taken out at the cut.
 
-With three or more pictures the automatic roll analysis runs over them as
-over any import.
+Three or more pictures cut from positives go through the automatic roll
+analysis as any import does; developed pictures do not.
 
 ## Projects
 
 The pictures are files in memory. A project file records `scanCell` for each
 (`scanCellRecord`: the scan's name and size, the box on its full decode, the
-field, the film base, the picture's number). Opening the project with the
-scans in the queue cuts them again (`restoreScanCells`), with the scan
-decoded as the project says; the cut is deterministic, so the files match
-their entries by content hash. Without the scan a picture is reported
-missing, like any original.
+field, the stray light, the film base, how it was developed, the picture's
+number) and the roll's curves once (`roll.cellCurves`, `cellCurvesRecord`).
+Opening the project with the scans in the queue cuts and develops them again
+(`restoreScanCells`), with the scan decoded as the project says; both are
+deterministic, so the files match their entries by content hash. Without the
+scan a picture is reported missing, like any original.
 
 ## Tests
 
 `src/app/scanCells.test.mjs` (synthetic grid scans: the grid, the base, the
 rebate taken off, empty boxes, single pictures, the project record);
-`scripts/scan-cells-smoke.mjs` (`--scan-cells-only`): four scans split into
-32 photos in the app, and the project bringing them back from the scans.
+`src/app/scanCellDevelop.test.mjs` (the curves bring an aged roll's neutrals
+back, thin and dense pictures print alike, a colour is kept, B&W, the
+holder's stray light, a leaked scan); `scripts/scan-cells-smoke.mjs`
+(`--scan-cells-only`): four scans split into 32 developed photos in the app,
+and the project bringing them back from the scans.

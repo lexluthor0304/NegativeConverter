@@ -154,6 +154,9 @@ stays where the picture is carried.
   0.04; edges and patches of another colour keep their place.
 - The roll lane's frame worker runs the same step
   (`rollFrameWorkerClient.js`, `rollFrameTask.js`). sRGB decodes never do.
+- A decode asked for with `rawChroma` skips it: the split of a scan into
+  its pictures reads densities off the plane and quiets the layers itself,
+  at full size (`docs/scan-cells.md`, "Developing").
 
 Tests: `starvedChroma.test.mjs`.
 

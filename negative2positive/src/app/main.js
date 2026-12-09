@@ -30,7 +30,7 @@ import { isTiffContainerRawName } from './rawEmbeddedPreview.js';
 import { renderEmbeddedPreview, createDocumentPreviewEnv } from './embeddedPreviewRender.js';
 import { canPublishThumbnail } from './thumbnailRank.js';
 import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isSharedPlane, allocPlane16 } from './crossOriginIsolation.js';
-    import { detectedImportSettings } from './filmTypeDetection.js';
+    import { detectedImportSettings, detectFilmType } from './filmTypeDetection.js';
     import { createAiModelLoader } from './aiModelLoading.js';
     import { openCvPageGlueUrl, installPageOpenCvHook, describeOpenCvRuntime } from './opencvModule.js';
     import { i18n } from './i18n.js';
@@ -84,6 +84,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { estimateBareLightFields } from './bareLightField.js';
     import { scanPlane, findScanCells } from './scanCells.js';
     import { cutScanCell, cellIsEmpty, cropPlane, insetCell, pictureWithin, rebateBase, scanCellName } from './scanCellPlanes.js';
+    import { scanDensities, buildCellCurves, cellCurvesRecord, developCell, cellTone, TONE_AREA_INSET, encodedBase, CURVE_PICTURES } from './scanCellDevelop.js';
     import { TRANSFER_REC709, TRANSFER_SRGB } from './transferCurves.js';
     import { alignmentSide, sampleAlignmentGray } from './imageAlignment.js';
     import { collectPairs, fitLook, sanitizeLookForSettings } from './labMatch.js';
@@ -22475,7 +22476,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
 
     async function loadFileToImageData(file, {
       filmStats = false, signal = null, onMetadata = null, halfSize = false, onStage = null, claim = null, priority = 'user', label = '',
-      postDecode = null, decodeSlot = null, sharedPlanes = false
+      postDecode = null, decodeSlot = null, sharedPlanes = false, rawChroma = false
     } = {}) {
       const fileName = file.name.toLowerCase();
       const aborted = () => signal?.reason?.name === 'AbortError' ? signal.reason : new DOMException('Decode was aborted', 'AbortError');
@@ -22505,14 +22506,15 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
             ...(onStage ? { onStage } : {}),
             ...(halfSize ? { halfSize: true, outputBps: 16, suppressSensorDefects: false, knownFullSize: knownImageDimensions(file) } : {}),
             ...(postDecode ? { postDecode } : {}),
-            ...(decodeSlot ? { decodeSlot } : {})
+            ...(decodeSlot ? { decodeSlot } : {}),
+            ...(rawChroma ? { rawChroma: true } : {})
           });
           if (halfSize) {
             reconcileHalfSizeImage(file, image);
             // A held result is recovered by decodeRollFrame after releasing
             // its adapter. A page tile can retry here with the same claim.
             if (image.__halfSizeUncertain && !postDecode) return await loadFileToImageData(file, {
-              filmStats, signal, onMetadata, onStage, claim: memoryClaim, priority, label, decodeSlot, sharedPlanes
+              filmStats, signal, onMetadata, onStage, claim: memoryClaim, priority, label, decodeSlot, sharedPlanes, rawChroma
             });
             return image;
           }
@@ -22726,15 +22728,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
 
     const CAMERA_COLOUR_SATURATION = 140;
     function startingSaturationOf(item) {
-      return item && (item.scanCell?.cameraColour || item.file && rawColourOf(item.file) === RAW_COLOUR_CAMERA) ? CAMERA_COLOUR_SATURATION : 100;
+      return item?.file && rawColourOf(item.file) === RAW_COLOUR_CAMERA ? CAMERA_COLOUR_SATURATION : 100;
     }
 
-    function scanCellDefaults(cell, detected) {
+    function scanCellDefaults(cell) {
       return {
-        filmBase: cell.filmBase ? sanitizeFilmBaseForSettings({
-          r: Math.round(cell.filmBase.r16 / 257), g: Math.round(cell.filmBase.g16 / 257), b: Math.round(cell.filmBase.b16 / 257),
-          ...cell.filmBase, method: 'rebate', confidence: 0.92, precision: 16
-        }) : detected,
         autoFrameMeta: {
           confidence: 1, confidenceLevel: 'high', detectedFormat: 'unknown', method: 'scan-cell', appliedMode: 'none',
           rotateOnly: false, frameIncomplete: false, imageArea: null
@@ -22767,9 +22765,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         ...importSettings,
         filmBase: filmBase,
         // A picture cut from a scan (splitSelectedScans) is the picture and
-        // nothing else: its film base was read off the scan's rebate, and
-        // there is no frame to look for.
-        ...(item?.scanCell ? scanCellDefaults(item.scanCell, filmBase) : {}),
+        // nothing else: there is no frame to look for.
+        ...(item?.scanCell ? scanCellDefaults(item.scanCell) : {}),
         filmEdge: null,
         rollFrame: null,
         lensCorrection,
@@ -22804,7 +22801,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         // the expired-roll session (startsColorCorrected). A photo that
         // starts corrected is measured once per conversion source by
         // maybeAnalyzeExpiredRescue, with no undo step.
-        expiredEnabled: startsColorCorrected(),
+        expiredEnabled: startsColorCorrected() && !item?.scanCell?.develop,
         expiredAnalysis: null,
         expiredBrightnessUserOverride: false,
         expiredContrastUserOverride: false,
@@ -22812,7 +22809,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         drcAmount: 0, drcDetail: 50, drcShadows: 50, drcHighlights: 50, drcLocalContrast: 50, drcSaturation: 75,
         drcHintDismissed: false,
         frameMetadata: sanitizeFrameMetadata({}),
-        flatFieldId: state.flatFieldId || null,
+        // A picture cut from a scan had the scan's light taken out at the cut.
+        flatFieldId: item?.scanCell ? null : state.flatFieldId || null,
         // A decode in the camera's own colour (rawColour.js) has no matrix
         // to spread its primaries: its colours start fuller.
         coreSaturation: startingSaturationOf(item),
@@ -31171,6 +31169,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         files,
         flatFields,
         colorCorrection: Boolean(state.colorCorrectRoll),
+        cellCurves: [...new Set(files.map((entry) => entry.scanCell?.develop?.curves).filter(Boolean))].map((id) => scanCellCurves.get(id)).filter(Boolean),
         rollMetadata: state.rollMetadata,
         rollReference: state.rollReference,
         rollAnalysis: state.rollAnalysis,
@@ -32037,17 +32036,40 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // the decoded scan and what light to take out (the record a project
     // keeps of it, from which restoreScanCells cuts it again). Null for a
     // box with nothing on it, when asked to skip those.
+    // The curves the pictures of a roll were developed with (scanCellDevelop.js),
+    // by id: a session's registry, saved with the project.
+    const scanCellCurves = new Map();
+
     async function scanCellFile(source, hint, parentFile, { signal = null, skipEmpty = false } = {}) {
-      const cut = cutScanCell(source, hint.rect, { transfer: hint.transfer, field: hint.field, grid: hint.grid });
+      const cut = cutScanCell(source, hint.rect, { transfer: hint.transfer, field: hint.field, grid: hint.grid, flare: hint.flare });
       if (!cut) return null;
       // Without the rebate a line left at its border, then a little inside.
       const plane = cropPlane(cut, insetCell(pictureWithin(cut, hint.filmBase)));
       if (skipEmpty && cellIsEmpty(plane, hint.filmBase)) return null;
-      const frame = { width: plane.width, height: plane.height, data: new Uint8ClampedArray(0), __image16: plane };
+      // A negative's picture is developed: the file is its positive.
+      let picture = plane;
+      if (hint.develop) {
+        const curves = hint.develop.curves ? scanCellCurves.get(hint.develop.curves) : null;
+        if (hint.develop.curves && !curves) throw new Error('scan-cell-curves-missing');
+        // Its exposure is read off its box between the lines, a little
+        // inside them: the trimmed picture's edge moves with its content.
+        const [dx, dy] = hint.develop.inset || [0, 0];
+        const area = { left: dx, top: dy, width: cut.width - 2 * dx, height: cut.height - 2 * dy };
+        const tone = hint.develop.inset && area.width >= 16 && area.height >= 16 ? cellTone(cropPlane(cut, area), hint.filmBase, 0) : null;
+        picture = developCell(plane, hint.filmBase, { curves, monochrome: hint.develop.monochrome, tone });
+      }
+      const frame = { width: picture.width, height: picture.height, data: new Uint8ClampedArray(0), __image16: picture };
       const blob = await attachMetadataToBlob(await imageDataToBlob(frame, 'png', null, 16, null, null, { signal }), 'png', null);
       return new File([blob], scanCellName(parentFile.name, hint.index, hint.count), {
         type: 'image/png', lastModified: (Number(parentFile.lastModified) || 0) + hint.index
       });
+    }
+
+    // A queue item of a cut picture: a developed one is a positive to edit.
+    function adoptScanCell(item, hint) {
+      if (!hint) return;
+      item.scanCell = hint;
+      if (hint.develop) item.filmTypeOverride = { filmType: 'positive', positiveMode: 'edit', positiveMonochrome: hint.develop.monochrome === true };
     }
 
     function scanSource16(image) {
@@ -32070,12 +32092,16 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         wanted.get(parent).push(cell);
       }
       if (!wanted.size) return;
+      for (const value of project.roll?.cellCurves || []) {
+        const curves = cellCurvesRecord(value);
+        if (curves) scanCellCurves.set(curves.id, curves);
+      }
       const files = []; const hints = new Map();
       for (const [parent, cells] of wanted) {
         try {
           const record = project.files.find((entry) => entry.name === parent.file.name && entry.size === parent.file.size);
           pinRawColour(parent.file, record?.rawColour === RAW_COLOUR_CAMERA ? RAW_COLOUR_CAMERA : RAW_COLOUR_SRGB);
-          const source = scanSource16(await loadFileToImageData(parent.file));
+          const source = scanSource16(await loadFileToImageData(parent.file, { rawChroma: true }));
           for (const cell of cells) {
             const file = await scanCellFile(source, cell, parent.file);
             if (file) { files.push(file); hints.set(file, cell); }
@@ -32085,7 +32111,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         }
         await yieldTaskForJob();
       }
-      for (const item of addFilesToQueue(files, { automaticRoll: false })) item.scanCell = hints.get(item.file);
+      for (const item of addFilesToQueue(files, { automaticRoll: false })) adoptScanCell(item, hints.get(item.file));
     }
 
     // Several pictures on one scan (scanCells.js, docs/scan-cells.md): the
@@ -32125,13 +32151,17 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       try {
         persistCurrentFileSettings({ silent: true, force: true });
         // The lines are found on small planes of all the scans together:
-        // half-size decodes are enough for them.
+        // half-size decodes are enough for them. The decodes are taken as
+        // the sensor gave them (`rawChroma`): densities are read off them,
+        // and the development quiets the starved layers itself.
         const planes = [];
         for (let i = 0; i < scans.length; i++) {
           progress(0.4 * i / scans.length, scans[i].file.name);
           try {
-            const image = await loadFileToImageData(scans[i].file, { halfSize: true, signal: abort.signal });
-            planes.push(scanPlane(image, { transfer: fieldTransferOf(scans[i].file) }));
+            const image = await loadFileToImageData(scans[i].file, { halfSize: true, signal: abort.signal, rawChroma: true });
+            const plane = scanPlane(image, { transfer: fieldTransferOf(scans[i].file) });
+            if (!scans[i].settings?.filmType) plane.filmType = detectFilmType(image).filmType;
+            planes.push(plane);
           } catch (error) {
             if (error?.name === 'AbortError') throw error;
             console.warn('A scan could not be read for its pictures:', scans[i].file.name, error);
@@ -32141,30 +32171,46 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           await yieldTaskForJob();
         }
         found = findScanCells(planes);
-        // A scan typed as a positive (a blank frame, the roll's end) takes the
-        // type most of the scans have.
-        const types = scans.map((item) => item.settings?.filmType).filter((type) => type === 'color' || type === 'bw');
-        const rollType = types.length ? (types.filter((type) => type === 'color').length * 2 >= types.length ? 'color' : 'bw') : null;
+        // Negatives are developed. A scan typed as a positive among them (a
+        // blank frame, the roll's end) takes the type most of the scans have;
+        // a scan nobody typed yet is read now.
+        const typeOf = (i) => scans[i].settings?.filmType || (planes[i] ? planes[i].filmType : null);
+        const types = scans.map((_, i) => typeOf(i)).filter((type) => type === 'color' || type === 'bw');
+        const rollType = types.length * 2 >= scans.length ? (types.filter((type) => type === 'color').length * 2 >= types.length ? 'color' : 'bw') : null;
         const pictures = found ? found.scans.reduce((sum, scan) => sum + scan.cells.length, 0) : 0;
         if (found && found.rows * Math.max(...found.columns) > 1 && pictures) {
+          // What the scans show of the film: stray light, base, densities;
+          // and from the densities of all of them the roll's curves.
+          const film = rollType ? found.scans.map((layout, i) => (planes[i] && layout.cells.length ? scanDensities(planes[i], layout) : null)) : [];
+          const curves = rollType === 'color' && pictures >= CURVE_PICTURES ? buildCellCurves(film.filter(Boolean).map((entry) => entry.densities)) : null;
+          if (curves) scanCellCurves.set(curves.id, curves);
+          // A scan with a light leak has no rebate to trust: the roll's base.
+          const sound = film.filter((entry) => entry?.base && !entry.leaked);
+          const rollBase = sound.length ? [0, 1, 2].map((c) => sound.map((entry) => entry.base[c]).sort((a, b) => a - b)[sound.length >> 1]) : null;
           let done = 0;
           for (let i = 0; i < scans.length; i++) {
             const layout = found.scans[i];
             if (!layout.cells.length) continue;
             const item = scans[i];
-            const image = await loadFileToImageData(item.file, { signal: abort.signal });
+            const image = await loadFileToImageData(item.file, { signal: abort.signal, rawChroma: true });
             abort.signal.throwIfAborted();
             const source = scanSource16(image);
             // The lines were found on a half-size decode of a RAW file.
             const scale = source.width / (planes[i].sourceWidth || source.width);
             const scaled = (rect) => ({ ...rect, left: rect.left * scale, top: rect.top * scale, width: rect.width * scale, height: rect.height * scale });
-            const options = { transfer: fieldTransferOf(item.file), field: layout.field, grid: layout.grid };
-            const base = rebateBase(source, layout.rebates.map(scaled), options);
-            const filmType = ['color', 'bw'].includes(item.settings?.filmType) ? item.settings.filmType : rollType;
+            const options = { transfer: fieldTransferOf(item.file), field: layout.field, grid: layout.grid, flare: film[i]?.flare || null };
+            const own = film[i]?.leaked ? null : rebateBase(source, layout.rebates.map(scaled), options);
+            const base = own || (rollBase ? encodedBase(rollBase) : null);
+            // Where a picture's exposure is read: its box, TONE_AREA_INSET of
+            // the film's extent inside the lines.
+            const boxes = layout.cells.map(scaled);
+            const extent = (from, size) => Math.max(...boxes.map((box) => box[from] + box[size])) - Math.min(...boxes.map((box) => box[from]));
+            const inset = [Math.round(extent('left', 'width') * TONE_AREA_INSET), Math.round(extent('top', 'height') * TONE_AREA_INSET)];
+            const develop = rollType && base ? { curves: curves?.id || null, monochrome: rollType === 'bw', inset } : null;
             for (let c = 0; c < layout.cells.length; c++) {
               progress(0.4 + 0.6 * done++ / pictures, item.file.name);
               const hint = {
-                filmBase: base, filmType, cameraColour: rawColourOf(item.file) === RAW_COLOUR_CAMERA,
+                filmBase: base, develop,
                 parent: { name: item.file.name, size: item.file.size }, index: c + 1, count: layout.cells.length,
                 rect: scaled(layout.cells[c]), ...options
               };
@@ -32193,16 +32239,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         return;
       }
       for (const item of scans) item.selected = false;
-      // The pictures are typed and their film base set before the roll's
-      // analysis looks at them.
       const imported = addFilesToQueue(files, { automaticRoll: false });
-      for (const item of imported) {
-        const hint = hints.get(item.file);
-        if (!hint) continue;
-        item.scanCell = hint;
-        if (hint.filmType) item.filmTypeOverride = { filmType: hint.filmType, positiveMode: 'correct' };
-      }
-      if (imported.length >= 3) scheduleAutomaticRollImport(imported);
+      for (const item of imported) adoptScanCell(item, hints.get(item.file));
+      // Pictures cut from positives are a roll to analyse; developed ones are done.
+      const undeveloped = imported.filter((item) => !item.scanCell?.develop);
+      if (undeveloped.length >= 3) scheduleAutomaticRollImport(undeveloped);
       showToast(getInterpolatedText('scanCellsDone', { count: String(imported.length), scans: String(new Set(files.map((file) => hints.get(file).parent.name)).size) },
         `${imported.length} pictures cut from ${scans.length} scan(s)`), 3600);
       const index = state.fileQueue.findIndex((item) => item === imported[0]);

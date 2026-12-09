@@ -92,7 +92,9 @@ assert.equal(scanCellName('roll.tif', 3, 12), 'roll-03.png');
 {
   const record = scanCellRecord({ parent: { name: 'a.dng', size: 10 }, rect: { left: 1, top: 2, width: 30, height: 40 }, index: 2, count: 8,
     transfer: 'rec709', field: { coefficients: new Float64Array(6), across: 'y', rms: 0.1 }, grid: { width: 48, height: 32 },
-    filmBase: { r16: 1, g16: 2, b16: 3 }, filmType: 'color', cameraColour: true });
+    filmBase: { r16: 1, g16: 2, b16: 3 }, flare: [0.001, 0.002, 0.003], develop: { curves: 'cc1-abc', monochrome: false, inset: [12, 7] } });
+  assert.deepEqual(record.develop, { curves: 'cc1-abc', monochrome: false, inset: [12, 7] });
+  assert.deepEqual(record.flare, [0.001, 0.002, 0.003]);
   assert.deepEqual(JSON.parse(JSON.stringify(record)), record, 'the record is plain JSON');
   assert.deepEqual(record.field, { coefficients: [0, 0, 0, 0, 0, 0], across: 'y' });
   assert.equal(scanCellRecord({ parent: { name: 'a' }, rect: { left: 0, top: 0, width: 0, height: 4 } }), null);

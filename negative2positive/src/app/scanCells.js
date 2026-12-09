@@ -50,6 +50,9 @@ export function scanPlane(image, { transfer = 'srgb' } = {}) {
   const step = Math.max(1, Math.round(width / PLANE_WIDTH));
   const w = Math.floor(width / step); const h = Math.floor(height / step);
   const green = new Float32Array(w * h); const luma = new Float32Array(w * h);
+  // The three channels in linear light, as the square root (16 bits hold
+  // the dark end that way): what the film's densities are read from.
+  const rgb = new Uint16Array(w * h * 3);
   // Green in linear light, so the light's field comes out of it as it is.
   const linear = transfer === 'srgb'
     ? v => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4))
@@ -69,12 +72,14 @@ export function scanPlane(image, { transfer = 'srgb' } = {}) {
       const norm = 1 / (taps * taps * max);
       green[y * w + x] = Math.log(Math.max(linear(g * norm), 1e-5));
       luma[y * w + x] = (0.2126 * r + 0.7152 * g + 0.0722 * b) * norm;
+      const at = (y * w + x) * 3;
+      rgb[at] = Math.round(Math.sqrt(linear(r * norm)) * 65535); rgb[at + 1] = Math.round(Math.sqrt(linear(g * norm)) * 65535); rgb[at + 2] = Math.round(Math.sqrt(linear(b * norm)) * 65535);
     }
   }
   const cells = sampleFieldCells(image, { transfer });
   const fit = cells ? fitBareLight(bareLightCells(cells), cells.width, cells.height) : null;
   return {
-    width: w, height: h, step, green, luma, sourceWidth: width, sourceHeight: height,
+    width: w, height: h, step, green, luma, rgb, sourceWidth: width, sourceHeight: height,
     field: fit, grid: cells ? { width: cells.width, height: cells.height } : null, flattened: false
   };
 }
@@ -226,6 +231,25 @@ function linesOf(profile, strength, spacingShare = LINE_SPACING) {
   return peaks;
 }
 
+// A camera divides its frame evenly: of three or more lines, those that are
+// evenly apart (within EVEN_SLACK of their spacing) and strongest together
+// stay. A subject's own edge that a few scans share is not one of them.
+const EVEN_SLACK = 0.1;
+function evenLines(lines, profile) {
+  if (lines.length < 3) return lines;
+  const strength = at => profile[clamp(Math.round(at * profile.length - 0.5), 0, profile.length - 1)];
+  let best = null;
+  for (let mask = 1; mask < 1 << lines.length; mask++) {
+    const set = lines.filter((_, i) => mask & (1 << i));
+    if (set.length < 3) continue;
+    const spacing = (set[set.length - 1] - set[0]) / (set.length - 1);
+    if (set.some((at, i) => Math.abs(at - (set[0] + i * spacing)) > spacing * EVEN_SLACK)) continue;
+    const total = set.reduce((sum, at) => sum + strength(at), 0);
+    if (!best || total > best.total) best = { total, set };
+  }
+  return best ? best.set : lines;
+}
+
 // A profile resampled to a fixed length, so the scans of a roll can be added.
 const RESAMPLED = 600;
 function resample(profile, from = 0, to = profile.length) {
@@ -254,7 +278,7 @@ function exposedShare(plane, film, x0, x1, y0, y1) {
 /**
  * The pictures on the scans of a roll. `planes`: scanPlane results. Returns
  * { rows, columns, scans }, or null when the scans show nothing to divide.
- * scans[i] is { cells, rebates, field, grid }: the pictures as rectangles
+ * scans[i] is { cells, rebates, field, grid, film }: the pictures as rectangles
  * { row, column, left, top, width, height } in scan i's own pixels (none
  * when that scan shows no film), the strips of unexposed film beside them,
  * and the light's field taken out of the scan (a bareLightField fit over a
@@ -343,9 +367,10 @@ export function findScanCells(planes) {
     });
     // The first and last line near the border are the picture's own edges
     // against the rebate; the others divide it.
-    const lines = linesOf(meanOf(profiles), bar, LINE_SPACING * 0.5);
+    const mean = meanOf(profiles);
+    const lines = linesOf(mean, bar, LINE_SPACING * 0.5);
     const left = lines.find(at => at < LINE_SPACING); const right = [...lines].reverse().find(at => at > 1 - LINE_SPACING);
-    return { left: left ?? 0, right: right ?? 1, inner: lines.filter(at => at >= LINE_SPACING && at <= 1 - LINE_SPACING) };
+    return { left: left ?? 0, right: right ?? 1, inner: evenLines(lines.filter(at => at >= LINE_SPACING && at <= 1 - LINE_SPACING), mean) };
   });
 
   // 5. Each scan's own lines: the roll's, shifted together as far as its own
@@ -389,7 +414,8 @@ export function findScanCells(planes) {
     const filmHeight = scan.film.y1 - scan.film.y0 + 1;
     strip(scan.film.y0, scan.film.y0 + edges[first] * filmHeight);
     strip(scan.film.y0 + edges[last + 1] * filmHeight, scan.film.y1);
-    return { cells, rebates, field: scan.plane.flattenedWith || null, grid: scan.plane.grid };
+    return { cells, rebates, field: scan.plane.flattenedWith || null, grid: scan.plane.grid,
+      film: { left: scan.film.x0 * scale, right: (scan.film.x1 + 1) * scale } };
   });
   return { rows: bands.length, columns: columnLines.map(lines => lines.inner.length + 1), scans: out };
 }

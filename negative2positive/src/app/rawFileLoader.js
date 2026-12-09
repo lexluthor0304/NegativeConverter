@@ -584,7 +584,9 @@ export async function loadRawFile(buffer, fileName, options = {}) {
       const running = postDecode.run(result, {
         suppressSensorDefects: options.suppressSensorDefects !== false,
         // Camera colour (rawColour.js): the starved channels are quieted.
-        ...(options.cameraColour === true ? { cameraColour: true } : {}),
+        // A caller that reads densities off the plane (scanCellDevelop.js)
+        // takes it as the sensor gave it and quiets the channels itself.
+        ...(options.cameraColour === true && options.rawChroma !== true ? { cameraColour: true } : {}),
         filmStats: filmStatsRequest,
         // The editor's decodes (#264): the RGBA16 plane in shared memory
         // where the page is cross-origin isolated. Only they carry the flag:
