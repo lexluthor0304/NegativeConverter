@@ -167,6 +167,19 @@ function fieldOf(coefficients, across, gw, gh) {
   return field;
 }
 
+/**
+ * The fitted field at a point of the frame (fx, fy: 0..1 across its width
+ * and height), natural log, without the light's own level: 0 at the centre.
+ */
+export function bareLightLevelAt(fit, fx, fy, gw, gh) {
+  const ratio = fit.across === 'y' ? gh / gw : gw / gh;
+  const x = fx * 2 - 1; const y = fy * 2 - 1;
+  const t = fit.across === 'y' ? terms(x, y, ratio) : terms(y, x, ratio);
+  let sum = 0;
+  for (let k = 1; k < 6; k++) sum += t[k] * fit.coefficients[k];
+  return sum;
+}
+
 function rangeOf(field) {
   return percentile(field, 0.98) - percentile(field, 0.02);
 }
