@@ -68,7 +68,8 @@ export function createRollFrameTask({
       const data = viewFromDescription(msg.input);
       outcome = runRawPostDecode({ width: msg.width, height: msg.height, bits: msg.bits, colors: msg.colors, data }, {
         suppressSensorDefects: options.suppressSensorDefects,
-        filmStats: options.filmStats || null
+        filmStats: options.filmStats || null,
+        ...(options.cameraColour === true ? { cameraColour: true } : {})
       }, progress);
     } catch (err) {
       // The page finishes from what is intact, exactly as #232's worker does.
