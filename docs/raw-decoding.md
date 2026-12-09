@@ -131,6 +131,32 @@ by channel either way.
 - The store key of the display proxies hashes `rawColour.js`
   (`scripts/display-proxy-hashes.mjs`).
 
+### Starved chroma
+
+The same scans leave the film low on the sensor's scale, and its blue
+record lowest (the base passes little blue): what blue shows of the
+picture is mostly sensor noise, which the conversion turns into coloured
+speckle. A camera-colour decode therefore ends with
+`quietStarvedChroma` (`silvercore/util/starvedChroma.js`, after the defect
+pass in `rawPostDecode.js`): a guided filter on the logs of red and blue
+with green as the guide. Structure the three channels share stays; noise
+that green does not have goes. Green is not touched, so the film's grain
+stays where the picture is carried.
+
+- Windows of 13 px for blue and 5 px for red on a 60 MP frame, scaled
+  with the frame's width; structure below a variance of 0.0021 (blue) and
+  0.0012 (red) of the natural log counts as noise.
+- The coefficients are computed on a grid reduced by `starvedChromaStep`
+  (4 at 9536 px, 2 at half size) and applied at full size: 1.8 s and a few
+  planes of a sixteenth the frame's size for 60 MP.
+- On that roll the fine structure of blue (log, against a 9 px mean) falls
+  from 0.29 to 0.12 and its part that green does not share from 0.24 to
+  0.04; edges and patches of another colour keep their place.
+- The roll lane's frame worker runs the same step
+  (`rollFrameWorkerClient.js`, `rollFrameTask.js`). sRGB decodes never do.
+
+Tests: `starvedChroma.test.mjs`.
+
 Limits: a RAW without an embedded JPEG preview is never camera colour; a
 positive whose preview is mostly saturated red would be (35 % of its lit
 area without any blue); there is no switch in the interface yet. TIFF, PNG

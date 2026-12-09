@@ -219,6 +219,43 @@ frames took 72 and 77 s with it and 72 s without.
   used here; **Find blank frame in selection** makes the flat field from
   it, which also measures the light's colour.
 
+#### Bare light through the perforations
+
+A strip scanned edge to edge, perforations included, shows unexposed film
+in its rebates only: too little of the frame for the estimate above (it
+asks for 70 % of the frame's tiles). It shows the light itself instead,
+through every perforation, and `bareLightField.js` reads the field off
+that. It runs when the estimate above returns nothing
+(`measureRollFlatFields`).
+
+- **Which cells.** Of the same 48 x 32 cells: within 0.75 (natural log) of
+  the frame's brightest, at least 0.65 above 95 % of the other cells (a
+  colour negative's base is 2 to 3 below the light), quiet (texture up to
+  3 %) and of one colour. A perforation is about 1.6 x 2.5 cells on a
+  full-width 35 mm scan, so each gives one or two cells that are light
+  alone.
+- **What two bands carry.** The cells sit in two rows. They hold the field
+  along the film and its slope across, not its curvature across; that is
+  taken from the curvature along, as a lens's falloff has it. Six terms in
+  log green: 1, u, v, uv, u² + (v·ratio)², u²v (u along the bands, v
+  across, `ratio` the frame's proportions), fitted by least squares with
+  outliers dropped. A frame needs ten cells, both bands, 60 % of the
+  length and a residual below 0.035.
+- **The roll.** The median of the frames' coefficients is the roll's field
+  and one map. A frame whose own fit differs from it by more than 0.05
+  somewhere keeps its own map (the strip sat differently over the light);
+  a frame without a fit takes the roll's. Three frames with a fit are
+  needed, and a field flatter than 0.06 is left alone.
+- The maps are grey gains like the roll's others (`stats.roll`, and
+  `stats.bareLight`), switched and saved the same way.
+
+On the roll this was made for (33 Leica DNGs of a 35 mm strip with its
+perforations over a small light) 32 frames carry 50 to 60 such cells and
+fit to 0.005; the field spans 0.39 within the picture area, mostly across
+the film, and 18 frames keep a map of their own.
+
+Tests: `bareLightField.test.mjs`.
+
 ## Lab match (#154)
 
 **Lab match** drawer in the Edit tab. Pick the lab's JPEG of the same frame
