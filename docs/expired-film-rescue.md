@@ -112,6 +112,73 @@ green, and per-channel levels then turn a grey excavator cab magenta. So:
 Grain is left alone on purpose: it is part of the roll, and any smoothing
 would have to be a separate, opt-in tool.
 
+## The layers of a roll
+
+Everything above works on the positive, one photo at a time. One part of an
+aged colour negative's damage is better answered earlier and for the roll as
+a whole: its three dye layers no longer have the same characteristic curve.
+One layer has lost speed (its toe starts later), another contrast (its curve
+is flatter or bends). The colour that results depends on each layer's own
+density, so no gain and no levels remove it, and it is the same on every
+frame. On the roll this was developed on (Vision3 500T, three years past its
+date) blue sat 0.07 D above green in the thin parts and 0.18 D below it in
+the dense parts, and after the roll's curves the frames differed from each
+other by about ±0.02 D only.
+
+`negative2positive/src/pipeline/layerCurves.js` measures and applies that:
+
+- **Measured by the roll analysis** (`runRollAnalysis`, automatic on import
+  or the Roll drawer's button; `docs/roll-analysis.md`). For every inlier
+  frame of a colour roll with a film base, `measureSilverCoreLayers`
+  (silverAdapter.js) reads the frame as the conversion would (flat field,
+  film-base gains, analysis area) and fills two joint histograms: green
+  density against red density, and against blue. Density is
+  `-log10(value / 65535)` on that plane.
+- **`buildLayerCurves`** pools the frames with equal weight each. For every
+  green density the roll shows often enough, the median red (blue) density of
+  the pixels there is the layer's curve against green: half of what the roll
+  has at that density is redder, half less red. Smoothed, made monotone and
+  inverted, it maps the layer onto green: 33 nodes per layer between the
+  roll's thin and dense ends, slopes continued outside. A roll needs
+  **6 frames**; and where both layers stay within **0.02 D** of a straight
+  line there are no curves at all, because a line is what the engine's
+  per-channel levels already answer. A healthy roll gets none.
+  (Matching the layers' histograms quantile by quantile was tried first; a
+  scene's red and blue vary more than its green, and the wider histograms
+  bent the curves of a healthy roll.)
+- **Stored with the roll's record**: `rollFrame.layers = { curves,
+  channelData }`, where `channelData` is the roll's shared tone analysis
+  measured a second time under the curves. The id of the curves is a hash of
+  their numbers.
+- **Applied with the colour correction.** `buildCoreConversionSettings` hands
+  `layerCurves` and that `channelData` to the conversion only while the
+  photo's colour correction is on (`rollFrameLayers`): the Edit pane's
+  "One-click color correction", the whole-roll button, and the expired-roll
+  session, whose photos start corrected. The film-base compensation then
+  runs every value through one table per channel: gain, then the layer's
+  curve (green has none). Preview, GPU preview, export and banded export read
+  the same preprocessed plane, and their caches carry the curves' id.
+- **The rescue is measured after them.** The switch now changes the
+  conversion, so `setExpiredEnabled` converts the photo again and measures
+  the rescue on that frame (`remeasureExpiredAfterRetype`; the curves' id is
+  part of the frame's interpretation tag, `layerReading`). Off again converts
+  without the curves and estimates the automatic gray point on that frame,
+  so the photo is the one that was never corrected. A roll analysis that
+  changes a frame's curves, or Clear roll analysis, drops the rescue's
+  measurement of that frame (`dropExpiredMeasurement`); it is taken again
+  when the photo is opened or exported.
+
+The Expired tab's diagnosis says which it is: "Film layers: balanced on the
+negative, measured on N photos of the roll", "the roll's layers still agree",
+or "not measured" for a photo outside a roll analysis.
+
+Limits: black-and-white film has one layer and positives are not measured.
+The dynamic-range compression's preparation (`drcPrepFor`) reads the plane
+with the gains only, so its estimate does not see the curves. Fewer than six
+frames, or frames that are all one subject, give no curves rather than wrong
+ones. The curves bring the layers onto green; what the green layer itself
+lost (speed, range) stays with the stages above.
+
 ## Implementation
 
 The correction has a global part (per-channel curves) and a spatial part
@@ -341,12 +408,15 @@ are auto-framed exactly as outside the flow.
 
 ```bash
 node negative2positive/src/pipeline/expiredRescue.test.mjs
+node negative2positive/src/pipeline/layerCurves.test.mjs
+node negative2positive/src/pipeline/layerCurves.conversion.test.mjs
 node negative2positive/src/app/expiredRescueOpenCv.test.mjs
 node negative2positive/src/app/expiredMeasurement.test.mjs
 node negative2positive/src/app/interpretationRoutes.test.mjs
 node negative2positive/src/app/colorCorrectionChoice.test.mjs
 node scripts/smoke-test.mjs --expired-only
 node scripts/smoke-test.mjs --color-correction-only
+node scripts/smoke-test.mjs --roll-layer-curves-only
 node scripts/smoke-test.mjs --interpretation-routes-only
 ```
 
