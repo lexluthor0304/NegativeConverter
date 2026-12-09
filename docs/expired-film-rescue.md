@@ -143,6 +143,11 @@ other by about ±0.02 D only.
   **6 frames**; and where both layers stay within **0.02 D** of a straight
   line there are no curves at all, because a line is what the engine's
   per-channel levels already answer. A healthy roll gets none.
+  Only film is read: a pixel brighter than the film base (by more than
+  0.05 D in any channel after the gains) is bare light, a perforation or
+  the gap beside a strip, and a value clipped black has no density. And a
+  departure above **0.3 D** is no film's: what was measured was a holder
+  or a frame that is no negative, and the roll gets no curves.
   (Matching the layers' histograms quantile by quantile was tried first; a
   scene's red and blue vary more than its green, and the wider histograms
   bent the curves of a healthy roll.)
@@ -172,7 +177,13 @@ The Expired tab's diagnosis says which it is: "Film layers: balanced on the
 negative, measured on N photos of the roll", "the roll's layers still agree",
 or "not measured" for a photo outside a roll analysis.
 
-Limits: black-and-white film has one layer and positives are not measured.
+Limits: the frames have to show the picture. A scan with the holder and the
+perforations inside its analysis area (no crop) reads the holder as dense
+film; the 0.3 D limit then refuses the curves instead of applying them. On
+the 500T roll's own densities (image areas only) the estimate gives red
++0.16 D over most of the range and blue from -0.07 D in the thin parts to
++0.10 D and more in the dense ones, as the offline measurement did.
+Black-and-white film has one layer and positives are not measured.
 The dynamic-range compression's preparation (`drcPrepFor`) reads the plane
 with the gains only, so its estimate does not see the curves. Fewer than six
 frames, or frames that are all one subject, give no curves rather than wrong
