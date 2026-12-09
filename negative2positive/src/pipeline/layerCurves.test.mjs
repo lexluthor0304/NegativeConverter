@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import {
-  LAYER_MIN_FRAMES, LAYER_NODES,
+  LAYER_MIN_FRAMES, LAYER_NODES, LAYER_MAX_DEPARTURE,
   createLayerHistograms, accumulateLayerHistograms, buildLayerCurves,
   sanitizeLayerCurves, evalLayerCurve, layerCurveLut, describeLayerCurves
 } from './layerCurves.js';
@@ -217,6 +217,40 @@ for (const key of ['r', 'b']) {
   assert.ok(told.b.dense > told.b.thin, 'blue is lifted more where the film is dense');
   assert.ok(told.r.thin > 0, 'red is lifted where the film is thin');
   assert.equal(describeLayerCurves(null), null);
+}
+
+// Bare light and clipped black are not film: with the base's ceiling a
+// frame's perforations leave the tables as they are without them.
+{
+  const film = frameOf(aged, 31);
+  const holed = { width: film.width, height: film.height, data: film.data.slice() };
+  // A fifth of the frame: bare light (clipped in blue, as after the base's
+  // gains), and a strip of holder that is clipped black.
+  for (let y = 0; y < 20; y++) for (let x = 0; x < holed.width; x++) holed.data.set([52000, 65535, 65535, 65535], (y * holed.width + x) * 4);
+  for (let y = 20; y < 26; y++) for (let x = 0; x < holed.width; x++) holed.data.set([90, 60, 40, 65535], (y * holed.width + x) * 4);
+  const bounds = { left: 0, top: 0, width: film.width, height: film.height };
+  const ceiling = [toValue(-0.05), toValue(-0.05), toValue(-0.05)].map((v) => Math.min(65535, v));
+  // The film of this fixture reaches the base (density 0 is 65535), so the ceiling sits at the top.
+  const base = toValue(0.02);
+  const limit = [base, base, base];
+  const clean = accumulateLayerHistograms(film, { ...bounds, top: 26, height: film.height - 26 }, createLayerHistograms(), { ceiling: limit });
+  const kept = accumulateLayerHistograms(holed, bounds, createLayerHistograms(), { ceiling: limit });
+  assert.equal(kept.total, clean.total, 'bare light and clipped black are left out');
+  assert.deepEqual(kept.rg, clean.rg); assert.deepEqual(kept.bg, clean.bg);
+  const all = accumulateLayerHistograms(holed, bounds, createLayerHistograms());
+  assert.ok(all.total > kept.total, 'without a ceiling only clipped black is left out');
+  assert.equal(all.total, holed.width * (holed.height - 6));
+  assert.ok(ceiling.every((v) => v === 65535));
+}
+
+// What no film does is not measured as film: a roll whose "layers" are a
+// holder and a light source gets no curves at all.
+{
+  const wild = { r: (logE) => fresh(logE) + (logE > 0.8 ? 0.9 : 0), g: fresh, b: (logE) => (logE > 0.6 ? 0.15 : 1.4 * fresh(logE)) };
+  assert.equal(buildLayerCurves(rollOf(wild, 8)), null, 'an implausible departure is nobody\'s curve');
+  const unchecked = buildLayerCurves(rollOf(wild, 8), { maxDeparture: Infinity });
+  assert.ok(unchecked && Math.max(unchecked.departure.r, unchecked.departure.b) > LAYER_MAX_DEPARTURE, 'and that is the reason');
+  assert.ok(LAYER_MAX_DEPARTURE > 0.2 && LAYER_MAX_DEPARTURE < 0.5);
 }
 
 console.log('layerCurves.test.mjs passed');
