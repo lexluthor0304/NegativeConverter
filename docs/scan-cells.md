@@ -118,6 +118,11 @@ on every picture; L within 1.2 on 47 pictures, within 3.1 on 54, and 4.4 and
 split the rows at a fixed height, the app at the line it finds, and the
 medians follow.
 
+The project on real scans: six scans of that roll split (48 pictures),
+the project saved, the page loaded again and the project opened with the
+scans: all 48 pictures were cut and developed again to files of the same
+size and content hash (55 s).
+
 Pictures cut from positives are left as the scan has them.
 
 ## In the queue (`splitSelectedScans` in `main.js`)
@@ -151,10 +156,46 @@ Opening the project with the scans in the queue cuts and develops them again
 deterministic, so the files match their entries by content hash. Without the
 scan a picture is reported missing, like any original.
 
+## The frame of a scan that is not split (`scanPictureArea`)
+
+Frame detection looks for one picture: a window with its own edges, or a
+format's template. On these scans it found nothing (31 of that roll's 33:
+the import kept holder, perforations and rebate) or a half-frame template
+that cut through the outer pictures (2). `beginFrameDetection` in
+`autoFrameAnalyzer.js` therefore passes every result through
+`filmAreaFrame`: the exposed area of film that shows its perforations
+stands in
+
+- when nothing was found, or
+- when a density template (a guess; a window is read off real edges) leaves
+  more than 4 % of the area's length outside at an end, and no frame line
+  crosses the area (`gapless`: a band of flat, unexposed columns 1 to 12 %
+  of the picture's height wide; ordinary frames have one between them, and
+  the template's frame is then one of them).
+
+It is reported as `method: 'film-exposed-area'` at confidence 0.74, angle 0.
+
+The area: the film band between the perforation rows (`filmOf`), less the
+unexposed strip at each side across the film, then trimmed along the film
+to the columns that hold exposed film. The strip is told by being flat (log
+green within 0.3 between a row's 10th and 90th percentile), not by its
+level: aged film fogs it, and a night picture is thinner than the fog. Only
+15 % of the band is searched at a side, and the narrower strip of the two
+counts for both (the gate sits midway between the perforations; what the
+other side adds is a dark picture), a side without one taking the other's.
+
+On that roll, against the extent of the grid the whole roll gives: 32 of 33
+scans are cropped on import; 22 within 1.7 % of the frame's width (160 of
+9536 px), mostly by 40 to 100 px of the pictures' ragged ends; 10 keep the
+rebate strips (450 px above and below: light leaks and scans whose strips
+are not flat); one keeps the whole scan (a low-confidence template with
+frame lines in the area).
+
 ## Tests
 
 `src/app/scanCells.test.mjs` (synthetic grid scans: the grid, the base, the
-rebate taken off, empty boxes, single pictures, the project record);
+rebate taken off, empty boxes, single pictures, the project record, one
+scan's exposed area);
 `src/app/scanCellDevelop.test.mjs` (the curves bring an aged roll's neutrals
 back, thin and dense pictures print alike, a colour is kept, B&W, the
 holder's stray light, a leaked scan); `scripts/scan-cells-smoke.mjs`

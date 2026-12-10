@@ -4,6 +4,7 @@ import { detectImageWindow, projectWindowCrop } from './imageWindowDetector.js';
 import { houghLineCount } from './opencvLines.js';
 import { rotatedDimensions } from './imageGeometry.js';
 import { areaResizeToMaxSide, rotatePreviewImageData, planLineSearch } from './autoFramePreview.js';
+import { scanPictureArea } from './scanCells.js';
 
 const DEFAULT_SCORE_WEIGHTS = {
   area: 0.18,
@@ -1490,6 +1491,11 @@ function createStageClock() {
  * line channel units, tail), the fallback (preview candidates and line
  * angles, one pass per angle) and the full-resolution finish.
  */
+// The exposed area of film in a holder stands in for a frame that leaves
+// more than this share of its length outside at an end; its confidence.
+const FILM_AREA_CUT = 0.04;
+const FILM_AREA_CONFIDENCE = 0.74;
+
 export function beginFrameDetection(imageData, options = {}) {
   if (!imageData || !(globalThis.cv && globalThis.cv.Mat)) return null;
   const context = getAnalyzerContext(options);
@@ -1498,7 +1504,8 @@ export function beginFrameDetection(imageData, options = {}) {
   const deferFullResolution = options.deferFullResolution === true;
   const deterministicPreview = context.settings.deterministicPreview === true;
   const clock = createStageClock();
-  const withStages = (result) => {
+  const withStages = (found) => {
+    const result = found?.needsFullResolution || found?.requiresReview ? found : filmAreaFrame(found);
     if (result) result.stageMs = clock.stages;
     return result;
   };
@@ -1521,6 +1528,38 @@ export function beginFrameDetection(imageData, options = {}) {
         }
         return pixels;
       }
+    };
+  };
+  // Film in a holder whose pictures fill it from end to end with no frame
+  // lines of unexposed film (a camera that puts several small pictures on a
+  // frame, overlapping frames): no window and no format fits, and a template
+  // of one cuts through pictures. The exposed area between the perforations
+  // is the frame then (scanPictureArea): when nothing was found, or when a
+  // template leaves exposed film outside at an end with no frame line there.
+  const filmAreaFrame = (found) => {
+    let area = null;
+    try { area = scanPictureArea(imageData); } catch { area = null; }
+    clock.mark('filmArea');
+    if (!area) return found;
+    if (found?.cropRegion) {
+      // Frame lines in the area: ordinary frames, and the template's is one.
+      if (!area.gapless) return found;
+      // A window was read off the frame's own edges; a template is a guess.
+      if (Math.abs(found.angle || 0) > 1 || !String(found.diagnostics?.method || '').startsWith('density-')) return found;
+      const crop = found.cropRegion; const slack = area.width * FILM_AREA_CUT;
+      const cuts = crop.left - area.left > slack || (area.left + area.width) - (crop.left + crop.width) > slack;
+      if (!cuts) return found;
+    }
+    const frame = fullFrame(0);
+    const confidence = FILM_AREA_CONFIDENCE;
+    return {
+      angle: 0,
+      cropRegion: { left: area.left, top: area.top, width: area.width, height: area.height },
+      confidence, confidenceLevel: inferAutoFrameConfidenceLevel(confidence, context.settings),
+      detectedFormat: 'unknown',
+      rotatedWidth: frame.width, rotatedHeight: frame.height, rotatedIsSource: true,
+      ...(rotatedOutput === 'full' ? { rotatedImageData: imageData } : {}),
+      diagnostics: { method: 'film-exposed-area', replaced: found?.diagnostics?.method || null }
     };
   };
   const previewData = deterministicPreview

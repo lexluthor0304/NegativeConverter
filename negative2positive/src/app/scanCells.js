@@ -20,6 +20,13 @@ const LIGHT_SHARE = 0.5;
 const EXPOSED_STEP = 0.16;
 // Rows and columns belong to the picture area when this share is exposed.
 const EXPOSED_ROW = 0.3;
+// One scan's unexposed strip across the film: rows whose log green spans
+// less than this between their 10th and 90th percentile, over at most this
+// share of the band at a side.
+const REBATE_FLAT = 0.3;
+const REBATE_SHARE_ACROSS = 0.15;
+// A frame line along the film is this wide, in the picture's height.
+const FRAME_LINE = [0.01, 0.12];
 // A dividing line stands this far above the usual edge strength ...
 const LINE_STRENGTH = 4;
 // ... and no nearer than this share of the area to its border or to another.
@@ -273,6 +280,73 @@ function exposedShare(plane, film, x0, x1, y0, y1) {
   let n = 0; let total = 0;
   for (let y = y0; y <= y1; y += 2) for (let x = x0; x <= x1; x += 2) { total++; if (luma[y * w + x] > 0.004 && green[y * w + x] < film.base - EXPOSED_STEP) n++; }
   return total ? n / total : 0;
+}
+
+/**
+ * The exposed area of one scan that shows film between its perforations in
+ * bare light: what is left of the film band once the unexposed strips at
+ * its four sides are taken off. However many pictures it holds, and wherever
+ * they meet. `image` and `transfer` as scanPlane takes them. Returns
+ * { left, top, width, height, gapless } in the scan's pixels (`gapless`: no
+ * unexposed film crosses the area, as it does between ordinary frames), or
+ * null when the scan shows no such film.
+ */
+export function scanPictureArea(image, { transfer = 'srgb' } = {}) {
+  const plane = scanPlane(image, { transfer });
+  flatten(plane, plane.field);
+  const film = filmOf(plane);
+  // Without perforations there is nothing that says this is film in a holder.
+  if (!film || !film.rows) return null;
+  const trim = (count, share) => {
+    const values = smooth(Float32Array.from({ length: count }, (_, i) => share(i)), 2);
+    let from = 0; let to = count - 1;
+    while (from < to && values[from] <= EXPOSED_ROW) from++;
+    while (to > from && values[to] <= EXPOSED_ROW) to--;
+    return to - from >= count * 0.3 ? [from, to] : null;
+  };
+  // Across the film the unexposed strip is told by being flat, not by its
+  // level: aged film fogs it, and a night picture is thinner than the fog.
+  // A strip is narrow; flat rows further in are a picture with nothing in it.
+  const { width: w, green } = plane;
+  const span = film.x1 - film.x0 + 1; const xa = film.x0 + Math.round(span * 0.1); const xb = film.x1 - Math.round(span * 0.1);
+  const flat = (y) => {
+    const row = []; for (let x = xa; x <= xb; x += 2) row.push(green[y * w + x]);
+    return quantile(row, 0.9) - quantile(row, 0.1) < REBATE_FLAT;
+  };
+  const reach = Math.round((film.y1 - film.y0 + 1) * REBATE_SHARE_ACROSS);
+  let above = 0; let below = 0;
+  while (above < reach && flat(film.y0 + above)) above++;
+  while (below < reach && flat(film.y1 - below)) below++;
+  if (above >= reach) above = 0;
+  if (below >= reach) below = 0;
+  // A camera's gate sits midway between the perforations: the narrower strip
+  // is the strip, and what the other side adds to it is picture (a dark one
+  // is flat too); a side that shows none (a light leak) has the other's.
+  const strip = above && below ? Math.min(above, below) : Math.max(above, below);
+  const y0 = film.y0 + strip; const y1 = film.y1 - strip;
+  const columns = trim(film.x1 - film.x0 + 1, i => exposedShare(plane, film, film.x0 + i, film.x0 + i, y0, y1));
+  if (!columns) return null;
+  const x0 = film.x0 + columns[0]; const x1 = film.x0 + columns[1];
+  const share = (x1 - x0 + 1) * (y1 - y0 + 1) / (plane.width * plane.height);
+  if (share < 0.15 || share > 0.92) return null;
+  // Frames with unexposed film between them are several photos; pictures
+  // that meet or overlap all along are one area.
+  // (A frame line is a narrow band of flat, unexposed columns; a wide one
+  // is a picture with little on it.)
+  const height = y1 - y0 + 1;
+  const blank = (x) => {
+    if (exposedShare(plane, film, x, x, y0, y1) > EXPOSED_ROW * 0.5) return false;
+    const column = []; for (let y = y0; y <= y1; y += 2) column.push(green[y * w + x]);
+    return quantile(column, 0.9) - quantile(column, 0.1) < REBATE_FLAT;
+  };
+  let gapless = true;
+  for (let x = x0 + 3, run = 0; x <= x1 - 2; x++) {
+    if (x < x1 - 2 && blank(x)) { run++; continue; }
+    if (run >= height * FRAME_LINE[0] && run <= height * FRAME_LINE[1]) gapless = false;
+    run = 0;
+  }
+  const { step } = plane;
+  return { left: x0 * step, top: y0 * step, width: (x1 - x0 + 1) * step, height: (y1 - y0 + 1) * step, gapless };
 }
 
 /**
