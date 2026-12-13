@@ -186,7 +186,16 @@ export async function runInterpretationHistoryCropSmoke(ctx) {
   for (const [scene, staged, rescue, ownership, before, after, middle, inputKind, hitDispatch] of shardedCases) {
     if (process.env.NC229_HISTORY_BROWSER_CASE && !process.env.NC229_HISTORY_BROWSER_CASE.split(',').includes(scene)) continue;
     console.log('interpretation crop history scene:', scene);
-    const seed = { ...seedRecipe, filmType: before[0], positiveMode: before[1], filmTypeSource: 'manual',
+    // The reference recipe comes from a different DNG. Keep its colour
+    // defaults, but start the crop fixture without an inherited window.
+    // Otherwise the first manual crop can overlap the reference's detected
+    // area and legitimately skip the worker this history test must exercise.
+    // Persist an explicit previous miss. Null would request a fresh automatic
+    // detection when opening the project, before the manual crop begins.
+    const seed = { ...seedRecipe, cropRegion: null, rotationAngle: 0, mirrored: false,
+      autoFrameMeta: { method: 'unavailable', importAuto: true, appliedMode: 'none',
+        confidence: 0, confidenceLevel: 'low', imageArea: null, frameIncomplete: false },
+      filmType: before[0], positiveMode: before[1], filmTypeSource: 'manual',
       coreFilmPreset: 'none', coreColorModel: 'standard', coreEnhancedProfile: 'none', coreBorderBuffer: 0,
       coreExposure: 0, filmBase: { r: 228, g: 194, b: 144, method: 'manual' }, filmBaseSet: true,
       semanticMap: null, rollFrame: null, expiredAnalysis: null, expiredEnabled: rescue,
