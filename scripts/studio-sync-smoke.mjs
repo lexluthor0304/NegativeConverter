@@ -197,6 +197,10 @@ export async function runStudioSyncSmoke({ send, evaluate, waitFor, wait, fail, 
   expect(curveRelease.flushes === 1 && curveRelease.syncs >= 2, 'curve release is not one flush: ' + JSON.stringify(curveRelease));
 
   // ---- Slider release, undo: one flush each ----
+  // A commit already updates the undo buttons. A second sync here used
+  // to come from updating them again. Check the actual undo as well.
+  const cyan = () => evaluate(`document.getElementById('cyan').value`);
+  const beforeSlider = await cyan();
   await evaluate(`(() => {
     const slider = document.getElementById('cyan');
     slider.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
@@ -204,9 +208,25 @@ export async function runStudioSyncSmoke({ send, evaluate, waitFor, wait, fail, 
     slider.dispatchEvent(new Event('input', { bubbles: true }));
   })()`);
   const sliderRelease = await burst(`document.getElementById('cyan').dispatchEvent(new Event('change', { bubbles: true }));`);
-  expect(sliderRelease.flushes === 1 && sliderRelease.syncs >= 2, 'slider release is not one flush: ' + JSON.stringify(sliderRelease));
+  expect(sliderRelease.flushes === 1 && sliderRelease.syncs === 1, 'slider release is not one flush: ' + JSON.stringify(sliderRelease));
+  expect(Number(await cyan()) === Number(beforeSlider) + 6, 'slider edit did not land');
   const undo = await burst(`document.getElementById('undoBtn').click();`);
   expect(undo.flushes === 1 && undo.syncs >= 1, 'undo is not one flush: ' + JSON.stringify(undo));
+
+  expect(await cyan() === beforeSlider, 'undo did not restore the pre-drag value');
+  await evaluate(`(() => {
+    const box = document.getElementById('cyanValue');
+    box.focus();
+    for (const value of [1, 10]) {
+      box.value = String(value);
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    box.dispatchEvent(new Event('blur'));
+  })()`);
+  expect(await cyan() === '10', 'typed value did not land');
+  await evaluate(`document.getElementById('undoBtn').click()`);
+  expect(await cyan() === beforeSlider, 'Enter and blur must commit just one undo step');
 
   // ---- Photo switches: one flush and one row reconcile in the click's turn ----
   await settle('edits idle');
