@@ -7,7 +7,7 @@
 // positive of that kind of film. The renderer (sprocketFrame.js) reads these
 // numbers; it has no branch per brand.
 //
-// Every number comes from real film, measured on the references in
+// Print dimensions follow real film, with approximations noted in
 // docs/film-edge-rendering.md ("Edge marking styles"). A brand is listed only
 // when scans or photographs of its rebate showed its edge print; brands whose
 // look could not be confirmed are left out (LEFT_OUT_BRANDS) and their films
@@ -732,6 +732,29 @@ export const EDGE_MARKING_STYLES = Object.freeze([
     ])
   }),
   Object.freeze({
+    id: 'leicaMonopan',
+    labelKey: 'filmEdgeStyleLeicaMonopan',
+    brand: 'LEICA',
+    filmKind: 'bw',
+    text: 'LEICA MONOPAN 50',
+    stocks: ['LEICA MONOPAN 50'],
+    letteringColor: '#ffffff',
+    inkDensity: 1,
+    dx: [0, 0],
+    dxEnabled: false,
+    dxGeometry: { moduleMm: 0.405, rowMm: 1.08 },
+    anchorPerf: 1.77,
+    elements: Object.freeze([
+      // Gilbey 2025, 177.5 px/pitch. L begins 41 px before a hole. The
+      // 208 px gap before MONOPAN is much wider than the gap before 50.
+      { kind: 'text', edge: 'top', at: 0, from: [0.32, 1.66], glyphs: 'monopan', stroke: 0.175, tracking: 0.12, brandGap: 4.16, wordSpace: 0.35 },
+      // The close-up shows only the text edge. Use conventional editable
+      // numbering opposite it, without a speculative DX or emulsion code.
+      { kind: 'number', edge: 'bottom', at: 0, from: [0.32, 1.66], glyphs: 'monopan', stroke: 0.175, digitWidth: 0.62, tracking: 0.12 },
+      { kind: 'halfNumber', edge: 'bottom', at: 4, from: [0.52, 1.66], glyphs: 'monopan', stroke: 0.175, digitWidth: 0.62, tracking: 0.12 }
+    ])
+  }),
+  Object.freeze({
     id: 'luckyShd',
     labelKey: 'filmEdgeStyleLuckyShd',
     brand: 'LUCKY',
@@ -1058,7 +1081,7 @@ const STYLE_BY_ID = new Map(EDGE_MARKING_STYLES.map((style) => [style.id, style]
 // Every id a setting may hold.
 export const EDGE_STYLE_IDS = Object.freeze([EDGE_STYLE_AUTO, ...EDGE_MARKING_STYLES.map((style) => style.id), EDGE_STYLE_CUSTOM]);
 // The ids the dropdown lists, in order.
-export const EDGE_STYLE_MENU = Object.freeze([EDGE_STYLE_AUTO, 'kodakColor', 'kodakBw', 'kodakSlide', 'ilford', 'ilfordDelta', 'kentmere', 'agfaApx', 'agfaVista', 'lomography', 'rolleiRpx', 'rolleiRetro', 'bergger', 'fomapan', 'luckyShd', 'fujiColor', 'fujifilmUs', 'fujiSlide', 'fujiAcros', 'kodakVision3', 'cineStill', 'harmanPhoenix', EDGE_STYLE_PLAIN, EDGE_STYLE_CUSTOM]);
+export const EDGE_STYLE_MENU = Object.freeze([EDGE_STYLE_AUTO, 'kodakColor', 'kodakBw', 'kodakSlide', 'ilford', 'ilfordDelta', 'kentmere', 'agfaApx', 'agfaVista', 'lomography', 'rolleiRpx', 'rolleiRetro', 'bergger', 'fomapan', 'leicaMonopan', 'luckyShd', 'fujiColor', 'fujifilmUs', 'fujiSlide', 'fujiAcros', 'kodakVision3', 'cineStill', 'harmanPhoenix', EDGE_STYLE_PLAIN, EDGE_STYLE_CUSTOM]);
 export const EDGE_STYLE_LABEL_KEYS = Object.freeze({
   [EDGE_STYLE_AUTO]: 'filmEdgeStyleAuto',
   [EDGE_STYLE_CUSTOM]: 'filmEdgeStyleCustom',
@@ -1152,6 +1175,7 @@ export const EDGE_FILM_MENU = Object.freeze([
     ['lomography', 'CN 800-1', 'Lomography Color Negative 800']
   ]],
   ['Bergger', [['bergger', 'BERGGER Pancro400', 'Bergger Pancro 400']]],
+  ['Leica', [['leicaMonopan', 'LEICA MONOPAN 50', 'Leica MONOPAN 50']]],
   ['Lucky', [['luckyShd', 'LUCKY SHD100 NEW', 'Lucky SHD 100']]]
 ].map(([brand, films]) => Object.freeze({ brand, films: Object.freeze(films.map(([style, text, name]) => Object.freeze({ style, text, name, value: `${style}|${text}` }))) })));
 
@@ -1199,6 +1223,9 @@ export function edgeTextForFrame(style, text, frameNumber) {
   const odd = Math.abs(Math.round(Number(frameNumber) || 0)) % 2 === 1;
   return (style.alternateOn === 'odd') === odd ? alternate : text;
 }
+
+// A camera or lens name alone says nothing about the film in the camera.
+const MONOPAN_50 = /\bMONOPAN[\s-]*50\b/i;
 
 // Edge prints seen on real rolls, by the words of a trade name.
 const KNOWN_EDGE_PRINTS = [
@@ -1300,6 +1327,7 @@ const STYLE_RULES = [
 export function edgeStyleForFilmName(name) {
   if (!name || typeof name !== 'string') return null;
   const upper = ` ${name.toUpperCase()} `;
+  if (MONOPAN_50.test(name)) return 'leicaMonopan';
   const rule = STYLE_RULES.find((r) => r.words.some((w) => upper.includes(w)) && !r.not.some((w) => upper.includes(w)));
   return rule ? rule.id : null;
 }
@@ -1308,6 +1336,7 @@ export function edgeStyleForFilmName(name) {
 export function edgeTextForFilmName(name, styleId = edgeStyleForFilmName(name)) {
   if (!name) return '';
   const upper = ` ${name.toUpperCase()} `;
+  if (styleId === 'leicaMonopan' && MONOPAN_50.test(name)) return edgeMarkingStyle(styleId).text;
   const known = KNOWN_EDGE_PRINTS.find((entry) => entry.words.some((w) => upper.includes(w)));
   if (known) return known.text;
   const style = edgeMarkingStyle(styleId);

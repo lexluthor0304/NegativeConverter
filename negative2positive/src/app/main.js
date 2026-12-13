@@ -1,3 +1,5 @@
+import { refineGate } from './scanQuality.js';
+import { mountScanStation } from './scanStation.js';
 import { batchMask } from './batchMask.js';
 import { measureTile, largeRepair, refreshQuality } from './conversionReview.js';
 import { rollCandidates, memberCorrection, readMatch, sameMembers } from './rollMembership.js';
@@ -17482,6 +17484,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         onReadError: err => console.warn('Film edge worker unavailable, reading on the main thread:', err)
       });
       const outcome = frame ? await withDetectionOverlay(silent, run) : await run();
+      if (frame && autoFrame.onImport && outcome.image && !outcome.detection?.error
+          && (frameFilmType || filmType) === 'color') {
+        const result = refineGate(outcome.image, outcome.detection?.result);
+        if (result) outcome.detection = { result };
+      }
       // The frame came back over the same bytes: its cached film statistics
       // stay valid. (A new decode after a lost frame has its own.)
       if (owned && outcome.image && outcome.image !== source && !outcome.reloaded) carryFilmStats(source, outcome.image);
@@ -20739,6 +20746,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       resetZoomPan();
       zoomControls.style.display = 'none';
       // Reset all state
+      state.scanStation?.reset?.();
       state.loadedFile = null;
       state.loadedBaseImageData = null;
       state.baseDescriptor = null;
@@ -22863,7 +22871,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // Dust removal on a converted frame. `scaleFrom`, the short side of the
     // full-resolution working frame, scales the particle size to a
     // preview-size frame (never below three pixels).
-    async function removeFrameDust(processed, { dustRemoval, settings = state, scaleFrom = 0, isCurrent = () => true, dustWorker = null, own = plane => plane, trace = null, requireAi = false, onMask = null, savedMask = null }) {
+    async function removeFrameDust(processed, { dustRemoval, settings = state, scaleFrom = 0, isCurrent = () => true, dustWorker = null, own = plane => plane, trace = null, requireAi = false, onMask = null, savedMask = null, filterMask = null }) {
       const strength = Number.isFinite(dustRemoval.strength) ? dustRemoval.strength : state.dustRemoval.strength;
       let maxParticleSize = Number.isFinite(dustRemoval.maxParticleSize)
         ? dustRemoval.maxParticleSize
@@ -22876,9 +22884,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const ai = typeof dustRemoval.ai === 'boolean' ? dustRemoval.ai : state.dustRemoval.ai;
       // Dust is bright on a negative's frame and dark on a positive's.
       const polarity = settings?.filmType === 'positive' ? 'dark' : 'bright';
-      const { mask, particleCount } = savedMask && savedMask.width === processed.width && savedMask.height === processed.height
+      let { mask, particleCount } = savedMask && savedMask.width === processed.width && savedMask.height === processed.height
         ? savedMask : await detectDustOffMainThread(processed, { strength, maxParticleSize, polarity }, null, isCurrent, dustWorker);
-      onMask?.(mask);
+      if (filterMask) {
+        mask = filterMask(mask, processed, settings);
+        particleCount = mask.some(Boolean) ? 1 : 0;
+      }
+      onMask?.(mask, processed);
       let result = processed;
       // Batch lanes and thumbnails reuse the open photo's tiles but never
       // evict them (lookups only).
@@ -23139,13 +23151,14 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       assertRepairCurrent(isCurrent);
       const settings = sanitizeSettings(initialSettings, { fallbackSettings: perPhotoSettingsFallback() });
       if (options.enableDust) settings.dustRemoval.enabled = true;
+      options.configureRecipe?.(settings);
       if (options.stage === 'settings') { trace.end({ settingsOnly: true }); return { settings }; }
       // Dust removal by the file's own recipe (its switch and sensitivity);
       // the job, or the editor, gives the AI switch. A recipe from before the
       // switch was per photo does not name it: the job's or the editor's
       // dust removal applies to it whole, as it did then.
       const jobDustRemoval = options.dustRemoval || state.dustRemoval;
-      const fileDustRemoval = initialSettings && Object.hasOwn(initialSettings, 'dustRemoval') && initialSettings.dustRemoval
+      const fileDustRemoval = options.enableDust || (initialSettings && Object.hasOwn(initialSettings, 'dustRemoval') && initialSettings.dustRemoval)
         ? { ai: jobDustRemoval?.ai, ...settings.dustRemoval } : jobDustRemoval;
 
       // Geometry chain (base -> rotation -> mirror -> crop). One pass that
@@ -23367,7 +23380,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // sheet leaves it out (a flagged proof-sheet approximation, #247).
       const dustRemoval = fileDustRemoval;
       if (!tileMax && dustRemoval && dustRemoval.enabled && processed) {
-        processed = await removeFrameDust(processed, { dustRemoval, settings, savedMask: options.savedMask, onMask: options.onMask, isCurrent, dustWorker: options.dustWorker, own, trace, requireAi: true });
+        processed = await removeFrameDust(processed, { dustRemoval, settings, savedMask: options.savedMask, filterMask: options.filterMask, onMask: options.onMask, isCurrent, dustWorker: options.dustWorker, own, trace, requireAi: true });
       }
 
       if (settings.repairStrokes?.length) {
@@ -30190,6 +30203,23 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       return out;
     }
 
+    async function alignLabPair(ours, reference) {
+      const side = alignmentSide(ours, reference, 1000);
+      return runOpenCvTask('estimate-alignment', {
+        build: () => ({
+          reference: sampleAlignmentGray(ours, side),
+          moving: sampleAlignmentGray(reference, side),
+          warp: { image: reference, width: ours.width, height: ours.height }
+        }),
+        toMessage: input => alignmentMessage(input.reference, input.moving, { warp: input.warp }),
+        fromWorker: reply => ({
+          ...reply,
+          warped: reply.warped ? new ImageData(reply.warped.data, reply.warped.width, reply.warped.height) : null
+        }),
+        onMainThread: alignAndWarp
+      });
+    }
+
     async function runLabMatch() {
       if (labMatchRunning || !labMatchReferenceFile) return;
       if (state.currentStep < 3 || !state.processedImageData) {
@@ -30215,20 +30245,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         // two grey samples and a copy of the reference (#245).
         let alignment = null; let warped = null;
         try {
-          const side = alignmentSide(ours, reference, 1000);
-          const result = await runOpenCvTask('estimate-alignment', {
-            build: () => ({
-              reference: sampleAlignmentGray(ours, side),
-              moving: sampleAlignmentGray(reference, side),
-              warp: { image: reference, width: ours.width, height: ours.height }
-            }),
-            toMessage: input => alignmentMessage(input.reference, input.moving, { warp: input.warp }),
-            fromWorker: reply => ({
-              ...reply,
-              warped: reply.warped ? new ImageData(reply.warped.data, reply.warped.width, reply.warped.height) : null
-            }),
-            onMainThread: alignAndWarp
-          });
+          const result = await alignLabPair(ours, reference);
           if (result.error) console.warn('Lab match alignment failed:', result.error);
           alignment = result.alignment;
           warped = result.warped;
@@ -32337,6 +32354,62 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       for (const item of addFilesToQueue(files, { automaticRoll: false })) adoptScanCell(item, hints.get(item.file));
     }
 
+    async function cutScans(scans, { client, abort, trim, develop, progress, files, hints }) {
+      const types = [], sampled = [];
+      const budgetBytes = (lowMemoryPhotoDevice() ? 96 : 192) * 1024 ** 2;
+      for (const [index, item] of scans.entries()) {
+        progress(0.4 * index / scans.length, item.file.name);
+        let image;
+        try {
+          image = await loadFileToImageData(item.file, { halfSize: true, signal: abort.signal, rawChroma: true });
+        } catch (error) {
+          // In a headless batch, leave bad files unsplit for the per-file error report.
+          if (state.headlessBatch && !abort.signal.aborted) continue;
+          throw error;
+        }
+        sampled.push(item);
+        types.push(item.settings?.filmType || item.filmTypeOverride?.filmType || detectFilmType(image).filmType);
+        const options = { transfer: fieldTransferOf(item.file), count: scans.length, budgetBytes };
+        await client.run({ op: 'sample', index: sampled.length - 1, image: image.__image16 || { width: image.width, height: image.height, data: image.data }, options });
+        await yieldTaskForJob();
+      }
+      if (!sampled.length) return;
+      const result = await client.run({ op: 'analyse', types });
+      if (result) {
+        const { found, pictures, film, rollType, curves, rollBase } = result;
+        if (curves) scanCellCurves.set(curves.id, curves);
+        let done = 0;
+        for (const [i, item] of sampled.entries()) {
+          const layout = found.scans[i];
+          if (!layout.cells.length) continue;
+          const hash = await queueItemHash(item);
+          const image = await loadFileToImageData(item.file, { signal: abort.signal, rawChroma: true });
+          const options = { layout, film: film[i], rollType: develop ? rollType : null, rollBase,
+            transfer: fieldTransferOf(item.file), curveId: curves?.id || null };
+          const cells = await client.run({ op: 'source', image: scanSource(image), options });
+          for (const cell of cells) {
+            progress(0.4 + 0.6 * done++ / pictures, item.file.name);
+            const hint = { ...cell, trim, virtual: !mobileRecovery, parent: { name: item.file.name, size: item.file.size, hash } };
+            const file = await scanCellFile(client, hint, item.file, { signal: abort.signal, skipEmpty: true });
+            abort.signal.throwIfAborted();
+            if (file) { files.push(file); hints.set(file, hint); }
+          }
+          await client.run({ op: 'source', image: null });
+          await yieldTaskForJob();
+        }
+      }
+      abort.signal.throwIfAborted();
+    }
+
+    async function agentSplit(scans) {
+      const files = [], hints = new Map(), abort = new AbortController();
+      const client = createScanClient(abort.signal);
+      try {
+        await cutScans(scans, { client, abort, trim: 0, develop: true, progress() {}, files, hints });
+        return files.map(file => ({ file, hint: hints.get(file) }));
+      } finally { client.dispose(); }
+    }
+
     // Several pictures on one scan (scanCells.js, docs/scan-cells.md): the
     // selected scans are searched together for the lines that divide them,
     // and every picture gets its own editable recipe. Only native mobile
@@ -32375,41 +32448,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const develop = document.getElementById('studioSplitDevelop').checked;
       try {
         persistCurrentFileSettings({ silent: true, force: true });
-        const types = [];
-        const budgetBytes = (lowMemoryPhotoDevice() ? 96 : 192) * 1024 ** 2;
-        for (const [index, item] of scans.entries()) {
-          progress(0.4 * index / scans.length, item.file.name);
-          const image = await loadFileToImageData(item.file, { halfSize: true, signal: abort.signal, rawChroma: true });
-          types.push(item.settings?.filmType || item.filmTypeOverride?.filmType || detectFilmType(image).filmType);
-          const options = { transfer: fieldTransferOf(item.file), count: scans.length, budgetBytes };
-          await client.run({ op: 'sample', index, image: image.__image16 || { width: image.width, height: image.height, data: image.data }, options });
-          await yieldTaskForJob();
-        }
-        const result = await client.run({ op: 'analyse', types });
-        if (result) {
-          const { found, pictures, film, rollType, curves, rollBase } = result;
-          if (curves) scanCellCurves.set(curves.id, curves);
-          let done = 0;
-          for (const [i, item] of scans.entries()) {
-            const layout = found.scans[i];
-            if (!layout.cells.length) continue;
-            const hash = await queueItemHash(item);
-            const image = await loadFileToImageData(item.file, { signal: abort.signal, rawChroma: true });
-            const options = { layout, film: film[i], rollType: develop ? rollType : null, rollBase,
-              transfer: fieldTransferOf(item.file), curveId: curves?.id || null };
-            const cells = await client.run({ op: 'source', image: scanSource(image), options });
-            for (const cell of cells) {
-              progress(0.4 + 0.6 * done++ / pictures, item.file.name);
-              const hint = { ...cell, trim, virtual: !mobileRecovery, parent: { name: item.file.name, size: item.file.size, hash } };
-              const file = await scanCellFile(client, hint, item.file, { signal: abort.signal, skipEmpty: true });
-              abort.signal.throwIfAborted();
-              if (file) { files.push(file); hints.set(file, hint); }
-            }
-            await client.run({ op: 'source', image: null });
-            await yieldTaskForJob();
-          }
-        }
-        abort.signal.throwIfAborted();
+        await cutScans(scans, { client, abort, trim, develop, progress, files, hints });
       } catch (error) {
         failure = error;
       } finally {
@@ -33428,6 +33467,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         showToast(getInterpolatedText('loupeCaptured', { name: file.name }, `Captured ${file.name}`));
         if (liveLoupe.scan && imported.length) {
           liveLoupe.scanItems.push(...imported);
+          state.scanStation?.arrive?.(imported);
           refreshScanStrip();
           // As with a camera's photo: nothing open, or what is open was discarded, opens the shot.
           if (!state.originalImageData || (state.loadedFile && !state.fileQueue.some((item) => item.file === state.loadedFile))) {
@@ -33947,6 +33987,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           liveLoupe.scanPending.splice(0, imported.length);
           refreshScanStrip();
         }
+        state.scanStation?.arrive?.(imported);
         showToast(imported.length === 1
           ? getInterpolatedText('watchFolderArrival', { name: imported[0].file.name }, `Imported ${imported[0].file.name}`)
           : getInterpolatedText('watchFolderArrivals', { count: String(imported.length) }, `Imported ${imported.length} files`));
@@ -35532,6 +35573,39 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         onOpenProject: () => { const input = document.getElementById('projectInput'); if (input) { input.value = ''; input.click(); } },
         onRestoreProject: (options) => { restoreRecoveredProject(options); }
       });
+      if (import.meta.env.MODE !== 'agent') Object.defineProperty(state, 'scanStation', { value: mountScanStation({
+        state, processFileWithSettings, releaseOwnedPlanes, queueItemHash, decodeReferenceImage, alignLabPair,
+        registerFlatField, openProjectFile, loadFileToImageData, saveBlob, switchToFile, toast: showToast,
+        settings: item => item === getCurrentQueueItem() && state.originalImageData ? extractCurrentSettings() : item.settings,
+        busy: () => Boolean(state.cropping || state.provisional || document.body.dataset.studioBusy ||
+          state.mobileRecoveryRestoring || singleExportActive || isDesktopBatchExportLocked()),
+        project: async () => {
+          await settlePendingCropDetection();
+          for (const item of state.fileQueue) await queueItemHash(item);
+          if (!await ensureFullDecodeWithNotice('save-project')) throw Error('busy');
+          return buildCurrentProject({ persist: true });
+        },
+        apply(changes) {
+          for (const { item, patch, settings } of changes) {
+            if (item === getCurrentQueueItem()) {
+              pushUndo('recipe');
+              Object.assign(state, structuredClone(patch));
+              markCurrentFileDirty();
+              updateSlidersFromState();
+              updateFlatFieldUI();
+              updateLabMatchUI();
+              if (usesSilverCoreConversion(state)) scheduleSilverSourceRefresh({ commit: true });
+              else { schedulePreviewUpdate(); scheduleFullUpdate(); }
+            } else {
+              item.settings = { ...(item.settings || settings), ...structuredClone(patch) };
+              item.status = 'pending';
+              item.isDirty = false;
+            }
+          }
+          updateFileListUI();
+          scheduleProjectRecovery();
+        }
+      }) });
       // The tools whose OpenCV half runs in the auto-frame worker (#245)
       // start it when they come into reach, hiding its cold boot after the
       // 30 s idle release: the colour correction's button under the pointer
@@ -35566,7 +35640,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (import.meta.env.MODE === 'agent' && location.hostname === '127.0.0.1') {
         import('./agentStudio.js').then(({ installAgent }) => installAgent({
           state, processFileWithSettings, releaseOwnedPlanes, expiredInterpretation, imageDataToBlob,
-          exportMetadataFor, queueItemHash, buildCurrentProject
+          exportMetadataFor, queueItemHash, buildCurrentProject, agentSplit, adoptScanCell, localExposureGeometryFor
         }));
       }
       // #298 P0: the device self-test (p0SelfTest.js) when the debug iOS build

@@ -49,8 +49,8 @@ below it stay as fine adjustments.
 - `src/app/edgeGlyphs.js`: the letters, drawn from strokes (straight strokes
   with square ends, elliptical arcs) on a box one cap height tall, as a
   function of width and stroke so a set can be narrow or wide, thin or bold.
-  Two sets: `grotesk` (Kodak and Ilford's bold sans-serif) and `grid`
-  (Fujifilm's monoline chamfered letters). No system font is used: the same
+  The sets include `grotesk` (Kodak and Ilford), `grid` (Fujifilm) and
+  `monopan` (Leica). No system font is used: the same
   border must come out of Chrome, WebView2, WKWebView and WebKitGTK, in the
   preview and in the export, and be pinned by hashes.
 - `src/app/sprocketFrame.js`: `paintStyledEdgeMarkings` reads a style and
@@ -108,8 +108,8 @@ puts its text, colour, DX number and switches in the controls; editing them
 afterwards keeps the style.
 
 The dropdown lists films, not styles (2026-12-02): every stock of every
-style under the name on its box, grouped by brand (`EDGE_FILM_MENU`, 64 films
-in 12 brands; `index.html` repeats it and `edgeStyleWiring.test.mjs` keeps
+style under the name on its box, grouped by brand (`EDGE_FILM_MENU`, 65 films
+in 13 brands; `index.html` repeats it and `edgeStyleWiring.test.mjs` keeps
 them equal), then Unbranded and Custom. A film is stored as before, as its
 style and its edge text: the option's value is `style|text`
 (`edgeFilmValue`, `parseEdgeFilmValue`), and choosing one puts in that
@@ -133,6 +133,24 @@ photo when the reader saw it. Text, colour, DX and number typed by the user
 win. A film whose brand has no style, or no film at all, draws the border as
 before (custom), so the panel says "Auto · no film recognised". Film presets
 are not used: they name looks ("Portra Classic"), not films.
+
+### Leica MONOPAN 50
+
+The [Leica film specification](https://leica-camera.com/en-GB/photography/accessories/m/film/monopan-50/technical-specification)
+describes this 35 mm black-and-white stock. The lettering follows
+[John Gilbey’s photograph of the edge](https://amateurphotographer.com/wp-content/uploads/sites/7/2025/11/Leica_Monopan_50-That_font_looks_familiar-John_GilbeyLEAD.jpg?w=1024)
+in his [December 2025 review](https://amateurphotographer.com/review/leica-monopan-50-review/).
+At 177.5 px per perforation pitch the 50 px capitals are about 1.34 mm high.
+The L starts 41 px before a hole. LEICA and MONOPAN 50 are separated
+by 208 px, a little over four cap heights. The lettering appears white on
+a positive. The photo shows only the text edge. The opposite edge uses
+conventional frame and half-frame numbers as an approximation. No barcode
+or batch code is simulated.
+
+Auto accepts the stock name with or without Leica. A camera name alone
+cannot select this stock. The proportional reader checks both spans at
+14 px cap height or larger, using the renderer’s letter shapes in both
+orientations. A cropped or blurred imprint may need manual selection.
 
 ### Second pass against the film (2026-11-29)
 

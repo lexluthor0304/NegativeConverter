@@ -164,8 +164,13 @@ export async function runStudioSmoke({ send, evaluate, waitFor, wait, fail, inst
   const customValues = await evaluate(`({ text: document.getElementById('sprocketTextInput').value, color: document.getElementById('sprocketLetteringColorInput').value })`);
   const films = await evaluate(`[...document.querySelectorAll('#sprocketStyleSelect optgroup')].map((g) => [g.label, g.querySelectorAll('option').length])`);
   if (films.length < 10 || films.find((g) => g[0] === 'Kodak')?.[1] < 15 || films.find((g) => g[0] === 'Ilford')?.[1] < 9) fail('the edge style dropdown lists the films by brand: ' + JSON.stringify(films));
+  await chooseStyle('leicaMonopan|LEICA MONOPAN 50');
+  await waitFor('Leica MONOPAN 50 edge without DX', `document.getElementById('sprocketTextInput').value === 'LEICA MONOPAN 50'
+    && !document.getElementById('sprocketDxEnabledInput').checked && ${bandHash} !== ${JSON.stringify(customBand)}`, 30_000);
+  const leicaBand = await evaluate(bandHash);
+  await capture('studio-border-monopan.png');
   await chooseStyle('kodakColor|KODAK GC 400');
-  await waitFor('Kodak edge style drawn', `document.getElementById('sprocketTextInput').value === 'KODAK GC 400' && ${bandHash} !== ${JSON.stringify(customBand)}`, 30_000);
+  await waitFor('Kodak edge style drawn', `document.getElementById('sprocketTextInput').value === 'KODAK GC 400' && ${bandHash} !== ${JSON.stringify(leicaBand)}`, 30_000);
   const styledBand = await evaluate(bandHash);
   // Ektar 100 is another film of the same print: its own name and DX number.
   await chooseStyle('kodakColor|KODAK EKTAR 100');

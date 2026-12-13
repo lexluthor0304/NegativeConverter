@@ -12,23 +12,62 @@ export const help = `Usage: node scripts/agent.mjs --input PATH [--input PATH ..
   --color-correct            Enable Studio colour correction
   --match-roll               Share correction within compatible groups of 3+
   --strength 0..100          Roll correction strength (75)
+  --inspect                  Capture diagnostics including repeat defects
+  --scenes                   Balance within similar scenes, implies inspect
+  --split                    Detect pictures per strip before rendering
+  --profile FILE             Studio station JSON (lamp map or learned look)
+  --edits FILE               Per-file adjustment JSON
+  --review-from FILE         Only render previously flagged or failed files into a fresh folder
+  --proofs                   Additional JPEG proofs, long edge up to 2048
+  --contact                  Numbered JPEG sheets, 36 photos per page
+  --retries 0..3             Retries before reporting a failed render (1)
   --dust                     Local dust detection and repair
+  --dust-mode fixed|standard|restore    Confirmed specks only, normal, stronger
+  --masks                    Also save dust masks as PNG
   --format tiff|png|jpeg     Output format (tiff)
   --depth 8|16               TIFF/PNG default 16, JPEG only 8
   --quality 1..100           JPEG quality (92)
   --help                     Show this help
-Existing outputs are skipped. JSON on stdout, progress on stderr.
+Existing outputs are verified before reuse. No overwrite. JSON on stdout, progress on stderr.
 Exit 0 successful, 1 processing error, 2 invalid plan.`;
 
-const stat = path => lstatSync(path, { throwIfNoEntry: false });
+const stat = (path) => lstatSync(path, { throwIfNoEntry: false });
 const within = (root, path) => path === root || path.startsWith(root.endsWith(sep) ? root : root + sep);
 function canonical(path) {
   return stat(path) ? realpathSync(path) : join(canonical(dirname(path)), basename(path));
 }
 export function plan(args) {
   const options = { input: { type: 'string', multiple: true } };
-  for (const key of ['output','film','crop','limit','strength','format','depth','quality']) options[key] = { type: 'string' };
-  for (const key of ['dry-run','recursive','color-correct','match-roll','dust']) options[key] = { type: 'boolean', default: false };
+  for (const key of [
+    'output',
+    'film',
+    'crop',
+    'limit',
+    'strength',
+    'format',
+    'depth',
+    'quality',
+    'profile',
+    'edits',
+    'review-from',
+    'dust-mode',
+    'retries'
+  ])
+    options[key] = { type: 'string' };
+  for (const key of [
+    'dry-run',
+    'recursive',
+    'color-correct',
+    'match-roll',
+    'dust',
+    'split',
+    'inspect',
+    'scenes',
+    'proofs',
+    'contact',
+    'masks'
+  ])
+    options[key] = { type: 'boolean', default: false };
   const { values: v } = parseArgs({ args, options });
   if (!v.input?.length || !v.output || v.input.includes('')) throw new Error('Specify --input and --output');
   const choice = (name, allowed) => {
@@ -39,16 +78,34 @@ export function plan(args) {
   const number = (name, min, max, fallback) => {
     if (v[name] === undefined) return fallback;
     const value = Number(v[name]);
-    if (!/^\d+$/.test(v[name]) || !Number.isSafeInteger(value) || value < min || value > max) throw new Error('Invalid --' + name);
+    if (!/^\d+$/.test(v[name]) || !Number.isSafeInteger(value) || value < min || value > max)
+      throw new Error('Invalid --' + name);
     return value;
   };
-  const format = choice('format', ['tiff','png','jpeg']);
+  const format = choice('format', ['tiff', 'png', 'jpeg']);
   const config = {
-    film: choice('film', ['auto','color','bw','positive','bw-positive']), crop: choice('crop', ['auto','off']),
-    colorCorrect: v['color-correct'] || v['match-roll'], matchRoll: v['match-roll'], strength: number('strength', 0, 100, 75),
-    dust: v.dust, format, depth: Number(choice('depth', format === 'jpeg' ? ['8'] : ['16','8'])),
+    film: choice('film', ['auto', 'color', 'bw', 'positive', 'bw-positive']),
+    crop: choice('crop', ['auto', 'off']),
+    colorCorrect: v['color-correct'] || v['match-roll'],
+    matchRoll: v['match-roll'],
+    strength: number('strength', 0, 100, 75),
+    dust: v.dust || Boolean(v['dust-mode']),
+    dustMode: choice('dust-mode', ['standard', 'fixed', 'restore']),
+    inspect: v.inspect || v.scenes || v['dust-mode'] === 'fixed',
+    scenes: v.scenes,
+    split: v.split,
+    masks: v.masks,
+    proofs: v.proofs,
+    contact: v.contact,
+    retries: number('retries', 0, 3, 1),
+    reviewFrom: v['review-from'] && realpathSync(v['review-from']),
+    profile: v.profile && realpathSync(v.profile),
+    edits: v.edits && realpathSync(v.edits),
+    format,
+    depth: Number(choice('depth', format === 'jpeg' ? ['8'] : ['16', '8'])),
     quality: number('quality', 1, 100, 92)
   };
+  if (config.masks && !config.dust) throw Error('--masks requires --dust or --dust-mode');
   if (v.strength !== undefined && !config.matchRoll) throw new Error('--strength requires --match-roll');
   if (v.quality !== undefined && format !== 'jpeg') throw new Error('--quality requires --format jpeg');
   const output = canonical(resolve(v.output));
@@ -77,8 +134,8 @@ export function plan(args) {
   if (!inputs.size) throw new Error('No supported images');
   const targets = new Set();
   const limit = number('limit', 1, Number.MAX_SAFE_INTEGER, inputs.size);
-  const sorted = [...inputs.keys()].sort((a,b) => a.localeCompare(b, 'en', { numeric: true }) || (a < b ? -1 : 1));
-  const files = sorted.slice(0, limit).map(input => {
+  const sorted = [...inputs.keys()].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }) || (a < b ? -1 : 1));
+  const files = sorted.slice(0, limit).map((input) => {
     const subdir = relative(inputs.get(input), dirname(input));
     const dir = join(output, subdir);
     if (canonical(dir) !== dir) throw new Error('Output subfolder redirects: ' + dir);
@@ -88,6 +145,7 @@ export function plan(args) {
     targets.add(key);
     const existing = stat(target);
     if (existing && !existing.isFile()) throw new Error('Unsafe output: ' + target);
+    if (config.split) return { input, output: target, status: 'planned', layout: 'pending' };
     return { input, output: target, status: existing ? 'skipped' : 'planned' };
   });
   return { schema: 1, dryRun: v['dry-run'], output, options: config, files };

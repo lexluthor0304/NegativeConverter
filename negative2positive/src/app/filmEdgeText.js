@@ -1,8 +1,10 @@
+import { readMonopanPrint } from './monopanPrint.js';
 import { KODAK_YEAR_CODES, YEAR_SYMBOL_BITMAPS, decodeKodakYear } from './kodakYearCodes.js';
 import { BITMAP_FONT } from './sprocketFrame.js';
 import { classifyFilmName } from './dxFilmDatabase.js';
-const STOCKS = ['PORTRA 160', 'PORTRA 400', 'PORTRA 800', 'EKTAR 100', 'GOLD 100', 'GOLD 200', 'GOLD 400', 'ULTRAMAX 400', 'SUPERIA 200', 'SUPERIA 400', 'DELTA 100', 'DELTA 400', 'DELTA 3200', 'PORTRA', 'EKTAR', 'GOLD', 'ULTRAMAX', 'SUPERIA', 'PRO 400H', 'HP5', 'FP4', 'DELTA', 'PAN F', 'TRI-X', 'T-MAX', 'TMAX', 'KENTMERE', 'FOMAPAN', 'CINESTILL', 'LOMOGRAPHY', 'EKTACHROME', 'PROVIA', 'VELVIA'];
-const WORDS = ['KODAK', 'FUJIFILM', 'FUJI', 'ILFORD', 'FOMA', ...STOCKS];
+const STOCKS = ['MONOPAN 50', 'PORTRA 160', 'PORTRA 400', 'PORTRA 800', 'EKTAR 100', 'GOLD 100', 'GOLD 200', 'GOLD 400', 'ULTRAMAX 400', 'SUPERIA 200', 'SUPERIA 400', 'DELTA 100', 'DELTA 400', 'DELTA 3200', 'PORTRA', 'EKTAR', 'GOLD', 'ULTRAMAX', 'SUPERIA', 'PRO 400H', 'HP5', 'FP4', 'DELTA', 'PAN F', 'TRI-X', 'T-MAX', 'TMAX', 'KENTMERE', 'FOMAPAN', 'CINESTILL', 'LOMOGRAPHY', 'EKTACHROME', 'PROVIA', 'VELVIA'];
+const MAKERS = ['KODAK', 'FUJIFILM', 'FUJI', 'ILFORD', 'FOMA', 'LEICA'];
+const WORDS = [...MAKERS, ...STOCKS];
 export function edgeTextTemplate(text) {
   const chars = [...text]; const width = chars.length * 6 - 1;
   const data = new Float32Array(width * 7);
@@ -50,7 +52,7 @@ export function readEdgeTextLine(line, { cv = null } = {}) {
   const candidates = [];
   for (const word of WORDS) for (const match of matches(line, cachedTemplate(word), cv)) candidates.push({ ...match, word });
   const stock = candidates.filter(c => STOCKS.includes(c.word)).sort((a, b) => b.word.length - a.word.length || b.score - a.score)[0];
-  const maker = candidates.find(c => ['KODAK', 'FUJIFILM', 'FUJI', 'ILFORD', 'FOMA'].includes(c.word));
+  const maker = candidates.find(c => MAKERS.includes(c.word));
   let date = { year: null, candidates: [] };
   if (maker?.word === 'KODAK') {
     const codes = [];
@@ -96,7 +98,8 @@ export function bandMedian(values) {
     : Float64Array.from(Array.prototype.filter.call(values, Number.isFinite)).sort();
   return finite.length ? finite[Math.floor(finite.length * 0.5)] : null;
 }
-function lineCandidates(band) {
+function readBand(band, options) {
+  const hits = [];
   // Uniform rebate is the dominant population; reject highly textured image
   // rows. Try dense and clear printing. Projection locates the text baseline.
   const base = bandMedian(band.values);
@@ -115,6 +118,12 @@ function lineCandidates(band) {
     for (const rows of groups) {
       const top = rows[0], height = rows.at(-1) - top + 1;
       if (height < 7 || height > 70) continue;
+      const print = readMonopanPrint(ink, band, polarity, top, height, normalizedCorrelation);
+      if (print) {
+        hits.push({ ...print, text: print.filmName, ...classifyFilmName(print.filmName),
+          polarity: polarity === 1 ? 'light' : 'dark', frameNumber: null, year: null, yearCandidates: [] });
+        continue;
+      }
       for (const stretch of [1, 0.9, 1.1]) {
         const width = Math.round(band.cols * 7 / height * stretch);
         if (width < 18 || width > 1800) continue;
@@ -131,16 +140,21 @@ function lineCandidates(band) {
       }
     }
   }
-  return lines;
-}
-export function readTextInBands(bands, options = {}) {
-  const hits = [];
-  for (const band of bands) for (const line of lineCandidates(band)) for (const upsideDown of [false, true]) for (const mirrored of [false, true]) {
+  for (const line of lines) for (const upsideDown of [false, true]) for (const mirrored of [false, true]) {
     const data = new Float32Array(line.data.length);
     for (let y = 0; y < 7; y++) for (let x = 0; x < line.width; x++) data[y * line.width + x] = line.data[(upsideDown ? 6 - y : y) * line.width + ((mirrored !== upsideDown) ? line.width - 1 - x : x)];
     const hit = readEdgeTextLine({ ...line, data }, options);
     if (hit) hits.push({ ...hit, mirrorDetected: mirrored, polarity: line.polarity });
   }
+  // Rectification samples toward the film edge. A left-handed pair of
+  // sampling axes reflects the text even on an unmirrored photograph.
+  const { u, n } = band;
+  const reflected = u && n ? u[0] * n[1] < u[1] * n[0] : band.reflected;
+  if (reflected) for (const hit of hits) hit.mirrorDetected = !hit.mirrorDetected;
+  return hits;
+}
+export function readTextInBands(bands, options = {}) {
+  const hits = bands.flatMap(band => readBand(band, options));
   hits.sort((a, b) => b.confidence - a.confidence);
   const best = hits[0];
   if (!best) return null;
@@ -160,7 +174,7 @@ export function borderTextBands(image) {
       const i = ((vertical ? a : b) * image.width + (vertical ? b : a)) * 4;
       values[y * cols + x] = (image.data[i] + image.data[i + 1] + image.data[i + 2]) / 3;
     }
-    bands.push({ rows, cols, values });
+    bands.push({ rows, cols, values, reflected: vertical !== far });
   }
   return bands;
 }

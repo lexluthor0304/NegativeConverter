@@ -5,6 +5,7 @@ import '../styles/pixel-fonts.css';
 import '../styles/studio-pixel.css';
 import '../styles/photo-switch-feedback.css';
 import '../styles/studio-mobile.css';
+import '../styles/darkroom.css';
 
 export const studioText = {
   zh: {

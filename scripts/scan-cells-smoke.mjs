@@ -9,7 +9,7 @@ const COUNT = 4;
 const WIDTH = 1200; const HEIGHT = 800;
 
 // Runs in the page. Deterministic, so a second page draws the same files.
-const SCANS = `(() => {
+export const SCANS = `(() => {
   const W = ${WIDTH}, H = ${HEIGHT}, N = ${COUNT};
   const random = seed => { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
   const encode = l => { l = Math.min(1, Math.max(0, l)); return Math.round(255 * (l <= 0.0031308 ? l * 12.92 : 1.055 * Math.pow(l, 1 / 2.4) - 0.055)); };

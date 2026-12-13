@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { DEFAULT_SPROCKET_EDGE_MARKINGS, normalizeSprocketEdgeMarkings } from './sprocketFrame.js';
+import { isMonochromePositive } from './filmTypeOverride.js';
 import * as styles from './edgeMarkingStyles.js';
 
 const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
@@ -24,7 +25,7 @@ const state = {
   exportSprocketHolesEnabled: true, dustRemoval: { enabled: false, strength: 50, maxParticleSize: 10, ai: true }
 };
 const context = vm.createContext({
-  state, currentLang: 'en', DEFAULT_SPROCKET_EDGE_MARKINGS, normalizeSprocketEdgeMarkings,
+  state, isMonochromePositive, currentLang: 'en', DEFAULT_SPROCKET_EDGE_MARKINGS, normalizeSprocketEdgeMarkings,
   frameNumberFor: () => null, Math, Number, String, Object,
   ...Object.fromEntries(['EDGE_STYLE_AUTO', 'EDGE_STYLE_CUSTOM', 'EDGE_STYLE_COLORS', 'applyEdgeMarkingStyle', 'edgeMarkingStyle', 'edgeStyleDx', 'resolveAutoEdgeStyle'].map((name) => [name, styles[name]]))
 });
@@ -74,6 +75,14 @@ assert.match(source, /const options = getSprocketFrameComposeOptions\(settings, 
 const auto = createSprocketEdgeSettings({ style: 'auto' });
 assert.equal(getSprocketFrameComposeOptions(state, 0, auto).edgeMarkings.style, 'custom');
 assert.equal(getSprocketFrameComposeOptions(state, 0, auto).edgeMarkings.text, DEFAULT_SPROCKET_EDGE_MARKINGS.text);
+// A read MONOPAN edge follows its own frame through an auto batch.
+const leica = { filmEdge: { found: true, filmName: 'LEICA MONOPAN 50', filmKind: 'bw', polarity: 'dark' } };
+const monopan = getSprocketFrameComposeOptions(leica, 0, auto).edgeMarkings;
+assert.equal(monopan.style, 'leicaMonopan');
+assert.equal(monopan.text, 'LEICA MONOPAN 50');
+state.rollMetadata = { stock: 'Leica Monopan 50' };
+assert.equal(getSprocketFrameComposeOptions(state, 0, auto).edgeMarkings.style, 'leicaMonopan');
+state.rollMetadata = {};
 // The film edge read for the photo picks the brand, its text and its real DX number.
 const strip = { filmEdge: { found: true, filmName: 'Kodak ULTRA MAX 400 Film GC400', dxNumber: '95-7' }, frameMetadata: null };
 let edge = getSprocketFrameComposeOptions(strip, 0, auto).edgeMarkings;
