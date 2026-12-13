@@ -12,7 +12,9 @@ Whether you are reviewing a fresh roll, restoring family negatives, or preparing
 
 Give your agent a folder of camera scans and a separate output directory.
 The [local CLI](docs/agent-batch.md) exports positives, a JSON review report
-and an editable Studio project. See [AGENTS.md](AGENTS.md) for the workflow.
+and an editable Studio project. The [scan station](docs/scan-station.md) adds
+roll inspection, lighting calibration, lab matching and a local library.
+See [AGENTS.md](AGENTS.md) for the CLI and MCP workflow.
 
 ```sh
 node scripts/agent.mjs --input ./roll --output ./positives --dry-run
