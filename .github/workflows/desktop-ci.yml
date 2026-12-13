@@ -117,6 +117,10 @@ jobs:
           SMOKE_SHARD: ${{ matrix.shard }}/6
         run: npm run test:smoke
 
+      - name: Offline agent batch smoke
+        if: matrix.shard == 1
+        run: node scripts/agent-smoke.mjs
+
   build:
     name: Build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
