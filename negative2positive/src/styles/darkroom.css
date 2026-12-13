@@ -123,7 +123,10 @@ body.studio .studio-negative-icon {
   box-sizing: border-box;
   padding: 19px 7px;
   overflow: hidden;
-  background: url('../assets/station/print.webp') center 43% / cover no-repeat content-box;
+  /* Both layers share the exact same frame, including at narrow widths.
+     Keep the sample's own perforations outside the comparison window. */
+  --station-photo: url('../../test-fixtures/negative-sample-2.jpg') center 40% / 108% auto no-repeat;
+  background: var(--station-photo) content-box;
   border: 1px solid #544334;
   box-shadow: 0 16px 40px #0006;
   animation: none;
@@ -153,7 +156,8 @@ body.studio .studio-negative-icon i {
   animation: none;
 }
 body.studio .studio-negative-icon i {
-  background: 54% 46% / 113.19% auto no-repeat url('../assets/station/negative.webp');
+  background: var(--station-photo);
+  filter: invert(1) sepia(0.8) saturate(2.3) hue-rotate(-27deg) brightness(0.86) contrast(0.76);
   clip-path: inset(0 calc(100% - var(--split)) 0 0);
 }
 body.studio #stationCompare {
