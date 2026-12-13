@@ -128,7 +128,7 @@ function fixture({ count = 4, prepared = false, realRoll = false, verdicts = nul
     // around an estimator the cases set. The fixture's samples carry no
     // cells, so it measures nothing unless a case gives them some.
     AUTO_ROLL_FLAT_KEY: 'flat', flatOff: false, declinedFlatFieldId, applyFlatFieldToImage16,
-    estimateRollFlatFields: async () => null, estimateBareLightFields: () => null, updateFlatFieldUI: noop,
+    estimateRollFlatFields: async () => null, estimateBareLightFields: () => null, estimateFilmEdgeFields: () => null, updateFlatFieldUI: noop,
     localExposureGeometryFor: (settings, source) => ({
       baseWidth: source.width, baseHeight: source.height, rotationAngle: 0, mirrored: false,
       rotatedWidth: source.width, rotatedHeight: source.height, cropRegion: settings.cropRegion || null

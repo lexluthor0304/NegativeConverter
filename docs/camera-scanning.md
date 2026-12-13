@@ -256,6 +256,53 @@ the film, and 18 frames keep a map of their own.
 
 Tests: `bareLightField.test.mjs`.
 
+#### Film edge, when the perforations are clipped
+
+An exposure set for the film clips the light in the perforations (a colour
+negative's base holds back two thirds of it or more), and then the bare
+light has no level to read. The rebate beside the perforations is still
+there on every frame: unexposed film, the same base everywhere, under the
+light of each place. `filmEdgeField.js` reads the field off that. It runs
+when the two estimates above return nothing (`measureRollFlatFields`).
+
+- **Which frames.** Of the same 48 x 32 cells: bare light is a cell at the
+  clipping point or 0.45 (natural log) above the brightest film. A frame
+  needs six such cells, on both sides of the film, three or more in a line
+  (the perforations; the line names the axis the film runs along), and no
+  more than 12 % of the frame (a leader is not read).
+- **Which cells.** The film's level is the 97th percentile of the cells
+  that are not bare light, its colour that of the quiet cells within 0.3 of
+  it. A candidate is of that colour (log ratios to green, sigma 0.045),
+  within 0.9 below that level and quiet (2.5 times the frame's quietest
+  film). Candidates within two cells of bare light or the holder are the
+  rebate and weigh 1, the others (gaps between pictures, deep shadows) 0.5.
+- **The surface.** A quadratic in log green, fitted by reweighted least
+  squares as an upper envelope: a cell more than one residual scale below
+  the surface has density and is let go, one above is kept until three
+  scales out. The two rebates hold the surface along the film and its
+  slope across; the curvature across is tied to the curvature along by a
+  prior that scales with the evidence (a round hot spot), so candidates
+  between the rebates can overrule it.
+- **Not taken on trust.** Thirty supported cells, the rebate along 55 % of
+  the film on each side, a residual below 0.045, and a range on the film
+  between 0.06 and 1.6.
+- **The roll.** Per cell the median of the frames' fields is the roll's.
+  A frame whose own field differs from it by more than 0.05 somewhere on
+  the film keeps its own map; a frame that could not be read takes the
+  roll's. Three frames with a field are needed.
+- The maps are grey gains like the roll's others (`stats.roll`, and
+  `stats.filmEdge`), switched and saved the same way.
+
+On the roll this was made for (26 Leica M11 DNGs of a 35 mm strip, the
+perforations clipped in green, the light a hot spot that moved by up to a
+third of a stop between frames) neither estimate above measured anything.
+Here 25 frames carry 150 to 250 rebate cells and each keeps its own map;
+the light over the picture area spans -24 % to +10 % of its median before
+and about ±5 % after, against a field fitted to the bare light in the red
+channel, which is not clipped.
+
+Tests: `filmEdgeField.test.mjs`.
+
 ## Lab match (#154)
 
 **Lab match** drawer in the Edit tab. Pick the lab's JPEG of the same frame
