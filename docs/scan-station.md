@@ -1,8 +1,9 @@
 # Scan station
 
 On the welcome screen, drag the divider or focus it and use the arrow
-keys. The two views come from the repository's store-negative.jpg and
-a conversion of that file. After import, open Scan station from the edit
+keys. The welcome example uses the street scene in negative-sample-2.jpg.
+A CSS filter simulates the negative on the left. This demonstration does
+not run the conversion engine. After import, open Scan station from the edit
 panel or the Studio menu. Choose the workspace in the dialog header.
 
 - **Automatic** keeps essential adjustments visible and collapses advanced tools.
