@@ -62,7 +62,7 @@ const MEASURE_FUNCTIONS = [
   'clampBetween', 'setExpiredEnabled', 'dropAutomaticGrayPoint', 'estimateGrayPointWithoutCorrection', 'setExpiredSession', 'analyzeExpiredAgain', 'runExpiredAnalysis', 'expiredAnalysisSample',
   'applyExpiredAnalysisDefaults', 'resetExpiredStrengthsInState', 'hasCurrentExpiredAnalysis', 'expiredSourceKey',
   'baseSizeSource', 'sanitizeNumeric', 'cropImageData', 'sanitizeCropRegionForImage', 'resetStudioColors',
-  'refreshExpiredAfterColorReset', 'runLabMatch', 'renderCurrentForMatching', 'currentRecipeCode', 'copyRecipe',
+  'refreshExpiredAfterColorReset', 'runLabMatch', 'alignLabPair', 'renderCurrentForMatching', 'currentRecipeCode', 'copyRecipe',
   ...(NAMED_ROLL_HANDLER ? ['applyFilmTypeToRoll'] : [])
 ];
 const INLINE_HANDLERS = [

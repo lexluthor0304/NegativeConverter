@@ -38,11 +38,11 @@ export async function runWorkspaceUiSmoke({ send, sendTo, evaluate, waitFor, fai
         titleVisible: document.querySelector('.studio-welcome').getBoundingClientRect().top >= container.top,
         buttonsAligned: Math.abs(a.top - b.top) < 1 && b.left >= a.right,
         buttonsUsable: a.width >= 90 && b.width >= 90 && a.height >= 44 && b.height >= 44,
-        square: getComputedStyle(document.getElementById('uploadBtn')).borderRadius === '0px',
+        rounded: getComputedStyle(document.getElementById('uploadBtn')).borderRadius === '5px',
         noOverflow: document.documentElement.scrollWidth <= innerWidth,
         multiple: document.getElementById('fileInput').multiple };
     })()`);
-    if (Object.values(layout).some(value => !value)) fail('empty 8-bit layout '+width+'x'+height+': '+JSON.stringify(layout));
+    if (Object.values(layout).some(value => !value)) fail('empty darkroom layout '+width+'x'+height+': '+JSON.stringify(layout));
   }
   await send('Emulation.clearDeviceMetricsOverride');
   const motion = await evaluate(`(async () => {
@@ -50,14 +50,15 @@ export async function runWorkspaceUiSmoke({ send, sendTo, evaluate, waitFor, fai
     const overlay = getLoadingOverlay(); await overlay.show({ title: 'Loading' });
     overlay.updateProgress(42, 'Preview');
     const result = { reel: getComputedStyle(document.querySelector('.loading-reel')).animationTimingFunction,
-      film: getComputedStyle(document.querySelector('.studio-negative-icon span')).animationTimingFunction };
+      film: getComputedStyle(document.querySelector('.studio-negative-icon span')).animationName,
+      compare: document.querySelector('#stationCompare')?.type };
     overlay.hide(); return result;
   })()`);
-  if (!motion.reel.startsWith('steps(') || !motion.film.startsWith('steps(')) fail('8-bit animation is not stepped: '+JSON.stringify(motion));
+  if (!motion.reel.startsWith('steps(') || motion.film !== 'none' || motion.compare !== 'range') fail('Expected a stepped reel and manual film comparison: '+JSON.stringify(motion));
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   if (!await evaluate(`getComputedStyle(document.querySelector('.studio-negative-icon span')).animationName === 'none' && getComputedStyle(document.querySelector('.loading-reel')).animationName === 'none'`)) fail('reduced motion not respected');
   await send('Emulation.setEmulatedMedia', { features: [] });
-  console.log('ok: centered empty layout at five sizes; square controls, batch inputs, stepped animation and reduced motion');
+  console.log('ok: centered empty layout at five sizes; rounded controls, batch inputs, manual comparison, stepped reel and reduced motion');
   // The probe uses the stack the page itself resolves. Loading "Fusion Pixel
   // SC" by name would fetch the full face and hide a gap in a UI subset.
   for (const [lang, label, expected] of [
@@ -215,11 +216,13 @@ async function runRenderedUiFontSmoke({ send, evaluate, waitFor, fail, port, roo
           || coldFaces.some(family => family !== 'NC Studio Latin' && [...UI_FAMILIES, ...FULL_FAMILIES].includes(family)))) {
         fail('cold en load fetched more than NC Studio Latin: ' + JSON.stringify({ cold, coldFaces }));
       }
-      // The welcome text; its language-tagged discovery links use system-ui on purpose.
+      // The welcome copy uses system type. The instrument readouts below retain their dedicated pixel faces.
       for (const selector of ['.studio-welcome h1', '.studio-welcome p']) {
         const fonts = await platformFonts(send, selector);
         if (!fonts?.length) fail('welcome text not rendered: ' + lang + ' ' + selector);
-        checkPixelFonts(fail, lang + ' ' + selector, fonts, await evaluate(`document.querySelector(${JSON.stringify(selector)}).textContent`));
+        if (fonts.some(font => font.isCustomFont)) fail('Unexpected web font in welcome copy: ' + JSON.stringify(fonts));
+        const size = await evaluate(`parseFloat(getComputedStyle(document.querySelector(${JSON.stringify(selector)})).fontSize)`);
+        if (size < (selector.endsWith('h1') ? 24 : 14)) fail('Welcome type too small: ' + size);
       }
 
       const doc = await send('DOM.getDocument');
