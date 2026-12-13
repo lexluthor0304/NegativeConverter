@@ -1,3 +1,4 @@
+import { readMatch } from './rollMembership.js';
 // Roll project file: the whole roll state in one JSON document. File
 // references (name, size, content hash), per-frame sanitised settings, the
 // roll reference and analysis, lens parameters, roll metadata and frame
@@ -125,6 +126,8 @@ export function buildRollProject({ files = [], flatFields = [], colorCorrection 
       path: entry.path ? String(entry.path) : '',
       hash: entry.hash ? String(entry.hash) : '',
       selected: entry.selected !== false,
+      ...(entry.importId ? { importId: String(entry.importId).slice(0, 128) } : {}),
+      ...(entry.expiredMatch ? { expiredMatch: readMatch(entry.expiredMatch) } : {}),
       settings: entry.settings || null,
       studioColors: entry.studioColors || null,
       filmTypeOverride: entry.filmTypeOverride || null,

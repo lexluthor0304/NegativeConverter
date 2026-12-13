@@ -13,7 +13,7 @@
 // says how far its own are shifted.
 
 // The plane the search runs on: the scan reduced to about this many columns.
-const PLANE_WIDTH = 1200;
+import { quantile, scanSampleStep } from './scanSelection.js';
 // Bare light: brighter than this share of the brightest samples.
 const LIGHT_SHARE = 0.5;
 // Exposed film is at least this far (natural log of linear green) below the base.
@@ -38,11 +38,6 @@ import { sampleFieldCells } from './rollFlatField.js';
 import { bareLightCells, fitBareLight, bareLightLevelAt } from './bareLightField.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
-function quantile(values, q) {
-  const sorted = Float32Array.from(values).sort();
-  return sorted.length ? sorted[Math.floor((sorted.length - 1) * q)] : NaN;
-}
-
 /**
  * The scan as a small plane: log of linear green, and luma (encoded), per
  * reduced pixel.
@@ -50,16 +45,16 @@ function quantile(values, q) {
  * the curve its samples are encoded with. `field` is the light's field read
  * off the bare light in the scan (bareLightField.js), when it shows any.
  */
-export function scanPlane(image, { transfer = 'srgb' } = {}) {
+export function scanPlane(image, { transfer = 'srgb', count = 1, budgetBytes = Infinity, colour = true } = {}) {
   const source = image.__image16 && image.__image16.data ? image.__image16 : image;
   const { width, height, data } = source;
   const max = data instanceof Uint16Array ? 65535 : 255;
-  const step = Math.max(1, Math.round(width / PLANE_WIDTH));
+  const step = scanSampleStep(width, height, count, budgetBytes);
   const w = Math.floor(width / step); const h = Math.floor(height / step);
   const green = new Float32Array(w * h); const luma = new Float32Array(w * h);
   // The three channels in linear light, as the square root (16 bits hold
   // the dark end that way): what the film's densities are read from.
-  const rgb = new Uint16Array(w * h * 3);
+  const rgb = colour ? new Uint16Array(w * h * 3) : null;
   // Green in linear light, so the light's field comes out of it as it is.
   const linear = transfer === 'srgb'
     ? v => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4))
@@ -79,6 +74,7 @@ export function scanPlane(image, { transfer = 'srgb' } = {}) {
       const norm = 1 / (taps * taps * max);
       green[y * w + x] = Math.log(Math.max(linear(g * norm), 1e-5));
       luma[y * w + x] = (0.2126 * r + 0.7152 * g + 0.0722 * b) * norm;
+      if (!rgb) continue;
       const at = (y * w + x) * 3;
       rgb[at] = Math.round(Math.sqrt(linear(r * norm)) * 65535); rgb[at + 1] = Math.round(Math.sqrt(linear(g * norm)) * 65535); rgb[at + 2] = Math.round(Math.sqrt(linear(b * norm)) * 65535);
     }
@@ -292,7 +288,7 @@ function exposedShare(plane, film, x0, x1, y0, y1) {
  * null when the scan shows no such film.
  */
 export function scanPictureArea(image, { transfer = 'srgb' } = {}) {
-  const plane = scanPlane(image, { transfer });
+  const plane = scanPlane(image, { transfer, colour: false });
   flatten(plane, plane.field);
   const film = filmOf(plane);
   // Without perforations there is nothing that says this is film in a holder.

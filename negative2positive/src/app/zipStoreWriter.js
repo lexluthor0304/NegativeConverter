@@ -384,6 +384,7 @@ export class ZipStoreWriter {
   // are checksummed and written here, with a task boundary every 12 ms.
   async writePayloadInChunks(blob) {
     let yieldAt = performance.now() + 12;
+    let written = 0;
     return crc32OfBlob(blob, async (chunk) => {
       await this.writeChunk(chunk);
       // An immediately-ready Blob reader and sink only yield microtasks. Give
@@ -391,7 +392,9 @@ export class ZipStoreWriter {
       // A hidden tab clamps setTimeout to 1 s or more, which would pace the
       // CRC pass at one 12 ms slice per second (#241): yield through a
       // MessageChannel task there instead.
-      if (performance.now() >= yieldAt) {
+      written += chunk.byteLength;
+      if (written >= 8 * 1024 * 1024 || performance.now() >= yieldAt) {
+        written = 0;
         await yieldTaskForJob();
         yieldAt = performance.now() + 12;
       }

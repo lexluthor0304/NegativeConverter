@@ -1310,7 +1310,14 @@
             <div class="film-base-buttons">
               <button type="button" class="film-base-btn" id="expiredAnalyzeBtn" data-i18n="expiredAnalyze">Analyse again</button>
               <button type="button" class="film-base-btn" id="expiredResetBtn" data-i18n="expiredAutoValues">Automatic values</button>
+              <button type="button" class="film-base-btn" id="expiredRollBtn" aria-pressed="false" data-i18n="expiredRollMatch">Match the roll</button>
             </div>
+          </div>
+          <div class="slider-control">
+            <label class="slider-label" for="expiredRollStrength" data-i18n="expiredRollStrength">Roll match strength</label>
+            <input type="range" class="slider-input" id="expiredRollStrength" min="0" max="100" value="75">
+            <output for="expiredRollStrength">75%</output>
+            <p class="studio-pane-hint" data-i18n="expiredRollHint">Select at least three photos of the same film in one import, including this one. Press again to unlink.</p>
           </div>
           <div class="control-group" id="expiredControls" hidden>
             <div class="slider-control">

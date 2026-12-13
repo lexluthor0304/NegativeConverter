@@ -370,7 +370,7 @@ export function groupAutomaticRollFrames(items, { referenceLocked = false } = {}
     if (!item.selected || !s || item.savedSettings || item.isDirty || item.userEdited
       || s.rollFrame || s.filmBase?.method === 'manual' || !['color', 'bw'].includes(s.filmType)) continue;
     const stock = String(s.filmEdge?.filmName || '').trim().toUpperCase();
-    const key = `${s.filmType}:${stock}`;
+    const key = JSON.stringify([item.importId || '', s.filmType, stock]);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(item);
   }

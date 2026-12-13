@@ -745,26 +745,26 @@ const bandClock = () => (typeof performance !== 'undefined' ? performance.now() 
  * change meanwhile (conversion and export planes are write-once).
  */
 export async function copyInSteps(target, targetOffset, source, sourceOffset, length, {
-  yieldTask = bandYield, stepBytes = BAND_COPY_STEP_BYTES, budgetMs = BAND_COPY_BUDGET_MS, signal = null, stats = null
+  yieldTask = bandYield, stepBytes = BAND_COPY_STEP_BYTES, budgetMs = BAND_COPY_BUDGET_MS, signal = null, stats = null, clock = bandClock
 } = {}) {
   const step = Math.max(1, Math.floor(stepBytes / (source.BYTES_PER_ELEMENT || 1)));
   let done = 0;
-  let started = bandClock();
+  let started = clock();
   while (done < length) {
     if (signal?.aborted) throw workerError('Conversion was aborted', WORKER_ABORTED);
     const count = Math.min(step, length - done);
     target.set(source.subarray(sourceOffset + done, sourceOffset + done + count), targetOffset + done);
     done += count;
-    if (done < length && bandClock() - started >= budgetMs) {
+    if (done < length && clock() - started >= budgetMs) {
       if (stats) {
         stats.copyTasks += 1;
-        stats.longestCopyMs = Math.max(stats.longestCopyMs, bandClock() - started);
+        stats.longestCopyMs = Math.max(stats.longestCopyMs, clock() - started);
       }
       await yieldTask();
-      started = bandClock();
+      started = clock();
     }
   }
-  if (stats) stats.longestCopyMs = Math.max(stats.longestCopyMs, bandClock() - started);
+  if (stats) stats.longestCopyMs = Math.max(stats.longestCopyMs, clock() - started);
 }
 
 function defaultBandWorkerFactory() {

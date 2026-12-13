@@ -34,14 +34,19 @@ import { sanitizeSemanticMap, semanticClassAt, semanticNeutralWeight } from '../
 // quadratic fog surface plus a local-mean grid; this module fits, stores
 // and applies them without OpenCV, so the export worker and the 16-bit
 // path reproduce the preview exactly.
+//
+// A roll ages as one piece: its fog, cast, crossover and lost speed are the
+// same on every frame, while what each frame shows is not. One frame cannot
+// tell a blue cast from a blue sky; the frames of a roll together can, since
+// only the cast is in all of them. aggregateExpiredRoll() takes the
+// measurements of a roll's frames and keeps what they agree on;
+// attachExpiredRoll() stores that with a frame's own measurement, and every
+// reader below then corrects the frame by the roll first and by its own
+// reading second.
 
 export const EXPIRED_RESCUE_VERSION = 3;
 export const EXPIRED_SPATIAL_VERSION = 1;
-
-export const EXPIRED_RESCUE_KEYS = Object.freeze([
-  'expiredEnabled', 'expiredLevels', 'expiredNeutralize', 'expiredCrossover',
-  'expiredBrightness', 'expiredContrast', 'expiredUnevenFog', 'expiredLocalContrast'
-]);
+export const EXPIRED_ROLL_VERSION = 1;
 
 export const EXPIRED_RESCUE_DEFAULTS = Object.freeze({
   expiredEnabled: false,
@@ -53,6 +58,8 @@ export const EXPIRED_RESCUE_DEFAULTS = Object.freeze({
   expiredUnevenFog: 100,
   expiredLocalContrast: 0
 });
+
+export const EXPIRED_RESCUE_KEYS = Object.freeze(Object.keys(EXPIRED_RESCUE_DEFAULTS));
 
 const EXPIRED_RESCUE_RANGES = Object.freeze({
   expiredLevels: [0, 100],
@@ -91,6 +98,13 @@ const FOG_CHANNEL_SCALE_MAX = 3;
 // Local contrast at 100 %: deviations from the local mean grow by this much.
 const LOCAL_CONTRAST_MAX = 0.6;
 const IDENTITY_PLACEMENT = Object.freeze({ left: 0, top: 0, width: 1, height: 1 });
+// The roll's cast is kept at this many luminances, 0..1.
+const ROLL_NODES = 17;
+// Fewer frames cannot outvote one scene's colour.
+export const EXPIRED_ROLL_MIN_FRAMES = 3;
+// How much of a frame's own departure from the roll's cast is kept: light
+// that differed for that frame, but mostly what the frame shows.
+const DEFAULT_ROLL_STRENGTH = 75;
 // Luminance bins of the colour offset table. Exported with the Rec. 709 luma
 // weights the pixel stages use, so the preview shader (render/previewShader.js,
 // #253) is generated from the same numbers instead of a copy of them.
@@ -424,6 +438,167 @@ function offsetsFromBands(bands, lean, neutralize, crossover) {
   return moved ? table : null;
 }
 
+// Roll part: what the frames of one roll agree on.
+
+// A frame's lean (near-neutral mean minus luminance) at luminance `lum`,
+// between its bands' anchors and held beyond the outermost, with the share
+// of the frame's neutral population that stands behind it there.
+function frameLeanAt(bands, lum) {
+  const first = bands[0];
+  const last = bands[bands.length - 1];
+  const leanOf = (band) => band.mean.map((m) => m - band.lum);
+  if (lum <= first.lum) return { lean: leanOf(first), support: first.share * 0.5 };
+  if (lum >= last.lum) return { lean: leanOf(last), support: last.share * 0.5 };
+  let i = 0;
+  while (lum > bands[i + 1].lum) i++;
+  const span = bands[i + 1].lum - bands[i].lum;
+  const t = span > 1e-6 ? (lum - bands[i].lum) / span : 0;
+  const a = leanOf(bands[i]);
+  const b = leanOf(bands[i + 1]);
+  return { lean: a.map((v, c) => v + (b[c] - v) * t), support: bands[i].share * (1 - t) + bands[i + 1].share * t };
+}
+
+function weightedMedian(values, weights) {
+  const order = values.map((_, i) => i).sort((a, b) => values[a] - values[b]);
+  let total = 0;
+  for (const w of weights) total += w;
+  if (!(total > 0)) return 0;
+  let acc = 0;
+  for (const i of order) {
+    acc += weights[i];
+    if (acc >= total / 2) return values[i];
+  }
+  return values[order[order.length - 1]];
+}
+
+function quantile(values, q) {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[clamp(Math.round(q * (sorted.length - 1)), 0, sorted.length - 1)];
+}
+
+/**
+ * What the frames of one roll agree on, from their own measurements (any
+ * roll already attached to them is ignored): the cast by luminance as the
+ * median over the frames, each weighted by the neutral population it has at
+ * that density, so a frame that is all sky or all lawn has little say; the
+ * fog floor and the ceiling the frames with real blacks and whites show; and
+ * the roll's typical midtone under those levels. Null with fewer than
+ * EXPIRED_ROLL_MIN_FRAMES measured frames.
+ *
+ * The frames must be of one roll and one interpretation (film type, positive
+ * mode); the caller decides that.
+ *
+ * @param {Array<object|null>} analyses
+ * @returns {{version:number, frames:number, lean:number[][], lumLow:number, lumHigh:number, leveledMedian:number}|null}
+ */
+export function aggregateExpiredRoll(analyses) {
+  if (!Array.isArray(analyses)) return null;
+  const frames = [];
+  for (const value of analyses) {
+    const safe = sanitizeExpiredAnalysis(value);
+    if (!safe) continue;
+    const bands = safe.bands.filter(Boolean);
+    if (bands.length) frames.push({ bands, neutralShare: safe.neutralShare, lumLow: safe.lumLow, lumHigh: safe.lumHigh, lumMedian: safe.lumMedian });
+  }
+  if (frames.length < EXPIRED_ROLL_MIN_FRAMES) return null;
+  const lean = [];
+  for (let j = 0; j < ROLL_NODES; j++) {
+    const samples = frames.map((frame) => frameLeanAt(frame.bands, j / (ROLL_NODES - 1)));
+    const weights = samples.map((sample, i) => sample.support * frames[i].neutralShare);
+    lean.push([0, 1, 2].map((c) => round4(weightedMedian(samples.map((sample) => sample.lean[c]), weights))));
+  }
+  // A fifth of the frames may lack a true black (mist, snow) or a true white
+  // (night) without lifting the roll's floor or lowering its ceiling.
+  let lumLow = quantile(frames.map((frame) => frame.lumLow), 0.2);
+  let lumHigh = quantile(frames.map((frame) => frame.lumHigh), 0.8);
+  if (lumHigh - lumLow < 0.02) {
+    lumLow = 0;
+    lumHigh = 1;
+  }
+  const span = lumHigh - lumLow;
+  const leveledMedian = quantile(frames.map((frame) => clamp((frame.lumMedian - lumLow) / span, 0, 1)), 0.5);
+  return {
+    version: EXPIRED_ROLL_VERSION,
+    frames: frames.length,
+    lean,
+    lumLow: round4(lumLow),
+    lumHigh: round4(lumHigh),
+    leveledMedian: round4(leveledMedian)
+  };
+}
+
+/** A range-checked plain copy of a roll record, or null. */
+export function sanitizeExpiredRoll(value) {
+  if (!value || typeof value !== 'object' || value.version !== EXPIRED_ROLL_VERSION) return null;
+  if (!Array.isArray(value.lean) || value.lean.length !== ROLL_NODES) return null;
+  const lean = value.lean.map((node) => (Array.isArray(node) && node.length === 3 ? node.map((v) => clamp(finite(v, 0), -1, 1)) : null));
+  if (lean.some((node) => !node)) return null;
+  const frames = Math.floor(finite(value.frames, 0));
+  if (frames < EXPIRED_ROLL_MIN_FRAMES) return null;
+  let lumLow = clamp(finite(value.lumLow, 0), 0, 0.98);
+  let lumHigh = clamp(finite(value.lumHigh, 1), 0.02, 1);
+  if (lumHigh - lumLow < 0.02) {
+    lumLow = 0;
+    lumHigh = 1;
+  }
+  const strength = Number.isFinite(value.strength) ? { strength: clamp(value.strength, 0, 100) } : {};
+  return { ...strength, version: EXPIRED_ROLL_VERSION, frames, lean, lumLow, lumHigh, leveledMedian: clamp(finite(value.leveledMedian, 0.5), 0, 1) };
+}
+
+/**
+ * `analysis` with the roll's record stored in it (or removed, when `roll` is
+ * null or not a roll record). The frame's own measurement stays as it is:
+ * the record travels with it wherever the measurement is copied, saved or
+ * dropped, and the readers below combine the two.
+ */
+export function attachExpiredRoll(analysis, roll) {
+  if (!analysis || typeof analysis !== 'object') return analysis;
+  const { roll: _previous, ...own } = analysis;
+  const safe = sanitizeExpiredRoll(roll);
+  return safe ? { ...own, roll: safe } : own;
+}
+
+function rollLeanAt(roll, lum) {
+  const pos = clamp(lum, 0, 1) * (ROLL_NODES - 1);
+  const i = Math.min(ROLL_NODES - 2, Math.floor(pos));
+  const t = pos - i;
+  return roll.lean[i].map((v, c) => v + (roll.lean[i + 1][c] - v) * t);
+}
+
+// The measurement the stages are built from: the frame's own, or, with a
+// roll record, the roll's cast at each band's luminance plus a share of the
+// frame's own departure from it, the roll's levels where they are wider than
+// the frame's (a frame without a true black is not stretched to one), and
+// the roll's midtone (a night scene stays dark; lost speed is the roll's).
+function effectiveExpiredAnalysis(value) {
+  const safe = sanitizeExpiredAnalysis(value);
+  if (!safe || !safe.roll) return safe;
+  const { roll } = safe;
+  const strength = (roll.strength ?? DEFAULT_ROLL_STRENGTH) / 100;
+  if (!strength) return safe;
+  const mix = (own, common) => own + Math.min(1, strength / 0.75) * (common - own);
+  const bands = safe.bands.map((band) => {
+    if (!band) return null;
+    const shared = rollLeanAt(roll, band.lum);
+    return { ...band, mean: band.mean.map((m, c) => clamp(band.lum + shared[c] + (1 - strength) * (m - band.lum - shared[c]), 0, 1)) };
+  });
+  const lean = [0, 0, 0];
+  let weight = 0;
+  for (const band of bands) {
+    if (!band) continue;
+    for (let c = 0; c < 3; c++) lean[c] += band.share * (band.mean[c] - band.lum);
+    weight += band.share;
+  }
+  return {
+    ...safe,
+    bands,
+    lean: lean.map((v) => (weight > 0 ? v / weight : 0)),
+    lumLow: mix(safe.lumLow, Math.min(safe.lumLow, roll.lumLow)),
+    lumHigh: mix(safe.lumHigh, Math.max(safe.lumHigh, roll.lumHigh)),
+    leveledMedian: mix(safe.leveledMedian, roll.leveledMedian)
+  };
+}
+
 // Spatial part: a fog surface and a local-mean grid measured by OpenCV.
 
 function evaluateQuadratic(c, u, v) {
@@ -743,6 +918,7 @@ export function sanitizeExpiredAnalysis(value) {
   }
   const lean = Array.isArray(value.lean) && value.lean.length === 3 ? value.lean.map((v) => clamp(finite(v, 0), -1, 1)) : [0, 0, 0];
   const spatial = sanitizeExpiredSpatial(value.spatial);
+  const roll = sanitizeExpiredRoll(value.roll);
   return {
     version: EXPIRED_RESCUE_VERSION,
     bits: value.bits === 16 ? 16 : 8,
@@ -754,7 +930,8 @@ export function sanitizeExpiredAnalysis(value) {
     bands: sanitizeBands(value.bands),
     lean,
     neutralShare: clamp(finite(value.neutralShare, 0), 0, 1),
-    ...(spatial ? { spatial } : {})
+    ...(spatial ? { spatial } : {}),
+    ...(roll ? { roll } : {})
   };
 }
 
@@ -765,7 +942,7 @@ export function sanitizeExpiredAnalysis(value) {
  */
 export function defaultExpiredRescueParams(analysis) {
   const params = { ...EXPIRED_RESCUE_DEFAULTS, expiredEnabled: true };
-  const safe = sanitizeExpiredAnalysis(analysis);
+  const safe = effectiveExpiredAnalysis(analysis);
   if (!safe) return params;
   const median = clamp(safe.leveledMedian, 0.02, 0.98);
   // brightness b applies gamma 2^(-b/100); solve for the gamma that puts the
@@ -814,7 +991,7 @@ function buildColourOffsets(analysis, neutralize, crossover) {
  */
 export function buildExpiredRescueStages(settings) {
   if (!settings || typeof settings !== 'object' || !settings.expiredEnabled) return null;
-  const analysis = sanitizeExpiredAnalysis(settings.expiredAnalysis);
+  const analysis = effectiveExpiredAnalysis(settings.expiredAnalysis);
   if (!analysis) return null;
   const params = sanitizeExpiredRescueParams(settings);
   const levels = params.expiredLevels / 100;
@@ -899,11 +1076,13 @@ function castName(offset) {
 }
 
 /**
- * Plain numbers and hue names for the diagnosis panel. Percentages are
- * integers; `exposureStops` is negative when the roll was underexposed.
+ * Plain numbers and hue names for the diagnosis panel, of the measurement
+ * the stages use (with the roll's record when the frame has one).
+ * Percentages are integers; `exposureStops` is negative when the roll was
+ * underexposed.
  */
 export function describeExpiredAnalysis(analysis) {
-  const safe = sanitizeExpiredAnalysis(analysis);
+  const safe = effectiveExpiredAnalysis(analysis);
   if (!safe) return null;
   const spread = (offset) => Math.max(...offset) - Math.min(...offset);
   const fog = safe.lumLow;
@@ -947,6 +1126,8 @@ export function describeExpiredAnalysis(analysis) {
     exposureStops: Math.round(exposureStops * 10) / 10,
     levelsUsed,
     lowBitDepth: safe.bits === 8 && levelsUsed < 110,
-    neutralSharePercent: Math.round(safe.neutralShare * 100)
+    neutralSharePercent: Math.round(safe.neutralShare * 100),
+    // How many frames the roll's record was taken from; 0 for a frame on its own.
+    rollFrames: safe.roll ? safe.roll.frames : 0
   };
 }
