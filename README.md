@@ -8,6 +8,16 @@ Negative Converter helps film photographers turn scanned or camera-digitized fil
 
 Whether you are reviewing a fresh roll, restoring family negatives, or preparing a consistent set for sharing, the app is designed to make film conversion feel fast, approachable, and dependable while keeping your photos private.
 
+## Batch processing with an agent
+
+Give your agent a folder of camera scans and a separate output directory.
+The [local CLI](docs/agent-batch.md) exports positives, a JSON review report
+and an editable Studio project. See [AGENTS.md](AGENTS.md) for the workflow.
+
+```sh
+node scripts/agent.mjs --input ./roll --output ./positives --dry-run
+```
+
 ## Simpler local workflow
 
 HEIC import, automatic same-stock roll analysis, local semantic colour anchors,

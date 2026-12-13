@@ -127,10 +127,12 @@ Pictures cut from positives are left as the scan has them.
 
 ## In the queue (`splitSelectedScans` in `main.js`)
 
-The lines are found on half-size decodes; the pictures are cut from full
-decodes, one scan at a time, and encoded as 16-bit PNG files named
-`<scan>-<n>.png`. They are queued like the result of a multi-shot merge, and
-the scans stay in the queue, deselected. The film type is the scans' (the
+A worker finds lines on sampled planes under a memory budget. Each
+nonempty picture has a recipe with its trim and optional development.
+On web and desktop the file named `<scan>-<n>.png` holds a recipe in
+memory. A worker cuts the 16-bit pixels on demand, reusing one decoded
+parent briefly for siblings. Native mobile recovery retains standalone
+PNGs for checkpointing. The scans stay in the queue, deselected. The film type is the scans' (the
 majority's where one was typed a positive, as a blank frame is; a scan
 nobody typed yet is read with `detectFilmType`). Each picture's queue item
 carries `scanCell`:
@@ -147,14 +149,14 @@ analysis as any import does; developed pictures do not.
 
 ## Projects
 
-The pictures are files in memory. A project file records `scanCell` for each
-(`scanCellRecord`: the scan's name and size, the box on its full decode, the
+A project file records `scanCell` for each
+(`scanCellRecord`: the scan's name, size and fingerprint, the box on its full decode, the
 field, the stray light, the film base, how it was developed, the picture's
 number) and the roll's curves once (`roll.cellCurves`, `cellCurvesRecord`).
-Opening the project with the scans in the queue cuts and develops them again
-(`restoreScanCells`), with the scan decoded as the project says; both are
-deterministic, so the files match their entries by content hash. Without the
-scan a picture is reported missing, like any original.
+When restoring, the parent fingerprint can match a renamed scan. An
+unambiguous name and size are the fallback for missing fingerprints.
+Virtual pictures reopen from recipes. Older projects regenerate PNGs.
+A missing scan leaves its pictures missing.
 
 ## The frame of a scan that is not split (`scanPictureArea`)
 
