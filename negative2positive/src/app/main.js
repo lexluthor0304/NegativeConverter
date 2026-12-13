@@ -89,6 +89,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { buildFlatFieldMap, scoreBlankFrame, applyFlatFieldToImage16, packFlatFieldMap, unpackFlatFieldMap, FLAT_FIELD_DECLINED, declinedFlatFieldId } from './flatField.js';
     import { estimateRollFlatFields } from './rollFlatField.js';
     import { estimateBareLightFields } from './bareLightField.js';
+    import { estimateFilmEdgeFields } from './filmEdgeField.js';
     import { scanCellName } from './scanCellPlanes.js';
     import { cellCurvesRecord } from './scanCellDevelop.js';
     import { createScanClient } from './scanJobClient.js';
@@ -33872,8 +33873,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           sourceFor: (ids) => (ids.length > 1 ? `${names.get(ids[0])} – ${names.get(ids[ids.length - 1])}` : names.get(ids[0]) || '')
         };
         // The film first; where it shows too little of itself, the light
-        // seen through the perforations (bareLightField.js).
-        return await estimateRollFlatFields(frames, options) || await estimateBareLightFields(frames, options);
+        // seen through the perforations (bareLightField.js); where that is
+        // clipped, the unexposed film beside them (filmEdgeField.js).
+        return await estimateRollFlatFields(frames, options) || await estimateBareLightFields(frames, options)
+          || await estimateFilmEdgeFields(frames, options);
       } catch (error) {
         console.warn('The roll\'s flat field could not be measured:', error);
         return null;
