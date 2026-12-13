@@ -10,11 +10,12 @@
 // platform's fonts would differ between platforms, between preview and
 // export, and could not be pinned by a hash test.
 //
-// The two sets follow the references listed in docs/film-edge-rendering.md:
+// The sets follow the references listed in docs/film-edge-rendering.md:
 // - `grotesk`: the bold, wide sans-serif of Kodak's and Ilford's current
 //   35 mm edge print (round O/C/G/D, flat terminals).
 // - `grid`: the monoline, chamfered letters of Fujifilm's edge print
 //   ("FUJI RDPⅢ", the frame numbers are the same letters with a thick stroke).
+// - `monopan`: Leica’s narrow capitals, deep M and almost rectangular 5.
 // - `harman`: the grid letters with Harman's footed 1; `harmanSerif` adds a
 //   serifed I (Rollei RPX).
 //
@@ -303,7 +304,45 @@ const GRID_CHROME = {
   9: [0.9, (w, t) => { const { l, r, T, B, c } = chamfered(w, t, 0.16); return path([l, B], [r - c, B], [r, B - c], [r, T + c], [r - c, T], [l + c, T], [l, T + c], [l, 0.6 - c], [l + c, 0.6], [r, 0.6]); }]
 };
 
-export const EDGE_GLYPH_SETS = Object.freeze({ grotesk: GROTESK, grid: GRID, gridChrome: GRID_CHROME, harman: HARMAN, harmanSerif: HARMAN_SERIF });
+// John Gilbey's MONOPAN 50 close-up, measured at a 50 px cap height.
+// A straight-sided O, a slightly narrower zero and short returns on the C.
+// Retain the grid alphabet for other characters in a custom inscription.
+const MONOPAN = {
+  ...GRID,
+  L: [0.60, GRID.L[1]],
+  E: [0.64, GRID.E[1]],
+  I: [0.19, GRID.I[1]],
+  C: [0.66, (w, t) => {
+    const r = w - t, b = 1 - t, k = 0.09;
+    return [line(r, 0.21, r, t + k), arc(r - k, t + k, k, k, 270, 360),
+      line(r - k, t, t + k, t), arc(t + k, t + k, k, k, 180, 270),
+      line(t, t + k, t, b - k), arc(t + k, b - k, k, k, 90, 180),
+      line(t + k, b, r - k, b), arc(r - k, b - k, k, k, 0, 90), line(r, b - k, r, 0.79)];
+  }],
+  A: [0.78, (w, t) => [...path([t, 1 - t], [0.45 * w, t], [0.55 * w, t], [w - t, 1 - t]),
+    line(0.22 * w, 0.72, 0.78 * w, 0.72)]],
+  M: [0.92, (w, t) => [
+    line(t, t, t, 1 - t), line(w - t, t, w - t, 1 - t),
+    ...path([t, t], [0.17 * w, t], [0.17 * w, t + 0.04], [w / 2, 0.88],
+      [0.83 * w, t + 0.04], [0.83 * w, t], [w - t, t])
+  ]],
+  O: [0.68, (w, t) => roundedBox(w, t, 0.09)],
+  N: [0.72, (w, t) => [line(t, t, t, 1 - t), line(w - t, t, w - t, 1 - t), line(t, t + 0.04, w - t, 0.96 - t)]],
+  P: [0.67, (w, t) => {
+    const r = w - t, k = 0.08, mid = 0.50;
+    return [line(t, 1 - t, t, t), line(t, t, r - k, t), arc(r - k, t + k, k, k, 270, 360),
+      line(r, t + k, r, mid - k), arc(r - k, mid - k, k, k, 0, 90), line(r - k, mid, t, mid)];
+  }],
+  5: [0.64, (w, t) => {
+    const r = w - t, b = 1 - t, k = 0.1;
+    return [...path([r - 0.05, t], [t, t], [t, 0.42], [r - k, 0.42]),
+      arc(r - k, 0.42 + k, k, k, 270, 360), line(r, 0.42 + k, r, b - k),
+      arc(r - k, b - k, k, k, 0, 90), line(r - k, b, t, b)];
+  }],
+  0: [0.62, (w, t) => roundedBox(w, t, 0.09)]
+};
+
+export const EDGE_GLYPH_SETS = Object.freeze({ grotesk: GROTESK, grid: GRID, gridChrome: GRID_CHROME, harman: HARMAN, harmanSerif: HARMAN_SERIF, monopan: MONOPAN });
 
 // The glyph set's own spelling of a text: Fujichrome writes the "III" of
 // RDPIII as one roman numeral.
