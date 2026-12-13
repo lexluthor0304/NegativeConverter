@@ -115,6 +115,17 @@ assert.deepEqual(unbranded.sort(), [
 ].sort(), 'stocks without a style are exactly the brands left out');
 assert.ok(LEFT_OUT_BRANDS.includes('LOMOGRAPHY') && !LEFT_OUT_BRANDS.includes('KODAK VISION3'));
 assert.ok(!LEFT_OUT_BRANDS.includes('FOMAPAN'));
+for (const name of ['Leica MONOPAN 50', 'Monopan50', 'MONOPAN-50', 'Leica Monopan 50 (135-36)']) {
+  assert.equal(edgeStyleForFilmName(name), 'leicaMonopan');
+  assert.equal(edgeTextForFilmName(name), 'LEICA MONOPAN 50');
+}
+for (const name of ['Leica M11', 'Leica M Monochrom', 'MONOPAN 500', 'Leica 50mm']) {
+  assert.equal(edgeStyleForFilmName(name), null);
+}
+const leica = applyEdgeMarkingStyle({ dxEnabled: true }, 'leicaMonopan');
+assert.equal(leica.dxEnabled, false);
+assert.equal(leica.letteringColor, '#ffffff');
+assert.equal(edgeFilmValue(leica.style, leica.text), 'leicaMonopan|LEICA MONOPAN 50');
 assert.equal(edgeStyleForFilmName('Kodak ULTRA MAX 400 Film GC400'), 'kodakColor');
 assert.equal(edgeStyleForFilmName('Kodak EKTAR 100'), 'kodakColor');
 assert.equal(edgeStyleForFilmName('KODAK PORTRA 400'), 'kodakColor');

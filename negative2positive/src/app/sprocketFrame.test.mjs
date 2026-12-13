@@ -469,6 +469,7 @@ assert.equal(
     kentmere: '1269x1167:afa4559f',
     harmanPhoenix: '1269x1167:8e59d582',
     bergger: '1269x1167:90aab8c8',
+    leicaMonopan: '1269x1167:2bda3c46',
     luckyShd: '1269x1167:5248209b',
     lomography: '1269x1167:dc390589',
     plain: '1269x1167:01d5229c'
