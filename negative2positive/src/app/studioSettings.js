@@ -1,3 +1,5 @@
+import { EXPIRED_RESCUE_KEYS } from '../pipeline/expiredRescue.js';
+import { DRC_KEYS } from '../pipeline/dynamicRange.js';
 // 調色だけを同期する。片基・レンズ・切り抜き・修復は各写真に残す。
 // 期限切れフィルムの救済は強度のみ同期し、解析結果は写真ごとに測り直す。
 import { applyInterpretationPatch } from './filmTypeOverride.js';
@@ -10,10 +12,9 @@ export const STUDIO_COLOR_KEYS = [
   'corePaper', 'corePaperToning', 'corePaperToningStrength', 'look',
   'exposure', 'contrast', 'highlights', 'shadows', 'temperature', 'tint',
   'vibrance', 'saturation', 'cyan', 'magenta', 'yellow', 'curvePoints', 'curves',
-  'expiredEnabled', 'expiredLevels', 'expiredNeutralize', 'expiredCrossover',
-  'expiredBrightness', 'expiredContrast', 'expiredUnevenFog', 'expiredLocalContrast',
+  ...EXPIRED_RESCUE_KEYS,
   'expiredBrightnessUserOverride', 'expiredContrastUserOverride',
-  'drcAmount', 'drcDetail', 'drcShadows', 'drcHighlights', 'drcLocalContrast', 'drcSaturation'
+  ...DRC_KEYS
 ];
 
 export function pickStudioColors(settings) {

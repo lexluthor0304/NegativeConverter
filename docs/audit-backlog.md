@@ -114,16 +114,6 @@ proof does not establish the unmeasured performance targets.
   Crop handles are empty <span>s with no tabindex/role; resizing is hit-tested from pointer coordinates (getHandle returns 'nw' etc. from nearLeft/nearTop) inside canvasContainer mousedown/pointerdown/touchstart handlers. Straightening additionally requires Cmd/Ctrl+drag. The RGB curve editor is a <canvas> with only mouse/pointer/dblclick listeners and no fallback text or numeric inputs. The global …  
   _Suggested fix:_ While state.cropping, handle Arrow keys (move 1px, Shift+Arrow 10px) and Alt+Arrow (resize) in the existing keydown block, and give the crop overlay tabindex="0" role="application" with an aria-label explaining the keys; optionally expose crop x/y/w/h as four number inputs in the…
 
-- **medium/bug** — Lens numeric input formatter strips trailing zeros from integers ("10" becomes "1") and the blur handler re-parses the corrupted text into state  
-  `negative2positive/src/app/main.js:6279`  
-  bindLensNumericParamInput formats with `String(Number(value).toFixed(decimals)).replace(/\.?0+$/, '')`. With decimals=0 (lensStepInput, range 1-16) the regex has no decimal point to anchor to and removes trailing zeros from the integer itself: 10 -> "1". Because the same handler is bound to both `change` and `blur`, the blur pass reads the displayed "1" and writes params.step = 1. Verified: node -…  
-  _Suggested fix:_ Only strip zeros after a decimal point: `.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '')`, or skip the strip entirely when decimals === 0. Bind the handler to `change` only (change already fires on blur for text/number inputs).
-
-- **medium/bug** — Slider numeric text input pushes its undo snapshot after the value was applied and on every blur  
-  `negative2positive/src/app/main.js:6716`  
-  Typing into a slider's value box applies each keystroke via the `input` handler (state mutated, no undo). On blur/Enter commitFromInput() calls pushUndo(stateKey) *after* the mutation, so the snapshot equals the current state and undo is a no-op. It also pushes unconditionally, so merely focusing and leaving a value box adds a junk undo entry and clears the redo stack.  
-  _Suggested fix:_ Capture `preEditSnapshot = captureSnapshot(stateKey)` on `focus` of valueInput, and in commitFromInput push it only when the committed value differs from the snapshot's value; reset it to null afterwards (same pattern as preDragSnapshot).
-
 - **medium/bug** — Auto Frame Selected stores createDefaultSettings as the file's saved settings, so auto-framed unviewed files skip the automatic gray point and keep a film base sampled before the crop  
   `negative2positive/src/app/main.js:7451`  
   applyAutoFrameToSelected builds `existing = createDefaultSettings(imageData)` for files without settings and assigns it to `item.settings`. That snapshot has wbR/wbG/wbB = 1, grayPointSampled false and no wbAutoConfidence, and its filmBase was measured by `autoDetectFilmBase(imageData, 10)` on the unrotated, uncropped decode — the border the auto-frame is about to crop away is sampled as if it wer…  
@@ -144,10 +134,11 @@ proof does not establish the unmeasured performance targets.
   processNegative awaits maybeApplyFrontierGuideDefaults(), which on the first conversion of a colour negative whose model/preset are still 'standard'/'none' switches coreColorModel to 'frontier' and applies the 'frontier-lab' preset (writing coreEnhancedProfile, coreSaturation, coreGlow, coreFade, coreShadows, coreHighlights, coreBlacks, coreWhites from the preset). createDefaultSettings returns `c…  
   _Suggested fix:_ Factor the guide default into a pure `applyFrontierGuideDefaults(settings)` that returns the modified settings (model + preset values from loadFilmPresets) and call it both from maybeApplyFrontierGuideDefaults (on state) and from processFileWithSettings when no snapshot exists (o…
 
-- **medium/bug** — Batch export detects dust from scratch for every file, discarding the manual brush edits a single export keeps (2026-11-12: the switch and its sensitivity are per photo now, `docs/dust-removal.md`; this half remains)  
-  `negative2positive/src/app/main.js` (`processFileWithSettings`, `removeFrameDust`)  
-  A photo's recipe carries `dustRemoval: { enabled, strength, maxParticleSize }` and the export reads it per file, but always runs a fresh `detectDust` and repair. Interactively the mask is refined by brush strokes (`state.dustRemoval.mask`) and a single export of the open photo keeps them; the same photo in a batch does not.  
-  _Suggested fix:_ For the open photo, reuse `state.dustRemoval.mask` and its repaired image in the batch when the recipe and the dust revision still match; for other photos, keep the brush refinements with the recipe (as runs, like the cold dust record) and apply them after detection.
+- **medium/bug** — Brush refinements can still be lost after session eviction
+
+  Batch export snapshots the settled open mask and compatible cached masks.
+  Cold files and reopened projects detect dust again. Persisting sparse
+  refinements with a validated source and geometry key remains open.
 
 - **medium/bug** — Clear list + Add files leaves currentFileIndex pointing at a file that is not the one displayed, so edits/settings persist into the wrong queue item  
   `negative2positive/src/app/main.js:10569`  

@@ -1,3 +1,4 @@
+import { largeRepair } from './conversionReview.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import v8 from 'node:v8';
@@ -61,7 +62,7 @@ function fixture() {
   const counts = { adjusted: 0, sampled: 0, encodes: 0, canvases: 0, rows: 0, keys: 0 };
   const puts = [];
   const context = vm.createContext({ focusStage: INERT_FOCUS_STAGE,
-    state, loadGeneration: 1, exactSettingsKey, ImageData: TestImageData, Uint8ClampedArray, Uint8Array,
+    state, largeRepair, noteTileQuality: () => {}, loadGeneration: 1, exactSettingsKey, ImageData: TestImageData, Uint8ClampedArray, Uint8Array,
     studioThumbnailInputs: new WeakMap(), rasterIdentities: new WeakMap(), nextRasterIdentity: 1, convertedPixelsRevision: 0,
     STUDIO_THUMBNAIL_SETTLE_MS: 250,
     studioThumbnailUpdateTimer: 0, studioThumbnailUpdateFrame: 0, thumbnailCanvas: null,
@@ -292,7 +293,7 @@ function dustFixture() {
     return new TestImageData(thumb.data.map(value => value + state.cyan), thumb.width, thumb.height);
   };
   const context = vm.createContext({ focusStage: INERT_FOCUS_STAGE,
-    state, loadGeneration: 1, exactSettingsKey, ImageData: TestImageData, Uint8ClampedArray, Uint8Array, Uint16Array,
+    state, largeRepair, noteTileQuality: () => {}, loadGeneration: 1, exactSettingsKey, ImageData: TestImageData, Uint8ClampedArray, Uint8Array, Uint16Array,
     studioThumbnailInputs: new WeakMap(), rasterIdentities: new WeakMap(), nextRasterIdentity: 1, convertedPixelsRevision: 0,
     STUDIO_THUMBNAIL_SETTLE_MS: 250, studioThumbnailUpdateTimer: 0, studioThumbnailUpdateFrame: 0, thumbnailCanvas: null,
     previewTier: 'normal', reducedDisplayImages: new WeakSet(), coreReprocessTimer: null, coreReprocessBusy: () => false,

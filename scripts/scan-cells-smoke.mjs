@@ -122,9 +122,10 @@ export async function runScanCellsSmoke({ send, evaluate, waitFor, wait, fail, i
     console.log(`ok: ${toast}; each is a developed positive of its own (base ${Math.round(base.r16 / 257)}, ${Math.round(base.g16 / 257)}, ${Math.round(base.b16 / 257)}; curves ${curves[0].id}; frame ${JSON.stringify(shown)})`);
 
     // ---- 2. The project and the scans alone bring the pictures back. ----
+    if (cells.some(cell => !cell.scanCell.virtual || cell.size > 8192)) fail('the queue should hold recipes for split pictures');
     const text = JSON.stringify(project);
     await boot();
-    await evaluate(`(async()=>{const dt=new DataTransfer();for(const file of await window.__scanCells.scans.files())dt.items.add(file);
+    await evaluate(`(async()=>{const dt=new DataTransfer();for(const file of await window.__scanCells.scans.files())dt.items.add(new File([file], 'renamed-'+file.name,{type:file.type,lastModified:file.lastModified}));
       dt.items.add(new File([${JSON.stringify(text)}],'grid.ncroll.json',{type:'application/json'}));
       const input=document.getElementById('projectInput');input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}))})()`);
     await waitFor('scan cells project reopened', `${ready}&&window.__scanCells.toasts.some(text=>/^Project opened/.test(text))`, 240000);

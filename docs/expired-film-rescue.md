@@ -300,6 +300,64 @@ otherwise it measures again and supersedes it, so the stored measurement is
 always the newest request's, taken with the settings of its call, as 1703835
 measured every request (`expiredSpatialInputs`, #229 review R1-074).
 
+## One correction for a roll
+
+A roll ages as one piece: its fog, cast, crossover and lost speed are on
+every frame, while what each frame shows is not. One frame cannot tell a cast
+from a clear sky, a lawn or a sunset (a sky that fills the bright densities
+is read as a blue cast there and goes pale; a night scene is read as lost
+speed and lifted into day). What the frames of a roll agree on can.
+
+**Match the roll** (Expired tab) takes the selected photos of the open
+photo's film type and positive mode as the roll:
+
+- `aggregateExpiredRoll(analyses)` (`pipeline/expiredRescue.js`) reads the
+  frames' own measurements and returns the roll's record: the cast at 17
+  luminances as the median over the frames, each weighted by the neutral
+  population it has at that density (a frame that is all sky has little
+  say); the fog floor and the ceiling as the 20th / 80th percentile of the
+  frames' black and white points (a fifth of the roll may be mist or night);
+  and the roll's median midtone under those levels. It needs three frames.
+- `attachExpiredRoll(analysis, roll)` stores the record inside the frame's
+  `expiredAnalysis` (`roll`), next to the frame's own reading, which stays
+  as it was measured. `sanitizeExpiredAnalysis` keeps it, so it is copied,
+  saved, restored and dropped (a film-type change) with the measurement.
+- Every reader (`buildExpiredRescueStages`, `defaultExpiredRescueParams`,
+  `describeExpiredAnalysis`) then works from the two combined: at each band's
+  luminance the roll's cast plus a quarter of the frame's own departure from
+  it; the roll's levels where they are wider than the frame's (a frame
+  without a true black is not stretched to one); the roll's midtone, so
+  every frame takes the same brightness. The pixel stages, the shader and
+  the exports read the same stages as before and need no change.
+
+In `main.js`, `matchExpiredRoll` collects the readings: a frame's stored
+measurement, or, for a frame nobody opened or exported yet, a reading from
+a 512 px render through `processFileWithSettings` (as a contact-sheet cell;
+it serves the record only and is not kept as the frame's measurement). The
+record belongs only to measured members of the selection, grouped by
+import and stock. A project saves that membership, including frames still
+awaiting their first full measurement. Only a matching film interpretation
+can use it. The slider controls the share of the common cast (75% by
+default). Levels and midtones reach the shared correction at 75%.
+Matching, changing strength and unlinking are undoable across the group.
+Automatic brightness and contrast follow the change.
+
+Measured on 32 healthy colour film scans, aged in rolls of eight with one
+synthetic ageing per roll (fog, range loss and gamma per layer) and compared
+with the originals (mean CIELAB chroma distance / mean |dL|): aged 12.2 /
+7.9; each frame on its own 9.5 / 7.8, 33 of 96 frames further from the
+original than before the rescue; matched 6.1 / 5.0, 10 of 96 (the true cast
+handed to the same stages gives 6.1). Rolls of three frames: 9.1 to 6.9;
+of sixteen: 9.6 to 5.6. On the unaged originals the rescue alone moves a
+frame by 8.5, matched by 4.5. The measurements, the 34 real expired scans
+and the harness are not in the repository (test images from Wikimedia
+Commons under their own licences).
+
+What it does not solve: a roll whose every frame shows the same dominant
+colour at a density (nine frames of kites against a clear sky) agrees on
+that colour too; the semantic map of an opened photo still keeps sky and
+foliage out of its own reading, but frames measured unopened have none.
+
 ## Settings
 
 Per photo, flat keys like every other colour setting: `expiredEnabled`,
@@ -464,6 +522,12 @@ left-edge fog gradient and a bright wall, and checks the floor map follows
 the gradient, the fitted surface is not tilted by the wall, the stage
 flattens the halves, and the whole chain (8-bit and 16-bit) restores the
 scene.
+
+The unit test's roll section ages seven scenes with one ageing (four with
+neutrals at every density, a lawn, a clear sky, a night scene): alone the
+lawn goes grey and the night scene is lifted; with the roll's record the
+lawn is green, the sky blue, every frame takes one brightness, a misty
+frame keeps the roll's levels, and a healthy roll shares no cast.
 
 The unit test ages a synthetic scene (fog, range loss, per-layer gamma,
 green shadows / magenta highlights) and checks the rescue brings the neutral

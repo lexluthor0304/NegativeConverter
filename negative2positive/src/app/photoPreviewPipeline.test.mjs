@@ -1,3 +1,4 @@
+import { largeRepair } from './conversionReview.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -58,7 +59,7 @@ function fixture({ lens = false, brush = false, dust = false, width = 600, heigh
   };
   const calls = { conversions: [], dust: [], brushes: [], adjustments: [], previews: [], downsample: [], decoded: 0,
     loads: [], geometry: 0, lens: 0 };
-  const context = vm.createContext({
+  const context = vm.createContext({ largeRepair,
     // A photo left inside a two-stage window (#255): none here.
     pendingGeometryEdits: () => null, withPendingEdits: (item, settings) => settings,
     state: { fileQueue: [{ file, settings }], dustRemoval: { enabled: dust, strength: 3, maxParticleSize: 40 }, exportFormat: 'png',

@@ -183,7 +183,10 @@ export function scanCellRecord(value) {
   const fieldOk = field && Array.from(field.coefficients || []).length === 6 && Array.from(field.coefficients).every(Number.isFinite)
     && (field.across === 'x' || field.across === 'y') && number(grid?.width) > 0 && number(grid?.height) > 0;
   return {
-    parent: { name: String(parent.name), size: number(parent.size) || 0 },
+    parent: { name: String(parent.name), size: number(parent.size) || 0,
+      ...(/^[a-f0-9]{64}$/.test(parent.hash) ? { hash: parent.hash } : {}) },
+    ...(value.virtual === true ? { virtual: true } : {}),
+    ...(Number.isFinite(value.trim) && value.trim >= 0 && value.trim <= 0.1 ? { trim: value.trim } : {}),
     rect: { left: number(rect.left), top: number(rect.top), width: number(rect.width), height: number(rect.height) },
     index: Math.max(1, Math.round(number(value.index) || 1)), count: Math.max(1, Math.round(number(value.count) || 1)),
     transfer: value.transfer === 'rec709' ? 'rec709' : 'srgb',

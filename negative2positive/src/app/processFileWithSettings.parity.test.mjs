@@ -1,3 +1,4 @@
+import { largeRepair } from './conversionReview.js';
 // The export branch of processFileWithSettings (no previewMaxDimension, no
 // tileMaxDimension) must behave exactly as it did before #247: the same
 // stage calls with the same arguments, the same returned pixels (8 and 16
@@ -159,7 +160,7 @@ function run(fn, { base, saved, options, dust, automatic }) {
   const log = [];
   const file = { name: 'frame.dng', size: 1 };
   const item = { file, settings: saved ? structuredClone(saved) : null, automaticSettings: automatic, studioColors: { coreExposure: 7 } };
-  const context = vm.createContext({
+  const context = vm.createContext({ largeRepair,
     ROLL_MONOCHROME, knownImageDimensions, resolveHalfDecodeFullSize, isRawLikeFileName,
     // A photo left inside a two-stage window (#255): none here.
     pendingGeometryEdits: () => null, withPendingEdits: (item, settings) => settings,

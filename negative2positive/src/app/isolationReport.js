@@ -23,6 +23,7 @@ export const WORKER_PROBES = Object.freeze({
   aiInpaint: () => new Worker(new URL('../workers/aiInpaintWorker.js', import.meta.url), { type: 'module' }),
   semantic: () => new Worker(new URL('../workers/semanticWorker.js', import.meta.url), { type: 'module' }),
   scanDecode: () => new Worker(new URL('../workers/scanDecodeWorker.js', import.meta.url), { type: 'module' }),
+  scanJob: () => new Worker(new URL('../workers/scanJobWorker.js', import.meta.url), { type: 'module' }),
   multiShot: () => new Worker(new URL('../workers/multiShotWorker.js', import.meta.url), { type: 'module' }),
   export: () => new Worker(new URL('../workers/exportWorker.js', import.meta.url), { type: 'module' }),
   // The ZIP export's CRC worker (#293).

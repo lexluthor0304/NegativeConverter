@@ -527,8 +527,9 @@ the times carry noise; harness in `notes/292-harness/`, rows in
   footprint reaches (a few pixels past what it found), and each level's
   reading counts on its own: a coarse level reads even a sharp fibre a
   little soft, so one sharp reading keeps a shape.
-- Batch export still re-detects dust per file and ignores brush edits
-  (`audit-backlog.md`).
+- Batch export takes its own copy of a brushed mask from the settled open
+  frame or a matching cached session. It detects dust again after eviction,
+  for stale or partial edits and after reopening a project.
 - Undo after **Remove dust** takes back the open photo's switch only; the
   other selected photos keep theirs until the button is pressed again.
 - A stroke entry still holds the planes it patched, so once they are off

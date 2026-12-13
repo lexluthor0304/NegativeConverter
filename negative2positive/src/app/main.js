@@ -1,3 +1,7 @@
+import { batchMask } from './batchMask.js';
+import { measureTile, largeRepair, refreshQuality } from './conversionReview.js';
+import { rollCandidates, memberCorrection, readMatch, sameMembers } from './rollMembership.js';
+import { numericEdit } from './numericEdit.js';
 import { applyAutomaticFilmType, applyFilmTypeOverride, applyInterpretationPatch, filmEdgeChoice, filmInterpretationChanged, filmTypeChoiceOf, filmTypeFieldsOfChoice, isMonochromeFilm, isMonochromePositive, sanitizeFilmTypeOverride, withoutFilmTypeAnalysis, dropExpiredMeasurement } from './filmTypeOverride.js';
 import { decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget, ROLL_MONOCHROME } from './rollFilmType.js';
 import { createPhotoSessionCache, backingBuffers } from './photoSessionCache.js';
@@ -59,7 +63,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { pickStudioColors, mergeStudioColors, createStudioThumbnail } from './studioSettings.js';
     import {
       analyzeExpiredFilm, defaultExpiredRescueParams, sanitizeExpiredRescueParams, sanitizeExpiredAnalysis,
-      describeExpiredAnalysis, EXPIRED_RESCUE_DEFAULTS, EXPIRED_RESCUE_KEYS
+      describeExpiredAnalysis, aggregateExpiredRoll, attachExpiredRoll,
+      EXPIRED_RESCUE_DEFAULTS, EXPIRED_RESCUE_KEYS, EXPIRED_ROLL_MIN_FRAMES
     } from '../pipeline/expiredRescue.js';
     import { sampleExpiredSpatialInputSliced, measureExpiredSpatialMapsFromSample, expiredAnalysisFromMaps } from './expiredRescueOpenCv.js';
     import { DRC_KEYS, DRC_DEFAULTS, drcEnabled, drcMethodParams, drcPictureOf } from '../pipeline/dynamicRange.js';
@@ -82,9 +87,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { buildFlatFieldMap, scoreBlankFrame, applyFlatFieldToImage16, packFlatFieldMap, unpackFlatFieldMap, FLAT_FIELD_DECLINED, declinedFlatFieldId } from './flatField.js';
     import { estimateRollFlatFields } from './rollFlatField.js';
     import { estimateBareLightFields } from './bareLightField.js';
-    import { scanPlane, findScanCells } from './scanCells.js';
-    import { cutScanCell, cellIsEmpty, cropPlane, insetCell, pictureWithin, rebateBase, scanCellName } from './scanCellPlanes.js';
-    import { scanDensities, buildCellCurves, cellCurvesRecord, developCell, cellTone, TONE_AREA_INSET, encodedBase, CURVE_PICTURES } from './scanCellDevelop.js';
+    import { scanCellName } from './scanCellPlanes.js';
+    import { cellCurvesRecord } from './scanCellDevelop.js';
+    import { createScanClient } from './scanJobClient.js';
+    import { createScanReader, parentForCell, scanSource, virtualPicture } from './scanSources.js';
     import { TRANSFER_REC709, TRANSFER_SRGB } from './transferCurves.js';
     import { alignmentSide, sampleAlignmentGray } from './imageAlignment.js';
     import { collectPairs, fitLook, sanitizeLookForSettings } from './labMatch.js';
@@ -2588,16 +2594,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // set by "whole roll", it is what photos new to the roll start with.
       expiredSession: false,
       colorCorrectRoll: false,
-      expiredEnabled: false,
-      expiredLevels: 100,
-      expiredNeutralize: 100,
-      expiredCrossover: 100,
-      expiredBrightness: 0,
-      expiredContrast: 25,
+      ...EXPIRED_RESCUE_DEFAULTS,
       expiredBrightnessUserOverride: false,
       expiredContrastUserOverride: false,
-      expiredUnevenFog: 100,
-      expiredLocalContrast: 0,
       expiredAnalysis: null,
       // Dynamic range compression (pipeline/dynamicRange.js): six tone
       // settings, Amount 0 is off. They travel with Sync color like the core
@@ -3102,6 +3101,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     };
 
     function getUndoLabel(label) {
+      if (label === 'expiredRoll') return getLocalizedText('expiredRollMatch', 'Match the roll');
       if (label === 'rollFilmType') return getLocalizedText('applyFilmTypeToRoll', 'Apply film type to roll');
       if (studioWorkspace && label === 'colorCorrect') return studioWorkspace.text('colorCorrect');
       if (studioWorkspace && label === 'rollColorCorrect') return studioWorkspace.text('colorCorrectRoll');
@@ -3124,8 +3124,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       'wbR', 'wbG', 'wbB', 'wbAutoConfidence', 'wbUserOverride', 'wbSemanticApplied',
       'filmType', 'positiveMode', 'positiveMonochrome', 'filmTypeSource', 'filmTypeConfidence', 'filmTypeReason', 'filmBaseSet', 'grayPointSampled', 'step2Mode', 'rotationAngle',
       'mirrored', 'sprocketPreviewEnabled', 'currentStep',
-      'expiredEnabled', 'expiredLevels', 'expiredNeutralize', 'expiredCrossover', 'expiredBrightness', 'expiredContrast',
-      'expiredUnevenFog', 'expiredLocalContrast',
+      ...EXPIRED_RESCUE_KEYS,
       'expiredBrightnessUserOverride', 'expiredContrastUserOverride',
       'drcAmount', 'drcDetail', 'drcShadows', 'drcHighlights', 'drcLocalContrast', 'drcSaturation', 'drcHintDismissed',
     ];
@@ -3152,10 +3151,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // with the live state so Undo/Redo is atomic across the whole import.
       // A tile goes with its rank and settings key (#235): a restored camera
       // JPEG or analysis look is neither ready nor a converted tile.
-      if (label === 'rollAnalysis' || label === 'rollFilmType' || label === 'rollColorCorrect') {
+      if (label === 'rollAnalysis' || label === 'rollFilmType' || label === 'rollColorCorrect' || label === 'expiredRoll') {
         settings.rollTransaction = {
           analysis: structuredClone(state.rollAnalysis),
-          frames: state.fileQueue.map(item => ({ id: item.id, filmTypeOverride: item.filmTypeOverride ? { ...item.filmTypeOverride } : null, settings: item.settings ? structuredClone(item.settings) : null, thumbnail: item.thumbnail, thumbnailKind: item.thumbnailKind, thumbnailKey: item.thumbnailKey, status: item.status }))
+          frames: state.fileQueue.map(item => ({ id: item.id, expiredMatch: item.expiredMatch || null, filmTypeOverride: item.filmTypeOverride ? { ...item.filmTypeOverride } : null, settings: item.settings ? structuredClone(item.settings) : null, thumbnail: item.thumbnail, thumbnailKind: item.thumbnailKind, thumbnailKey: item.thumbnailKey, status: item.status }))
         };
         // The roll's colour correction also reaches the photos without a
         // recipe (their Studio colours, a stand-in window's edits), marks
@@ -3303,7 +3302,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         state.rollAnalysis = structuredClone(s.rollTransaction.analysis);
         for (const frame of s.rollTransaction.frames) {
           const item = state.fileQueue.find(item => item.id === frame.id);
-          if (item) Object.assign(item, { settings: frame.settings ? structuredClone(frame.settings) : null, thumbnail: frame.thumbnail, thumbnailKind: frame.thumbnailKind, thumbnailKey: frame.thumbnailKey, status: frame.status, filmTypeOverride: frame.filmTypeOverride, isDirty: false });
+          if (item) Object.assign(item, { expiredMatch: frame.expiredMatch || null, settings: frame.settings ? structuredClone(frame.settings) : null, thumbnail: frame.thumbnail, thumbnailKind: frame.thumbnailKind, thumbnailKey: frame.thumbnailKey, status: frame.status, filmTypeOverride: frame.filmTypeOverride, isDirty: false });
           if (item && frame.colorCorrection) {
             const kept = frame.colorCorrection;
             item.studioColors = kept.studioColors ? structuredClone(kept.studioColors) : null;
@@ -3808,7 +3807,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     }
 
     function noteManualEdit(label) {
-      if (['rollAnalysis', 'semanticColor'].includes(label)) return;
+      if (['rollAnalysis', 'semanticColor', 'expiredRoll'].includes(label)) return;
       manualEditRevision++;
       const item = getCurrentQueueItem();
       if (item) {
@@ -12615,7 +12614,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         state.flatFields[item.settings?.flatFieldId]?.id || null,
         // A photo left inside a two-stage window keeps its edits apart (#255).
         ...(!item.settings && item.pendingEdits ? [item.pendingEdits] : []),
-        ...(item.pendingFrameEdit ? [item.pendingFrameEdit] : [])], 2);
+        ...(item.pendingFrameEdit ? [item.pendingFrameEdit] : []),
+        ...(item.expiredMatch ? [item.expiredMatch] : [])], 2);
     }
 
     // ===========================================
@@ -13068,6 +13068,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // lane owns are inside its reservation while a frame is in flight;
     // roll workers retained between frames are registered separately.
     const workerResidents = new Map();
+    const scanReader = createScanReader(loadFileToImageData);
+    workerResidents.set('scan-source', scanReader);
     let dustWorkerPlaneBytes = 0;
 
     // Opaque copies in the dust worker, without keeping the page's source
@@ -15165,6 +15167,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
             rememberImageDimensions(file, imageData);
             overlay.updateProgress(90, lang.loadingProcessing);
           }
+        } else if (file.type === 'application/x-nc-scan-cell') {
+          imageData = await scanReader.read(file, signal, memoryClaim);
+          rememberImageDimensions(file, imageData);
         } else if (isPngFile(file)) {
           const arrayBuffer = await file.arrayBuffer();
           if (signal?.aborted || !isCurrentLoad(generation)) return { status: 'stale' };
@@ -16507,7 +16512,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         // not typed: the photo's own value stays, unrounded (#278).
         if (shot && value === Number(Number(previous).toFixed(decimals))) return;
         state.lensCorrection.params[key] = value;
-        input.value = String(Number(value).toFixed(decimals)).replace(/\.?0+$/, '');
+        input.value = String(Number(value.toFixed(decimals)));
         if (shot) {
           // The photo's shot, as the user typed it: kept over its file's
           // metadata and profile choices.
@@ -17046,30 +17051,27 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         }
       };
 
-      // Undo: capture snapshot before drag starts
-      let preDragSnapshot = null;
-
-      slider.addEventListener('pointerdown', () => {
-        preDragSnapshot = captureSnapshot(stateKey);
+      const edit = numericEdit({
+        read: () => state[stateKey], owner: () => state.loadedFile,
+        capture: () => captureSnapshot(stateKey),
+        commit: snapshot => { noteManualEdit(stateKey); commitUndoSnapshot(snapshot); }
       });
-
       slider.addEventListener('input', () => {
-        applyValue(Number.parseFloat(slider.value), false);
+        const value = normalize(Number.parseFloat(slider.value));
+        edit.begin(value);
+        applyValue(value, false);
       });
-
       slider.addEventListener('change', () => {
-        if (preDragSnapshot) {
-          commitUndoSnapshot(preDragSnapshot);
-          preDragSnapshot = null;
-          updateUndoRedoButtons();
-        }
-        applyValue(Number.parseFloat(slider.value), true);
+        const value = normalize(Number.parseFloat(slider.value));
+        edit.begin(value);
+        edit.finish(value);
+        applyValue(value, true);
       });
-
       valueInput.addEventListener('input', () => {
         const parsed = Number.parseFloat(valueInput.value);
         if (!Number.isFinite(parsed)) return;
         const value = normalize(parsed);
+        edit.begin(value);
         state[stateKey] = value;
         slider.value = String(value);
         markCurrentFileDirty();
@@ -17077,10 +17079,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       });
 
       const commitFromInput = () => {
-        pushUndo(stateKey);
         const parsed = Number.parseFloat(valueInput.value);
-        const sourceValue = Number.isFinite(parsed) ? parsed : state[stateKey];
-        applyValue(sourceValue, true);
+        const value = Number.isFinite(parsed) ? normalize(parsed) : state[stateKey];
+        edit.begin(value);
+        if (edit.finish(value)) applyValue(value, true);
+        else syncUI(value);
       };
 
       valueInput.addEventListener('blur', commitFromInput);
@@ -22518,6 +22521,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
             });
             return image;
           }
+        } else if (file.type === 'application/x-nc-scan-cell') {
+          image = await scanReader.read(file, signal, memoryClaim);
         } else if (isPngFile(file)) {
           const arrayBuffer = await file.arrayBuffer();
           if (signal?.aborted) throw aborted();
@@ -22858,7 +22863,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // Dust removal on a converted frame. `scaleFrom`, the short side of the
     // full-resolution working frame, scales the particle size to a
     // preview-size frame (never below three pixels).
-    async function removeFrameDust(processed, { dustRemoval, settings = state, scaleFrom = 0, isCurrent = () => true, dustWorker = null, own = plane => plane, trace = null, requireAi = false }) {
+    async function removeFrameDust(processed, { dustRemoval, settings = state, scaleFrom = 0, isCurrent = () => true, dustWorker = null, own = plane => plane, trace = null, requireAi = false, onMask = null, savedMask = null }) {
       const strength = Number.isFinite(dustRemoval.strength) ? dustRemoval.strength : state.dustRemoval.strength;
       let maxParticleSize = Number.isFinite(dustRemoval.maxParticleSize)
         ? dustRemoval.maxParticleSize
@@ -22871,7 +22876,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const ai = typeof dustRemoval.ai === 'boolean' ? dustRemoval.ai : state.dustRemoval.ai;
       // Dust is bright on a negative's frame and dark on a positive's.
       const polarity = settings?.filmType === 'positive' ? 'dark' : 'bright';
-      const { mask, particleCount } = await detectDustOffMainThread(processed, { strength, maxParticleSize, polarity }, null, isCurrent, dustWorker);
+      const { mask, particleCount } = savedMask && savedMask.width === processed.width && savedMask.height === processed.height
+        ? savedMask : await detectDustOffMainThread(processed, { strength, maxParticleSize, polarity }, null, isCurrent, dustWorker);
+      onMask?.(mask);
       let result = processed;
       // Batch lanes and thumbnails reuse the open photo's tiles but never
       // evict them (lookups only).
@@ -22905,7 +22912,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         settings.wbR = estimate.wbR;
         settings.wbG = estimate.wbG;
         settings.wbB = estimate.wbB;
-        settings.wbAutoConfidence = estimate.confidence;
+      } else if (settings.wbAutoConfidence && settings.wbAutoConfidence !== 'low') {
+        settings.wbR = settings.wbG = settings.wbB = 1;
+        settings.wbSemanticApplied = false;
       }
       settings.wbAutoConfidence = estimate.confidence;
       trace?.mark('autoWhiteBalance', { confidence: estimate.confidence });
@@ -22919,9 +22928,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
 
     // The expired-film measurement of a frame nobody opened, from its own
     // positive. `base` is read for its size only (the analysis region).
-    async function applyFrameExpiredAnalysis(processed, settings, base, trace = null) {
+    async function applyFrameExpiredAnalysis(processed, settings, base, trace = null, item = null) {
       const analysis = await measureExpiredAnalysisForExport(processed, settings, base);
-      if (analysis) applyExpiredAnalysisDefaults(settings, analysis);
+      if (analysis) applyExpiredAnalysisDefaults(settings, analysis, { item });
       trace?.mark('expiredRescue', { analysed: Boolean(analysis), spatial: Boolean(analysis?.spatial) });
     }
 
@@ -22972,8 +22981,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       trace?.mark('convert', {
         pixels: getImageDataPixelCount(processed)
       });
+      let heavyRepair = false;
       if (dustRemoval && dustRemoval.enabled && processed) {
-        processed = await removeFrameDust(processed, { dustRemoval, settings, scaleFrom: fullWorkingShortSide, isCurrent, dustWorker, own, trace });
+        processed = await removeFrameDust(processed, { dustRemoval, settings, scaleFrom: fullWorkingShortSide, isCurrent, dustWorker, own, trace,
+          onMask: mask => { heavyRepair = largeRepair(mask); } });
       }
       if (settings.repairStrokes?.length) {
         const brushSource = processed;
@@ -22984,10 +22995,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         if (viewedWhiteBalance) normalizeViewedWhiteBalance(settings);
       }
       if (settings.expiredEnabled && !settings.expiredAnalysis && processed) {
-        await applyFrameExpiredAnalysis(processed, settings, baseSize, trace);
+        await applyFrameExpiredAnalysis(processed, settings, baseSize, trace, ctx.item);
       }
       assertRepairCurrent(isCurrent);
       const adjusted = createAdjustedPhotoPreview(processed, buildAdjustmentSettings(settings), { maxSize });
+      if (heavyRepair) adjusted.largeRepair = true;
       trace?.mark('adjustments', {
         pixels: getImageDataPixelCount(adjusted)
       });
@@ -23126,6 +23138,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         : withPendingEdits(pendingItem, initialSettings);
       assertRepairCurrent(isCurrent);
       const settings = sanitizeSettings(initialSettings, { fallbackSettings: perPhotoSettingsFallback() });
+      if (options.enableDust) settings.dustRemoval.enabled = true;
       if (options.stage === 'settings') { trace.end({ settingsOnly: true }); return { settings }; }
       // Dust removal by the file's own recipe (its switch and sensitivity);
       // the job, or the editor, gives the AI switch. A recipe from before the
@@ -23245,7 +23258,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           reference: tileAnalysisReference(settings, imageData)
         } : null;
         const adjusted = await renderPreviewFromWorkingImage(workingData, settings, {
-          baseSize,
+          item: queuedItem, baseSize,
           analysisImageData: getColorAnalysisSample(settings, imageData),
           maxSize: previewMax,
           fullWorkingShortSide,
@@ -23354,7 +23367,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // sheet leaves it out (a flagged proof-sheet approximation, #247).
       const dustRemoval = fileDustRemoval;
       if (!tileMax && dustRemoval && dustRemoval.enabled && processed) {
-        processed = await removeFrameDust(processed, { dustRemoval, settings, isCurrent, dustWorker: options.dustWorker, own, trace, requireAi: true });
+        processed = await removeFrameDust(processed, { dustRemoval, settings, savedMask: options.savedMask, onMask: options.onMask, isCurrent, dustWorker: options.dustWorker, own, trace, requireAi: true });
       }
 
       if (settings.repairStrokes?.length) {
@@ -23377,7 +23390,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // measurement yet, so take it from this frame's own positive (with the
       // OpenCV fog map when OpenCV is available).
       if (settings.expiredEnabled && !settings.expiredAnalysis && processed) {
-        await applyFrameExpiredAnalysis(processed, settings, imageData, trace);
+        await applyFrameExpiredAnalysis(processed, settings, imageData, trace, queuedItem);
         assertRepairCurrent(isCurrent);
         adoptFrameExpiredAnalysis(queuedItem, settings, options);
       }
@@ -23797,6 +23810,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           memoryClaim: coveredMemoryClaim(),
           dustRemoval,
           dustWorker: workers.dust,
+          savedMask: job.savedMask,
           convert: (transferPlanes && workers.convertHandoff) || workers.convert,
           convertFallback: workers.convertFallback || null,
           geometryBands: workers.geometryBands,
@@ -24373,7 +24387,12 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           sprocket: options.sprocket,
           settings: getSettingsForExport(index, item)
         })),
-        settings: cloneSettings(getSettingsForExport(index, item))
+        settings: cloneSettings(getSettingsForExport(index, item)),
+        ...(item.settings?.dustRemoval?.enabled && exportInfo.format !== 'dng' ? {
+          savedMask: batchMask(item, state, photoSessions.peek(item),
+            !dustMaskIsStale() && !pendingBrushRepairs && !dustDrawing && !dustDetectionTimer && !coreReprocessBusy() && !coreReprocessTimer,
+            photoSettingsKey(item))
+        } : {})
       }));
     }
 
@@ -25289,6 +25308,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     }
 
     function updateExportButtons() {
+      if (state.expiredEnabled && state.expiredAnalysis) updateExpiredRescueUI();
       const selectedCount = state.fileQueue.filter(f => f.selected).length;
       const exportLocked = singleExportActive || isDesktopBatchExportLocked();
       // exportBtn and exportSprocketBtn are disabled by Studio's sync, from the
@@ -25566,6 +25586,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
 
     function createQueueItemId(file) {
       if (mobileRecovery) return mobileRecovery.itemId(file);
+      if (file.scanKey) return `scan::${file.scanKey}`;
       return `${file.name}::${file.size}::${file.lastModified || 0}`;
     }
 
@@ -26066,7 +26087,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       };
       const frame = reducedTileGeometry(baseSize, geometry, STUDIO_TILE_PREVIEW_MAX, { sanitizeCrop: sanitizeCropRegionForImage });
       return renderPreviewFromWorkingImage(working, settings, {
-        baseSize, analysisImageData: reference, maxSize: STUDIO_TILE_PREVIEW_MAX,
+        item, baseSize, analysisImageData: reference, maxSize: STUDIO_TILE_PREVIEW_MAX,
         fullWorkingShortSide: Math.min(frame.width, frame.height), convert, isCurrent,
         automaticWhiteBalance: Boolean(item.automaticSettings)
       });
@@ -26357,6 +26378,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     }
 
     function kickBackgroundPhotoWork() {
+      if (state.headlessBatch) return;
       if (!state.fileQueue.length) return;
       backgroundGate.bump();
       const wanted = backgroundLaneTarget();
@@ -26798,7 +26820,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           if (tileSource) thumbnailSources.put(item, tileSource);
           // A trickled watch-folder frame keeps its roll sample (#247 part 4).
           if (base) keepWatchRollSample(item, base);
-          item.thumbnail = thumbnailDataUrl(image);
+          item.thumbnail = thumbnailDataUrl(image, 144, item);
           item.thumbnailKind = 'processed';
           item.thumbnailKey = photoSettingsKey(item);
           item.thumbnailErrorKey = null;
@@ -26937,7 +26959,19 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // Tiles stay JPEG data URLs: roll-transaction undo snapshots keep them.
     // Encoding is synchronous, so one canvas serves every tile.
     let thumbnailCanvas = null;
-    function thumbnailDataUrl(source, maxSize = 144) {
+    let qualityTimer = null;
+    function noteTileQuality(item, image, tile, repair) {
+      const sample = measureTile(image, repair);
+      if (!sample) return;
+      item.quality = { ...sample, tile };
+      if (qualityTimer !== null) return;
+      qualityTimer = setTimeout(() => {
+        qualityTimer = null;
+        if (refreshQuality(state.fileQueue)) updateFileListUI();
+      }, 200);
+    }
+
+    function thumbnailDataUrl(source, maxSize = 144, item = null) {
       // At scale 1 the sampler is an exact copy, so a source that already
       // fits is encoded as it is.
       const fits = source.width <= maxSize && source.height <= maxSize
@@ -26948,7 +26982,12 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       thumbnailCanvas.height = thumbnail.height;
       thumbnailCanvas.getContext('2d').putImageData(thumbnail instanceof ImageData ? thumbnail
         : new ImageData(thumbnail.data, thumbnail.width, thumbnail.height), 0, 0);
-      return thumbnailCanvas.toDataURL('image/jpeg', 0.8);
+      const tile = thumbnailCanvas.toDataURL('image/jpeg', 0.8);
+      if (item) {
+        const dust = item.file === state.loadedFile ? state.dustRemoval : null;
+        noteTileQuality(item, thumbnail, tile, dust ? dust.enabled && largeRepair(dust.mask) : source.largeRepair);
+      }
+      return tile;
     }
 
     function studioThumbnailSignature(adjustments) {
@@ -26983,7 +27022,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const rendered = studioThumbnailInputs.get(item);
       if (!rendered || rendered.sourceId !== sourceId || rendered.pixelsRevision !== convertedPixelsRevision
         || rendered.signature !== signature || rendered.thumbnail !== item.thumbnail || item.thumbnailKind !== 'processed') {
-        item.thumbnail = thumbnailDataUrl(createAdjustedPhotoPreview(source, adjustments));
+        item.thumbnail = thumbnailDataUrl(createAdjustedPhotoPreview(source, adjustments), 144, item);
         item.thumbnailKind = 'processed';
         studioThumbnailInputs.set(item, { sourceId, pixelsRevision: convertedPixelsRevision, signature, thumbnail: item.thumbnail });
       }
@@ -28756,8 +28795,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
 
     // How the source is read (film type, positive mode): a measurement of one
     // interpretation does not describe another.
-    function expiredInterpretation() {
-      return `${state.filmType}|${state.positiveMode}${isMonochromePositive(state) ? '|mono' : ''}${layerReading(state)}`;
+    function expiredInterpretation(settings = state) {
+      return `${settings.filmType}|${settings.positiveMode}${isMonochromePositive(settings) ? '|mono' : ''}${layerReading(settings)}`;
     }
 
     // The roll's layer curves a frame of `settings` converts with, as part of
@@ -29063,7 +29102,16 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // measures the frame again and the strengths follow, as a fresh decode of
     // that frame (a batch lane) sets them from its one measurement; values
     // the user (or a sync) moved stay.
-    function applyExpiredAnalysisDefaults(target, analysis, { force = false } = {}) {
+    // A frame of a matched roll (matchExpiredRoll) keeps the roll's record:
+    // a new measurement of it takes the record its previous one carried, and
+    // a frame measured for the first time (opened or exported later) takes
+    // the record stored with this member. `keepRoll: false` is the
+    // unmatching. The lookup is absent in the unit tests' harnesses.
+    function applyExpiredAnalysisDefaults(target, analysis, { force = false, keepRoll = true, item = null } = {}) {
+      if (keepRoll && analysis && !analysis.roll) {
+        const roll = target.expiredAnalysis?.roll || (typeof matchedExpiredRollFor === 'function' ? matchedExpiredRollFor(target, item) : null);
+        if (roll) analysis = attachExpiredRoll(analysis, roll);
+      }
       const auto = defaultExpiredRescueParams(analysis);
       const previous = target.expiredAnalysis ? defaultExpiredRescueParams(target.expiredAnalysis) : null;
       const automatic = key => !target[`${key}UserOverride`]
@@ -29189,6 +29237,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           lines.push(getLocalizedText(expiredOpenCvState === 'failed' ? 'expiredDiagOpenCvFailed' : 'expiredDiagOpenCvLoading', expiredOpenCvState === 'failed' ? 'OpenCV unavailable: global rescue only' : 'OpenCV is loading…'));
         }
         if (info.lowBitDepth) lines.push(getInterpolatedText('expiredDiagBits', { levels: String(info.levelsUsed) }, `Only about ${info.levelsUsed} usable levels`));
+        if (info.rollFrames) lines.push(getInterpolatedText('expiredDiagRoll', { count: String(info.rollFrames) }, `Roll: corrected together with ${info.rollFrames} frames`));
       }
       for (const id of ['expiredUnevenFog', 'expiredLocalContrast']) {
         const disabled = !ready || !enabled || !info?.hasSpatial;
@@ -29207,6 +29256,20 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       document.getElementById('expiredResetBtn').disabled = !ready || !enabled;
       document.getElementById('expiredCompareBtn').disabled = !ready || !enabled || !state.expiredAnalysis;
       document.getElementById('expiredApplySelectedBtn').disabled = !ready || !hasOthers;
+      const rollBtn = document.getElementById('expiredRollBtn');
+      if (rollBtn) {
+        const matched = Boolean(enabled && state.expiredAnalysis?.roll);
+        const selected = rollCandidates(state.fileQueue, getCurrentQueueItem()).length;
+        const strength = document.getElementById('expiredRollStrength');
+        if (strength) {
+          strength.disabled = !ready || !enabled;
+          if (matched) strength.value = String(state.expiredAnalysis.roll.strength ?? 75);
+          strength.nextElementSibling.value = strength.value + '%';
+        }
+        rollBtn.disabled = !ready || !enabled || !state.expiredAnalysis || (!matched && selected < EXPIRED_ROLL_MIN_FRAMES);
+        rollBtn.classList.toggle('active', matched);
+        rollBtn.setAttribute('aria-pressed', String(matched));
+      }
     }
 
     function setExpiredEnabled(enabled, { reanalyze = false, undoLabel = 'expiredEnabled' } = {}) {
@@ -29496,6 +29559,167 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       scheduleProjectRecovery();
     }
 
+    // ===========================================
+    // One correction for the frames of a roll. A roll ages as one piece: its
+    // fog, cast, crossover and lost speed are on every frame, what each frame
+    // shows is not. One frame cannot tell a cast from a sky or a lawn; what
+    // the roll's frames agree on can (aggregateExpiredRoll). "Match the roll"
+    // takes the selected photos of the open photo's film type as the roll,
+    // reads each one's own measurement (a frame nobody measured yet is
+    // rendered at tile size for it; that reading serves the roll's record
+    // only and is not kept as the frame's), and stores the record with every
+    // member, even before its first full render. Undo and saved projects
+    // carry the same explicit membership.
+    // ===========================================
+    const EXPIRED_ROLL_SAMPLE_MAX = 512;
+    const settingsInterpretation = settings => settings ? expiredInterpretation(settings) : null;
+
+    function matchedExpiredRollFor(target, item) {
+      return memberCorrection(target === state ? getCurrentQueueItem() : item, settingsInterpretation(target));
+    }
+
+    // A never-measured frame's own reading, from a tile-size render through
+    // the frame processor (as a contact-sheet cell: nothing is written to
+    // the frame). Null when it is of another film type or fails.
+    async function measureExpiredRollSample(item, settings, convert, interpretation) {
+      const ownedPlanes = [];
+      let memoryClaim = null;
+      let prepared = null;
+      try {
+        const sourceImageData = photoSessions.peek(item)?.base
+          || (item === getCurrentQueueItem() && !state.rawDecodePending && canReuseLoadedRollSource(item)
+            ? state.loadedBaseImageData || state.originalImageData : null)
+          || undefined;
+        await runHiddenJobItem([item.file], async () => {
+          if (!sourceImageData) memoryClaim = createFrameClaim(item.file, { priority: 'user', label: `expired roll ${item.file.name}` });
+          await processFileWithSettings(item.file, settings, {
+            ownedPlanes, tileMaxDimension: EXPIRED_ROLL_SAMPLE_MAX, updateItemSettings: false, convert, sourceImageData, memoryClaim,
+            onPreparedSettings: (value) => { prepared = value; }
+          });
+        });
+      } catch (error) {
+        console.warn('Expired roll: a frame could not be measured:', item.file.name, error);
+      } finally {
+        releaseOwnedPlanes(...ownedPlanes);
+        memoryClaim?.release();
+      }
+      return prepared?.expiredEnabled && settingsInterpretation(prepared) === interpretation ? prepared.expiredAnalysis || null : null;
+    }
+
+    // The open photo with a new record (or none): its strengths follow while
+    // they are automatic, and it is drawn again.
+    function applyExpiredRollToOpenPhoto(roll) {
+      applyExpiredAnalysisDefaults(state, attachExpiredRoll(state.expiredAnalysis, roll), { keepRoll: Boolean(roll) });
+      syncAllSlidersFromState();
+      markCurrentFileDirty();
+      persistCurrentFileSettings({ silent: true, force: true });
+      schedulePreviewUpdate();
+      scheduleFullUpdate();
+    }
+
+    function applyExpiredRollToItem(item, roll) {
+      item.thumbnailKey = null;
+      if (!item.settings?.expiredAnalysis) return;
+      const next = cloneSettings(item.settings);
+      applyExpiredAnalysisDefaults(next, attachExpiredRoll(next.expiredAnalysis, roll), { keepRoll: Boolean(roll) });
+      item.settings = cloneSettings(next);
+      item.isDirty = false;
+      item.status = 'pending';
+    }
+
+    let expiredRollRunning = false;
+    async function matchExpiredRoll() {
+      if (singleExportActive || state.cropping || document.body.dataset.studioBusy || expiredRollRunning || !state.processedImageData || !state.expiredEnabled || !state.expiredAnalysis || isDesktopBatchExportLocked()) return;
+      expiredRollRunning = true;
+      const overlay = getLoadingOverlay();
+      const lang = i18n[currentLang];
+      let convert = null;
+      let shown = false;
+      try {
+        const start = getCurrentQueueItem();
+        await settlePendingCropDetection();
+        if (!await ensureFullDecodeWithNotice('expired-roll') || getCurrentQueueItem() !== start) return;
+        if (!state.expiredEnabled || !state.expiredAnalysis) return;
+        persistCurrentFileSettings({ silent: true, force: true });
+        const interpretation = expiredInterpretation();
+        const current = getCurrentQueueItem();
+        const revision = manualEditRevision;
+        const members = rollCandidates(state.fileQueue, current);
+        await overlay.show({ title: getLocalizedText('expiredRollMeasuring', 'Measuring the roll…') });
+        shown = true;
+        activeLongJobs += 1;
+        const measured = [];
+        for (let i = 0; i < members.length; i++) {
+          const item = members[i];
+          const index = state.fileQueue.indexOf(item);
+          updateBatchOverlayProgress((i / members.length) * 96, lang.loadingBatchFile.replace('{current}', i + 1).replace('{total}', members.length));
+          const settings = getSettingsForExport(index, item);
+          if (settings && (!settings.expiredEnabled || settingsInterpretation(settings) !== interpretation)) continue;
+          let own = settings?.expiredAnalysis || null;
+          if (!own) {
+            convert ||= createTileConverter();
+            own = await measureExpiredRollSample(item, settings, convert, interpretation);
+          }
+          if (own) measured.push({ item, own });
+          await yieldForJob();
+        }
+        const roll = aggregateExpiredRoll(measured.map((frame) => frame.own));
+        if (getCurrentQueueItem() !== current || revision !== manualEditRevision
+          || !sameMembers(members, rollCandidates(state.fileQueue, current))) return;
+        if (!roll || !measured.some(frame => frame.item === current) || !state.expiredAnalysis || expiredInterpretation() !== interpretation) {
+          showToast(getInterpolatedText('expiredRollTooFew', { min: String(EXPIRED_ROLL_MIN_FRAMES) }, `A roll needs at least ${EXPIRED_ROLL_MIN_FRAMES} selected photos of the same film type.`), 5000);
+          return;
+        }
+        pushUndo('expiredRoll');
+        roll.strength = Number(document.getElementById('expiredRollStrength').value);
+        const match = { id: crypto.randomUUID(), interpretation, roll };
+        for (const { item } of measured) {
+          item.expiredMatch = match;
+          if (item !== current) applyExpiredRollToItem(item, roll);
+        }
+        applyExpiredRollToOpenPhoto(roll);
+        updateExpiredRescueUI();
+        updateFileListUI();
+        scheduleProjectRecovery();
+        showToast(getInterpolatedText('expiredRollMatched', { count: String(roll.frames) }, `${roll.frames} photos now share one correction for the roll.`), 4000);
+      } finally {
+        convert?.dispose();
+        if (shown) {
+          activeLongJobs -= 1;
+          batchOverlayProgress = null;
+          overlay.hide();
+        }
+        expiredRollRunning = false;
+      }
+    }
+
+    // Only explicit members participate, including those awaiting a first decode.
+    function changeExpiredRoll(roll) {
+      const current = getCurrentQueueItem();
+      const match = current?.expiredMatch;
+      if (!match || expiredRollRunning || !state.expiredAnalysis?.roll || isDesktopBatchExportLocked() || singleExportActive) return;
+      persistCurrentFileSettings({ silent: true, force: true });
+      pushUndo('expiredRoll');
+      const next = roll ? { ...match, roll } : null;
+      for (const item of state.fileQueue) {
+        if (item.expiredMatch?.id !== match.id) continue;
+        item.expiredMatch = next;
+        if (item !== current && settingsInterpretation(item.settings) === match.interpretation) applyExpiredRollToItem(item, roll);
+      }
+      applyExpiredRollToOpenPhoto(roll);
+      updateExpiredRescueUI();
+      updateFileListUI();
+      scheduleProjectRecovery();
+      if (!roll) showToast(getLocalizedText('expiredRollCleared', 'Each photo is corrected on its own again.'), 3500);
+    }
+
+    const rollStrength = document.getElementById('expiredRollStrength');
+    rollStrength?.addEventListener('input', () => { rollStrength.nextElementSibling.value = rollStrength.value + '%'; });
+    rollStrength?.addEventListener('change', () => {
+      const roll = state.expiredAnalysis?.roll;
+      if (roll) changeExpiredRoll({ ...roll, strength: Number(rollStrength.value) });
+    });
+
     const expiredSliderHandlers = {
       onInput: () => schedulePreviewUpdate(),
       onCommit: () => {
@@ -29503,7 +29727,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         scheduleFullUpdate();
       }
     };
-    for (const key of ['expiredLevels', 'expiredNeutralize', 'expiredCrossover', 'expiredBrightness', 'expiredContrast', 'expiredUnevenFog', 'expiredLocalContrast']) {
+    for (const key of EXPIRED_RESCUE_KEYS) {
+      if (key === 'expiredEnabled') continue;
       setupSlider(key, key, { ...expiredSliderHandlers, onCommit: () => {
         if (key === 'expiredBrightness' || key === 'expiredContrast') state[`${key}UserOverride`] = true;
         expiredSliderHandlers.onCommit();
@@ -29857,6 +30082,15 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     });
     document.getElementById('expiredResetBtn')?.addEventListener('click', resetExpiredStrengths);
     document.getElementById('expiredApplySelectedBtn')?.addEventListener('click', applyExpiredToSelected);
+    document.getElementById('expiredRollBtn')?.addEventListener('click', async () => {
+      if (state.expiredAnalysis?.roll) return changeExpiredRoll(null);
+      try {
+        await matchExpiredRoll();
+      } catch (error) {
+        console.error('Expired roll match failed:', error);
+        showToast(getLocalizedText('expiredRollFailed', 'Could not measure the roll.'), 5000);
+      }
+    });
     {
       const compareBtn = document.getElementById('expiredCompareBtn');
       const holdCompare = (held) => {
@@ -31143,6 +31377,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         lastModified: item.file.lastModified || 0,
         path: item.file.path || '',
         hash: item.hash || '',
+        importId: item.importId,
+        expiredMatch: item.expiredMatch,
         settings: item === current && state.originalImageData && !persist && !item.provisional && !state.provisional ? extractCurrentSettings() : (item.settings || null),
         studioColors: item.studioColors || null,
         filmTypeOverride: sanitizeFilmTypeOverride(item.filmTypeOverride),
@@ -31340,8 +31576,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         if (!map.stats?.roll) state.flatFieldActiveId = map.id;
       }
       const hashes = new Map();
-      await restoreScanCells(project);
       for (const item of state.fileQueue) hashes.set(item.file, await queueItemHash(item));
+      if (!exactFiles) await restoreScanCells(project, hashes);
+      for (const item of state.fileQueue) if (!hashes.has(item.file)) hashes.set(item.file, await queueItemHash(item));
       // Native recovery already has the exact source/order mapping, including
       // same-name, same-size originals; never rematch those by filename/hash.
       const result = exactFiles && exactFiles.length === project.files.length
@@ -31349,11 +31586,17 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         : matchProjectFiles(project, state.fileQueue.map((item) => item.file), hashes);
       const byFile = new Map(state.fileQueue.map((item) => [item.file, item]));
       const ordered = [];
+      const imports = new Map();
       for (const { entry, file } of [...result.matched, ...result.changed]) {
         const item = byFile.get(file);
         if (!item) continue;
         item.savedSettings = true;
         if (entry.scanCell) item.scanCell = entry.scanCell;
+        item.expiredMatch = entry.expiredMatch ? readMatch(entry.expiredMatch) : null;
+        if (typeof entry.importId === 'string' && entry.importId) {
+          if (!imports.has(entry.importId)) imports.set(entry.importId, crypto.randomUUID());
+          item.importId = imports.get(entry.importId);
+        }
         item.filmTypeOverride = sanitizeFilmTypeOverride(entry.filmTypeOverride);
         // The decode its recipe was measured on: a project saved before
         // camera colour, or without it, keeps the sRGB decode.
@@ -32032,36 +32275,22 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       document.getElementById('batchProgressCurrent').textContent = Number.isInteger(view.index) ? names[view.index] || '' : '';
     }
 
-    // One picture of a scan as a 16-bit PNG file: `hint` says where it lies on
-    // the decoded scan and what light to take out (the record a project
-    // keeps of it, from which restoreScanCells cuts it again). Null for a
-    // box with nothing on it, when asked to skip those.
-    // The curves the pictures of a roll were developed with (scanCellDevelop.js),
-    // by id: a session's registry, saved with the project.
     const scanCellCurves = new Map();
 
-    async function scanCellFile(source, hint, parentFile, { signal = null, skipEmpty = false } = {}) {
-      const cut = cutScanCell(source, hint.rect, { transfer: hint.transfer, field: hint.field, grid: hint.grid, flare: hint.flare });
-      if (!cut) return null;
-      // Without the rebate a line left at its border, then a little inside.
-      const plane = cropPlane(cut, insetCell(pictureWithin(cut, hint.filmBase)));
-      if (skipEmpty && cellIsEmpty(plane, hint.filmBase)) return null;
-      // A negative's picture is developed: the file is its positive.
-      let picture = plane;
-      if (hint.develop) {
-        const curves = hint.develop.curves ? scanCellCurves.get(hint.develop.curves) : null;
-        if (hint.develop.curves && !curves) throw new Error('scan-cell-curves-missing');
-        // Its exposure is read off its box between the lines, a little
-        // inside them: the trimmed picture's edge moves with its content.
-        const [dx, dy] = hint.develop.inset || [0, 0];
-        const area = { left: dx, top: dy, width: cut.width - 2 * dx, height: cut.height - 2 * dy };
-        const tone = hint.develop.inset && area.width >= 16 && area.height >= 16 ? cellTone(cropPlane(cut, area), hint.filmBase, 0) : null;
-        picture = developCell(plane, hint.filmBase, { curves, monochrome: hint.develop.monochrome, tone });
+    // Native mobile recovery saves a real PNG for each picture so the
+    // existing binary checkpoint protocol can restore it independently.
+    async function scanCellFile(client, hint, parent, { signal, skipEmpty = false } = {}) {
+      const curves = scanCellCurves.get(hint.develop?.curves);
+      if (hint.virtual && !mobileRecovery) {
+        if (skipEmpty && !await client.run({ op: 'cut', hint, mode: 'probe' })) return null;
+        return virtualPicture(parent, hint, curves);
       }
+      const picture = await client.run({ op: 'cut', hint, curves, mode: skipEmpty ? 'split' : 'render' });
+      if (!picture) return null;
       const frame = { width: picture.width, height: picture.height, data: new Uint8ClampedArray(0), __image16: picture };
       const blob = await attachMetadataToBlob(await imageDataToBlob(frame, 'png', null, 16, null, null, { signal }), 'png', null);
-      return new File([blob], scanCellName(parentFile.name, hint.index, hint.count), {
-        type: 'image/png', lastModified: (Number(parentFile.lastModified) || 0) + hint.index
+      return new File([blob], scanCellName(hint.parent.name, hint.index, hint.count), {
+        type: 'image/png', lastModified: (Number(parent.lastModified) || 0) + hint.index
       });
     }
 
@@ -32072,43 +32301,37 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (hint.develop) item.filmTypeOverride = { filmType: 'positive', positiveMode: 'edit', positiveMonochrome: hint.develop.monochrome === true };
     }
 
-    function scanSource16(image) {
-      return image.__image16?.data instanceof Uint16Array
-        ? image.__image16
-        : { width: image.width, height: image.height, data: Uint16Array.from(image.data, (value) => value * 257) };
-    }
-
-    // The pictures a project cut from scans that are in the queue again, cut
-    // again from those scans: they were never files on disk.
-    async function restoreScanCells(project) {
-      const queued = new Set(state.fileQueue.map((item) => item.file.name));
+    async function restoreScanCells(project, hashes) {
+      const queued = new Set(hashes.values());
       const wanted = new Map();
       for (const entry of project.files) {
         const cell = entry.scanCell;
-        if (!cell || queued.has(entry.name)) continue;
-        const parent = state.fileQueue.find((item) => item.file.name === cell.parent.name && item.file.size === cell.parent.size);
+        if (!cell || (entry.hash && queued.has(entry.hash))) continue;
+        const parent = parentForCell(cell, project.files, state.fileQueue, hashes);
         if (!parent) continue;
         if (!wanted.has(parent)) wanted.set(parent, []);
         wanted.get(parent).push(cell);
       }
       if (!wanted.size) return;
-      for (const value of project.roll?.cellCurves || []) {
+      for (const value of Array.isArray(project.roll?.cellCurves) ? project.roll.cellCurves : []) {
         const curves = cellCurvesRecord(value);
         if (curves) scanCellCurves.set(curves.id, curves);
       }
       const files = []; const hints = new Map();
       for (const [parent, cells] of wanted) {
+        const client = mobileRecovery || cells.some(cell => !cell.virtual) ? createScanClient() : null;
         try {
-          const record = project.files.find((entry) => entry.name === parent.file.name && entry.size === parent.file.size);
+          const record = project.files.find(entry => !entry.scanCell && (entry.hash ? entry.hash === hashes.get(parent.file)
+            : entry.name === parent.file.name && entry.size === parent.file.size));
           pinRawColour(parent.file, record?.rawColour === RAW_COLOUR_CAMERA ? RAW_COLOUR_CAMERA : RAW_COLOUR_SRGB);
-          const source = scanSource16(await loadFileToImageData(parent.file, { rawChroma: true }));
+          if (client) await client.run({ op: 'source', image: scanSource(await loadFileToImageData(parent.file, { rawChroma: true })) });
           for (const cell of cells) {
-            const file = await scanCellFile(source, cell, parent.file);
+            const file = await scanCellFile(client, cell, parent.file);
             if (file) { files.push(file); hints.set(file, cell); }
           }
         } catch (error) {
           console.warn('The pictures of a scan could not be cut again:', parent.file.name, error);
-        }
+        } finally { client?.dispose(); }
         await yieldTaskForJob();
       }
       for (const item of addFilesToQueue(files, { automaticRoll: false })) adoptScanCell(item, hints.get(item.file));
@@ -32116,9 +32339,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
 
     // Several pictures on one scan (scanCells.js, docs/scan-cells.md): the
     // selected scans are searched together for the lines that divide them,
-    // and every picture becomes a photo of its own, a 16-bit PNG cut from
-    // the decoded scan with the scan's light taken out, queued like the
-    // result of a merge. The scans stay in the queue, deselected.
+    // and every picture gets its own editable recipe. Only native mobile
+    // recovery needs a PNG. The scans stay in the queue, deselected.
     async function splitSelectedScans() {
       if (document.body.dataset.studioBusy || state.cropping || isDesktopBatchExportLocked()) return;
       const scans = state.fileQueue.filter((item) => item.selected && !item.scanCell);
@@ -32147,82 +32369,47 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         document.getElementById('batchProgressCurrent').textContent = name || '';
       };
       const files = []; const hints = new Map();
-      let failure = null; let found = null;
+      let failure = null;
+      const client = createScanClient(abort.signal);
+      const trim = Number(document.getElementById('studioSplitTrim').value) / 100;
+      const develop = document.getElementById('studioSplitDevelop').checked;
       try {
         persistCurrentFileSettings({ silent: true, force: true });
-        // The lines are found on small planes of all the scans together:
-        // half-size decodes are enough for them. The decodes are taken as
-        // the sensor gave them (`rawChroma`): densities are read off them,
-        // and the development quiets the starved layers itself.
-        const planes = [];
-        for (let i = 0; i < scans.length; i++) {
-          progress(0.4 * i / scans.length, scans[i].file.name);
-          try {
-            const image = await loadFileToImageData(scans[i].file, { halfSize: true, signal: abort.signal, rawChroma: true });
-            const plane = scanPlane(image, { transfer: fieldTransferOf(scans[i].file) });
-            if (!scans[i].settings?.filmType) plane.filmType = detectFilmType(image).filmType;
-            planes.push(plane);
-          } catch (error) {
-            if (error?.name === 'AbortError') throw error;
-            console.warn('A scan could not be read for its pictures:', scans[i].file.name, error);
-            planes.push(null);
-          }
-          abort.signal.throwIfAborted();
+        const types = [];
+        const budgetBytes = (lowMemoryPhotoDevice() ? 96 : 192) * 1024 ** 2;
+        for (const [index, item] of scans.entries()) {
+          progress(0.4 * index / scans.length, item.file.name);
+          const image = await loadFileToImageData(item.file, { halfSize: true, signal: abort.signal, rawChroma: true });
+          types.push(item.settings?.filmType || item.filmTypeOverride?.filmType || detectFilmType(image).filmType);
+          const options = { transfer: fieldTransferOf(item.file), count: scans.length, budgetBytes };
+          await client.run({ op: 'sample', index, image: image.__image16 || { width: image.width, height: image.height, data: image.data }, options });
           await yieldTaskForJob();
         }
-        found = findScanCells(planes);
-        // Negatives are developed. A scan typed as a positive among them (a
-        // blank frame, the roll's end) takes the type most of the scans have;
-        // a scan nobody typed yet is read now.
-        const typeOf = (i) => scans[i].settings?.filmType || (planes[i] ? planes[i].filmType : null);
-        const types = scans.map((_, i) => typeOf(i)).filter((type) => type === 'color' || type === 'bw');
-        const rollType = types.length * 2 >= scans.length ? (types.filter((type) => type === 'color').length * 2 >= types.length ? 'color' : 'bw') : null;
-        const pictures = found ? found.scans.reduce((sum, scan) => sum + scan.cells.length, 0) : 0;
-        if (found && found.rows * Math.max(...found.columns) > 1 && pictures) {
-          // What the scans show of the film: stray light, base, densities;
-          // and from the densities of all of them the roll's curves.
-          const film = rollType ? found.scans.map((layout, i) => (planes[i] && layout.cells.length ? scanDensities(planes[i], layout) : null)) : [];
-          const curves = rollType === 'color' && pictures >= CURVE_PICTURES ? buildCellCurves(film.filter(Boolean).map((entry) => entry.densities)) : null;
+        const result = await client.run({ op: 'analyse', types });
+        if (result) {
+          const { found, pictures, film, rollType, curves, rollBase } = result;
           if (curves) scanCellCurves.set(curves.id, curves);
-          // A scan with a light leak has no rebate to trust: the roll's base.
-          const sound = film.filter((entry) => entry?.base && !entry.leaked);
-          const rollBase = sound.length ? [0, 1, 2].map((c) => sound.map((entry) => entry.base[c]).sort((a, b) => a - b)[sound.length >> 1]) : null;
           let done = 0;
-          for (let i = 0; i < scans.length; i++) {
+          for (const [i, item] of scans.entries()) {
             const layout = found.scans[i];
             if (!layout.cells.length) continue;
-            const item = scans[i];
+            const hash = await queueItemHash(item);
             const image = await loadFileToImageData(item.file, { signal: abort.signal, rawChroma: true });
-            abort.signal.throwIfAborted();
-            const source = scanSource16(image);
-            // The lines were found on a half-size decode of a RAW file.
-            const scale = source.width / (planes[i].sourceWidth || source.width);
-            const scaled = (rect) => ({ ...rect, left: rect.left * scale, top: rect.top * scale, width: rect.width * scale, height: rect.height * scale });
-            const options = { transfer: fieldTransferOf(item.file), field: layout.field, grid: layout.grid, flare: film[i]?.flare || null };
-            const own = film[i]?.leaked ? null : rebateBase(source, layout.rebates.map(scaled), options);
-            const base = own || (rollBase ? encodedBase(rollBase) : null);
-            // Where a picture's exposure is read: its box, TONE_AREA_INSET of
-            // the film's extent inside the lines.
-            const boxes = layout.cells.map(scaled);
-            const extent = (from, size) => Math.max(...boxes.map((box) => box[from] + box[size])) - Math.min(...boxes.map((box) => box[from]));
-            const inset = [Math.round(extent('left', 'width') * TONE_AREA_INSET), Math.round(extent('top', 'height') * TONE_AREA_INSET)];
-            const develop = rollType && base ? { curves: curves?.id || null, monochrome: rollType === 'bw', inset } : null;
-            for (let c = 0; c < layout.cells.length; c++) {
+            const options = { layout, film: film[i], rollType: develop ? rollType : null, rollBase,
+              transfer: fieldTransferOf(item.file), curveId: curves?.id || null };
+            const cells = await client.run({ op: 'source', image: scanSource(image), options });
+            for (const cell of cells) {
               progress(0.4 + 0.6 * done++ / pictures, item.file.name);
-              const hint = {
-                filmBase: base, develop,
-                parent: { name: item.file.name, size: item.file.size }, index: c + 1, count: layout.cells.length,
-                rect: scaled(layout.cells[c]), ...options
-              };
-              const file = await scanCellFile(source, hint, item.file, { signal: abort.signal, skipEmpty: true });
+              const hint = { ...cell, trim, virtual: !mobileRecovery, parent: { name: item.file.name, size: item.file.size, hash } };
+              const file = await scanCellFile(client, hint, item.file, { signal: abort.signal, skipEmpty: true });
               abort.signal.throwIfAborted();
-              if (!file) continue;
-              files.push(file);
-              hints.set(file, hint);
+              if (file) { files.push(file); hints.set(file, hint); }
             }
+            await client.run({ op: 'source', image: null });
             await yieldTaskForJob();
           }
         }
+        abort.signal.throwIfAborted();
       } catch (error) {
         failure = error;
       } finally {
@@ -32238,8 +32425,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         void appAlert(getLocalizedText('scanCellsNone', 'No dividing lines were found on the selected scans, so nothing was split.'));
         return;
       }
-      for (const item of scans) item.selected = false;
       const imported = addFilesToQueue(files, { automaticRoll: false });
+      if (imported.length) for (const item of scans) item.selected = false;
       for (const item of imported) adoptScanCell(item, hints.get(item.file));
       // Pictures cut from positives are a roll to analyse; developed ones are done.
       const undeveloped = imported.filter((item) => !item.scanCell?.develop);
@@ -34721,12 +34908,12 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       }, STUDIO_TILE_PREVIEW_MAX, { sanitizeCrop: sanitizeCropRegionForImage });
       const lensActive = lensCorrectionActive(settings);
       const image = await renderPreviewFromWorkingImage(working, settings, {
-        baseSize, analysisImageData: reference, maxSize: STUDIO_TILE_PREVIEW_MAX,
+        item, baseSize, analysisImageData: reference, maxSize: STUDIO_TILE_PREVIEW_MAX,
         fullWorkingShortSide: Math.min(frame.width, frame.height), convert, isCurrent,
         automaticWhiteBalance: Boolean(item.automaticSettings)
       });
       return {
-        thumbnail: thumbnailDataUrl(image), renderKey, lensActive,
+        thumbnail: thumbnailDataUrl(image, 144, item), renderKey, lensActive,
         source: lensActive ? null : { working, reference, baseSize, geometryKey: tileGeometryKey(settings, baseSize) }
       };
     }
@@ -35376,6 +35563,12 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       void checkInterruptedJobs();
       updateWorkflowUI();
       studioWorkspace.sync();
+      if (import.meta.env.MODE === 'agent' && location.hostname === '127.0.0.1') {
+        import('./agentStudio.js').then(({ installAgent }) => installAgent({
+          state, processFileWithSettings, releaseOwnedPlanes, expiredInterpretation, imageDataToBlob,
+          exportMetadataFor, queueItemHash, buildCurrentProject
+        }));
+      }
       // #298 P0: the device self-test (p0SelfTest.js) when the debug iOS build
       // opened the page with ?p0=1 (NC_P0_SELFTEST=1, lib.rs).
       if (new URLSearchParams(window.location.search).get('p0') === '1') {

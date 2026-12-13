@@ -1,3 +1,4 @@
+import { largeRepair } from './conversionReview.js';
 // Contact-sheet cells at cell size (#247 part 3, a flagged proof-sheet
 // approximation): with an analysis area and no spatial effects, cell pixels equal
 // nearest-decimating the frame's full-resolution convert + adjust output,
@@ -71,7 +72,7 @@ function run(image, recipe, convertWith, { dust = false } = {}) {
   const reference = analysisArea ? sampleAnalysisArea(image, analysisArea) : null;
   const adjusted = [];
   const conversions = [];
-  const context = vm.createContext({
+  const context = vm.createContext({ largeRepair,
     // A photo left inside a two-stage window (#255): none here.
     pendingGeometryEdits: () => null, withPendingEdits: (item, settings) => settings,
     state: { fileQueue: [{ file, settings: null }], dustRemoval: { enabled: dust, strength: 3, maxParticleSize: 40 }, autoFrame: { enabled: true } },

@@ -7,6 +7,7 @@ export function frameNeedsReview(item, liveState = null, { areaPending = false }
   const reasons = [];
   if (item?.status === 'error' || item?.error) reasons.push('reviewLoadError');
   if (!s.reviewed) {
+    if (item?.qualityWarnings?.length) reasons.push(...item.qualityWarnings);
     const meta = liveState?.autoFrame?.lastDiagnostics || s.autoFrameMeta;
     const manualCrop = (s.cropRegion && !meta?.importAuto) || (String(meta?.method || '').startsWith('manual-') && !meta?.analysisNeedsReview);
     if (!manualCrop && !areaPending && (meta?.confidenceLevel === 'low' || meta?.analysisNeedsReview || meta?.frameIncomplete)) reasons.push('reviewFrame');

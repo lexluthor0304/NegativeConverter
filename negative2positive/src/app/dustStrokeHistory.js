@@ -8,6 +8,10 @@
 // history labels, which point at the same objects, always find the content
 // that matches their position in the history.
 
+// Identity follows the live mask through warm photo switches and Undo.
+const brushed = new WeakSet();
+export const wasBrushed = mask => brushed.has(mask);
+
 /** Copies `rect` of an RGBA image: its 8-bit bytes and, when present, its 16-bit plane. */
 export function copyImageRect(image, rect) {
   const { width } = image;
@@ -58,6 +62,7 @@ function pasteMaskBytes(mask, width, rect, bytes) {
  */
 export function applyStrokePatch(target, mask, patch, context) {
   const before = copyImageRect(target, patch.rect);
+  brushed.add(mask);
   const maskBefore = copyMaskBytes(mask, target.width, patch.maskRect);
   pasteImageRect(target, patch.rect, patch.rgba8, patch.rgba16);
   pasteMaskBytes(mask, target.width, patch.maskRect, patch.maskBytes);
