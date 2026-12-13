@@ -626,6 +626,46 @@ export async function runExpiredRollRetypeSmoke({ send, evaluate, waitFor, wait,
     if (corrected.filmType !== 'positive' || !corrected.enabled || !corrected.spatial) fail('the corrected leader was not rescued as a positive: ' + JSON.stringify(corrected));
     if (!(corrected.leveledMedian < 0.45) || !(corrected.brightness > 0)) fail('the leader kept the B&W measurement after These are positives: ' + JSON.stringify(corrected));
     console.log('ok: These are positives measures the leader\'s positive reading again, with its strengths');
+
+    // One correction for the roll (docs/expired-film-rescue.md): the five
+    // positives are matched from the open leader. Only the leader has a
+    // measurement of its own; the others are read at tile size for the
+    // record and take it when they are measured.
+    const rollState = `({ pressed: document.getElementById('expiredRollBtn').getAttribute('aria-pressed'), disabled: document.getElementById('expiredRollBtn').disabled,
+      line: [...document.querySelectorAll('#expiredDiagnosis li')].map(li => li.textContent).find(text => /^Roll:/.test(text)) || null })`;
+    const unmatched = await evaluate(rollState);
+    if (unmatched.pressed !== 'false' || unmatched.disabled || unmatched.line) fail('Match the roll was not offered on the measured leader: ' + JSON.stringify(unmatched));
+    await evaluate(`document.getElementById('expiredRollBtn').click()`);
+    await waitFor('expired roll matched', `${ready} && document.getElementById('expiredRollBtn').getAttribute('aria-pressed') === 'true'
+      && [...document.querySelectorAll('#expiredDiagnosis li')].some(li => li.textContent === 'Roll: corrected together with ${count} frames')`, 120000);
+    await wait(800);
+    await evaluate(`document.getElementById('studioSaveProject').click()`);
+    await waitFor('matched roll project', `window.__expiredRollProjects.length > 0`);
+    const matchedProject = await evaluate(`window.__expiredRollProjects.shift()`);
+    const records = matchedProject.files.map(file => ({ name: file.name, measured: Boolean(file.settings?.expiredAnalysis), frames: file.settings?.expiredAnalysis?.roll?.frames ?? null,
+      brightness: file.settings?.expiredBrightness ?? null }));
+    const leaderRecord = records.find(record => record.name === 'expired-roll-1.png');
+    if (leaderRecord?.frames !== count || records.some(record => record.measured && record.frames !== count)) fail('the saved project does not carry the roll\'s record with its measurements: ' + JSON.stringify(records));
+    console.log('ok: Match the roll reads the five frames and stores the record with the leader\'s measurement:', JSON.stringify(records));
+    // A frame opened afterwards is measured with the roll's record and takes
+    // the roll's brightness.
+    await evaluate(`[...document.querySelectorAll('.file-list-name')].find(button => button.closest('.file-list-item').querySelector('.file-list-checkbox').getAttribute('aria-label').includes('expired-roll-3.png')).click()`);
+    await waitFor('a later frame of the matched roll', `${ready} && document.getElementById('studioFilename').textContent === 'expired-roll-3.png'
+      && document.getElementById('expiredDiagnosis').dataset.state === 'analysed'
+      && [...document.querySelectorAll('#expiredDiagnosis li')].some(li => /^Uneven fog:/.test(li.textContent))
+      && [...document.querySelectorAll('#expiredDiagnosis li')].some(li => li.textContent === 'Roll: corrected together with ${count} frames')`, 120000);
+    await wait(800);
+    const laterBrightness = Number(await evaluate(`document.getElementById('expiredBrightness').value`));
+    if (laterBrightness !== leaderRecord.brightness) fail('a later frame of the matched roll did not take the roll\'s brightness: ' + laterBrightness + ' vs ' + leaderRecord.brightness);
+    console.log('ok: a frame opened after the match is measured with the roll\'s record and takes its brightness (' + laterBrightness + ')');
+    // Pressing again puts every frame on its own; Undo brings the record back.
+    await evaluate(`document.getElementById('expiredRollBtn').click()`);
+    await waitFor('expired roll unmatched', `${ready} && document.getElementById('expiredRollBtn').getAttribute('aria-pressed') === 'false'
+      && ![...document.querySelectorAll('#expiredDiagnosis li')].some(li => /^Roll:/.test(li.textContent))`, 30000);
+    await evaluate(`document.getElementById('undoBtn').click()`);
+    await waitFor('expired roll match restored by Undo', `${ready} && document.getElementById('expiredRollBtn').getAttribute('aria-pressed') === 'true'
+      && [...document.querySelectorAll('#expiredDiagnosis li')].some(li => li.textContent === 'Roll: corrected together with ${count} frames')`, 30000);
+    console.log('ok: pressing again unmatches the roll, Undo restores the record');
   } finally {
     await evaluate(`(() => { const key = 'nc_auto_roll_import_v1', before = ${JSON.stringify(autoRollBefore ?? null)}; if (before === null) localStorage.removeItem(key); else localStorage.setItem(key, before); })()`);
   }

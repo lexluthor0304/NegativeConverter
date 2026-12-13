@@ -1,3 +1,4 @@
+import { EXPIRED_RESCUE_KEYS } from '../pipeline/expiredRescue.js';
 // Test-only harness for undo and redo of dust states (#259, #281): main.js's
 // real history (captureSnapshot, restoreSnapshot with its cold restore,
 // performUndo/performRedo, the memory budget and the dust-stroke deltas), its
@@ -235,7 +236,7 @@ export function fixture({ width = 160, height = 120, specks = 8, ai = false, bud
     // Cold entries' dust states (#281).
     coldRestoredDust: null, coldDustJobs: new Map(), cleanSourceDigests: new WeakMap(),
     coldDustDiagnostics: { compacted: 0, failed: 0, kept: 0 }, heldJobFrames: new Set(), memoryBudget: { poke() {} },
-    compactDustSteps, rebuildDustSteps, frameDigestSteps, coldDustRecordBytes, runSteps, runStepsInSlices,
+    EXPIRED_RESCUE_KEYS, compactDustSteps, rebuildDustSteps, frameDigestSteps, coldDustRecordBytes, runSteps, runStepsInSlices,
     aiRepair: ai ? { status: 'ready', revision: 1, released: false, run() {} } : { status: 'idle', revision: 1, released: false, run: null },
     yieldTaskForJob: () => new Promise(setImmediate),
     flushScheduledCoreReprocess: async () => {}, ensureFullResolutionReadyForExport: async () => {},

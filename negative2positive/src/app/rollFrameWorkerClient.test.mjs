@@ -44,13 +44,13 @@ function taskWorkers({ silent = false, ignore = () => false, loadCv = async () =
         const received = structuredClone(message, { transfer: transfers });
         worker.messages.push(received.type);
         if (worker.terminated || silent || ignore(received)) return;
-        setTimeout(() => {
+        setImmediate(() => {
           if (worker.terminated) return;
           if (crashOn?.(received)) { worker.onerror?.({ message: 'crash', preventDefault() {} }); return; }
           void task.handle(received, (reply, out) => {
             if (!worker.terminated) worker.onmessage?.({ data: structuredClone(reply, { transfer: out }) });
           });
-        }, 0);
+        });
       }
     };
     created.push(worker);
@@ -202,12 +202,14 @@ async function loaderRun(adapter, input, options = postOptions, signal = null) {
 
 // An abort while the worker runs costs that worker, and nothing is finished here.
 {
-  const { factory, created } = taskWorkers();
+  // Hold the reply at dispatch so the abort cannot race a fast result.
+  const { factory, created } = taskWorkers({ ignore: message => message.type === 'process' });
   const pool = createRollFramePool({ size: 1, workerFactory: factory });
   const adapter = pool.frame({ options: {} });
   const controller = new AbortController();
   const running = adapter.run(result(), postOptions, { signal: controller.signal });
-  await new Promise(resolve => setTimeout(resolve, 0));
+  await flush();
+  assert.ok(created[0].messages.includes('process'));
   controller.abort(new DOMException('superseded', 'AbortError'));
   adapter.terminate();
   await assert.rejects(running, error => error.name === 'AbortError' || error.code === 'RAW_POST_DECODE_LOST');

@@ -90,6 +90,8 @@ function editor(lensfun = client) {
     inputs.set(id, input);
     return input;
   };
+  const stepInput = field('lensStepInput');
+  context.bindLensNumericParamInput('lensStepInput', 'step', 1, 16, 0);
   const focalInput = field('lensFocalInput'), apertureInput = field('lensApertureInput');
   context.bindLensNumericParamInput('lensFocalInput', 'focal', 1, 10_000, 2);
   context.bindLensNumericParamInput('lensApertureInput', 'aperture', 0.5, 512, 2);
@@ -100,7 +102,7 @@ function editor(lensfun = client) {
     input.listeners.blur();
   };
   return {
-    c: context, statuses, warnings, typeFocal: value => type(focalInput, value), typeAperture: value => type(apertureInput, value),
+    stepInput, c: context, statuses, warnings, typeFocal: value => type(focalInput, value), typeAperture: value => type(apertureInput, value),
     leaveFocal: () => leave(focalInput, 'focal'), leaveAperture: () => leave(apertureInput, 'aperture')
   };
 }
@@ -313,3 +315,12 @@ const shotFile = (name, metadata) => ({ name, metadata });
 }
 
 console.log(`lensProfiles: lensfun-wasm ${version}: a profile choice keeps the photo's focal length and aperture (metadata or typed), recipes keep the profile's identity, a saved recipe reopens with ${makesMaps ? 'the same correction' : 'its lens found (0.1.3 builds no maps)'} after a restart and in a build with other handles, and older recipes without a findable name ask for the profile again`);
+
+{
+  const { c, stepInput } = editor();
+  stepInput.value = '10';
+  stepInput.listeners.change();
+  stepInput.listeners.blur();
+  assert.equal(stepInput.value, '10');
+  assert.equal(c.state.lensCorrection.params.step, 10);
+}

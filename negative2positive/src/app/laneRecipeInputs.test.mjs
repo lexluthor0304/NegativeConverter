@@ -1,3 +1,4 @@
+import { largeRepair } from './conversionReview.js';
 // What the recipes the light-table lane prepares are measured on (#229
 // review). The lane's first render of a frame without a recipe prepares the
 // recipe it stores (gray point, expired-rescue measurement), and exports
@@ -140,7 +141,7 @@ function fixture(base, { frame, expired = true } = {}) {
   const file = { name: 'frame.jpg', size: base.data.byteLength };
   const item = { file, settings: null };
   const calls = { chains: 0, reduced: 0, conversions: [], expired: [], whiteBalance: [], detections: 0 };
-  const context = vm.createContext({
+  const context = vm.createContext({ largeRepair,
     state: { fileQueue: [item], dustRemoval: { enabled: false }, autoFrame: { enabled: true }, importFilmTypeAuto: true, exportFormat: 'png' },
     console: { warn: noop, info: noop, error: noop },
     createPerfTrace: () => ({ mark: noop, end: noop }),

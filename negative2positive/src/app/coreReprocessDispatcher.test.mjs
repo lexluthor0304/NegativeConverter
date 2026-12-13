@@ -1,3 +1,4 @@
+import { numericEdit } from './numericEdit.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -813,7 +814,7 @@ function sliderFixture(options) {
   const box = element('coreExposureValue', '0');
   Object.assign(f.context, {
     document: { getElementById: id => ({ coreExposure: slider, coreExposureValue: box })[id] || null },
-    sliderBindings: [], sliderBindingMap: new Map(),
+    numericEdit, noteManualEdit: () => {}, sliderBindings: [], sliderBindingMap: new Map(),
     markCurrentFileDirty: () => {}, schedulePreviewUpdate: () => {}, scheduleFullUpdate: () => {},
     captureSnapshot: () => ({}), commitUndoSnapshot: () => {}, updateUndoRedoButtons: () => {},
     pushUndo: () => {}, updateEnlargerUI: () => {},

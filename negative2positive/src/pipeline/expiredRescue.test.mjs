@@ -9,7 +9,8 @@ import assert from 'node:assert/strict';
 import {
   analyzeExpiredFilm, applyExpiredTone, buildExpiredRescueCurves, buildExpiredRescueStages, defaultExpiredRescueParams,
   describeExpiredAnalysis, isExpiredAnalysis, isIdentityExpiredCurves, sanitizeExpiredAnalysis, sanitizeExpiredRescueParams,
-  EXPIRED_RESCUE_DEFAULTS, EXPIRED_RESCUE_KEYS
+  aggregateExpiredRoll, attachExpiredRoll, sanitizeExpiredRoll,
+  EXPIRED_RESCUE_DEFAULTS, EXPIRED_RESCUE_KEYS, EXPIRED_ROLL_MIN_FRAMES
 } from './expiredRescue.js';
 import { applyAdjustmentsToPixels, computeAdjustmentParams, isIdentityAdjustmentParams } from '../workers/pixelAdjustments.js';
 import { applyAdjustmentsToPixels16 } from '../workers/pixelAdjustments16.js';
@@ -325,6 +326,143 @@ assert.ok(patch.samples <= 1300 && patch.samples >= 400, `maxSamples bounds the 
   const offParams = computeAdjustmentParams({ ...settings, expiredEnabled: false });
   assert.equal(offParams.doRescue, false);
   assert.equal(isIdentityAdjustmentParams(offParams), true);
+}
+
+// 9. A roll: the frames share one ageing and differ in what they show. What
+//    they agree on corrects the frame that cannot tell on its own.
+{
+  // Frames of one roll. `ramp` frames show neutrals at every density (with a
+  // patch of their own colour); the lawn, the sky and the night scene do not.
+  const frame = (paint) => {
+    const data = new Uint8ClampedArray(W * H * 4);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const o = (y * W + x) * 4;
+      const [r, g, b] = paint(x, y);
+      data[o] = Math.max(0, Math.min(255, r)); data[o + 1] = Math.max(0, Math.min(255, g)); data[o + 2] = Math.max(0, Math.min(255, b)); data[o + 3] = 255;
+    }
+    return { width: W, height: H, data };
+  };
+  const texture = (x, y) => ((x * 7 + y * 13) % 11) - 5;
+  const ramp = (patch, gamma) => frame((x, y) => {
+    if (y >= 64 && x < 128) return patch;
+    const v = Math.round(255 * Math.pow(x / (W - 1), gamma)) + texture(x, y);
+    return [v, v, v];
+  });
+  const shade = (x, y) => 0.35 + 0.65 * (((x * 5 + y * 3) % 29) / 28);
+  // Grass fills the frame: every density from the shade between the blades
+  // to the sunlit tips is green, with a sliver of dark earth.
+  const lawn = frame((x, y) => (y > 90 ? [22, 20, 18] : [70, 150, 50].map((v) => v * 1.5 * shade(x, y))));
+  // A clear sky over a dark skyline: the bright densities are all blue.
+  const sky = frame((x, y) => (y > 76 ? [26, 26, 28] : [90 + y, 140 + y * 0.8, 235].map((v) => v * (0.75 + 0.25 * shade(x, y)))));
+  // Night: dark neutrals and a few lamps.
+  const night = frame((x, y) => ((x * 31 + y * 17) % 97 === 0 ? [235, 235, 230] : [14, 14, 14].map((v) => v + ((x * 3 + y * 5) % 23))));
+  const scenes = { street: scene, market: ramp([200, 60, 50], 0.9), harbour: ramp([40, 90, 180], 1.3), wall: ramp([170, 150, 60], 1.0), lawn, sky, night };
+  const names = Object.keys(scenes);
+  const agedFrames = Object.fromEntries(names.map((name) => [name, age(scenes[name])]));
+  const own = Object.fromEntries(names.map((name) => [name, analyzeExpiredFilm(agedFrames[name], { borderBuffer: 0 })]));
+  for (const name of names) assert.ok(own[name], `${name} measured`);
+  const mean = (image, x0, y0, x1, y1) => {
+    const acc = [0, 0, 0]; let n = 0;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const o = (y * W + x) * 4; acc[0] += image.data[o]; acc[1] += image.data[o + 1]; acc[2] += image.data[o + 2]; n++; }
+    return acc.map((v) => v / n);
+  };
+  const settingsOf = (measured) => ({ ...defaultExpiredRescueParams(measured), expiredAnalysis: measured });
+  const rescue = (name, measured) => applyStages(agedFrames[name], buildExpiredRescueStages(settingsOf(measured)));
+
+  // The record: needs enough frames, is plain data, and is not moved by a
+  // record the frames already carry.
+  assert.equal(aggregateExpiredRoll(names.slice(0, EXPIRED_ROLL_MIN_FRAMES - 1).map((name) => own[name])), null, 'two frames are not a roll');
+  assert.equal(aggregateExpiredRoll(null), null);
+  assert.equal(aggregateExpiredRoll([null, { version: 99 }, own.street]), null, 'unmeasured frames do not count');
+  const roll = aggregateExpiredRoll(names.map((name) => own[name]));
+  assert.ok(roll && roll.frames === names.length && roll.lean.length === 17 && roll.lean.every((node) => node.length === 3), 'a roll record');
+  assert.deepEqual(sanitizeExpiredRoll(JSON.parse(JSON.stringify(roll))), roll, 'survives JSON');
+  assert.equal(sanitizeExpiredRoll({ ...roll, version: 9 }), null);
+  assert.equal(sanitizeExpiredRoll({ ...roll, lean: roll.lean.slice(1) }), null);
+  assert.equal(sanitizeExpiredRoll({ ...roll, frames: 2 }), null);
+  const matched = Object.fromEntries(names.map((name) => [name, attachExpiredRoll(own[name], roll)]));
+  assert.deepEqual(aggregateExpiredRoll(names.map((name) => matched[name])), roll, 'the record is taken from the frames\' own measurements');
+  assert.deepEqual(sanitizeExpiredAnalysis(matched.lawn).roll, roll, 'the record is stored with the measurement');
+  assert.deepEqual(sanitizeExpiredAnalysis(JSON.parse(JSON.stringify(matched.lawn))), sanitizeExpiredAnalysis(matched.lawn));
+  assert.deepEqual(attachExpiredRoll(matched.lawn, null), own.lawn, 'and comes off again');
+  assert.deepEqual(attachExpiredRoll(own.lawn, { version: 9 }), own.lawn, 'something else is not attached');
+  assert.equal(describeExpiredAnalysis(own.lawn).rollFrames, 0);
+  assert.equal(describeExpiredAnalysis(matched.lawn).rollFrames, names.length);
+  // The roll's fog is what the frames with real blacks show.
+  assert.ok(roll.lumLow > 0.25 && roll.lumLow < 0.45, `the roll's fog floor (${roll.lumLow})`);
+  assert.ok(roll.lean[2][1] > roll.lean[2][0] + 0.02, `shadows lean green over the roll (${roll.lean[2]})`);
+
+  // The lawn alone: its greens are the only thing at their density, so they
+  // are read as a cast and go grey. With the roll they stay green.
+  const lawnAlone = mean(rescue('lawn', own.lawn), 16, 8, W - 16, 80);
+  const lawnMatched = mean(rescue('lawn', matched.lawn), 16, 8, W - 16, 80);
+  assert.ok(lawnAlone[1] - Math.max(lawnAlone[0], lawnAlone[2]) < 25, `alone, the lawn loses its green: ${lawnAlone.map((v) => v.toFixed(0))}`);
+  assert.ok(lawnMatched[1] > lawnMatched[0] + 40 && lawnMatched[1] > lawnMatched[2] + 50, `with the roll the lawn is green: ${lawnMatched.map((v) => v.toFixed(0))}`);
+  // The sky alone goes pale; with the roll it is blue.
+  const skyAlone = mean(rescue('sky', own.sky), 16, 8, W - 16, 60);
+  const skyMatched = mean(rescue('sky', matched.sky), 16, 8, W - 16, 60);
+  assert.ok(skyMatched[2] - skyMatched[0] > (skyAlone[2] - skyAlone[0]) + 25 && skyMatched[2] > skyMatched[0] + 60,
+    `the sky keeps its blue with the roll: ${skyAlone.map((v) => v.toFixed(0))} -> ${skyMatched.map((v) => v.toFixed(0))}`);
+  // A frame that could tell on its own still comes back neutral.
+  const streetMatched = rescue('street', matched.street);
+  assert.ok(rampChroma(streetMatched) < 13, `the ramp is neutral with the roll (${rampChroma(streetMatched).toFixed(1)})`);
+  const cat = patchMean(streetMatched, 0, 96);
+  assert.ok(cat[0] > cat[1] + 40 && cat[1] > cat[2] + 30, `and its orange patch is orange: ${cat.map((v) => v.toFixed(0))}`);
+
+  // Tone: lost speed is the roll's, so every frame takes the same lift and a
+  // night scene is not brightened into day; a frame without a true black is
+  // not stretched to one.
+  const nightAlone = defaultExpiredRescueParams(own.night);
+  const nightMatched = defaultExpiredRescueParams(matched.night);
+  assert.ok(nightAlone.expiredBrightness >= 40, `alone, the night scene is lifted (${nightAlone.expiredBrightness})`);
+  assert.equal(nightMatched.expiredBrightness, defaultExpiredRescueParams(matched.street).expiredBrightness, 'one brightness for the roll');
+  assert.ok(nightMatched.expiredBrightness < nightAlone.expiredBrightness - 15, `with the roll it stays a night scene (${nightMatched.expiredBrightness})`);
+  const mist = age(frame((x, y) => { const v = 120 + ((x * 7 + y * 13) % 60); return [v, v, v + 3]; }));
+  const mistOwn = analyzeExpiredFilm(mist, { borderBuffer: 0 });
+  const span = (measured) => { const info = describeExpiredAnalysis(measured); return info.rangePercent; };
+  assert.ok(span(attachExpiredRoll(mistOwn, roll)) > span(mistOwn) + 15, `the roll's levels are wider than the mist's own (${span(mistOwn)} -> ${span(attachExpiredRoll(mistOwn, roll))})`);
+
+  // A roll of the same frame is that frame: its own reading comes through,
+  // to within what the record's 17 luminances resolve between a frame's
+  // band anchors (under 2 % of the range).
+  const same = attachExpiredRoll(own.street, aggregateExpiredRoll([own.street, own.street, own.street]));
+  const a = buildExpiredRescueStages({ ...full, expiredAnalysis: own.street });
+  const b = buildExpiredRescueStages({ ...full, expiredAnalysis: same });
+  let worst = 0;
+  for (let i = 0; i < a.offsets.length; i++) worst = Math.max(worst, Math.abs(a.offsets[i] - b.offsets[i]));
+  assert.ok(worst < 5, `a roll of one scene leaves the scene's own correction (${worst.toFixed(2)})`);
+
+  // A healthy roll: nothing is shared, so little is done to a frame that only
+  // looks cast on its own.
+  const fresh = Object.fromEntries(names.map((name) => [name, analyzeExpiredFilm(scenes[name], { borderBuffer: 0 })]));
+  const freshRoll = aggregateExpiredRoll(names.map((name) => fresh[name]));
+  const maxLean = Math.max(...freshRoll.lean.flat().map(Math.abs));
+  assert.ok(maxLean < 0.03, `a healthy roll shares no cast (${maxLean})`);
+  const colourOnly = { ...full, expiredLevels: 0 };
+  const healthyLawn = (measured) => mean(applyStages(scenes.lawn, buildExpiredRescueStages({ ...colourOnly, expiredAnalysis: measured })), 16, 8, W - 16, 80);
+  const before = mean(scenes.lawn, 16, 8, W - 16, 80);
+  const distance = (u, v) => Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]);
+  const harmAlone = distance(healthyLawn(fresh.lawn), before);
+  const harmMatched = distance(healthyLawn(attachExpiredRoll(fresh.lawn, freshRoll)), before);
+  assert.ok(harmMatched < harmAlone * 0.4, `a healthy lawn is left mostly alone with its roll (${harmAlone.toFixed(1)} -> ${harmMatched.toFixed(1)})`);
+
+  // Through the adjustment stage, 8 and 16 bits, as any other measurement.
+  const settings = { ...baseSettings, ...settingsOf(matched.lawn) };
+  const params = computeAdjustmentParams(settings, { width: W, height: H });
+  assert.equal(params.doRescuePixel, true);
+  const out = new Uint8ClampedArray(agedFrames.lawn.data.length);
+  applyAdjustmentsToPixels(agedFrames.lawn.data, out, W * H, params, 'full');
+  const expected = rescue('lawn', matched.lawn);
+  worst = 0;
+  for (let i = 0; i < out.length; i += 4) for (let c = 0; c < 3; c++) worst = Math.max(worst, Math.abs(out[i + c] - expected.data[i + c]));
+  assert.ok(worst <= 1, `the adjustment stage applies the roll's correction (${worst})`);
+  const lawn16 = new Uint16Array(agedFrames.lawn.data.length);
+  for (let i = 0; i < lawn16.length; i++) lawn16[i] = agedFrames.lawn.data[i] * 257;
+  const out16 = new Uint16Array(lawn16.length);
+  applyAdjustmentsToPixels16(lawn16, out16, W * H, params);
+  worst = 0;
+  for (let i = 0; i < out16.length; i += 4) for (let c = 0; c < 3; c++) worst = Math.max(worst, Math.abs((out16[i + c] >>> 8) - expected.data[i + c]));
+  assert.ok(worst <= 2, `16-bit path agrees (${worst})`);
 }
 
 console.log('expiredRescue.test.mjs passed');

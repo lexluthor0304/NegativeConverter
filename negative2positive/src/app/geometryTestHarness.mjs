@@ -1,3 +1,4 @@
+import { EXPIRED_RESCUE_KEYS } from '../pipeline/expiredRescue.js';
 // Test-only harness for the geometry chain state of main.js (#244): runs the
 // real functions in a vm with the real geometry core and pool. UI helpers
 // that are not listed fall back to no-ops. Never imported by the app.
@@ -219,7 +220,7 @@ export function createHarness(base, { historyBudget = 768 * 1024 * 1024, session
       filmBase: {}, lensCorrection: { enabled: false, params: {}, modes: {} },
       curvePoints: { r: [], g: [], b: [] }, ...structuredClone(settings)
     }),
-    EXPIRED_RESCUE_KEYS: [], sanitizePresetType: value => value, getLoadingOverlay: () => ({ hide() {} }),
+    EXPIRED_RESCUE_KEYS, sanitizePresetType: value => value, getLoadingOverlay: () => ({ hide() {} }),
     getLocalizedText: (key, fallback) => fallback, getUndoLabel: label => label,
     getCurrentQueueItem: () => null, currentConvertedPreviewSource: () => null,
     buildAdjustmentSettings: () => ({ curves: { r: new Uint8Array(256), g: new Uint8Array(256), b: new Uint8Array(256) } }),

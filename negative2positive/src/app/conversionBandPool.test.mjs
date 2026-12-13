@@ -225,12 +225,14 @@ for (const releaseSource of [false, true]) {
   await copyInSteps(target, 0, source, 0, length, { stats });
   assert.equal(sha(target), sha(source));
   assert.ok(stats.longestCopyMs < 50, `longest copy step ${stats.longestCopyMs.toFixed(1)} ms`);
-  // With a 1 ms budget it yields between its 4 MB steps.
+  // Make every 4 MB step cost 1 ms even on fast memory. The real clock is covered above.
+  let elapsed = 0;
   const small = { copyTasks: 0, longestCopyMs: 0 };
   let yields = 0;
   target.fill(0);
-  await copyInSteps(target, 0, source, 0, length, { stats: small, budgetMs: 1, yieldTask: () => { yields += 1; return new Promise((resolve) => setImmediate(resolve)); } });
+  await copyInSteps(target, 0, source, 0, length, { stats: small, budgetMs: 1, clock: () => elapsed++, yieldTask: () => { yields += 1; return new Promise((resolve) => setImmediate(resolve)); } });
   assert.equal(sha(target), sha(source));
+  assert.equal(yields, Math.ceil(source.byteLength / (4 << 20)) - 1);
   assert.ok(yields > 1 && small.copyTasks === yields, 'the copy yields between steps');
 }
 

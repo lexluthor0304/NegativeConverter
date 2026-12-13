@@ -1502,6 +1502,7 @@ if (!process.argv.includes('--film-edge-only') && !process.argv.includes('--dark
 if (!process.argv.includes('--film-edge-only') && !process.argv.includes('--darkroom-only') && !process.argv.includes('--camera-only') && !process.argv.includes('--roll-home-only') && !process.argv.includes('--technical-only')) unit('workspace ui', 0.2, () => runWorkspaceUiSmoke({ send, sendTo, evaluate, waitFor, fail, port: PORT, root: ROOT }));
 if (process.env.AUTOFRAME_RAW_DIR) unit('raw auto frame', 1.0, () => runStudioRawAutoFrameSmoke({ send, evaluate, waitFor, fail, port: PORT, root: ROOT, directory: process.env.AUTOFRAME_RAW_DIR }));
 
+if (!process.argv.some(arg => arg.endsWith('-only'))) unit('split scans', 0.4, () => runScanCellsSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT }));
 if (!process.argv.some(arg => arg.endsWith('-only'))) unit('positive import', 0.3, () => runPositiveImportSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT }));
 if (!process.argv.some(arg => arg.endsWith('-only'))) unit('bw roll import', 0.5, () => runBwRollImportSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT }));
 if (!process.argv.some(arg => arg.endsWith('-only'))) unit('raw colour', 0.5, () => runRawColourSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT }));

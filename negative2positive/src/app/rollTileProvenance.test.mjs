@@ -1,3 +1,4 @@
+import { largeRepair } from './conversionReview.js';
 // Tile provenance across an automatic roll import (#229 review: R1-029,
 // R1-033, R1-036), on the real main.js functions:
 // 1. a frame's per-frame `analysis` tile is the roll's own tile recipe, so
@@ -85,7 +86,7 @@ function negative(width, height, seed = 17) {
   const flushed = [];
   const state = { fileQueue: [current, item], currentFileIndex: 0, loadedFile: current.file, flatFields: {},
     dustRemoval: { enabled: false, strength: 3, maxParticleSize: 40, ai: false } };
-  const context = vm.createContext({
+  const context = vm.createContext({ largeRepair,
     state, console, aiRepair: { revision: 1 }, automaticRollImportRunning: false, automaticRollPendingItems: new Set(),
     frameThumbnailWorkers: null, frameThumbnailJobs: new Set(),
     createConversionWorkerPool: () => Object.assign(request => convert(request), { dispose() {} }),
