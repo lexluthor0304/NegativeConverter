@@ -39,9 +39,11 @@ no filesystem-opening permission or updater permission is granted. Desktop
 updater capabilities are restricted to their own targets.
 
 On iOS, repeated WebContent terminations are coalesced into one pending
-reload with delays of 0.5, 1, 2, 4, 10 and at most 30 seconds; a minute without
+load with delays of 0.5, 1, 2, 4, 10 and at most 30 seconds; a minute without
 a termination resets the delay. Native resources owned by the dead page are
-released immediately. Desktop retains immediate recovery. This addresses the
+released immediately. The macOS app recovers the same way since a reload loop
+was measured there too, and on both the page is loaded as a new navigation,
+not with `reload()` (`docs/hidden-window-jobs.md`). This addresses the
 P0 reload storm; persistent source-file recovery remains a separate P2 item.
 
 ## Build verification

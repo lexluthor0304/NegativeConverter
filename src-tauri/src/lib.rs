@@ -24,7 +24,7 @@ mod mobile_recovery;
 mod native_raw;
 // Tethered capture: a camera on USB (docs/tethered-capture.md).
 mod tether;
-#[cfg(any(target_os = "ios", test))]
+#[cfg(any(target_os = "macos", target_os = "ios", test))]
 mod webview_recovery;
 use memory_info::get_memory_info;
 use import_folder::{ImportWatch, watch_import_folder, stop_watch_import_folder, read_import_file};
@@ -1452,16 +1452,20 @@ pub fn run() {
         .on_page_load(|webview, payload| {
             if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
                 reset_page_owned_state(webview);
+                #[cfg(any(target_os = "macos", target_os = "ios"))]
+                tauri::Manager::state::<webview_recovery::LoadedPage>(webview).started(payload.url().as_str());
                 // The page that connected a camera is gone: leave the camera as it was found.
                 let app = tauri::Manager::app_handle(webview).clone();
                 tauri::async_runtime::spawn(async move { tether::release(&app).await });
             }
         });
-    #[cfg(target_os = "ios")]
-    let builder = builder.manage(webview_recovery::ReloadBackoff::default());
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    let builder = builder
+        .manage(webview_recovery::ReloadBackoff::default())
+        .manage(webview_recovery::LoadedPage::default());
     // Registering the hook replaces Tauri's default handler, which only
     // reloads; this one records the termination for the page and releases
-    // what the dead page owned before it reloads the webview itself.
+    // what the dead page owned before it loads the page again itself.
     #[cfg(any(target_os = "macos", target_os = "ios"))]
     let builder = builder.on_web_content_process_terminate(|webview| {
         let at = std::time::SystemTime::now()
@@ -1472,26 +1476,17 @@ pub fn run() {
         eprintln!("[webview] WebContent process terminated ({} this run); reloading", record.count);
         p0_append(&tauri::Manager::app_handle(webview).clone(), &format!("[webview] WebContent process terminated ({} this run); reloading", record.count));
         reset_page_owned_state(webview);
-        // P0 measured three iOS terminations in 250 ms. A single delayed
-        // reload releases the old page's resources first and backs off on
-        // repeated failures. Desktop keeps its existing immediate recovery.
-        #[cfg(target_os = "ios")]
-        {
-            let policy = tauri::Manager::state::<webview_recovery::ReloadBackoff>(webview);
-            if let Some(delay_ms) = policy.schedule(at) {
-                let webview = webview.clone();
-                tauri::async_runtime::spawn_blocking(move || {
-                    std::thread::sleep(std::time::Duration::from_millis(delay_ms));
-                    tauri::Manager::state::<webview_recovery::ReloadBackoff>(&webview).ready();
-                    if let Err(err) = webview.reload() {
-                        eprintln!("[webview] delayed reload after termination failed: {err}");
-                    }
-                });
-            }
-        }
-        #[cfg(target_os = "macos")]
-        if let Err(err) = webview.reload() {
-            eprintln!("[webview] reload after termination failed: {err}");
+        // One delayed load releases the old page's resources first and backs
+        // off when the page keeps dying; it is a new navigation, which
+        // restores no saved form state (webview_recovery).
+        let policy = tauri::Manager::state::<webview_recovery::ReloadBackoff>(webview);
+        if let Some(delay_ms) = policy.schedule(at) {
+            let webview = webview.clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                std::thread::sleep(std::time::Duration::from_millis(delay_ms));
+                tauri::Manager::state::<webview_recovery::ReloadBackoff>(&webview).ready();
+                webview_recovery::load_again(&webview);
+            });
         }
     });
     // Mobile: external links through the opener plugin (#298).

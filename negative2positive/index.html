@@ -231,9 +231,9 @@
           <label class="upload-btn secondary" id="uploadExpiredBtn" for="fileInput" role="button" tabindex="0" data-i18n="selectExpired">Rescue an expired roll</label>
           <button type="button" class="upload-btn secondary upload-scan" id="uploadScanBtn" hidden><span data-i18n="scanEntry">Scan with a camera</span><small data-i18n="scanEntryNote">Leica M11 · other Leica, Sony and Fujifilm in beta</small></button>
           <!-- The labels above are the pickers' keyboard targets (Enter/Space); the inputs stay out of the tab order. -->
-          <input type="file" id="fileInput" class="hidden-file-input" tabindex="-1" accept=".3fr,.arw,.cr2,.cr3,.crw,.dcr,.dng,.erf,.fff,.iiq,.kdc,.mef,.mos,.mrw,.nef,.nefx,.nrw,.orf,.pef,.raf,.raw,.rw2,.rwl,.sr2,.srf,.srw,.x3f,.tif,.tiff,.heic,.heif,.hif,image/*" multiple>
-          <input type="file" id="projectInput" aria-label="Open roll project and source photos" class="hidden-file-input" tabindex="-1" accept=".json,.3fr,.arw,.cr2,.cr3,.crw,.dcr,.dng,.erf,.fff,.iiq,.kdc,.mef,.mos,.mrw,.nef,.nefx,.nrw,.orf,.pef,.raf,.raw,.rw2,.rwl,.sr2,.srf,.srw,.x3f,.tif,.tiff,.heic,.heif,.hif,image/*" multiple>
-          <input type="file" id="folderInput" class="hidden-file-input" tabindex="-1" accept=".3fr,.arw,.cr2,.cr3,.crw,.dcr,.dng,.erf,.fff,.iiq,.kdc,.mef,.mos,.mrw,.nef,.nefx,.nrw,.orf,.pef,.raf,.raw,.rw2,.rwl,.sr2,.srf,.srw,.x3f,.tif,.tiff,.heic,.heif,.hif,image/*" webkitdirectory directory multiple>
+          <input type="file" id="fileInput" autocomplete="off" class="hidden-file-input" tabindex="-1" accept=".3fr,.arw,.cr2,.cr3,.crw,.dcr,.dng,.erf,.fff,.iiq,.kdc,.mef,.mos,.mrw,.nef,.nefx,.nrw,.orf,.pef,.raf,.raw,.rw2,.rwl,.sr2,.srf,.srw,.x3f,.tif,.tiff,.heic,.heif,.hif,image/*" multiple>
+          <input type="file" id="projectInput" autocomplete="off" aria-label="Open roll project and source photos" class="hidden-file-input" tabindex="-1" accept=".json,.3fr,.arw,.cr2,.cr3,.crw,.dcr,.dng,.erf,.fff,.iiq,.kdc,.mef,.mos,.mrw,.nef,.nefx,.nrw,.orf,.pef,.raf,.raw,.rw2,.rwl,.sr2,.srf,.srw,.x3f,.tif,.tiff,.heic,.heif,.hif,image/*" multiple>
+          <input type="file" id="folderInput" autocomplete="off" class="hidden-file-input" tabindex="-1" accept=".3fr,.arw,.cr2,.cr3,.crw,.dcr,.dng,.erf,.fff,.iiq,.kdc,.mef,.mos,.mrw,.nef,.nefx,.nrw,.orf,.pef,.raf,.raw,.rw2,.rwl,.sr2,.srf,.srw,.x3f,.tif,.tiff,.heic,.heif,.hif,image/*" webkitdirectory directory multiple>
           <div class="upload-support-hint" id="folderPickerHint" data-i18n="folderPickerUnsupported">Folder selection is not supported in this browser. Please use Select File.</div>
         </div>
         <div class="canvas-transform-wrapper" id="canvasTransformWrapper">
@@ -1002,7 +1002,7 @@
             <div class="film-base-buttons">
               <button type="button" class="film-base-btn" id="dustAiLoadBtn" data-i18n="dustAiLoad">Load model</button>
               <label class="film-base-btn lab-match-pick" for="dustAiModelInput" data-i18n="dustAiPick">Use a model file (.onnx)</label>
-              <input type="file" id="dustAiModelInput" accept=".onnx" hidden>
+              <input type="file" id="dustAiModelInput" autocomplete="off" accept=".onnx" hidden>
             </div>
           </details>
         </div>
@@ -1271,7 +1271,7 @@
               <button class="film-base-btn" id="recipeCopyBtn" data-i18n="recipeCopy">Copy recipe code</button>
               <button class="film-base-btn" id="recipeQrBtn" data-i18n="recipeQr">Show QR</button>
               <button class="film-base-btn" id="recipeUploadBtn" data-i18n="recipeUpload">Upload QR image</button>
-              <input type="file" id="recipeQrInput" accept="image/*" hidden>
+              <input type="file" id="recipeQrInput" autocomplete="off" accept="image/*" hidden>
               <button class="film-base-btn" id="recipeScanBtn" data-i18n="recipeScan" hidden>Scan QR</button>
             </div>
             <canvas id="recipeQrCanvas" class="recipe-qr" width="1" height="1" hidden></canvas>
@@ -1292,7 +1292,7 @@
             <div class="roll-reference-status" id="labMatchStatus" role="status"></div>
             <div class="film-base-buttons">
               <label class="film-base-btn lab-match-pick" for="labMatchInput" data-i18n="labMatchPick">Choose the lab's JPEG</label>
-              <input type="file" id="labMatchInput" accept="image/*" hidden>
+              <input type="file" id="labMatchInput" autocomplete="off" accept="image/*" hidden>
               <button class="film-base-btn" id="labMatchRunBtn" data-i18n="labMatchRun" disabled>Match</button>
             </div>
             <div class="film-base-buttons">
@@ -1961,7 +1961,7 @@
             <span class="feedback-attach-count" id="feedbackAttachCount" hidden></span>
           </button>
           <div class="feedback-image-list" id="feedbackImageList"></div>
-          <input type="file" id="feedbackImageInput" class="hidden-file-input" tabindex="-1"
+          <input type="file" id="feedbackImageInput" autocomplete="off" class="hidden-file-input" tabindex="-1"
             accept="image/jpeg,image/png,image/webp,image/*" multiple>
         </div>
         <input class="feedback-website-field" id="feedbackWebsite" name="website" type="text"

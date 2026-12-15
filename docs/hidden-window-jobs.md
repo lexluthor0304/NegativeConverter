@@ -166,13 +166,42 @@ state, cache bytes, live workers, the MI-GAN session and `aiRepair.revision`.
   the folder watch and drops the display proxies the page before spilled
   (`display_proxy_store::reset_spill`; the store stays): a reloaded page
   could never finish or read them, and four orphan streams refused every
-  export. On macOS the app registers
+  export. On macOS and iOS the app registers
   `on_web_content_process_terminate`, which records `{ at, count }`, clears the
-  streams and the spill and reloads the webview itself (registering the hook
+  streams and the spill and loads the page again itself (registering the hook
   replaces Tauri's default reload). The page reads the record once at boot
   (`take_web_content_termination`). Folder grants live in the app process, so
   they survive a WebContent reload; after a full restart the folder is picked
   again.
+- **The page is loaded again as a new navigation, after a delay**
+  (`webview_recovery.rs`). `WKWebView.reload()` after a termination is not a
+  reload: WebKit goes back to the history item (`launchProcessForReload`,
+  `FrameLoadType::IndexedBackForward`) and restores the form state the page
+  saved when the window was last hidden or covered
+  (`WebPage::visibilityDidChange`). A file input that still held the roll
+  then names its files in a process that was never given them; the network
+  process refuses the message (`registerInternalFileBlobURL`) and stops the
+  new process, the hook reloads, and the same happens again: on macOS 27.2,
+  after one memory-limit kill during an export with the window covered, 419
+  reloads in 20 s (about 45 ms each), a flashing window that never reached
+  the boot message, until the app was quit. WebKit main skips such a restore
+  (`File::wasPathRegisteredByThisProcess`); the system WebKit of 27.2 does
+  not. Three things keep the loop from forming:
+  - the hook navigates to the address the webview last started to load
+    (`LoadedPage`), which restores nothing;
+  - `ReloadBackoff` coalesces a burst of callbacks into one load and waits
+    0.5, 1, 2, 4, 10 and then 30 s between loads while the page keeps dying
+    (reset after a quiet minute), so no other page that dies at boot can
+    spin either;
+  - the page empties a file input as soon as it has read its files
+    (`takePickedFiles` in `main.js`; the `File` objects stay readable), so
+    the saved form state names none, and every file input carries
+    `autocomplete="off"`.
+
+  In the debug build, with the web process stopped by hand (`kill -9`) after
+  the window had been hidden once: `reload()` brings the page back as a
+  `back_forward` navigation, the new load as `navigate`, each once. The loop
+  itself needs files chosen in a picker and was not reproduced that way.
 - **Job marker.** `jobMarker.js` keeps one marker per job family in
   localStorage (`nc_job_marker_export_v1`, `nc_job_marker_roll_v1`): files in
   order with output names and whether their recipe was automatic, destination,

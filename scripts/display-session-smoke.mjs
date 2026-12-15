@@ -332,8 +332,14 @@ export async function runDisplaySessionSmoke({ send, evaluate, waitFor, fail, in
     console.log(`display-proxy store: ${(storeFree / 1024 ** 3).toFixed(2)} GiB of origin quota left, a budget of ${(storeBudget / 1024 ** 3).toFixed(2)} GiB`);
     if (storeBudget >= 64 * 1024 ** 2) {
       const storeHits = (await diagnostics()).storeHits;
-      await open(0, X, { before: 'await window.__ncDisplaySessions.drop(0, { keepStore: true })' });
+      // As the first photo of a roll restored after the app was reopened: the
+      // Studio still shows its welcome when the frame comes from the store.
+      // The welcome stayed up beside the photo (no loadFile ran to hide it).
+      await open(0, X, { before: `await window.__ncDisplaySessions.drop(0, { keepStore: true });
+        document.getElementById('uploadPlaceholder').style.display = 'flex'` });
       expect((await diagnostics()).storeHits === storeHits + 1, 'the colour frame did not open from the store: ' + JSON.stringify({ diagnostics: await diagnostics(), store: await evaluate('window.__ncDisplaySessions.store()') }));
+      expect(await evaluate(`document.getElementById('uploadPlaceholder').style.display`) === 'none',
+        'a frame opened from the store left the welcome on screen beside it');
       sameView(await view(), 'store');
     } else {
       console.log(`note: the display-proxy store has no budget with ${(storeFree / 1024 ** 3).toFixed(2)} GiB of quota left (its floor is 512 MiB): the store hit is not checked`);

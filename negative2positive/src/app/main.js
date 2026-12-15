@@ -13133,8 +13133,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // reply. Before its first reply, and for a main-thread session, estimate:
     // on WebKit's non-JSEP WASM an estimated 0.6-0.8 GB (#236), less on
     // WebGPU, whose weights live in the GPU process.
-    // `webkitGpu`: the macOS app's GPU session, measured at 0.4-0.5 GB once settled (docs/macos-export-cancel.md).
-    const AI_REPAIR_RESIDENT_ESTIMATE_BYTES = { wasm: 0.7e9, other: 0.25e9, webkitGpu: 0.5e9 };
+    // `webkitGpu`: a GPU session in WebKit, which no system runs today. Its
+    // buffers are charged to this process: 1.7 GB of footprint at rest
+    // (docs/macos-export-cancel.md).
+    const AI_REPAIR_RESIDENT_ESTIMATE_BYTES = { wasm: 0.7e9, other: 0.25e9, webkitGpu: 1.7e9 };
     workerResidents.set('export', {
       residentBytes: () => exportWorkerResidentBytes(),
       // #250's default bridge releases itself 4 s after a large request.
@@ -14429,6 +14431,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       }
       state.fullResolutionPending = true;
       updateUndoRedoButtons();
+      ensureImageUI();
       state.photoSwitchPhase = 'preparing';
       studioWorkspace?.sync();
       resetZoomPan();
@@ -16097,6 +16100,14 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           }
         } : {})
       };
+    }
+
+    // A photo opened without loadFile (from its stored display form, or a
+    // kept session) is as much the first photo of an empty Studio as a
+    // decoded one: a roll restored after the app was reopened opens that
+    // way, and the welcome stayed on screen beside it.
+    function ensureImageUI() {
+      if (document.getElementById('uploadPlaceholder').style.display !== 'none') showImageUI();
     }
 
     function showImageUI() {
@@ -24905,6 +24916,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           redoStack.splice(0, redoStack.length, ...cached.redo);
           applyZoomPanTransform();
           updateUndoRedoButtons();
+          ensureImageUI();
           if (restoring) {
             // A session kept without its planes (#244): show the adjusted
             // preview while the pool rebuilds them from the base.
@@ -25754,6 +25766,18 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
 
     applyFolderPickerAvailability();
 
+    // The picked files leave their input as soon as they are read. WebKit
+    // keeps a file input's paths in the page's saved form state, and the
+    // page it loads after its web process was stopped (the memory limit
+    // during a long export) restores them in a process that was never given
+    // those files: the network process then stops that page too, and every
+    // reload after it. The File objects stay readable without the input.
+    function takePickedFiles(input) {
+      const files = Array.from(input.files || []);
+      input.value = '';
+      return files;
+    }
+
     fileInput.addEventListener('click', () => {
       fileInput.value = '';
     });
@@ -25762,8 +25786,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     });
 
     fileInput.addEventListener('change', (e) => {
+      const files = takePickedFiles(e.target);
       if (isDesktopBatchExportLocked()) return;
-      const files = Array.from(e.target.files);
       if (files.length === 0) return;
       const projectFile = files.find((file) => isProjectFileName(file.name));
 
@@ -25793,8 +25817,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     });
 
     folderInput.addEventListener('change', (e) => {
+      const files = takePickedFiles(e.target);
       if (isDesktopBatchExportLocked()) return;
-      const files = Array.from(e.target.files);
       if (files.length === 0) return;
       const projectFile = files.find((file) => isProjectFileName(file.name));
 
@@ -31950,8 +31974,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     }
 
     document.getElementById('projectInput')?.addEventListener('change', (e) => {
+      const files = takePickedFiles(e.target);
       if (isDesktopBatchExportLocked()) return;
-      const files = Array.from(e.target.files);
       if (files.length === 0) return;
       const projectFile = files.find((file) => isProjectFileName(file.name));
       void stopHotFolder();

@@ -1,5 +1,17 @@
-//! Coalesce duplicate iOS WebContent termination callbacks and leave time for
-//! WebKit to release memory before another page is created (#298 P0).
+//! Recovery after WebKit stopped the page's WebContent process (macOS, iOS).
+//!
+//! Duplicate termination callbacks are coalesced and WebKit is left time to
+//! release memory before another page is created (#298 P0: three iOS
+//! terminations in 250 ms). The page is then loaded again as a new
+//! navigation, never with `reload()`: after a termination WebKit's reload
+//! goes back to the history item with the form state it saved when the
+//! window was last hidden, and a file input that still held its files makes
+//! the new process name paths it was never given. The network process stops
+//! that process for it, the next reload does the same, and the window
+//! flashes through some twenty reloads a second until the app is quit
+//! (measured on macOS 27.2: 419 in 20 s after one memory-limit kill). A new
+//! navigation restores nothing, and the backoff bounds any other page that
+//! dies as soon as it loads.
 use std::sync::Mutex;
 
 const QUIET_RESET_MS: u64 = 60_000;
@@ -38,9 +50,58 @@ impl ReloadBackoff {
     }
 }
 
+/// The address the webview last started to load: where recovery navigates.
+#[derive(Default)]
+pub struct LoadedPage(Mutex<Option<String>>);
+
+impl LoadedPage {
+    /// `about:` pages (the blank page of a webview without content) are not
+    /// the app.
+    pub fn started(&self, url: &str) {
+        if url.is_empty() || url.starts_with("about:") {
+            return;
+        }
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(url.to_owned());
+    }
+
+    pub fn address(&self) -> Option<String> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+}
+
+/// Loads the app's page into a webview whose WebContent process is gone.
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+pub fn load_again<R: tauri::Runtime>(webview: &tauri::Webview<R>) {
+    let address = tauri::Manager::state::<LoadedPage>(webview)
+        .address()
+        .and_then(|address| address.parse::<tauri::Url>().ok());
+    let result = match address {
+        Some(url) => webview.navigate(url),
+        // No page ever started to load: nothing was saved to restore either.
+        None => webview.reload(),
+    };
+    if let Err(err) = result {
+        eprintln!("[webview] loading the page again after termination failed: {err}");
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::ReloadBackoff;
+    use super::{LoadedPage, ReloadBackoff};
+
+    #[test]
+    fn recovery_navigates_to_the_last_app_page() {
+        let page = LoadedPage::default();
+        assert_eq!(page.address(), None);
+        page.started("about:blank");
+        assert_eq!(page.address(), None);
+        page.started("tauri://localhost/");
+        page.started("about:blank");
+        page.started("");
+        assert_eq!(page.address().as_deref(), Some("tauri://localhost/"));
+        page.started("tauri://localhost/?workspace=classic");
+        assert_eq!(page.address().as_deref(), Some("tauri://localhost/?workspace=classic"));
+    }
 
     #[test]
     fn termination_burst_queues_one_reload() {

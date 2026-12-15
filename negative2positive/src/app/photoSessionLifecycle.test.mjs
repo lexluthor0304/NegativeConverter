@@ -251,7 +251,7 @@ for (const outcome of ['success', 'stale', 'abort']) {
       assert.equal(options.previewOnly, true);
       assert.equal(options.reprocess, false);
     },
-    applyZoomPanTransform: noop, updateUndoRedoButtons: noop, updateStudioThumbnail: noop,
+    applyZoomPanTransform: noop, updateUndoRedoButtons: noop, ensureImageUI: noop, updateStudioThumbnail: noop,
     updateFileListUI: noop, loadStudioThumbnails: noop,
     scheduleFullResolutionRender: reason => { assert.equal(reason, 'photo-restored'); scheduled++; },
     scheduleAiRepairPreloadForRecipe: () => { preloadChecks++; },
@@ -590,7 +590,7 @@ for (const warm of [true, false]) {
     studioWorkspace: { sync: () => syncs.push(renders.length), flush: noop },
     expiredAnalysisKey: null, lensMapCache: new Map(), invalidateSilverCoreCache: noop,
     restoreSnapshot: () => { c.updateFileListUI(); c.refreshThumbnailStates(); },
-    applyZoomPanTransform: noop, updateUndoRedoButtons: noop, scheduleFullResolutionRender: noop,
+    applyZoomPanTransform: noop, updateUndoRedoButtons: noop, ensureImageUI: noop, scheduleFullResolutionRender: noop,
     updateStudioThumbnail: () => { tiles++; c.updateFileListUI(); }, adoptStudioThumbnailInputs: noop,
   });
   vm.runInContext(functionSource('updateFileListUI'), c);
@@ -639,7 +639,7 @@ for (const warm of [true, false]) {
     stateReady: true, manualEditRevision: 8, MAX_UNDO: 20,
     undoStack: [undo], redoStack: [redo],
     getCurrentQueueItem: () => f.item, getUndoLabel: value => value,
-    restoreSnapshot: () => { restored++; }, updateUndoRedoButtons: noop,
+    restoreSnapshot: () => { restored++; }, updateUndoRedoButtons: noop, ensureImageUI: noop,
     showToast: noop, pruneHistoryForMemory: noop,
     sanitizePresetType: value => value,
     CONSOLE_CHANNELS: { density: { stateKey: 'coreExposure', step: 10 }, cyan: { stateKey: 'cyan', step: 5 } },
