@@ -22,21 +22,19 @@ WASM binary on WebKit, for both MI-GAN and semantic analysis. Other browsers
 retain the WebGPU runtime and CPU fallback. Each realm loads only one runtime,
 so provider registrations cannot overwrite each other. No model is sent off-device.
 
-### GPU inference in the macOS app from macOS 27.2
+### GPU inference in the macOS app: allowed from macOS 27.2, withdrawn
 
-On macOS 27.2 (WebKit 22625.2.8.11.9) the growth no longer happens, though
-both upstream reports are still open. The desktop shell reports the system's
-version (`platform_info().osVersion`, from `kern.osproductversion`), and
-`inferenceBackend.js` lets the macOS desktop app run MI-GAN on WebGPU from
-27.2: the page allows it for its realm after `resolvePlatform()` and passes
-it to the AI repair worker with the session's options (`webKitGpu`). The gate
-is the shell's answer, never the user agent. Everything else keeps the
-non-JSEP runtime: Safari, iPhone and iPad, an older macOS, a realm without
-`navigator.gpu`, the WASM retry after a GPU session fails (its new worker is
-not told), and the semantic model.
+On macOS 27.2 (WebKit 22625.2.8.11.9) the idle growth no longer happens,
+though both upstream reports are still open, and from #344 the macOS desktop
+app ran MI-GAN on WebGPU there. The gate is still in `inferenceBackend.js`
+(the shell reports the system's version, `platform_info().osVersion`; the
+page allows GPU inference for its realm after `resolvePlatform()` and passes
+it to the AI repair worker as `webKitGpu`; never the user agent), but it
+names no system now: every WebKit surface runs the non-JSEP runtime again.
 
-Measured in the debug build of the app (`tauri://localhost`, M5 Pro, 24 GB),
-default model, twelve 512 px inferences and then two idle minutes:
+What the gate was opened on, in the debug build of the app
+(`tauri://localhost`, M5 Pro, 24 GB), default model, twelve 512 px inferences
+and then two idle minutes:
 
 | | WASM, one thread | WebGPU |
 | --- | --- | --- |
@@ -45,9 +43,34 @@ default model, twelve 512 px inferences and then two idle minutes:
 | WebContent RSS, settled | | 565 MB, flat over 100 s idle |
 
 In a WKWebView harness the GPU result equals the WASM result inside the mask
-(largest difference 0, at most 1 outside it). When raising or lowering the
-gate, repeat the idle check: load the model, run a repair, leave the app idle
-for two minutes and watch the WebContent process; it must not grow.
+(largest difference 0, at most 1 outside it).
+
+That measurement read the resident size of an idle process. It does not show
+what WebKit's limit counts: the buffers of a WebGPU session live in the GPU
+process and are charged to the footprint of the page's process (`footprint
+<pid>`: "Owned physical footprint (unmapped) (graphics)"), and they are freed
+some time after an inference, not with it. Exporting a roll with AI dust
+removal on every frame (macOS 27.2.1, the same machine, a roll of 38 M11 DNGs
+of 36.6 MP, B&W, JPEG with the film border, three lanes, the memory budget at
+11 GB) on 2026-12-15:
+
+| | WASM, one thread | WebGPU |
+| --- | --- | --- |
+| GPU memory in the WebContent footprint, session at rest | 0.07 GB | 1.7 GB |
+| the same during the export | at most 0.16 GB | 1.7 to 6.2 GB, in steps of 0.5 GB |
+| WebContent footprint, peak, 16 frames | 9.7 GB | 12 GB |
+| the same, the 38 frames right after the roll was restored | under the limit to the end | 15 GB by the 14th frame, 70 s in (stopped there) |
+| 16 frames exported in | 106 s | 81 s |
+
+WebKit stops an active page's process at 16 GiB (8 GiB up to 16 GiB of RAM).
+In the released app that export ended three ways in one morning: the
+WebContent process stopped at 17.9 GB, 11.6 GB of it outside its own heaps;
+the GPU process stopped as unresponsive; and the GPU process stopping itself
+in `WebGPU::Queue::commitMTLCommandBuffer` after a command buffer failed. Each
+blanks the window, and a run that was waiting on the lost device holds the
+export until its two-minute timeout. A system is named in the gate again only
+after this export has been measured on it by footprint: the whole roll, the
+"graphics" lines included, with the limit of a 16 GB machine in mind.
 
 A WebContent kill is now recorded by the native
 `on_web_content_process_terminate` hook before it reloads the page, unfinished
