@@ -345,6 +345,29 @@ function referencePlane16(processed, settings) {
   return adjustment.applyPreparedAdjustmentsToPlane16(processed, settings, { quality: 'full' });
 }
 
+// Output profiles are captured at job creation. Fused transforms happen
+// after the adjustment and must not mutate the editor's 16-bit master.
+for (const [format, colorSpace] of [['tiff', 'adobe-rgb'], ['png', 'display-p3']]) {
+  const f = createContext();
+  f.state.exportFormat = format;
+  f.state.exportBitDepth = 16;
+  f.state.exportColorSpace = colorSpace;
+  for (const [kind, bits] of [['dng', 16], ['jpeg', 16], ['png', 8], ['tiff', 8]]) {
+    assert.equal(f.context.getExportInfo(kind, bits).colorSpace, undefined);
+  }
+  const before = f.state.processedImageData.__image16.data.slice();
+  const plane = referencePlane16(f.state.processedImageData, f.state.recipe);
+  const { convertOutput16 } = await import('../silvercore/color/iccTransform.js');
+  plane.data = await convertOutput16(plane.data, colorSpace);
+  const expected = { width: W, height: H, __image16: plane };
+  const blob = format === 'png' ? encoders.encodePng16Blob(expected)
+    : encoders.encodeTiffBlob(expected, 16, { exif: { Make: 'Test' }, xmp: null }, colorSpace);
+  saved.length = 0;
+  await f.context.exportSingle();
+  assert.ok(same(await stubBlobText(saved[0]), new Uint8Array(await blob.arrayBuffer())), format + ' fused profile');
+  assert.ok(same(f.state.processedImageData.__image16.data, before), 'editor stays sRGB');
+}
+
 // ============================================================ single export
 for (const [format, bitDepth] of [['tiff', 16], ['png', 16], ['png', 8], ['jpeg', 8], ['tiff', 8]]) {
   const f = createContext();

@@ -34,7 +34,7 @@ const now = () => clock;
   const marker = createJobMarker(storage, { now });
   const begun = marker.begin({
     kind: 'export-folder', files: roll, destination: '/Users/me/Scans',
-    exportInfo: { format: 'tiff', bitDepth: 16, extension: '.tiff', mimeType: 'image/tiff' },
+    exportInfo: { format: 'tiff', bitDepth: 16, extension: '.tiff', mimeType: 'image/tiff', colorSpace: 'display-p3' },
     options: { jpegQuality: 92, sprocket: false, dustRemoval: null }
   });
   assert.equal(begun.files.length, 116);
@@ -49,6 +49,7 @@ const now = () => clock;
   assert.deepEqual(read.written[3], [3, `/Users/me/Scans/${roll[3].output}`]);
   assert.equal(read.destination, '/Users/me/Scans');
   assert.equal(read.exportInfo.bitDepth, 16);
+  assert.equal(read.exportInfo.colorSpace, 'display-p3');
   assert.equal(read.attempt, 0);
   marker.finish();
   assert.equal(storage.get(JOB_MARKER_KEY), null);

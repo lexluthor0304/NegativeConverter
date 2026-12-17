@@ -141,6 +141,30 @@ for (const imageData of [frame16(W, H), frame8(W, H, false), frame8(W, H, true)]
   assert.deepEqual(await bytesOf(mainThreadEncodePng16(imageData, { bandBytes: BAND_BYTES })), reference, 'main thread');
 }
 
+// ICC conversion is performed on each private band, including transparent
+// legacy data that is expanded to 16 bits before applying the transform.
+for (const imageData of [frame16(W, H), frame8(W, H, true)]) {
+  const { convertOutput16 } = await import('../silvercore/color/iccTransform.js');
+  const source = imageData.__image16?.data || imageData.data;
+  const original = source.slice();
+  const options = { colorSpace: 'display-p3', bandBytes: BAND_BYTES };
+  const converted = await convertOutput16(source, options.colorSpace);
+  const expected = await bytesOf(encodePng16Blob(converted, W, H, png16Zlib, {
+    ...options, preserveAlpha: !imageData.__image16,
+  }));
+  const { factory } = createWorkerFactory();
+  const pool = createPng16BandPool({ size: 2, workerFactory: factory });
+  const bridge = createExportWorkerBridge({ workerFactory: factory });
+  try {
+    assert.deepEqual(await bytesOf(await pool.encode(imageData, options)), expected);
+    assert.deepEqual(await bytesOf(await bridge.workerEncodePng16(imageData, options)), expected);
+    assert.deepEqual(source, original);
+  } finally {
+    pool.dispose();
+    bridge.terminateWorker();
+  }
+}
+
 // Default layout: one band for a small frame, still identical.
 {
   const imageData = frame16(40, 30);
