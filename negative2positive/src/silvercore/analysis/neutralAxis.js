@@ -1,3 +1,4 @@
+import { fitDensityResponse, inverseResponse } from './densityResponse.js';
 // On a base-compensated 16-bit negative, estimate the red and blue responses
 // of achromatic material as functions of green. A hue that fills the frame
 // should not become the white-balance target. All counters are additive,
@@ -38,7 +39,9 @@ export function observeAxis(stats, r, g, b) {
   if (Math.min(r, g, b) < 512 || Math.max(r, g, b) > MAX - 512) return;
   const dr = r - g, db = b - g;
   const limit = Math.min(RADIUS * STEP, 512 + 0.10 * g);
-  if (Math.max(Math.abs(dr), Math.abs(db), Math.abs(r - b)) > limit) return;
+  // Opposing dye shifts can place red and blue on different sides of
+  // green. Keep each channel close to the anchor and cap their total span.
+  if (Math.max(Math.abs(dr), Math.abs(db)) > limit || Math.abs(r - b) > 1.6 * limit) return;
   const band = g >>> 11;
   const center = band * STRIDE + RADIUS;
   stats.red[center + Math.round(dr / STEP)]++;
@@ -69,34 +72,93 @@ function fit(points, key) {
   const slope = median(slopes);
   const offset = median(points.map(p => p[key] - slope * p.g));
   const errors = points.map(p => Math.abs(p[key] - slope * p.g - offset));
+  const line = { gain: 1 + slope, offset };
+  const response = fitDensityResponse(points, key, line);
+  if (response) return { gain: 1, offset: 0, response };
   if (Math.abs(slope) > 0.12 || Math.abs(offset) > 1536 || median(errors) > 192) return null;
-  return { gain: 1 + slope, offset };
+  return line;
 }
 
-export function axisLevels(stats, model) {
-  if (!stats || stats.total < 128) return null;
+function anchors(stats) {
   const points = [];
   let support = 0;
   for (let i = 0; i < BANDS; i++) {
     const n = stats.count[i];
     if (n < Math.max(8, stats.total * 0.00025)) continue;
     const delta = hist => (quantileIndex(hist, i * STRIDE, (n - 1) / 2) - RADIUS) * STEP;
-    points.push({ g: stats.green[i] / n, r: delta(stats.red), b: delta(stats.blue) });
+    points.push({ band: i, g: stats.green[i] / n, r: delta(stats.red), b: delta(stats.blue) });
     support += n;
   }
-  if (support < stats.total * 0.015 || points.length < 6 || points.at(-1).g - points[0].g < 10240) return null;
+  return support >= stats.total * 0.015 ? points : [];
+}
+
+function limits(stats, model) {
+  return stats.range.map(hist => ({
+    min: quantileIndex(hist, 0, Math.floor(stats.total * model.whiteThreshold)) * 16,
+    max: quantileIndex(hist, 0, stats.total - 1 - Math.floor(stats.total * model.blackThreshold)) * 16 + 15,
+  }));
+}
+
+export function axisLevels(stats, model) {
+  if (!stats || stats.total < 128) return null;
+  const points = anchors(stats);
+  if (points.length < 6) return null;
+  return calibratedLevels(points, limits(stats, model), stats.range, stats.total);
+}
+
+// Retain a small histogram and band medians for the duration of a roll
+// analysis only. Neither pixels nor these observations enter the recipe.
+export function axisEvidence(stats, model) {
+  if (!stats || stats.total < 128) return null;
+  const range = stats.range.map(hist => {
+    const out = new Float64Array(256);
+    for (let i = 0; i < HIST; i++) out[i >>> 4] += hist[i] / stats.total;
+    return out;
+  });
+  return { points: anchors(stats), limits: limits(stats, model), range };
+}
+
+// A frame gets one vote per tone, independent of resolution and neutral
+// area. A sky, a close-up of grass or one mismeasured base cannot define a
+// whole roll's response. Caller has already rejected incompatible bases.
+export function rollAxisLevels(frames) {
+  if (frames.length < 3 || frames.some(f => !f)) return null;
+  const bands = Array.from({ length: BANDS }, () => []);
+  for (const frame of frames) for (const p of frame.points) bands[p.band].push(p);
+  const points = [];
+  for (const candidates of bands) {
+    if (candidates.length < Math.max(2, Math.ceil(frames.length / 3))) continue;
+    const centre = key => median(candidates.map(p => p[key]));
+    const r = centre('r'), b = centre('b');
+    const agree = candidates.filter(p => Math.max(Math.abs(p.r - r), Math.abs(p.b - b)) <= 384);
+    if (agree.length <= candidates.length / 2 || agree.length < 2) continue;
+    points.push({ g: median(agree.map(p => p.g)), r, b });
+  }
+  if (points.length < 6) return null;
+  const range = [0, 1, 2].map(() => new Float64Array(256));
+  for (const f of frames) for (let c = 0; c < 3; c++) {
+    for (let i = 0; i < 256; i++) range[c][i] += f.range[c][i];
+  }
+  const bounds = range.map((_, c) => {
+    const sorted = key => frames.map(f => f.limits[c][key]).sort((a, b) => a - b);
+    const trim = Math.floor(frames.length * 0.2);
+    return { min: sorted('min')[trim], max: sorted('max')[frames.length - 1 - trim] };
+  });
+  return calibratedLevels(points, bounds, range, frames.length);
+}
+
+function calibratedLevels(points, bounds, range, total) {
+  if (points.at(-1).g - points[0].g < 10240) return null;
   const lines = [fit(points, 'r'), { gain: 1, offset: 0 }, fit(points, 'b')];
   if (lines.includes(null)) return null;
 
-  // Map all three robust ranges to one common scale. Trim both ends only
-  // where a fitted channel would leave the representable domain.
+  // Express all robust ranges on the reference axis before finding common
+  // clip points. A non-linear channel maps those points with its 16-bit LUT.
   let low = Infinity, high = -Infinity, floor = 0, ceiling = MAX;
-  for (const [c, { gain, offset }] of lines.entries()) {
-    const hist = stats.range[c];
-    const min = quantileIndex(hist, 0, Math.floor(stats.total * model.whiteThreshold)) * 16;
-    const max = quantileIndex(hist, 0, stats.total - 1 - Math.floor(stats.total * model.blackThreshold)) * 16 + 15;
-    low = Math.min(low, (min - offset) / gain);
-    high = Math.max(high, (max - offset) / gain);
+  for (const [c, { gain, offset, response }] of lines.entries()) {
+    const { min, max } = bounds[c];
+    low = Math.min(low, response ? inverseResponse(response, min) : (min - offset) / gain);
+    high = Math.max(high, response ? inverseResponse(response, max) : (max - offset) / gain);
     floor = Math.max(floor, -offset / gain);
     ceiling = Math.min(ceiling, (MAX - offset) / gain);
   }
@@ -105,18 +167,21 @@ export function axisLevels(stats, model) {
   high = Math.min(ceiling, high + 128);
   if (high - low < 8192) return null;
 
-  // Preserve global auto tone but suppress a second gray-world correction.
   let sum = 0;
-  const channels = lines.map(({ gain, offset }, c) => {
+  const channels = lines.map(({ gain, offset, response }, c) => {
     const whitePointOrigin = Math.round(low * gain + offset);
     const blackPointOrigin = Math.round(high * gain + offset);
     const scale = 1 / (blackPointOrigin - whitePointOrigin);
-    const hist = stats.range[c];
-    for (let i = 0; i < HIST; i++) {
-      sum += hist[i] * Math.max(0, Math.min(1, (i * 16 + 7.5 - whitePointOrigin) * scale));
+    const hist = range[c], width = 65536 / hist.length;
+    for (let i = 0; i < hist.length; i++) {
+      if (!hist[i]) continue;
+      const centre = (i + 0.5) * width - 0.5;
+      const value = response ? inverseResponse(response, centre) : centre;
+      sum += hist[i] * Math.max(0, Math.min(1, (value - whitePointOrigin) * scale));
     }
-    return { whitePointOrigin, blackPointOrigin, settingName: ['ToneCurvePV2012Red', 'ToneCurvePV2012Green', 'ToneCurvePV2012Blue'][c] };
+    return { whitePointOrigin, blackPointOrigin, settingName: ['ToneCurvePV2012Red', 'ToneCurvePV2012Green', 'ToneCurvePV2012Blue'][c],
+      ...(response ? { densityResponse: response } : {}) };
   });
-  const meanPoint = 1 - sum / (3 * stats.total);
+  const meanPoint = 1 - sum / (3 * total);
   return channels.map(channel => ({ ...channel, meanPoint }));
 }

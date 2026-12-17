@@ -1,3 +1,4 @@
+import { checkedResponse } from '../silvercore/analysis/densityResponse.js';
 import { Engine } from '../silvercore/engine/Engine.js';
 import { loadFilmPresets, getLoadedFilmPresets } from '../silvercore/engine/filmPresetsLoader.js';
 import { bwMixWeights, toneProfiles } from '../silvercore/engine/Presets.js';
@@ -293,6 +294,7 @@ function normalizeAnalysisOverride(value) {
   if (!Array.isArray(value) || value.length !== 3) return null;
   const channels = value.map((channel) => {
     if (!channel || typeof channel !== 'object') return null;
+    const response = checkedResponse(channel.densityResponse);
     const white = Number(channel.whitePointOrigin);
     const black = Number(channel.blackPointOrigin);
     const mean = Number(channel.meanPoint);
@@ -302,6 +304,7 @@ function normalizeAnalysisOverride(value) {
       blackPointOrigin: Math.round(Math.max(0, Math.min(65535, black))),
       meanPoint: Math.max(0, Math.min(1, mean)),
       settingName: String(channel.settingName || ''),
+      ...(response ? { densityResponse: response } : {}),
     };
   });
   return channels.every(Boolean) ? channels : null;
@@ -1248,42 +1251,34 @@ async function runSilverCore(imageData, settings, mode, options) {
 // curves or touching the engine cache. Roll analysis calls this per frame and
 // aggregates the channelData across the roll. `analysisOverride` in the settings
 // is ignored here on purpose: the point is to measure this frame.
-export async function analyzeSilverCoreFrame(imageData, settings = {}, mode = 'color') {
-  const params = await buildSilverCoreParams(mode, { ...settings, analysisOverride: null });
-  const input = cloneImage16(toImage16(imageData));
-  _preprocessBuffer(input.data, input.width, input.height, {
-    base: mode === 'color' && settings && settings.filmBase ? settings.filmBase : null,
-    options: {
-      method: settings.filmBaseCompensation || settings.filmBaseMethod || 'density',
-      strength: settings.filmBaseStrength ?? 1,
-      layerCurves: layerCurvesOf(settings, mode),
-    },
-    flatField: settings.flatField || null,
-    flatFieldGeometry: settings.flatFieldGeometry || null,
-  });
-  if (monochromeConversion(mode, params)) toGrayscaleInPlace(input, params.bwMix);
-  if (params.preSaturation !== 100) adjustSaturation(input, params.preSaturation);
-  return analyzeImage(input, params);
-}
-
-// The frame's densities per layer for the roll's layer curves
-// (layerCurves.js): the pixels a conversion analyses (flat field, film-base
-// gains, analysis crop), before any curve. Colour negatives with a film base
-// only; null otherwise.
-export async function measureSilverCoreLayers(imageData, settings = {}, mode = 'color') {
-  if (mode !== 'color' || !settings || !settings.filmBase) return null;
+export async function analyzeSilverCoreFrame(imageData, settings = {}, mode = 'color', roll = null) {
   const params = await buildSilverCoreParams(mode, { ...settings, analysisOverride: null });
   const input = cloneImage16(toImage16(imageData));
   const options = {
     method: settings.filmBaseCompensation || settings.filmBaseMethod || 'density',
     strength: settings.filmBaseStrength ?? 1,
+    layerCurves: layerCurvesOf(settings, mode),
   };
+  const base = mode === 'color' && settings?.filmBase ? settings.filmBase : null;
   _preprocessBuffer(input.data, input.width, input.height, {
-    base: settings.filmBase,
-    options,
-    flatField: settings.flatField || null,
-    flatFieldGeometry: settings.flatFieldGeometry || null,
+    base, options, flatField: settings.flatField || null, flatFieldGeometry: settings.flatFieldGeometry || null,
   });
+  // Share this preprocessed plane with the roll pass. Dye layer histograms
+  // precede saturation, whereas the neutral axis must see the render input.
+  if (roll?.collectLayers) roll.layers = base ? measureLayers(input, params, settings, options) : null;
+  if (monochromeConversion(mode, params)) toGrayscaleInPlace(input, params.bwMix);
+  if (params.preSaturation !== 100) adjustSaturation(input, params.preSaturation);
+  return analyzeImage(input, params, roll);
+}
+
+export async function measureSilverCoreLayers(imageData, settings = {}, mode = 'color') {
+  if (mode !== 'color' || !settings?.filmBase) return null;
+  const roll = { collectLayers: true };
+  await analyzeSilverCoreFrame(imageData, { ...settings, layerCurves: null }, mode, roll);
+  return roll.layers;
+}
+
+function measureLayers(input, params, settings, options) {
   // Film only: what is brighter than the base is bare light (a perforation,
   // the gap beside a strip) and says nothing about the layers.
   const levels = compensatedFilmBaseLevels(settings.filmBase, options);

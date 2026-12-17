@@ -7,7 +7,7 @@
  * the 16-bit domain so curve generators can index a 65536-entry LUT directly.
  */
 
-import { createAxisStats, observeAxis, axisLevels } from '../analysis/neutralAxis.js';
+import { createAxisStats, observeAxis, axisLevels, axisEvidence } from '../analysis/neutralAxis.js';
 import { colorModels } from './Presets.js'
 import { analysisPixelBounds } from '../analysis/analysisRegion.js';
 import { LITTLE_ENDIAN, wordAligned } from '../util/image16.js';
@@ -27,11 +27,12 @@ const BIN_TO_16 = 257;
  * @param {Object} params - { borderBuffer, colorModel }
  * @returns {Object[]} per-channel { whitePointOrigin, blackPointOrigin, meanPoint } in [0, 65535]
  */
-export function analyzeImage(imageData, params) {
+export function analyzeImage(imageData, params, roll = null) {
   const { width, height } = imageData;
   const bounds = analysisBoundsFor(width, height, params);
   const histograms = createAnalysisHistograms();
   accumulateAnalysisHistograms(imageData, bounds, params, histograms);
+  if (roll) roll.axis = axisEvidence(histograms.axis, colorModels[params.colorModel]);
   return channelLevelsFromHistograms(histograms, params);
 }
 

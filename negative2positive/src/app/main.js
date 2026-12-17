@@ -132,7 +132,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { createPreviewTierController, previewTierMaxPixels, capBackingSize, parsePreviewTierOverride } from './previewTier.js';
     import { describeWebglRenderer, startsReducedReason, formatRenderEnvironmentLine, formatPreviewSessionLine } from './renderEnvironment.js';
     import {
-      invalidateSilverCoreCache, analyzeSilverCoreFrame, measureSilverCoreLayers, trySilverCoreParams, silverCoreAnalysisKey, silverCorePreparedKey, setDrcExposerFactory, drcPrepFor } from '../pipeline/silverAdapter.js';
+      invalidateSilverCoreCache, analyzeSilverCoreFrame, trySilverCoreParams, silverCoreAnalysisKey, silverCorePreparedKey, setDrcExposerFactory, drcPrepFor } from '../pipeline/silverAdapter.js';
     import { Engine } from '../silvercore/engine/Engine.js';
     import { loadProfile } from '../silvercore/engine/EnhancedProfiles.js';
     import { toImageData8 } from '../silvercore/util/image16.js';
@@ -35157,9 +35157,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
             const sample = await sampleForMeasurement(m);
             if (!isValid()) return { status: 'stale' };
             const conversion = { ...buildCoreConversionSettings(settings), ...sampleFlatField(settings, sample), layerCurves: null };
-            m.channelData = await analyzeSilverCoreFrame(sample, conversion, resolveConversionMode(settings));
-            // What the roll's layer curves are measured from (layerCurves.js).
-            m.layers = colorRoll ? await measureSilverCoreLayers(sample, conversion, resolveConversionMode(settings)) : null;
+            const calibration = { collectLayers: colorRoll };
+            m.channelData = await analyzeSilverCoreFrame(sample, conversion, resolveConversionMode(settings), calibration);
+            m.axis = calibration.axis;
+            m.layers = calibration.layers;
             m.analysed = conversion;
           } catch (error) {
             console.error('Roll analysis could not analyse', m.item.file.name, error);
@@ -35168,7 +35169,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         roll = aggregateRollAnalysis(measurements.map((m) => ({
           id: m.item.id,
           filmBase: colorRoll ? m.filmBase : { r: 128, g: 128, b: 128, method: 'manual' },
-          channelData: m.channelData,
+          channelData: m.channelData, axis: m.axis,
           negativeMean: m.negativeMean
         })));
         if (!isValid()) return { status: 'stale' };
@@ -35177,7 +35178,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         // frame converts with them while its colour correction is on.
         let rollLayers = null;
         const layerCurves = colorRoll ? buildLayerCurves(measurements.filter((m) => m.layers && !roll.frames.find((f) => f.id === m.item.id)?.outlier).map((m) => m.layers)) : null;
-        for (const m of measurements) m.layers = null;
+        for (const m of measurements) { m.layers = null; m.axis = null; }
         if (layerCurves) {
           for (const m of measurements) {
             if (!isValid()) return { status: 'stale' };
@@ -35185,17 +35186,19 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
             try {
               const sample = await sampleForMeasurement(m);
               if (!isValid()) return { status: 'stale' };
-              m.layerChannelData = await analyzeSilverCoreFrame(sample, { ...m.analysed, layerCurves }, resolveConversionMode(m.settings));
+              const calibration = {};
+              m.layerChannelData = await analyzeSilverCoreFrame(sample, { ...m.analysed, layerCurves }, resolveConversionMode(m.settings), calibration);
+              m.axis = calibration.axis;
             } catch (error) {
               console.error('Roll analysis could not analyse the layers of', m.item.file.name, error);
             }
           }
           const under = aggregateRollAnalysis(measurements.map((m) => ({
-            id: m.item.id, filmBase: m.filmBase, channelData: m.layerChannelData, negativeMean: m.negativeMean
+            id: m.item.id, filmBase: m.filmBase, channelData: m.layerChannelData, axis: m.axis, negativeMean: m.negativeMean
           })));
           if (under.channelData) rollLayers = { curves: layerCurves, channelData: under.channelData };
         }
-        for (const m of measurements) m.analysed = null;
+        for (const m of measurements) { m.analysed = null; m.axis = null; }
         if (!isValid()) return { status: 'stale' };
         const rollId = `roll-${Date.now().toString(36)}`;
         const equalize = Boolean(state.rollAnalysis.equalize);

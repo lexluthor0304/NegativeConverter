@@ -9,6 +9,7 @@
  * pixels directly without precision loss. Inner math stays in [0, 1] floats.
  */
 
+import { checkedResponse, responseAt } from '../analysis/densityResponse.js';
 import { toneProfiles } from './Presets.js';
 
 const PIXEL_MAX = 65535;
@@ -725,9 +726,11 @@ export function generateCurves(channelData, settings) {
   // 9. Build interleaved curve points (X=raw input in [0,65535], Y=output*65535)
   const curvePoints = [[], [], []];
   for (let ch = 0; ch < 3; ch++) {
+    const response = imageType !== 'positive' && settings.colorModel === 'neutral-axis'
+      ? checkedResponse(channelData[ch].densityResponse) : null;
     for (let pt = 0; pt < curve[0].length; pt++) {
       curvePoints[ch].push({
-        x: Math.round(raw[ch][pt]),
+        x: Math.round(response ? responseAt(response, raw[ch][pt]) : raw[ch][pt]),
         y: Math.round(finalCurve[ch][pt] * PIXEL_MAX),
       });
     }

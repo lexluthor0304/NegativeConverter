@@ -1,3 +1,5 @@
+import { rollAxisLevels } from '../silvercore/analysis/neutralAxis.js';
+import { checkedResponse } from '../silvercore/analysis/densityResponse.js';
 // Whole-roll analysis: a minilab looks at the entire roll before printing and
 // then varies only the exposure per frame. These helpers aggregate per-frame
 // measurements (film base, histogram levels, negative density) into one roll
@@ -236,7 +238,9 @@ export function aggregateRollAnalysis(frames, options = {}) {
 
   const withChannels = inliers.filter((e) => Array.isArray(e.frame.channelData) && e.frame.channelData.length === 3);
   if (withChannels.length) {
-    result.channelData = [0, 1, 2].map((ch) => {
+    // Only pool observations from compatible colour negatives. Mixed or
+    // weak rolls retain the previous robust per-channel levels.
+    result.channelData = rollAxisLevels(withChannels.map(e => e.frame.axis)) ?? [0, 1, 2].map((ch) => {
       const whites = withChannels.map((e) => Number(e.frame.channelData[ch].whitePointOrigin));
       const blacks = withChannels.map((e) => Number(e.frame.channelData[ch].blackPointOrigin));
       const means = withChannels.map((e) => Number(e.frame.channelData[ch].meanPoint));
@@ -305,12 +309,14 @@ function sanitizeChannelData(input) {
   const names = ['ToneCurvePV2012Red', 'ToneCurvePV2012Green', 'ToneCurvePV2012Blue'];
   const channels = input.map((ch, i) => {
     if (!ch || typeof ch !== 'object') return null;
+    const response = checkedResponse(ch.densityResponse);
     const white = Number(ch.whitePointOrigin); const black = Number(ch.blackPointOrigin); const mean = Number(ch.meanPoint);
     if (![white, black, mean].every(Number.isFinite)) return null;
     return {
       whitePointOrigin: Math.round(clamp(white, 0, 65535)),
       blackPointOrigin: Math.round(clamp(black, 0, 65535)),
       meanPoint: Number(clamp(mean, 0, 1).toFixed(4)),
+      ...(response ? { densityResponse: response } : {}),
       settingName: typeof ch.settingName === 'string' ? ch.settingName.slice(0, 40) : names[i]
     };
   });
