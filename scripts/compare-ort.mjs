@@ -1,5 +1,5 @@
-// Install a candidate independently, e.g.
-// npm install --prefix build/ort-trial --ignore-scripts onnxruntime-web@1.31.1
+// Install the previous release independently, e.g.
+// npm install --prefix build/ort-trial --ignore-scripts onnxruntime-web@1.19.2
 // node scripts/compare-ort.mjs
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
@@ -20,7 +20,7 @@ try {
   const page = await browser.newPage();
   await page.route('**/trial/*', route => {
     const file = new URL(route.request().url()).pathname.split('/').pop();
-    if (!['ort.wasm.bundle.min.mjs', 'ort-wasm-simd-threaded.wasm'].includes(file)) return route.abort();
+    if (!['ort.wasm.min.mjs', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm'].includes(file)) return route.abort();
     return route.fulfill({ path: pkg + '/dist/' + file,
       contentType: file.endsWith('.wasm') ? 'application/wasm' : 'text/javascript' });
   });
@@ -28,17 +28,17 @@ try {
   const result = await page.evaluate(async () => {
     const { runInferenceThreadProbe, compareInferenceProbes } = await import('/src/app/inferenceThreads.harness.mjs');
     const options = { threads: 1, runs: 3 };
-    const base = await runInferenceThreadProbe(options);
-    const trial = await runInferenceThreadProbe({ ...options, runtime: async () => {
-      const ort = await import('/trial/ort.wasm.bundle.min.mjs');
+    const current = await runInferenceThreadProbe(options);
+    const previous = await runInferenceThreadProbe({ ...options, runtime: async () => {
+      const ort = await import('/trial/ort.wasm.min.mjs');
       ort.env.wasm.numThreads = 1;
-      ort.env.wasm.wasmPaths = { wasm: location.origin + '/trial/ort-wasm-simd-threaded.wasm' };
+      ort.env.wasm.wasmPaths = location.origin + '/trial/';
       return ort;
     } });
     const timings = p => ({ migan: p.migan.ms, semantic: p.semantic.ms });
-    return { base: timings(base), trial: timings(trial), delta: compareInferenceProbes(base, trial) };
+    return { previous: timings(previous), current: timings(current), delta: compareInferenceProbes(previous, current) };
   });
-  console.log({ chrome: browser.version(), version, ...result });
+  console.log({ chrome: browser.version(), previousVersion: version, ...result });
 } finally {
   await browser?.close();
   await server.close();

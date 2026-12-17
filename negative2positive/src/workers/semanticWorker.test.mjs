@@ -9,21 +9,22 @@ const source = readFileSync(new URL('./semanticWorker.js', import.meta.url), 'ut
   .replace(/^import .*$/gm, '');
 
 async function runWorker({ gpu, failGpuRun = false }) {
+  let released = 0, disposed = 0;
   const runs = [];
   const created = [];
   const ort = {
     env: { wasm: {} },
-    Tensor: class { constructor(type, data, dims) { Object.assign(this, { type, data, dims }); } },
+    Tensor: class { dispose() { disposed++; } constructor(type, data, dims) { Object.assign(this, { type, data, dims }); } },
     InferenceSession: {
       async create(bytes, options) {
         const provider = options.executionProviders[0];
         created.push(provider);
         return {
-          async release() {},
+          async release() { released++; },
           async run(feeds) {
             runs.push({ provider, zero: feeds.image.data.every(value => value === 0) });
             if (failGpuRun && provider === 'webgpu' && runs.length > 1) throw new Error('kernel failed');
-            return { logits: { dims: [1, 150, 64, 64], data: new Float32Array(150 * 64 * 64) } };
+            return { logits: { dispose() { disposed++; }, dims: [1, 150, 64, 64], data: new Float32Array(150 * 64 * 64) } };
           }
         };
       }
@@ -40,6 +41,8 @@ async function runWorker({ gpu, failGpuRun = false }) {
   });
   vm.runInContext(source, context);
   await self.onmessage({ data: { image: { width: 2, height: 2, data: new Uint8ClampedArray(16).fill(128) }, modelUrl: '/m.onnx', preferGpu: gpu } });
+  assert.equal(released, created.length, 'release every opened session');
+  assert.equal(disposed, gpu ? 4 : 2, 'release warm-up and inference tensors, including after provider failure');
   return { runs, created, replies };
 }
 

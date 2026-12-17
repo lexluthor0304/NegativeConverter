@@ -42,18 +42,35 @@ try {
   for (const file of readdirSync(site, { recursive: true })) {
     assert.ok(statSync(resolve(site, file)).size <= 25 * 1024 * 1024, file);
   }
-  const wasm = readdirSync(site + '/assets').find(name => name.endsWith('.wasm'));
-  const asset = await get('/assets/' + wasm, { method: 'HEAD' });
-  assert.equal(asset.headers.get('content-type'), 'application/wasm');
-  assert.match(asset.headers.get('cache-control'), /immutable/);
-  for (const model of ['migan_pipeline_v2', 'efficientvit-b1-ade20k']) {
-    const file = readdirSync(site + '/assets').find(name => name.startsWith(model + '-'));
-    const res = await get('/assets/' + file.replace(/\.0$/, ''));
-    assert.equal(res.status, 200);
-    const expected = readFileSync('../negative2positive/src/assets/models/' + model + '.onnx');
-    assert.equal(sha(new Uint8Array(await res.arrayBuffer())), sha(expected), model);
+  for (const [prefix, suffix, source] of [
+    ...['migan_pipeline_v2', 'efficientvit-b1-ade20k'].map(model =>
+      [model, '.onnx', '../negative2positive/src/assets/models/' + model + '.onnx']),
+    ...['ort-wasm-simd-threaded', 'ort-wasm-simd-threaded.asyncify'].map(runtime =>
+      [runtime, '.wasm', '../node_modules/onnxruntime-web/dist/' + runtime + '.wasm']),
+  ]) {
+    const file = readdirSync(site + '/assets').find(name => name.startsWith(prefix + '-') &&
+      (name.endsWith(suffix + '.0') || name.endsWith(suffix)));
+    assert.ok(file, prefix);
+    const path = '/assets/' + file.replace(/\.0$/, '');
+    const expected = readFileSync(source);
+    const head = await get(path, { method: 'HEAD' });
+    assert.equal(head.status, 200, path);
+    assert.match(head.headers.get('cache-control'), /immutable/);
+    if (suffix === '.wasm') assert.equal(head.headers.get('content-type'), 'application/wasm');
+    if (file.endsWith('.0')) {
+      if (!remote && head.headers.has('content-length')) assert.equal(Number(head.headers.get('content-length')), expected.length, path);
+      assert.equal(head.headers.get('cross-origin-resource-policy'), 'same-origin');
+      assert.equal((await get(path, { headers: { 'if-none-match': head.headers.get('etag') } })).status, 304);
+    }
+    const res = await get(path);
+    assert.equal(res.status, 200, path);
+    if (!remote && res.headers.has('content-length') && !res.headers.has('content-encoding')) {
+      assert.equal(Number(res.headers.get('content-length')), expected.length, prefix);
+    }
+    assert.equal(sha(new Uint8Array(await res.arrayBuffer())), sha(expected), prefix);
   }
-  console.log('Cloudflare routes, headers, preflights, asset sizes and both model hashes passed');
+  assert.equal((await get('/assets/ort-wasm-simd-threaded.asyncify-missing.wasm')).status, 404);
+  console.log('Cloudflare routes, headers, preflights, asset sizes and both model and runtime hashes passed');
   browser = await chromium.launch(process.env.CHROME_BIN
     ? { executablePath: process.env.CHROME_BIN } : { channel: 'chrome' });
   const page = await browser.newPage();
@@ -112,6 +129,50 @@ try {
     });
     await page.waitForFunction(() => !document.getElementById('lensSearchBtn').disabled);
     assert.match(await page.locator('#lensResultSelect').textContent(), /Nikkor/i);
+    const files = readdirSync(site + '/assets');
+    const assetPath = pattern => '/assets/' + files.find(name => pattern.test(name))?.replace(/\.0$/, '');
+    const ai = await page.evaluate(async ({ semantic, repair, semanticModel, repairModel }) => {
+      async function withWorker(url, fn) {
+        const worker = new Worker(url, { type: 'module' });
+        const request = (payload, transfers = []) => new Promise((resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error('Inference timeout: ' + url)), 60000);
+          worker.onerror = event => { clearTimeout(timer); reject(new Error(event.message || url)); };
+          worker.onmessage = ({ data }) => {
+            if (data.ready) return;
+            clearTimeout(timer);
+            if (data.error) reject(new Error(data.error));
+            else resolve(data);
+          };
+          worker.postMessage(payload, transfers);
+        });
+        try { return await fn(request); } finally { worker.terminate(); }
+      }
+      const semanticResult = await withWorker(semantic, request => request({
+        image: { width: 8, height: 8, data: new Uint8ClampedArray(256).fill(128) },
+        modelUrl: semanticModel, preferGpu: false,
+      }));
+      const modelBytes = await (await fetch(repairModel)).arrayBuffer();
+      const repaired = await withWorker(repair, async request => {
+        const session = await request({ id: 1, type: 'initialize', modelBytes,
+          options: { prefer: 'webgpu', memoBytes: 0 } }, [modelBytes]);
+        const mask = new Float32Array(512 * 512);
+        mask[131328] = 1;
+        const result = await request({ id: 2, type: 'run', image: new Float32Array(3 * mask.length).fill(0.5), mask, size: 512 });
+        const close = await request({ id: 3, type: 'release' });
+        return { provider: session.provider, threads: session.threads, count: result.output.length,
+          finite: result.output.every(Number.isFinite), released: close.released };
+      });
+      return { labels: semanticResult.labels.length, semantic: semanticResult.provider, ...repaired };
+    }, {
+      semantic: assetPath(/^semanticWorker-.*\.js$/), repair: assetPath(/^aiInpaintWorker-.*\.js$/),
+      semanticModel: assetPath(/^efficientvit-b1-ade20k-.*\.onnx$/),
+      repairModel: assetPath(/^migan_pipeline_v2-.*\.onnx(?:\.0)?$/),
+    });
+    assert.equal(ai.labels, 4096);
+    assert.equal(ai.semantic, 'wasm');
+    assert.equal(ai.count, 3 * 512 * 512);
+    assert.ok(ai.finite && ai.released);
+    console.log('Built inference workers', ai);
     console.log('Chrome: local PNG16, Neutral Axis default and Lensfun search passed');
   }
   assert.deepEqual(problems, []);

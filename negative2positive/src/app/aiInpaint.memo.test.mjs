@@ -34,6 +34,23 @@ const modelSession = (overrides = {}) => ({ inputNames: ['image', 'mask'], outpu
   async run(feeds) { return infer(feeds); }, async release() { this.released = true; }, ...overrides });
 const ort = { Tensor, InferenceSession: { create: async () => modelSession() } };
 
+{
+  let released = 0;
+  const runtime = { Tensor, InferenceSession: { create: async () => modelSession({ async release() { released++; } }) } };
+  const session = await createInpaintSession(new Uint8Array(1), { prefer: 'wasm', warmUp: false },
+    { loadRuntime: async () => runtime, backends: () => ({ webgpu: false, wasm: true }) });
+  const run = () => session.run(new Float32Array(3 * 16 * 16), new Float32Array(16 * 16), 16);
+  const queued = run();
+  const closing = session.release();
+  assert.equal(session.release(), closing, 'close once even on a repeated cancel');
+  assert.equal(released, 0);
+  await assert.rejects(run(), /released/);
+  await queued;
+  await closing;
+  assert.equal(released, 1);
+  assert.equal(session.memoStats().entries, 0);
+}
+
 // ---- frozen setup of inpaintWithModel as of 1703835 ----
 async function headInpaintWithModel(imageData, mask, run, { tile = TILE, feather = 4 } = {}) {
   const { width, height } = imageData;
