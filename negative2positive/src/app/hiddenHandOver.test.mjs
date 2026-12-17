@@ -354,6 +354,7 @@ function switchHarness(f) {
     },
     invalidatePhotoActivation() {},
     readStoredDisplaySession: async () => null,
+    memoryBudget: { snapshot: () => ({ budget: 4e9 }) },
     rawDecodePlan: async () => ({ stages: 1 }),
     loadRawImageData: (buffer, name, options) => {
       const decode = deferred();

@@ -1,3 +1,4 @@
+import { firstEditableRaw } from './interactiveRaw.js';
 import { DEFAULT_COLOR_MODEL } from './colorModel.js';
 // Two-stage RAW imports (#255) with the real main.js functions in a vm
 // context (loadFile, the full-decode record, the barrier, the settle, the
@@ -142,7 +143,7 @@ function fixture({ search = '?twoStageMinMp=40&twoStageMode=sequential', settled
     defaultFilmBaseBuffer: () => 10,
     getImageDataPixelCount: img => img.width * img.height,
     createPerfTrace: () => ({ mark() {}, end() {} }),
-    rawDecodePlan, twoStageMinPixels, stageTwoStartMode, createExactGeometry, windowEdits, overlayWindowEdits,
+    firstEditableRaw, rawDecodePlan, twoStageMinPixels, stageTwoStartMode, createExactGeometry, windowEdits, overlayWindowEdits,
     geometryEdits, hasWindowEdits, TWO_STAGE_MIN_MP_DEFAULT, mergeStudioColors, rotatedDimensions, normalizeAngleDegrees,
     analysisAreaEdited, confirmedImageArea, imageAreaFromWorkingRect, isSameAnalysisFrame, workingPointsToBase, buildCropDetectionInput,
     BACKGROUND_INPUT_QUIET_MS: 400, BACKGROUND_BUSY_POLL_MS: 250,
@@ -280,8 +281,8 @@ function fixture({ search = '?twoStageMinMp=40&twoStageMode=sequential', settled
   assert.equal(f.target.twoStageDiagnostics.abandoned, 1);
 }
 {
-  // Concurrent where two LibRaw heaps fit.
-  const f = fixture({ search: '?twoStageMinMp=40' });
+  // A 60 MP DNG under 100 MiB uses both stages by default where the heaps fit.
+  const f = fixture({ search: '' });
   const loading = f.context.loadFile(f.file(), { autoConvert: false, quiet: true });
   await flush();
   assert.equal(f.stage1.length, 1);
@@ -307,8 +308,18 @@ function fixture({ search = '?twoStageMinMp=40&twoStageMode=sequential', settled
     assert.equal(f.state.rawDecodePending, false);
     assert.equal(f.context.currentPhotoExact(), true);
   }
-  // Flag off: a 60 MP DNG under 100 MiB decodes once, as today.
+  // A large mosaic on a constrained device should not need two bases.
   const f = fixture({ search: '' });
+  f.target.memoryBudget.setBudget(1.9e9);
+  const loading = f.context.loadFile(f.file(), { autoConvert: false, quiet: true });
+  await flush();
+  assert.deepEqual([f.stage1.length, f.stage2.length], [0, 1]);
+  f.stage2[0].resolve(image(FULL));
+  await loading;
+}
+{
+  // The explicit off switch preserves the old byte-size gate.
+  const f = fixture({ search: '?twoStageMinMp=off' });
   const loading = f.context.loadFile(f.file(), { autoConvert: false, quiet: true });
   await flush();
   assert.deepEqual([f.stage1.length, f.stage2.length], [0, 1]);
@@ -352,7 +363,8 @@ for (const scenario of ['unshrunk false tag', 'half missing tag', 'full finishes
   f.stage1[0].resolve(standIn);
   if (ambiguous) { await flush(); f.stage2[0].resolve(image(full)); }
   assert.equal((await loading).status, 'loaded');
-  if (ambiguous) {
+  if (ambiguous || late) {
+    if (late) assert.ok(f.stage1[0].options.signal.aborted, 'full pixels cancel a slower stand-in');
     assert.equal(f.state.provisional, null, 'unknown shrinkage uses the already-running full decode');
     assert.equal(f.state.rawDecodePending, false);
     assert.equal(f.state.loadedBaseImageData.width, 240);
@@ -593,7 +605,7 @@ const LEARNED_KEY = learnedDefaultsKey({ filmType: 'color' });
 const learnedRecord = key => ({ version: 1, key, rolls: [{ id: 'roll-1', frames: { f1: { coreContrast: 20 } } }] });
 const RECIPE_FUNCTIONS = ['importUserEdited', 'learnsImportDefaults', 'snapLearned', 'learnedImportSettings', 'provisionalLearnedSettings'];
 function flowFixture({ twoStage, learnedKeys = [LEARNED_KEY] }) {
-  const f = fixture({ search: twoStage ? '?twoStageMinMp=40&twoStageMode=sequential' : '' });
+  const f = fixture({ search: twoStage ? '?twoStageMinMp=40&twoStageMode=sequential' : '?twoStageMinMp=off' });
   const { target, state } = f;
   // The recipe keys these cases read besides the fixture's.
   const sanitize = target.sanitizeSettings;
@@ -1119,7 +1131,7 @@ const FULL_WINDOW = { left: 400, top: 260, width: 8736, height: 5816 };
 const canon = value => JSON.stringify(value, (_key, v) => (v && typeof v === 'object' && !Array.isArray(v)
   ? Object.fromEntries(Object.keys(v).sort().map(k => [k, v[k]])) : v));
 function areaFixture({ twoStage }) {
-  const f = fixture({ search: twoStage ? '?twoStageMinMp=40&twoStageMode=sequential' : '' });
+  const f = fixture({ search: twoStage ? '?twoStageMinMp=40&twoStageMode=sequential' : '?twoStageMinMp=off' });
   const { target, state } = f;
   // Settings carry autoFrameMeta as the real sanitizeSettings and
   // deepCopySanitizedSettings do.
@@ -1416,7 +1428,7 @@ const OLD_FLAT_FIELD_DEFAULTS = `async function flatFieldDefaultsImage(items, so
       return needed && state.originalImageData ? geometryFramePixels() : null;
     }`;
 function flatFieldFixture({ twoStage, old = false }) {
-  const f = fixture({ search: twoStage ? '?twoStageMinMp=40&twoStageMode=sequential' : '' });
+  const f = fixture({ search: twoStage ? '?twoStageMinMp=40&twoStageMode=sequential' : '?twoStageMinMp=off' });
   Object.assign(f.state, { flatFields: { ff: { id: 'ff', source: 'blank.dng' } }, flatFieldActiveId: 'ff', flatFieldId: null });
   f.item.selected = true;
   f.others = ['B.DNG', 'blank.dng', 'C.DNG'].map(name => ({ file: { name, size: 1 }, selected: true, settings: null, isDirty: false }));
@@ -1510,7 +1522,7 @@ function flatFieldFixture({ twoStage, old = false }) {
     const reads = [], events = [];
     let released = false;
     f.target.memoryBudget = createMemoryBudget({
-      budgetBytes: 1 << 20,
+      budgetBytes: 4e9,
       // The ledger's open photo, as main.js measures it.
       retainedBytes: () => {
         const buffers = backingBuffers(f.context.openPhotoMemoryRoots());
@@ -1525,6 +1537,8 @@ function flatFieldFixture({ twoStage, old = false }) {
       }
     });
     const stage2 = await loadedStandIn(f);
+    // Admit both stages before simulating pressure on the live reservation.
+    f.target.memoryBudget.setBudget(1 << 20);
     f.state.provisional.start = { fresh: false, snapshot: f.context.extractCurrentSettings(), detectFrame: false, readEdge: false };
     f.state.provisional.settledSnapshot = f.context.extractCurrentSettings();
     // A user job holds a reservation, stage 2 takes its own at the loader

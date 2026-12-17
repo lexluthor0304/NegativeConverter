@@ -381,7 +381,8 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
     const scenes = (process.env.TWO_STAGE_SCENES || '').split(',').filter(Boolean);
     const runs = name => (!only || only.includes(name)) && (!scenes.length || scenes.includes(name));
     if (only && !only.some(runs)) return;
-    const one = extra;
+    // Pin the reference even when large mosaics use two stages by default.
+    const one = '&twoStageMinMp=off' + extra;
     const two = `${twoStage}${extra}`;
     // A photo installed and converted, with its recipe settled.
     const settledPhoto = async () => ({ recipe: await settledRecipe(), defaults: await automaticDefaults() });

@@ -256,6 +256,17 @@ async function expectPreviewFallback(label, overrides, patchTimers = false) {
   assertWorkersReleased(label);
 }
 
+// A failed full-resolution promotion must never pass off the camera JPEG
+// as a completed 16-bit RAW decode.
+{
+  reset({ result: {} });
+  const spy = countingBlob(makeContainer());
+  await assert.rejects(loadRawFile(makeContainer().buffer, 'frame.dng', {
+    sourceBlob: spy.blob, requireSensor: true,
+  }), error => error.code === 'RAW_DECODE_TIMEOUT');
+  assert.equal(spy.reads, 0);
+  assertWorkersReleased('no JPEG fallback for verified mosaics');
+}
 await expectPreviewFallback('empty LibRaw result', { result: {} });
 await expectPreviewFallback('LibRaw open timeout', { open: 'hang' }, true);
 await expectPreviewFallback('post-decode worker died with the pixels', { result: cloneRawResult(fixture), postDecode: 'crash' });
