@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { createHash } from 'node:crypto';
+import { chromium } from 'playwright-core';
+import { preview } from 'vite';
+
+const remote = process.env.NC_VERIFY_ORIGIN;
+const server = remote ? null : await preview({ preview: { host: '127.0.0.1', port: 8794, strictPort: true } });
+const origin = remote || 'http://127.0.0.1:8794';
+const get = (path, options) => fetch(origin + path, { redirect: 'manual', ...options });
+const sha = data => createHash('sha256').update(data).digest('hex');
+let browser;
+try {
+  const map = await get('/sitemap.xml');
+  assert.equal(map.status, 200, map.url + ' ' + map.headers.get('cf-ray'));
+  const sitemap = await map.text();
+  const pages = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => new URL(match[1]));
+  assert.ok(pages.some(page => page.pathname === '/download.html'));
+  for (const { origin: canonical, pathname: path } of pages) {
+    assert.equal(canonical, 'https://negative-converter.tokugai.com');
+    const response = await get(path);
+    if (response.status !== 200) console.error(response.url, response.headers.get('cf-ray'), (await response.text()).match(/<title>.*?<\/title>/)?.[0]);
+    assert.equal(response.status, 200, path);
+    assert.equal(response.headers.get('cross-origin-embedder-policy'), 'require-corp');
+    assert.equal(response.headers.get('cross-origin-opener-policy'), 'same-origin');
+    assert.doesNotMatch(await response.text(), /Vercel Web Analytics/);
+  }
+  for (const path of ['/', '/ja/', '/zh/']) {
+    const response = await get(path + 'index.html?lang=test');
+    assert.equal(response.status, 308);
+    assert.equal(response.headers.get('location'), origin + path + '?lang=test');
+  }
+  assert.equal((await get('/missing')).status, 404);
+  for (const path of ['/api/feedback', '/api/feedback/']) {
+    const res = await get(path, { method: 'OPTIONS', headers: { origin: 'tauri://localhost' } });
+    assert.equal(res.status, 204);
+    assert.equal(res.headers.get('access-control-allow-origin'), 'tauri://localhost');
+    assert.equal((await get(path)).status, 405);
+  }
+  const site = '.cloudflare/output/v1/workers/default/assets';
+  for (const file of readdirSync(site, { recursive: true })) {
+    assert.ok(statSync(resolve(site, file)).size <= 25 * 1024 * 1024, file);
+  }
+  const wasm = readdirSync(site + '/assets').find(name => name.endsWith('.wasm'));
+  const asset = await get('/assets/' + wasm, { method: 'HEAD' });
+  assert.equal(asset.headers.get('content-type'), 'application/wasm');
+  assert.match(asset.headers.get('cache-control'), /immutable/);
+  for (const model of ['migan_pipeline_v2', 'efficientvit-b1-ade20k']) {
+    const file = readdirSync(site + '/assets').find(name => name.startsWith(model + '-'));
+    const res = await get('/assets/' + file.replace(/\.0$/, ''));
+    assert.equal(res.status, 200);
+    const expected = readFileSync('../negative2positive/src/assets/models/' + model + '.onnx');
+    assert.equal(sha(new Uint8Array(await res.arrayBuffer())), sha(expected), model);
+  }
+  console.log('Cloudflare routes, headers, preflights, asset sizes and both model hashes passed');
+  browser = await chromium.launch(process.env.CHROME_BIN
+    ? { executablePath: process.env.CHROME_BIN } : { channel: 'chrome' });
+  const page = await browser.newPage();
+  const problems = [];
+  page.on('pageerror', error => problems.push(error.message));
+  page.on('request', req => {
+    const url = new URL(req.url());
+    if (url.origin === 'https://negative-converter.tokugai.com' &&
+        url.pathname === '/cdn-cgi/rum' && req.method() === 'POST') {
+      const body = req.postData() || '';
+      try {
+        const data = JSON.parse(body);
+        if (typeof data.eventType === 'number' && body.length < 32768 &&
+            !/negative-sample|data:image|base64/i.test(body)) {
+          console.log('Cloudflare performance beacon', data.eventType, body.length);
+          return;
+        }
+      } catch { /* Unexpected payloads fail the smoke below. */ }
+    }
+    if (req.method() !== 'GET' || req.url().includes('/_vercel/')) problems.push(req.url());
+  });
+  await page.goto(origin);
+  assert.ok(await page.evaluate(() => crossOriginIsolated && typeof SharedArrayBuffer === 'function'));
+  await page.evaluate(() => {
+    const auto = document.getElementById('importFilmTypeAuto');
+    if (auto.checked) auto.click();
+  });
+  await page.setInputFiles('#fileInput', '../negative2positive/test-fixtures/negative-sample.jpg');
+  await page.waitForFunction(() => document.body.classList.contains('studio-ready')
+    && !document.body.dataset.studioBusy && document.querySelector('#previewToolbar').style.display !== 'none',
+    null, { timeout: 120000 });
+  assert.deepEqual(problems, []);
+  console.log('Chrome: isolated, imported fixture, Studio conversion ready without photo uploads');
+} finally {
+  await browser?.close();
+  await server?.close();
+}

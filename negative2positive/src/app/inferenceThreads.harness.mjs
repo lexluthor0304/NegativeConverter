@@ -26,11 +26,11 @@ function scene(width, height, seed) {
 }
 
 /**
- * @param {{ threads: number, runs?: number }} options
+ * @param {{ threads: number, runs?: number, runtime?: typeof loadInferenceRuntime }} options
  * @returns {Promise<{ threads: number, migan: { output: Uint8Array, ms: number[] }, semantic: { logits: Float32Array, ms: number[] } }>}
  */
-export async function runInferenceThreadProbe({ threads, runs = 2 } = {}) {
-  const ort = await loadInferenceRuntime({ numThreads: threads, preference: 'wasm' });
+export async function runInferenceThreadProbe({ threads, runs = 2, runtime = loadInferenceRuntime } = {}) {
+  const ort = await runtime({ numThreads: threads, preference: 'wasm' });
   const size = TILE;
   const modelBytes = await fetchModelBytes(DEFAULT_MODEL_URL);
   const session = await createInpaintSession(modelBytes, { prefer: 'wasm', warmUp: true, memoBytes: 0 },
