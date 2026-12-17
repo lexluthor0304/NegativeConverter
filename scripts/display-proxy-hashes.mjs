@@ -68,8 +68,7 @@ export const DISPLAY_PROXY_CODEC_FILES = ['codecs/heif-worker.js', 'codecs/libhe
 export const DISPLAY_PROXY_UNRELATED_CODEC_FILE = /^codecs\/opencv-/;
 
 // The lens database and runtime (#278), relative to the package: the module
-// lensfunLoader.js imports, the core it starts with its wasm and data, and
-// the release main.js's CDN fallback loads (the same version, its IIFE).
+// lensfunLoader.js imports, its package entry and the matching WASM and database.
 export const DISPLAY_PROXY_LENS_PACKAGE = '@neoanaloglabkk/lensfun-wasm';
 export const DISPLAY_PROXY_LENS_FILES = [
   'package.json', 'dist/esm/index.js', 'dist/umd/index.iife.js',

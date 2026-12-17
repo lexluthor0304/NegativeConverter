@@ -15,3 +15,6 @@ negative2positive/src/workers/*.wasm binary
 # The vendored LibRaw-Wasm build (#302) is held to BUILD-INFO.txt byte for
 # byte (librawVendor.test.mjs): no line-ending conversion on any checkout.
 negative2positive/vendor/libraw-wasm/** -text
+
+negative2positive/vendor/lensfun-wasm/dist/assets/*.wasm binary
+negative2positive/vendor/lensfun-wasm/dist/assets/*.data binary

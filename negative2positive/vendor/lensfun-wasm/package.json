@@ -1,0 +1,30 @@
+{
+  "name": "@neoanaloglabkk/lensfun-wasm",
+  "version": "0.1.4",
+  "type": "module",
+  "license": "LGPL-3.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/lexluthor0304/LensfunWasm.git"
+  },
+  "main": "./dist/umd/index.iife.js",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/esm/index.js",
+      "default": "./dist/umd/index.iife.js"
+    },
+    "./core": {
+      "default": "./dist/assets/lensfun-core.js"
+    },
+    "./core-wasm": {
+      "default": "./dist/assets/lensfun-core.wasm"
+    },
+    "./core-data": {
+      "default": "./dist/assets/lensfun-core.data"
+    }
+  },
+  "private": true
+}

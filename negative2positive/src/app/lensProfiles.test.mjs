@@ -23,6 +23,7 @@ globalThis.ImageData = class ImageData {
   }
 };
 const lensMaps = await import('./lensMaps.js');
+const { createGeometryPool } = await import('./geometryPool.js');
 const { lensfunNodeClient, lensfunPackageVersion, versionAtLeast } = await import('./lensfunNodeClient.mjs');
 
 const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
@@ -63,6 +64,7 @@ function editor(lensfun = client) {
     ImageData,
     console: { ...console, warn: (...args) => warnings.push(args.join(' ')) },
     ...lensMaps,
+    geometryPool: createGeometryPool({ workersSupported: false }), interactiveGeometryBands: () => 1,
     lensfunRuntime: { client: lensfun, source: 'local', initPromise: null, searchFlags: 2, lastError: '' },
     lensMapCache: new Map(), lensCorrectedSources: new WeakMap(), shotMetadataByFile: new WeakMap(), missingLensProfilesWarned: new Set(),
     ensureLensfunClient: async () => ({ client: lensfun, source: 'local', searchFlags: 2 }),

@@ -3,7 +3,7 @@
 ## HEIC / HEIF
 
 Select or drop HEIC/HEIF just like a JPEG. Native browser decoding is attempted
-first; a bundled libheif 1.19.8 worker is the fallback. It selects the primary
+first; a bundled libheif 1.23.7 worker is the fallback. It selects the primary
 image, uses libheif container transforms, checks dimensions, and terminates the
 worker after each decode or timeout to release its heap. No conversion service
 or CDN is involved. Codec source/licence information is in `public/codecs/`.

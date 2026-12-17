@@ -94,7 +94,7 @@ for (const name of new Set(closure.bare.map(packageOf))) {
 for (const name of hashedPackages) assert.ok(closure.bare.some(specifier => packageOf(specifier) === name), `the closure runs ${name}`);
 // The lens package's files are those its exports give for every entry the
 // closure imports (the module, its core and the core's wasm and data), with
-// its version, and the release main.js's CDN fallback loads is that one.
+// its version, and the local loader names that version.
 {
   // Its exports give no package.json: the package as the hash reads it.
   const lensRoot = realpathSync(join(appRoot, '..', 'node_modules', DISPLAY_PROXY_LENS_PACKAGE));
@@ -105,10 +105,9 @@ for (const name of hashedPackages) assert.ok(closure.bare.some(specifier => pack
     assert.ok(target && DISPLAY_PROXY_LENS_FILES.includes(target.replace(/^\.\//, '')), `${specifier} (${target}) is hashed`);
   }
   assert.ok(DISPLAY_PROXY_LENS_FILES.includes('package.json'));
-  assert.ok(DISPLAY_PROXY_LENS_FILES.includes(manifest.main.replace(/^\.\//, '')), 'the IIFE the CDN fallback runs');
+  assert.ok(DISPLAY_PROXY_LENS_FILES.includes(manifest.main.replace(/^\.\//, '')), 'the package main entry');
   for (const file of DISPLAY_PROXY_LENS_FILES) assert.ok(existsSync(join(lensRoot, file)), `lens file exists: ${file}`);
-  const mainSource = readFileSync(join(srcRoot, 'app', 'main.js'), 'utf8');
-  assert.equal(/const LENSFUN_PACKAGE_VERSION = '([^']+)'/.exec(mainSource)?.[1], manifest.version, 'the CDN fallback loads the hashed release');
+  assert.equal(/const LENSFUN_PACKAGE_VERSION = '([^']+)'/.exec(readFileSync(new URL('./lensfunLoader.js', import.meta.url), 'utf8'))?.[1], manifest.version, 'the local loader names the hashed release');
 }
 // The scan decoders' files are the entries the bundler resolves.
 const requireFromApp = createRequire(join(srcRoot, 'app', 'tiffFileLoader.js'));

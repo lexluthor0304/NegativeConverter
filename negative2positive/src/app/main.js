@@ -210,7 +210,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { applyStrokePatch, applyDustDelta, amendDustDelta, copyImageRect, pasteImageRect, sameFramePixels } from './dustStrokeHistory.js';
     import { compactDustSteps, rebuildDustSteps, frameDigestSteps, coldDustRecordBytes, runSteps, runStepsInSlices } from './dustColdState.js';
     import { createDustHistoryArchive } from './dustHistoryArchive.js';
-    import { loadLocalLensfunAssets } from './lensfunLoader.js';
+    import { loadLensClient } from './lensfunLoader.js';
     import {
       buildLensMaps, lensHandleFor, lensMapBuffers, lensMapRequest, lensMapsMovePixels, lensProfileKey,
       rememberLensHandle
@@ -401,9 +401,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       'https://download.neoanaloglab.com/negative-converter/release/latest.json'
     ];
     const DESKTOP_UPDATE_PAGE_URL = 'https://negative-converter.tokugai.com/download.html';
-    const LENSFUN_PACKAGE_VERSION = '0.1.3';
-    const LENSFUN_CDN_BASE = `https://cdn.jsdelivr.net/npm/@neoanaloglabkk/lensfun-wasm@${LENSFUN_PACKAGE_VERSION}/dist`;
-    const lensScriptLoadPromises = new Map();
     const lensMapCache = new Map();
     // The lens (lensSignatureOf) a source was corrected with, when lens
     // correction did correct it, and the lens each display level carries
@@ -1366,138 +1363,21 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       return raw.slice(0, 180);
     }
 
-    async function getLensSourceAssets(source) {
-      if (source === 'local') {
-        const localAssets = await loadLocalLensfunAssets();
-        return {
-          source: 'local',
-          ...localAssets
-        };
-      }
-      return {
-        source: 'cdn',
-        searchFlags: (window.LensfunWasm && Number.isFinite(window.LensfunWasm.LF_SEARCH_SORT_AND_UNIQUIFY))
-          ? window.LensfunWasm.LF_SEARCH_SORT_AND_UNIQUIFY
-          : 2,
-        iifeUrl: `${LENSFUN_CDN_BASE}/umd/index.iife.js`,
-        moduleJsUrl: `${LENSFUN_CDN_BASE}/assets/lensfun-core.js`,
-        wasmUrl: `${LENSFUN_CDN_BASE}/assets/lensfun-core.wasm`,
-        dataUrl: `${LENSFUN_CDN_BASE}/assets/lensfun-core.data`
-      };
-    }
-
-    function loadLensScript(url) {
-      if (lensScriptLoadPromises.has(url)) return lensScriptLoadPromises.get(url);
-
-      const promise = new Promise((resolve, reject) => {
-        const existing = document.querySelector(`script[data-lensfun-src="${url}"]`);
-        if (existing) {
-          existing.addEventListener('load', () => resolve(url), { once: true });
-          existing.addEventListener('error', () => reject(new Error(`failed to load ${url}`)), { once: true });
-          return;
-        }
-
-        const script = document.createElement('script');
-        // A CORS request: the cross-origin isolated page (#264) accepts a
-        // cross-origin classic script only in CORS mode or with a CORP header.
-        script.crossOrigin = 'anonymous';
-        script.src = url;
-        script.async = true;
-        script.dataset.lensfunSrc = url;
-        script.onload = () => resolve(url);
-        script.onerror = () => {
-          // Drop the element: its load/error events have already fired, so a
-          // retry that found it via querySelector would attach listeners that
-          // never run and hang every later lens operation.
-          script.remove();
-          reject(new Error(`failed to load ${url}`));
-        };
-        document.head.appendChild(script);
-      }).catch((err) => {
-        lensScriptLoadPromises.delete(url);
-        throw err;
-      });
-
-      lensScriptLoadPromises.set(url, promise);
-      return promise;
-    }
-
-    async function initLensfunClientFromSource(source) {
-      const assets = await getLensSourceAssets(source);
-      if (source === 'local') {
-        const client = await assets.createLensfun({
-          moduleFactory: assets.moduleFactory,
-          wasmUrl: assets.wasmUrl,
-          dataUrl: assets.dataUrl
-        });
-        return { client, source: assets.source, searchFlags: assets.searchFlags };
-      }
-
-      await loadLensScript(assets.iifeUrl);
-      if (!window.LensfunWasm || typeof window.LensfunWasm.createLensfun !== 'function') {
-        throw new Error('LensfunWasm global is unavailable');
-      }
-      // The IIFE would load the core module with a <script> of its own, without
-      // `crossorigin`; loaded here first, in CORS mode, it defines the global
-      // factory the IIFE then uses. Its wasm and data are CORS fetches.
-      await loadLensScript(assets.moduleJsUrl);
-
-      const client = await window.LensfunWasm.createLensfun({
-        moduleJsUrl: assets.moduleJsUrl,
-        wasmUrl: assets.wasmUrl,
-        dataUrl: assets.dataUrl
-      });
-      return { client, source: assets.source, searchFlags: assets.searchFlags };
-    }
-
     async function ensureLensfunClient() {
       if (lensfunRuntime.client) {
-        return {
-          client: lensfunRuntime.client,
-          source: lensfunRuntime.source,
-          searchFlags: lensfunRuntime.searchFlags
-        };
+        const { client, source, searchFlags } = lensfunRuntime;
+        return { client, source, searchFlags };
       }
-      if (lensfunRuntime.initPromise) {
-        return lensfunRuntime.initPromise;
-      }
-
-      lensfunRuntime.initPromise = (async () => {
-        try {
-          const runtime = await initLensfunClientFromSource('local');
-          lensfunRuntime.client = runtime.client;
-          lensfunRuntime.source = runtime.source;
-          lensfunRuntime.searchFlags = runtime.searchFlags;
-          lensfunRuntime.lastError = '';
+      if (!lensfunRuntime.initPromise) {
+        lensfunRuntime.initPromise = loadLensClient().then(runtime => {
+          Object.assign(lensfunRuntime, runtime, { lastError: '' });
           return runtime;
-        } catch (localErr) {
-          if (isTauriRuntime()) {
-            // The desktop build bundles the lensfun assets and is expected to
-            // work offline: do not fall back to a CDN it should never contact.
-            lensfunRuntime.lastError = sanitizeLensRuntimeError(localErr);
-            throw new Error(lensfunRuntime.lastError);
-          }
-          try {
-            const runtime = await initLensfunClientFromSource('cdn');
-            lensfunRuntime.client = runtime.client;
-            lensfunRuntime.source = runtime.source;
-            lensfunRuntime.searchFlags = runtime.searchFlags;
-            lensfunRuntime.lastError = '';
-            return runtime;
-          } catch (cdnErr) {
-            const localReason = sanitizeLensRuntimeError(localErr);
-            const cdnReason = sanitizeLensRuntimeError(cdnErr);
-            lensfunRuntime.lastError = `local: ${localReason}; CDN: ${cdnReason}`;
-            throw new Error(lensfunRuntime.lastError);
-          }
-        }
-      })();
-
-      try {
-        return await lensfunRuntime.initPromise;
-      } finally {
-        if (!lensfunRuntime.client) lensfunRuntime.initPromise = null;
+        }).catch(error => {
+          lensfunRuntime.lastError = sanitizeLensRuntimeError(error);
+          throw new Error(lensfunRuntime.lastError);
+        }).finally(() => { lensfunRuntime.initPromise = null; });
       }
+      return lensfunRuntime.initPromise;
     }
 
     function resolveLensStatusKeyForSource(source) {

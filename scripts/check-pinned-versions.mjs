@@ -1,10 +1,5 @@
 // Consistency checker for version numbers that live in two places at once.
 //
-// main.js pins @neoanaloglabkk/lensfun-wasm into a jsDelivr URL, so the copy the
-// browser fetches at runtime is a separate source of truth from the npm range the
-// bundle is built against. A dependency bump that only touches package.json would
-// silently leave the runtime on the old dist, so this catches that drift.
-//
 // Ranges are compared on their declared version (the caret is stripped), which is
 // what an automated bump rewrites. A pin marked `locked` must be declared as
 // an exact version and equal the version package-lock.json installs: a caret
@@ -30,7 +25,7 @@ const pins = [
   {
     dependency: '@neoanaloglabkk/lensfun-wasm',
     constant: 'LENSFUN_PACKAGE_VERSION',
-    file: join('negative2positive', 'src', 'app', 'main.js'),
+    file: 'negative2positive/src/app/lensfunLoader.js', locked: true,
   },
 ];
 

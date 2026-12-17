@@ -26,3 +26,11 @@ export async function loadLocalLensfunAssets() {
 
   return localLensfunAssetsPromise;
 }
+
+// The JS bridge, WASM and database must always come from the same build.
+export const LENSFUN_PACKAGE_VERSION = '0.1.4';
+export async function loadLensClient() {
+  const { createLensfun, moduleFactory, wasmUrl, dataUrl, searchFlags } = await loadLocalLensfunAssets();
+  const client = await createLensfun({ moduleFactory, wasmUrl, dataUrl });
+  return { client, source: 'local', searchFlags };
+}
