@@ -5213,6 +5213,15 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           : Boolean(fallbackSettings.grayPointSampled)
       };
 
+      // Recipes copied across a roll can carry the previous model's gains.
+      // Keep manual and sampled values, including older unmarked gains.
+      if (safe.coreColorModel === 'neutral-axis' && filmType === 'color'
+        && !safe.wbUserOverride && !safe.grayPointSampled && safe.wbAutoConfidence) {
+        if (safe.wbAutoConfidence !== 'low') safe.wbR = safe.wbG = safe.wbB = 1;
+        safe.wbAutoConfidence = null;
+        safe.wbSemanticApplied = false;
+      }
+
       if (includeCurvePoints) {
         const fallbackPoints = fallbackSettings.curvePoints || {};
         const sourcePoints = source.curvePoints || {};
@@ -8373,7 +8382,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (sanitizePresetType(settings.filmType || 'color') !== 'color') return null;
       // The expired-film rescue balances per tonal band; a global gain on top
       // would fight it.
-      if (settings.expiredEnabled) return null;
+      // Neutral Axis already estimates the neutral response on the negative.
+      // Re-estimating on the positive can introduce the scene cast again.
+      if (settings.expiredEnabled || settings.coreColorModel === 'neutral-axis') return null;
       if (settings.grayPointSampled || settings.wbUserOverride || settings.wbSemanticApplied) return null;
       const meta = context ? context.meta : state.autoFrame.lastDiagnostics;
       if (meta?.analysisNeedsReview) return null;
@@ -17118,6 +17129,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
 
     function handleCoreColorModelChange() {
       state.frontierGuideStep2ChoiceTouched = true;
+      if (state.coreColorModel === 'neutral-axis' && state.filmType === 'color'
+        && !state.wbUserOverride && !state.grayPointSampled) dropAutomaticGrayPoint();
       scheduleSilverSourceRefresh({ commit: true });
     }
 
@@ -22796,7 +22809,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // The automatic gray point applies unless the recipe owns its white
     // balance (settings only; callers add whose recipe it is).
     function frameWantsAutoWhiteBalance(settings) {
-      return !settings.wbUserOverride
+      return settings.coreColorModel !== 'neutral-axis'
+        && !settings.wbUserOverride
         && !settings.wbSemanticApplied
         && usesSilverCoreConversion(settings)
         && sanitizePresetType(settings.filmType || 'color') === 'color'
@@ -27330,7 +27344,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // test the result is dropped by below, taken before the downsample and
       // the worker. A roll that analyses this import takes over its recipe
       // while the inference would still run, so its frames skip it too.
-      if (!state.expiredEnabled && state.filmType !== 'color') return;
+      if (!state.expiredEnabled && (state.filmType !== 'color' || state.coreColorModel === 'neutral-axis')) return;
       if (automaticRollPendingItems.has(item)) return;
       if (!item || item.semanticAttempted || item.savedSettings || item.userEdited || state.wbUserOverride || state.grayPointSampled || state.rollReference.applyLock || state.filmBase?.method === 'manual' || (state.filmType === 'positive' && state.positiveMode === 'edit')) return;
       item.semanticAttempted = true;
@@ -27368,7 +27382,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
             applyExpiredAnalysisDefaults(state, analysis);
             updateExpiredRescueUI();
           } else {
-            if (state.filmType !== 'color') return;
+            if (state.filmType !== 'color' || state.coreColorModel === 'neutral-axis') return;
             const estimate = estimateAutoWhiteBalance(preview, { anchors: map });
             if (!estimate.anchored || estimate.confidence === 'low') return;
             pushUndo('semanticColor'); state.semanticMap = map;

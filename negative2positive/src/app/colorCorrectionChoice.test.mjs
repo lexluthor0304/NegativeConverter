@@ -23,7 +23,7 @@ import { resolveAnalysisRegion, analysisPixelBounds } from './analysisRegion.js'
 import { downsampleImageDataForMaxDim } from './imageDataOps.js';
 
 const NAMES = [
-  'startsColorCorrected', 'setItemColorCorrection', 'itemColorCorrected', 'rollColorCorrectionDiffers',
+  'handleCoreColorModelChange', 'startsColorCorrected', 'setItemColorCorrection', 'itemColorCorrected', 'rollColorCorrectionDiffers',
   'applyColorCorrectionToRoll', 'toggleColorCorrection', 'frameWantsAutoWhiteBalance',
   'dropAutomaticGrayPoint', 'estimateGrayPointWithoutCorrection', 'automaticWhiteBalanceResult',
   'analysisRegionSample', 'autoWbSampleFor', 'autoWbSampleKey'
@@ -44,7 +44,7 @@ function harness({ rescueDefault = false, state: initial = {} } = {}) {
   const calls = { undo: [], switched: [], toasts: [], persisted: 0, sliders: 0, listed: 0, recovery: 0 };
   let current = null;
   const deps = {
-    RESCUE_DEFAULT_ON: rescueDefault, state,
+    RESCUE_DEFAULT_ON: rescueDefault, state, scheduleSilverSourceRefresh: () => {},
     getCurrentQueueItem: () => current,
     cloneSettings: settings => structuredClone(settings),
     usesSilverCoreConversion: () => true, sanitizePresetType: value => value,
@@ -320,3 +320,19 @@ const NEUTRAL = { wbR: 1, wbG: 1, wbB: 1, wbAutoConfidence: null, wbSemanticAppl
 }
 
 console.log('colorCorrectionChoice tests passed');
+
+// Switching from a model that estimated automatic WB should leave a neutral
+// response alone. Explicit manual and sampled balances still take precedence.
+for (const ownership of ['auto', 'wbUserOverride', 'grayPointSampled']) {
+  const h = harness({ state: { coreColorModel: 'neutral-axis', wbR: 1.25, wbB: 0.8,
+    wbAutoConfidence: 'high', wbSemanticApplied: true, [ownership]: true } });
+  h.handleCoreColorModelChange();
+  assert.deepEqual([h.state.wbR, h.state.wbB], ownership === 'auto' ? [1, 1] : [1.25, 0.8]);
+  assert.equal(h.frameWantsAutoWhiteBalance(h.state), false);
+  assert.equal(h.automaticWhiteBalanceResult(castScene(), h.state), null);
+  if (ownership === 'auto') {
+    assert.equal(h.state.wbSemanticApplied, false);
+    h.state.coreColorModel = 'standard';
+    assert.ok(h.frameWantsAutoWhiteBalance(h.state));
+  }
+}
