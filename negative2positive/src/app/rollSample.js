@@ -3,7 +3,7 @@
 // it decoded, so they never travel to the page. Its pixels feed roll recipes
 // and so exports; they must not change.
 import { buildReducedGeometrySample, reducedTileGeometry, renderReducedGeometry } from './reducedGeometry.js';
-import { sampleAnalysisArea } from '../silvercore/analysis/analysisRegion.js';
+import { sampleAnalysisArea } from './analysisRegion.js';
 import { sanitizeCropRect } from './imageGeometry.js';
 import { TILE_ANALYSIS_REFERENCE_PIXELS } from './thumbnailSources.js';
 import { sampleFieldCells, sanitizeFieldCells } from './rollFlatField.js';

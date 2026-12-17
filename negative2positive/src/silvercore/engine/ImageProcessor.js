@@ -7,6 +7,7 @@
  * the 16-bit domain so curve generators can index a 65536-entry LUT directly.
  */
 
+import { createAxisStats, observeAxis, axisLevels } from '../analysis/neutralAxis.js';
 import { colorModels } from './Presets.js'
 import { analysisPixelBounds } from '../analysis/analysisRegion.js';
 import { LITTLE_ENDIAN, wordAligned } from '../util/image16.js';
@@ -70,7 +71,9 @@ export function accumulateAnalysisHistograms(imageData, bounds, params, histogra
   let totalPixels = 0;
   // The flag is read once and each row walks one index: the per-pixel property
   // read and index product made this pass cost twice its loads.
-  const skipTransparent = Boolean(params.excludeTransparent);
+  const axis = params.colorModel === 'neutral-axis' && params.imageType !== 'positive'
+    ? (histograms.axis ??= createAxisStats()) : null;
+  const skipTransparent = Boolean(params.excludeTransparent) || Boolean(axis);
 
   for (let y = yStart; y < yEnd; y++) {
     let i = ((y - rowOffset) * width + cropX) * 4;
@@ -79,9 +82,11 @@ export function accumulateAnalysisHistograms(imageData, bounds, params, histogra
       for (; i < end; i += 4) {
         // 解析標本の回転外側は黒い被写体ではない。
         if (data[i + 3] === 0) continue;
-        rHist[data[i] >>> 8]++;
-        gHist[data[i + 1] >>> 8]++;
-        bHist[data[i + 2] >>> 8]++;
+        const r = data[i], g = data[i + 1], b = data[i + 2];
+        if (axis) observeAxis(axis, r, g, b);
+        rHist[r >>> 8]++;
+        gHist[g >>> 8]++;
+        bHist[b >>> 8]++;
         totalPixels++;
       }
     } else {
@@ -100,6 +105,10 @@ export function accumulateAnalysisHistograms(imageData, bounds, params, histogra
 /** analyzeImage()'s channel levels from its (possibly merged) histograms. */
 export function channelLevelsFromHistograms(histograms, params) {
   const totalPixels = histograms.total;
+  if (histograms.axis && params.colorModel === 'neutral-axis') {
+    const levels = axisLevels(histograms.axis, colorModels[params.colorModel]);
+    if (levels) return levels;
+  }
   // Thresholds per color model
   const model = colorModels[params.colorModel] || colorModels.basic;
   const blackThreshold = model.blackThreshold ?? 0.002;

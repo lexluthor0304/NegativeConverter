@@ -24,7 +24,7 @@ import { join } from 'node:path';
 // remap (with the map step and request) and the colour-analysis sample.
 export const DISPLAY_PROXY_ENTRY_FILES = [
   'app/imageFileLoaders.js', 'app/imageGeometry.js', 'app/geometryPool.js', 'app/displayPreview.js',
-  'app/displayProxy.js', 'app/lensfunLoader.js', 'app/lensMaps.js', 'silvercore/analysis/analysisRegion.js'
+  'app/displayProxy.js', 'app/lensfunLoader.js', 'app/lensMaps.js', 'app/analysisRegion.js'
 ];
 
 // The entry files and their whole relative-import closure (static, dynamic
@@ -37,7 +37,7 @@ export const DISPLAY_PROXY_CODE_FILES = [
   'app/imageGeometry.js', 'app/imageDataOps.js', 'app/geometryPool.js', 'workers/geometryWorker.js',
   'app/lensfunLoader.js', 'app/lensMaps.js', 'app/displayPreview.js', 'app/displayProxy.js',
   'app/librawRuntime.js', 'app/nativeRawDecoder.js', 'app/nativeRawTransfer.js', 'workers/nativeRawFetchWorker.js',
-  'silvercore/analysis/analysisRegion.js', 'app/pngFileLoader.js', 'app/heifLoader.js', 'app/scanDecodeClient.js',
+  'app/analysisRegion.js', 'silvercore/analysis/analysisRegion.js', 'app/pngFileLoader.js', 'app/heifLoader.js', 'app/scanDecodeClient.js',
   'app/embeddedPreviewRender.js', 'app/rawEmbeddedPreview.js', 'app/jpegHeader.js', 'app/nefJpegPreview.js',
   'app/crossOriginIsolation.js', 'workers/isolationProbe.js', 'app/imageDimensions.js', 'app/rawDecodeEstimate.js',
   'app/filmStatsCache.js', 'app/filmBaseDetection.js', 'app/filmTypeDetection.js', 'app/orderStatistics.js',

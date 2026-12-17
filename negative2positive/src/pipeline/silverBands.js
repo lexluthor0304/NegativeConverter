@@ -32,6 +32,7 @@
 // Pure apart from the profile load: the worker (workers/conversionBandWorker.js)
 // keeps the state between messages; tests run the steps in-process.
 
+import { createAxisStats, mergeAxisStats } from '../silvercore/analysis/neutralAxis.js';
 import { Engine } from '../silvercore/engine/Engine.js';
 import { bwMixWeights } from '../silvercore/engine/Presets.js';
 import {
@@ -278,6 +279,7 @@ function mergePartials(partials) {
         merged.histograms.b[i] += partial.b[i];
       }
       merged.histograms.total += partial.total;
+      if (partial.axis) mergeAxisStats(merged.histograms.axis ??= createAxisStats(), partial.axis);
     } else if (partial.kind === 'grey-histogram') {
       if (!merged.grey) merged.grey = { hist: new Uint32Array(256), total: 0 };
       for (let i = 0; i < 256; i++) merged.grey.hist[i] += partial.hist[i];

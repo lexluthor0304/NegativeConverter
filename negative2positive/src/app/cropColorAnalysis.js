@@ -1,6 +1,6 @@
 import { detectImageWindow, boundaryEvidence } from './imageWindowDetector.js';
 import { downsampleImageDataForMaxPixels, cropImageDataRegion } from './imageDataOps.js';
-import { imageAreaFromWorkingRect, validImageArea } from '../silvercore/analysis/analysisRegion.js';
+import { imageAreaFromWorkingRect, validImageArea } from './analysisRegion.js';
 
 // 暗い RAW の特定チャンネルだけで輪郭を失わないよう、検出用画像のみ正規化する。
 function normalizeDetectionImage(image) {

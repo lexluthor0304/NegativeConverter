@@ -391,7 +391,7 @@ export function resolveSilverCoreParams(mode, settings = {}, filmPresets = null)
   // channels are mixed to one grey before anything reads them, as a B&W
   // negative's are: every later stage then sees R = G = B.
   const monochrome = mode === 'positive' && settings.positiveMonochrome === true;
-  const resolvedColorModel = mode === 'bw' || monochrome ? 'mono' : mode === 'positive' && colorModel === 'standard' ? 'none' : colorModel;
+  const resolvedColorModel = mode === 'bw' || monochrome ? 'mono' : mode === 'positive' && (colorModel === 'standard' || colorModel === 'neutral-axis') ? 'none' : colorModel;
 
   // Determine imageType from mode
   const imageType = mode === 'positive' ? 'positive' : 'negative';
