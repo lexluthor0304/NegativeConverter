@@ -360,11 +360,11 @@ build's decoder and code hashes (`scripts/display-proxy-hashes.mjs`, stamped
 by `vite.config.js`) and the proxy's key. The decoder hash covers libraw-wasm
 (#264's decoders count too: the decoder choice, the desktop's native plane and
 its transfer, libraw-wasm's threaded build, and on the dev server the
-`LIBRAW_WASM_DIST` package it resolves), the pinned scan decoders (utif for
-TIFF scans, upng-js for 16-bit PNGs), the HEIF codec in `public/codecs` and
-the lens database and runtime (lensfun-wasm's module, core, wasm and data,
-and the IIFE its CDN fallback loads at the same version, #278).
-The code hash covers the modules that shape a stored proxy and its
+`LIBRAW_WASM_DIST` package it resolves), the pinned UTIF decoder for
+TIFF scans, the HEIF codec in `public/codecs` and the local Lensfun package
+(database, WASM, classic core and JS entry points, #278).
+The code hash covers the PNG decoder WASM, its loader and the modules that
+shape a stored proxy and its
 colour-analysis sample: the decode, geometry, display-level, lens remap
 (`lensMaps.js`, with the map step and request), record and
 sample modules (`analysisRegion.js`) and their whole relative-import closure,
@@ -386,11 +386,9 @@ runtime that failed, or lens settings changed without a conversion since
 cold open of the recipe would not show: it is not stored, nor a corrected
 level whose recipe has switched the lens off since; the session and its
 spill keep it, as they keep what the photo was left showing. Lens-free
-levels are stored as before. With lensfun-wasm 0.1.3, which the app still
-pins, lens correction never applies (it builds no maps,
-`docs/audit-backlog.md`), so lens-active photos get no lens-keyed proxy and
-reopen through a decode; with 0.1.4 they are corrected and stored like any
-other photo. The desktop app keeps records in
+levels are stored as before. The [local Lensfun build](../negative2positive/vendor/lensfun-wasm/BUILD.md)
+supports lens-keyed storage. Earlier builds with 0.1.3 could not produce
+maps, so a lens-active photo always reopened through a decode. The desktop app keeps records in
 `app_cache_dir()/display-proxies` through `src-tauri/src/display_proxy_store.rs`
 (chunked atomic writes and reads, the volume's free space, `CACHEDIR.TAG` and
 Time Machine's exclusion; the spill of an earlier run is removed at start,
