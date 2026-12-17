@@ -432,7 +432,12 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
       await waitFor(`${label} stand-in shown`, `${ready} && ${filename(nameA)} && ${status}.pending`, 900_000);
       const standIn = await evaluate(`({ status: ${status}, stage1: window.__ncTwoStage.diagnostics.stage1.at(-1), plan: window.__ncTwoStage.diagnostics.plans.at(-1) })`);
       if (standIn.plan?.stages !== 2) fail(`${label}: the threshold did not plan two stages: ` + JSON.stringify(standIn.plan));
-      if (standIn.stage1?.scale !== 0.5 || Math.abs(standIn.status.base?.width * 2 - reference.base.width) > 2) fail(`${label}: stage 1 is not a half-size stand-in: ` + JSON.stringify(standIn));
+      const reduced = Math.ceil(reference.base.width / 2) * Math.ceil(reference.base.height / 2) > 8_000_000;
+      const expectedScale = reduced ? 0.25 : 0.5;
+      if (standIn.stage1?.scale !== expectedScale || ['width', 'height'].some(dim =>
+        Math.abs(standIn.status.base[dim] - reference.base[dim] * expectedScale) > 1)) {
+        fail(`${label}: wrong stand-in dimensions: ` + JSON.stringify(standIn));
+      }
       if (!standIn.status.provisional) fail(`${label}: the stand-in is not provisional`);
       await evaluate(`window.__twoStageBusy.length = 0; window.__twoStageBusyWatch = true; window.__ncTwoStage.releaseFullDecodes()`);
       await waitFor(`${label} full decode installed`, `${ready} && ${exact}`, 900_000);
