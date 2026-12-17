@@ -580,9 +580,16 @@ export async function loadRawFile(buffer, fileName, options = {}) {
     // out), the 8-bit mirror and the requested film statistics all run in the
     // post-decode worker. The result's buffer moves there; drop our reference
     // so nothing here keeps the RGB16 plane alive.
+    // Retain the decoder's own dimensions as independent evidence of its
+    // scale. Never infer crop units by multiplying the display dimensions.
+    const sensorSize = useHalfSize ? decodeFullSize(width, height) : null;
+    const compact = options.compactPreview === true && fastPreview && !options.postDecode
+      && options.suppressSensorDefects === false && width * height > 8_000_000
+      && sensorSize && sensorSize.width !== width && sensorSize.height !== height;
     let outcome;
     try {
       const running = postDecode.run(result, {
+        ...(compact ? { compactPreview: true } : {}),
         suppressSensorDefects: options.suppressSensorDefects !== false,
         // Camera colour (rawColour.js): the starved channels are quieted.
         // A caller that reads densities off the plane (scanCellDevelop.js)
@@ -658,10 +665,11 @@ export async function loadRawFile(buffer, fileName, options = {}) {
     // shrinks only mosaic data: a result at the reported full size, or of a
     // LinearRaw IFD, was not halved (the two-stage import logs that and still
     // decodes stage 2).
-    const full = useHalfSize ? decodeFullSize(outcome.width, outcome.height) : null;
+    const full = compact ? sensorSize : useHalfSize ? decodeFullSize(outcome.width, outcome.height) : null;
+    if (compact) imageData.__previewSourceSize = { width, height };
     if (full && (full.width !== outcome.width || full.height !== outcome.height)) {
       imageData.__fullSize = full;
-      imageData.__decodeScale = 0.5;
+      imageData.__decodeScale = compact ? 0.25 : 0.5;
     }
     if (useHalfSize && !full) imageData.__halfSizeUncertain = true;
     return imageData;

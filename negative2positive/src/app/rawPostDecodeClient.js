@@ -145,7 +145,7 @@ export function startRawPostDecode({ readyTimeoutMs = READY_TIMEOUT_MS } = {}) {
       // A shared plane (#264) the worker may have been repairing when it
       // failed is lost: running the pass again on it would not be exact.
       if (reply.stage !== 'repaired' && isSharedPlane(data16)) throw lostError(reply.message || 'RAW post-decode worker failed on a shared plane');
-      const image16 = { width: shape.width, height: shape.height, data: data16 };
+      const image16 = { width: reply.width ?? shape.width, height: reply.height ?? shape.height, data: data16 };
       return finishRawPostDecode(image16, options, {
         from: reply.stage === 'repaired' ? 'repaired' : 'packed',
         defects: reply.defects || null

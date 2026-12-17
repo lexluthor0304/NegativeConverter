@@ -32,6 +32,30 @@ function detachBuffer(buffer) {
   try { buffer.transfer(0); } catch {}
 }
 
+// Two-by-two box filter on the decoded RGB samples before allocating
+// RGBA. A 60 MP original then needs a 3.8 MP stand-in during the handover.
+// Replicate the last column/row at odd edges. Never used by an exact job.
+function compactRawPlane(width, height, rgb, channels, alloc) {
+  const w = Math.ceil(width / 2), h = Math.ceil(height / 2);
+  const data = alloc ? alloc(w * h * 4) : new Uint16Array(w * h * 4);
+  const stride = width * channels;
+  let out = 0;
+  for (let y = 0; y < height; y += 2) {
+    const bottom = y + 1 < height ? stride : 0;
+    for (let x = 0, a = y * stride; x < width; x += 2, a += 2 * channels) {
+      const b = x + 1 < width ? a + channels : a;
+      const c = a + bottom, d = b + bottom;
+      for (let k = 0; k < channels; k++) {
+        data[out + k] = (rgb[a + k] + rgb[b + k] + rgb[c + k] + rgb[d + k] + 2) >>> 2;
+      }
+      if (channels === 1) data[out + 1] = data[out + 2] = data[out];
+      if (channels !== 4) data[out + 3] = 65535;
+      out += 4;
+    }
+  }
+  return { width: w, height: h, data };
+}
+
 /**
  * Steps 1–2. Returns the RGBA16 plane `{ width, height, data }`.
  *
@@ -45,11 +69,13 @@ function detachBuffer(buffer) {
  * and its workers read it without a copy. Nothing writes it once this pass
  * is done (the write-once rule of crossOriginIsolation.js).
  */
-export function packRawResult(result, { releaseSource = true, sharedPlanes = false } = {}) {
+export function packRawResult(result, { releaseSource = true, sharedPlanes = false, compactPreview = false } = {}) {
   const source = result?.data;
   const { rgb16, channels } = rawResultToRgb16(result);
   const alloc = sharedPlanes && sharedPlanesAvailable() ? (length) => allocPlane16(length, { shared: true }) : null;
-  const image16 = packRGBToImage16(result.width, result.height, rgb16, channels, alloc);
+  const image16 = compactPreview
+    ? compactRawPlane(result.width, result.height, rgb16, channels, alloc)
+    : packRGBToImage16(result.width, result.height, rgb16, channels, alloc);
   if (releaseSource) {
     const kept = image16.data.buffer;
     if (rgb16.buffer !== kept) detachBuffer(rgb16.buffer);
@@ -214,6 +240,8 @@ export function handleRawPostDecodeMessage(msg, reply) {
         transfer.push(msg.input.buffer);
       }
     } else if (progress.image16?.data?.buffer?.byteLength > 0) {
+      message.width = progress.image16.width;
+      message.height = progress.image16.height;
       message.rgba16 = describeView(progress.image16.data);
       if (progress.stage === 'repaired') message.defects = progress.defects;
       transfer.push(...transferListOf(message.rgba16.buffer));

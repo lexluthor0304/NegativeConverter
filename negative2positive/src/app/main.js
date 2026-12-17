@@ -14996,6 +14996,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
               record, signal, reconcile: reconcileHalfSizeImage,
               preview: (previewSignal, released) => loadRawImageDataPreview(arrayBuffer, fileName, {
                 halfSize: true,
+                compactPreview: true,
                 knownFullSize: knownImageDimensions(file),
                 outputBps: 16,
                 suppressSensorDefects: false,
@@ -22355,7 +22356,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     function reconcileHalfSizeImage(file, image) {
       const knownFullSize = knownImageDimensions(file);
       if (!image || !knownFullSize) return image;
-      const full = resolveHalfDecodeFullSize(image.width, image.height, { knownFullSize });
+      const decoded = image.__previewSourceSize || image;
+      const full = resolveHalfDecodeFullSize(decoded.width, decoded.height, { knownFullSize });
       const tag = image.held ? 'fullSize' : '__fullSize';
       const uncertain = image.held ? 'halfSizeUncertain' : '__halfSizeUncertain';
       delete image[tag];
@@ -22364,7 +22366,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (!full) image[uncertain] = true;
       else if (full.width !== image.width || full.height !== image.height) {
         image[tag] = full;
-        if (!image.held) image.__decodeScale = 0.5;
+        if (!image.held) image.__decodeScale = (full.width === decoded.width ? 1 : 0.5) * (decoded === image ? 1 : 0.5);
       }
       return image;
     }
