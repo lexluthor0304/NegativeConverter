@@ -1,3 +1,4 @@
+import { DEFAULT_COLOR_MODEL, sanitizeCoreColorModel } from '../src/app/colorModel.js';
 // Runs the real sanitizeSettings, createDefaultSettings, photoSettingsKey
 // (plus any further main.js functions named) in the caller's realm, since
 // settingsKey.js checks Object.prototype, with the module functions they call.
@@ -43,6 +44,7 @@ export const state = {
 };
 export const aiRepair = { revision: 3 };
 const deps = {
+  DEFAULT_COLOR_MODEL, sanitizeCoreColorModel,
   state, aiRepair, exactSettingsKey, normalizeAngleDegrees, sanitizeSemanticMap, sanitizeFilmEdgeForSettings,
   sanitizeRollFrameForSettings, normalizePaperId, normalizeToningId, sanitizeLocalExposureForSettings,
   sanitizeRepairStrokes, sanitizeLookForSettings, sanitizeExpiredRescueParams, sanitizeExpiredAnalysis,
@@ -58,8 +60,8 @@ const deps = {
 export function mainFunctions(names, extraDeps = {}) {
   const all = { ...deps, ...extraDeps };
   const code = [
-    ...['PRESET_TYPES', 'CORE_ENHANCED_PROFILE_OPTIONS', 'CORE_COLOR_MODEL_OPTIONS', 'CORE_COLOR_MODEL_MIGRATION_MAP'].map(constSource),
-    ...['sanitizePresetType', 'inferFilmTypeFromLegacyPreset', 'sanitizeCoreEnhancedProfile', 'sanitizeCoreColorModel',
+    ...['PRESET_TYPES', 'CORE_ENHANCED_PROFILE_OPTIONS'].map(constSource),
+    ...['sanitizePresetType', 'inferFilmTypeFromLegacyPreset', 'sanitizeCoreEnhancedProfile',
       'createDefaultLensCorrectionSettings', 'sanitizeLensSelection', 'sanitizeLensShotSource', 'sanitizeLensCorrection', 'makeLinearCurveLut',
       'makeLinearCurvePoints', 'sanitizeNumeric', 'sanitizeFilmBase', 'sanitizeCurvePointChannel',
       'buildCurveLutFromPoints', 'sanitizeCurveLut', 'sanitizeSettings', 'defaultFilmBaseBuffer', 'getImageDataPixelCount',

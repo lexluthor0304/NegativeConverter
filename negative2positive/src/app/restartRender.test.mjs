@@ -1,3 +1,4 @@
+import { DEFAULT_COLOR_MODEL } from './colorModel.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -41,7 +42,7 @@ function fixture({ repairs = true, locked = false, large = false } = {}) {
   const applied = [];
   const clearedTimers = [];
   const noop = () => {};
-  const context = vm.createContext({ focusStage: INERT_FOCUS_STAGE,
+  const context = vm.createContext({ DEFAULT_COLOR_MODEL, focusStage: INERT_FOCUS_STAGE,
     // #249: no photo here takes a display form.
     ...displaySessionStubs(),
     // #254 stand-ins: the live dodge frame note, the dust tint, the overlays.

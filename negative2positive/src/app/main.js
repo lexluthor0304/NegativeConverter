@@ -1,3 +1,4 @@
+import { DEFAULT_COLOR_MODEL, sanitizeCoreColorModel } from './colorModel.js';
 import { refineGate } from './scanQuality.js';
 import { mountScanStation } from './scanStation.js';
 import { batchMask } from './batchMask.js';
@@ -368,8 +369,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // 'noritsu' was missing here, so the shipped noritsu.bin and the profile the
     // "Noritsu Lab" film preset asks for were sanitised away to 'none'.
     const CORE_ENHANCED_PROFILE_OPTIONS = new Set(['none', 'frontier', 'crystal', 'natural', 'pakon', 'noritsu']);
-    const CORE_COLOR_MODEL_OPTIONS = new Set(['frontier', 'standard', 'warm', 'mono', 'noritsu', 'cine-log', 'cine-rich', 'cine-flat', 'neutral', 'neutral-axis']);
-    const CORE_COLOR_MODEL_MIGRATION_MAP = Object.freeze({});
     const SPROCKET_EDGE_CONTROL_IDS = Object.freeze({
       style: 'sprocketStyleSelect',
       textEnabled: 'sprocketTextEnabledInput',
@@ -2214,16 +2213,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       return CORE_ENHANCED_PROFILE_OPTIONS.has(normalized) ? normalized : normalizedFallback;
     }
 
-    function sanitizeCoreColorModel(value, fallback = 'standard') {
-      const fallbackRaw = String(fallback || 'standard').trim().toLowerCase();
-      const fallbackMigrated = CORE_COLOR_MODEL_MIGRATION_MAP[fallbackRaw] || fallbackRaw;
-      const normalizedFallback = CORE_COLOR_MODEL_OPTIONS.has(fallbackMigrated) ? fallbackMigrated : 'standard';
-
-      const raw = String(value || normalizedFallback).trim().toLowerCase();
-      const migrated = CORE_COLOR_MODEL_MIGRATION_MAP[raw] || raw;
-      return CORE_COLOR_MODEL_OPTIONS.has(migrated) ? migrated : normalizedFallback;
-    }
-
     function createDefaultLensCorrectionSettings() {
       return {
         enabled: false,
@@ -2442,7 +2431,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
 
       // SilverCore conversion controls (for color/bw negatives)
       coreFilmPreset: 'none',
-      coreColorModel: 'standard',
+      coreColorModel: DEFAULT_COLOR_MODEL,
       coreEnhancedProfile: 'none',
       coreProfileStrength: 100,
       corePreSaturation: 100,
@@ -8378,14 +8367,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // gray-point guide nudging toward the manual click instead. Returns
     // whether it estimated.
     function automaticWhiteBalanceResult(processed, settings, context = null) {
-      if (!usesSilverCoreConversion(settings)) return null;
-      if (sanitizePresetType(settings.filmType || 'color') !== 'color') return null;
-      // The expired-film rescue balances per tonal band; a global gain on top
-      // would fight it.
-      // Neutral Axis already estimates the neutral response on the negative.
-      // Re-estimating on the positive can introduce the scene cast again.
-      if (settings.expiredEnabled || settings.coreColorModel === 'neutral-axis') return null;
-      if (settings.grayPointSampled || settings.wbUserOverride || settings.wbSemanticApplied) return null;
+      if (!frameWantsAutoWhiteBalance(settings)) return null;
       const meta = context ? context.meta : state.autoFrame.lastDiagnostics;
       if (meta?.analysisNeedsReview) return null;
       const reference = processed?.__analysisPreview;
@@ -20456,7 +20438,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const ready = rebuildingGeometry ? applyGeometryFromBase() : null;
       // Reset adjustments only
       state.coreFilmPreset = 'none';
-      state.coreColorModel = 'standard';
+      state.coreColorModel = DEFAULT_COLOR_MODEL;
       state.coreEnhancedProfile = 'none';
       state.coreProfileStrength = 100;
       state.corePreSaturation = 100;
@@ -22689,7 +22671,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         rollFrame: null,
         lensCorrection,
         coreFilmPreset: 'none',
-        coreColorModel: 'standard',
+        coreColorModel: DEFAULT_COLOR_MODEL,
         coreEnhancedProfile: 'none',
         coreProfileStrength: 100,
         corePreSaturation: 100,
@@ -22806,8 +22788,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       return result;
     }
 
-    // The automatic gray point applies unless the recipe owns its white
-    // balance (settings only; callers add whose recipe it is).
+    // The editor and batch export must agree. Neutral Axis and expired-film
+    // rescue already balance the negative. Another grey point on the
+    // positive would reintroduce a cast. Preserve user-owned WB too.
     function frameWantsAutoWhiteBalance(settings) {
       return settings.coreColorModel !== 'neutral-axis'
         && !settings.wbUserOverride
@@ -25193,7 +25176,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           || Math.abs(safe.wbB - 1) > 0.01
         ))
       );
-      state.frontierGuideStep2ChoiceTouched = state.coreColorModel !== 'standard' || state.coreFilmPreset !== 'none';
+      state.frontierGuideStep2ChoiceTouched = state.coreColorModel !== DEFAULT_COLOR_MODEL || state.coreFilmPreset !== 'none';
       state.frontierGuideAutoAppliedForImage = state.frontierGuideStep2ChoiceTouched;
 
       // Restore curves
@@ -29455,7 +29438,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // The defaults hold the roll's choice of the colour correction
       // (startsColorCorrected): where Reset changes the photo's, the
       // automatic gray point goes or comes back with it, as for the switch.
-      if (state.expiredEnabled && !corrected) dropAutomaticGrayPoint();
+      const resetNeutralAxis = state.coreColorModel === 'neutral-axis' && state.filmType === 'color'
+        && !state.wbUserOverride && !state.grayPointSampled;
+      if ((state.expiredEnabled && !corrected) || resetNeutralAxis) dropAutomaticGrayPoint();
       refreshExpiredAfterColorReset();
       if (corrected && !state.expiredEnabled) estimateGrayPointWithoutCorrection();
       ['r', 'g', 'b'].forEach(ch => updateCurveFromPoints(ch));

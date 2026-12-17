@@ -1,3 +1,4 @@
+import { DEFAULT_COLOR_MODEL } from './colorModel.js';
 import { MEMORY_FUNCTIONS, memoryGlobals } from './memoryHarness.mjs';
 import * as FILM_TYPE_HELPERS from './filmTypeOverride.js';
 import assert from 'node:assert/strict';
@@ -100,7 +101,7 @@ function fixture({ count = 4, prepared = false, realRoll = false, verdicts = nul
   const analyzerPools = { created: 0, disposed: 0 }, rollPools = [], idleHolds = [];
   let timerId = 0;
   const noop = () => {};
-  const context = vm.createContext({
+  const context = vm.createContext({ DEFAULT_COLOR_MODEL,
     ...FILM_TYPE_HELPERS,
     ...memoryGlobals(), workerResidents: new Map(),
     // #249: no photo here takes a display form.

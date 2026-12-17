@@ -97,7 +97,6 @@ try {
     // classic scripts and ?url imports differently from a production build.
     assert.ok([...localAssets].some(name => /^png-decode-.*\.wasm$/.test(name)), 'local PNG decoder');
     const model = page.locator('#coreColorModelStep2');
-    await model.selectOption('neutral-axis', { force: true });
     assert.equal(await model.inputValue(), 'neutral-axis');
     await page.evaluate(() => {
       const set = (id, value) => {
@@ -113,7 +112,7 @@ try {
     });
     await page.waitForFunction(() => !document.getElementById('lensSearchBtn').disabled);
     assert.match(await page.locator('#lensResultSelect').textContent(), /Nikkor/i);
-    console.log('Chrome: local PNG16, Neutral Axis selection and Lensfun search passed');
+    console.log('Chrome: local PNG16, Neutral Axis default and Lensfun search passed');
   }
   assert.deepEqual(problems, []);
   console.log('Chrome: isolated, imported fixture, Studio conversion ready without photo uploads');

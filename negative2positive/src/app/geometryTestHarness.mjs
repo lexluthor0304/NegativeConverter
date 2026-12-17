@@ -1,3 +1,4 @@
+import { DEFAULT_COLOR_MODEL } from './colorModel.js';
 import { EXPIRED_RESCUE_KEYS } from '../pipeline/expiredRescue.js';
 // Test-only harness for the geometry chain state of main.js (#244): runs the
 // real functions in a vm with the real geometry core and pool. UI helpers
@@ -149,7 +150,7 @@ export function createHarness(base, { historyBudget = 768 * 1024 * 1024, session
     repairStrokes: [], filmBase: { r: 1, g: 2, b: 3 }, frameMetadata: {}, exposure: 0, wbR: 1, wbG: 1, wbB: 1
   };
   const pool = createGeometryPool(workers ? { workerFactory: workers, workersSupported: true, size: 2 } : { workersSupported: false, size: 2 });
-  const target = {
+  const target = { DEFAULT_COLOR_MODEL,
     focusStage: INERT_FOCUS_STAGE,   // focus recovery is off in this harness
     state, geometryPool: pool, yieldToEventLoop,
     normalizeAngleDegrees: geometry.normalizeAngleDegrees,
