@@ -58,6 +58,12 @@ try {
     ? { executablePath: process.env.CHROME_BIN } : { channel: 'chrome' });
   const page = await browser.newPage();
   const problems = [];
+  const localAssets = new Set();
+  page.on('response', response => {
+    if (response.ok() && response.url().startsWith(origin + '/assets/')) {
+      localAssets.add(new URL(response.url()).pathname.split('/').pop());
+    }
+  });
   page.on('pageerror', error => problems.push(error.message));
   page.on('request', req => {
     const url = new URL(req.url());
@@ -81,10 +87,34 @@ try {
     const auto = document.getElementById('importFilmTypeAuto');
     if (auto.checked) auto.click();
   });
-  await page.setInputFiles('#fileInput', '../negative2positive/test-fixtures/negative-sample.jpg');
+  const fixture = remote ? 'negative-sample.jpg' : 'negative-gradient-16.png';
+  await page.setInputFiles('#fileInput', '../negative2positive/test-fixtures/' + fixture);
   await page.waitForFunction(() => document.body.classList.contains('studio-ready')
     && !document.body.dataset.studioBusy && document.querySelector('#previewToolbar').style.display !== 'none',
     null, { timeout: 120000 });
+  if (!remote) {
+    // Exercise the built async chunks too. The development server resolves
+    // classic scripts and ?url imports differently from a production build.
+    assert.ok([...localAssets].some(name => /^png-decode-.*\.wasm$/.test(name)), 'local PNG decoder');
+    const model = page.locator('#coreColorModelStep2');
+    await model.selectOption('neutral-axis', { force: true });
+    assert.equal(await model.inputValue(), 'neutral-axis');
+    await page.evaluate(() => {
+      const set = (id, value) => {
+        const input = document.getElementById(id);
+        input.value = value;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      };
+      set('lensLensMakerInput', 'Nikon');
+      set('lensLensModelInput', 'AF-S DX Nikkor 18-55mm f/3.5-5.6G VR');
+      set('lensCameraMakerInput', 'Nikon Corporation');
+      set('lensCameraModelInput', 'Nikon D7000');
+      document.getElementById('lensSearchBtn').click();
+    });
+    await page.waitForFunction(() => !document.getElementById('lensSearchBtn').disabled);
+    assert.match(await page.locator('#lensResultSelect').textContent(), /Nikkor/i);
+    console.log('Chrome: local PNG16, Neutral Axis selection and Lensfun search passed');
+  }
   assert.deepEqual(problems, []);
   console.log('Chrome: isolated, imported fixture, Studio conversion ready without photo uploads');
 } finally {
