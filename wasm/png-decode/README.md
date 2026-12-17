@@ -1,8 +1,8 @@
 # PNG scan decoder
 
 Run `sh scripts/build-png-decode-wasm.sh` at the repository root to rebuild
-with the pinned toolchain and Cargo.lock. The committed module is 120070 bytes,
-SHA-256 `845d46a84d00b5ad39b7351f360721a6a3c0031840257bef39fbd0827f5ac9ee`.
+with the pinned toolchain and Cargo.lock. The committed module is 120148 bytes,
+SHA-256 `c3df631b59de4991c1b4ec318e2b6f3beddda12b7302de1bef6256ebb6f35e46`.
 Check the licence texts under `negative2positive/public/licenses` on upgrades.
 Changing the binary changes the display proxy code hash.
 
@@ -12,7 +12,8 @@ a seekable 64 KiB buffer, expands palette and transparency, and hands the host
 one row at a time, including sparse Adam7 rows. The host never holds a pointer
 between calls. Only a genuine 16-bit PNG gets the wide plane. The importer
 continues to prefer the browser for lower depths. The decoder loads one
-still image and performs no ICC conversion or animation playback.
+still image and passes an embedded iCCP profile to the host for
+[local colour conversion](../icc-transform/README.md).
 
 ## Checks
 
