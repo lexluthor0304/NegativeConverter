@@ -323,7 +323,7 @@ export async function loadRawFile(buffer, fileName, options = {}) {
 
   const bufBytes = buffer.byteLength;
   const isIIQ = normalizedFileName.endsWith('.iiq');
-  if (isIIQ && bufBytes > RAW_SIZE_HEAVY) {
+  if (isIIQ && !options.requireSensor && bufBytes > RAW_SIZE_HEAVY) {
     console.info('[RAW] heavy IIQ detected, taking embedded preview shortcut');
     const previewImageData = await tryNefJpegPreview(buffer, { signal, reserveDecode: reserve });
     throwIfAborted(signal);
@@ -422,6 +422,7 @@ export async function loadRawFile(buffer, fileName, options = {}) {
 
   const decodeEmbeddedPreview = async () => {
     throwIfAborted(signal);
+    if (options.requireSensor) return null;
     const extracted = await previewSource.read();
     throwIfAborted(signal);
     const image = await decodeNefPreviewJpeg(extracted, { signal, reserveDecode: reserve });

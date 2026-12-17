@@ -198,6 +198,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { renderFileList, setFileListRowDirty } from './fileListView.js';
     import { normalizeFileListSort, orderedFileIndices, selectionRangeIndices } from './fileListOrder.js';
     import { createSprocketFrameCache } from './sprocketFrameCache.js';
+    import { firstEditableRaw } from './interactiveRaw.js';
     import { imagePixelsForBatch, imagePixelsWithSiblings, importPixelsForRoll, rememberImageDimensions, knownImageDimensions, resolveHalfDecodeFullSize, rawDecodePlan } from './imageDimensions.js';
     import {
       TWO_STAGE_MIN_MP_DEFAULT, twoStageMinPixels, stageTwoStartMode, createExactGeometry, windowEdits, overlayWindowEdits,
@@ -14972,7 +14973,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           // One plan from the header (#255), read before any decode can
           // detach the buffer: the whole file is in hand, so an IFD0 at its
           // end is found too.
-          const plan = await rawDecodePlan(file, { buffer: arrayBuffer, minPixels: twoStageMinPixelsSetting() });
+          const plan = await rawDecodePlan(file, {
+            buffer: arrayBuffer, minPixels: twoStageMinPixelsSetting(), memory: memoryBudget.snapshot(),
+          });
           if (signal?.aborted || !isCurrentLoad(generation)) return { status: 'stale' };
           noteTwoStagePlan(file, plan);
           // A photo without settings gets createDefaultSettings right after
@@ -14989,39 +14992,29 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
             fullDecode = createFullDecode({ file, fileName, generation, signal, filmStats, plan });
             if (fullDecode.mode === 'concurrent') fullDecode.start();
             const record = fullDecode;
-            try {
-              imageData = await loadRawImageDataPreview(arrayBuffer, fileName, {
+            const first = await firstEditableRaw({
+              record, signal, reconcile: reconcileHalfSizeImage,
+              preview: (previewSignal, released) => loadRawImageDataPreview(arrayBuffer, fileName, {
                 halfSize: true,
                 knownFullSize: knownImageDimensions(file),
                 outputBps: 16,
                 suppressSensorDefects: false,
+                requireSensor: Boolean(record.plan?.photometric),
                 sourceBlob: file,
                 filmStats,
-                signal,
+                signal: previewSignal,
                 sharedPlanes: sharedPlanesAvailable(),
                 reserveDecode,
                 ramBytes: memoryRuntime.ramBytes,
-                // Sequential devices: stage 2 once stage 1's LibRaw heap is gone.
-                onLibRawReleased: () => record.start(),
+                onLibRawReleased: released,
                 onMetadata(meta) {
-                  extractedRawMeta = meta;
+                  if (!previewSignal.aborted) extractedRawMeta = meta;
                 }
-              });
-              // Stage 2 may have proved the size while stage 1 was in flight.
-              reconcileHalfSizeImage(file, imageData);
-              if (imageData.__halfSizeUncertain) {
-                // Stage 2 already owns the full retry; an ambiguous stand-in
-                // must not establish crop units while waiting for it.
-                fullDecode = null;
-                imageData = await record.decoded();
-                extractedRawMeta = record.rawMetadata || extractedRawMeta;
-              }
-            } catch (err) {
-              if (err?.name === 'AbortError' || signal?.aborted) throw err;
-              // Without a stand-in the full decode is this load.
-              console.warn('[RAW] half-size stand-in failed; waiting for the full decode:', err?.message || err);
+              }),
+            });
+            imageData = first.image;
+            if (first.exact) {
               fullDecode = null;
-              imageData = await record.decoded();
               extractedRawMeta = record.rawMetadata || extractedRawMeta;
             }
             if (!isCurrentLoad(generation)) return { status: 'stale' };
@@ -15246,8 +15239,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       return twoStageMinPixels(safeStorageGet(TWO_STAGE_MIN_MP_KEY) ?? TWO_STAGE_MIN_MP_DEFAULT);
     }
 
-    function stageTwoMode() {
+    function stageTwoMode(plan, fileBytes) {
       return stageTwoStartMode({
+        plan, fileBytes, memory: memoryBudget.snapshot(),
         deviceMemory: navigator.deviceMemory,
         hardwareConcurrency: navigator.hardwareConcurrency,
         override: new URLSearchParams(window.location.search).get('twoStageMode')
@@ -15288,7 +15282,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (signal?.aborted) abort.abort(signal.reason);
       else signal?.addEventListener?.('abort', () => abort.abort(signal.reason), { once: true });
       const record = {
-        file, fileName, generation, plan, filmStats, abort, mode: stageTwoMode(),
+        file, fileName, generation, plan, filmStats, abort, mode: stageTwoMode(plan, file.size),
         status: 'waiting', started: false, attempt: null, error: null, rawMetadata: null,
         // The decoded full base from its return to the swap: no plane holds
         // it yet, so the memory ledger counts it with the open photo (#258).
@@ -15334,6 +15328,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         try {
           image = await loadRawImageData(buffer, record.fileName, {
             sourceBlob: record.file,
+            // A confirmed large mosaic must not silently promote the camera
+            // JPEG to a 16-bit source if the full worker fails.
+            requireSensor: Boolean(record.plan?.photometric),
             filmStats: record.filmStats,
             signal,
             sharedPlanes: sharedPlanesAvailable(),

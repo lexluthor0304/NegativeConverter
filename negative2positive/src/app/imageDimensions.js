@@ -1,3 +1,4 @@
+import { rawStageBudget } from './rawStageBudget.js';
 import { isRawLikeFileName } from './imageFileLoaders.js';
 
 const HEADER_BYTES = 256 * 1024;
@@ -183,7 +184,7 @@ export function isIPhoneDngHeader(buffer) {
  * header is read (see readImageHeaderDimensions). The answer includes the
  * header's width, height and photometric when it had them.
  */
-export async function rawDecodePlan(file, { buffer = null, minPixels = 40e6 } = {}) {
+export async function rawDecodePlan(file, { buffer = null, minPixels = 40e6, memory = null } = {}) {
   const name = String(file?.name || '').toLowerCase();
   if (!isRawLikeFileName(name) || /\.tiff?$/.test(name)) return { stages: 1 };
   const head = buffer || await file.slice(0, HEADER_BYTES).arrayBuffer();
@@ -197,7 +198,12 @@ export async function rawDecodePlan(file, { buffer = null, minPixels = 40e6 } = 
   } catch { dims = null; }
   if (!dims) return sizeRule;
   const cfa = dims.photometric === PHOTOMETRIC_CFA;
-  return { stages: cfa && dims.width * dims.height >= minPixels ? 2 : 1, ...dims };
+  if (!cfa || dims.width * dims.height < minPixels) return { stages: 1, ...dims };
+  const capacity = rawStageBudget({ ...dims, fileBytes: bytes, memory });
+  // Preserve the existing large-file path. For a newly eligible photo,
+  // skip its extra plane if that would crowd out the exact decode.
+  const stages = capacity?.preview === false && bytes <= RAW_SIZE_HEAVY ? 1 : 2;
+  return { stages, ...dims };
 }
 
 // Files whose size comes from a decode (not from their header).
