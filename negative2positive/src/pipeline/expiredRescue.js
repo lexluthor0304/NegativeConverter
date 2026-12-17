@@ -1,4 +1,4 @@
-import { sanitizeSemanticMap, semanticClassAt, semanticNeutralWeight } from '../app/semanticAnchors.js';
+import { sanitizeSemanticMap, semanticClassAt, semanticNeutralWeight } from '../silvercore/analysis/semanticAnchors.js';
 // Expired film rescue: a separate correction stage for rolls that were shot
 // or developed long past their date. Age shows up in a positive as
 //

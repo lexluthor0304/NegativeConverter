@@ -1,5 +1,5 @@
-import { analysisPixelBounds } from '../../app/analysisRegion.js';
-import { estimateAutoWhiteBalance } from '../../app/autoWhiteBalance.js';
+import { analysisPixelBounds } from '../analysis/analysisRegion.js';
+import { estimateAutoWhiteBalance } from '../analysis/autoWhiteBalance.js';
 
 export function identityPositiveChannels() {
   return ['Red', 'Green', 'Blue'].map(channel => ({

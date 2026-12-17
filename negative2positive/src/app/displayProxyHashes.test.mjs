@@ -70,7 +70,7 @@ assert.deepEqual(missingFrom(DISPLAY_PROXY_CODE_FILES), [], 'every module that s
 // The entry files reach the decoders, the geometry pool's worker and the
 // sample's producer.
 for (const file of ['app/rawFileLoader.js', 'app/pngFileLoader.js', 'app/heifLoader.js', 'workers/scanDecodeWorker.js',
-  'workers/geometryWorker.js', 'app/analysisRegion.js']) assert.ok(closure.files.includes(file), `the closure reaches ${file}`);
+  'workers/geometryWorker.js', 'silvercore/analysis/analysisRegion.js']) assert.ok(closure.files.includes(file), `the closure reaches ${file}`);
 // Static imports alone miss decoders the loaders import() and workers the
 // pool and the clients start: the closure follows both.
 const staticOnly = closureOf(DISPLAY_PROXY_ENTRY_FILES, ['static']).files;
@@ -79,7 +79,7 @@ for (const file of ['app/rawFileLoader.js', 'app/heifLoader.js', 'workers/scanDe
 }
 // A pixel-shaping module dropped from the list fails: the colour-analysis
 // sample's producer, a decoder reached through import() and a worker.
-for (const file of ['app/analysisRegion.js', 'app/heifLoader.js', 'workers/scanDecodeWorker.js']) {
+for (const file of ['silvercore/analysis/analysisRegion.js', 'app/heifLoader.js', 'workers/scanDecodeWorker.js']) {
   assert.deepEqual(missingFrom(DISPLAY_PROXY_CODE_FILES.filter(listed => listed !== file)), [file], `a list without ${file} fails`);
 }
 
@@ -166,7 +166,7 @@ try {
   const before = displayProxyBuildHashes(app);
   assert.equal(before.code, real.code, 'the code hash depends on the files only');
   let code = before.code;
-  for (const [file, what] of [['app/displayPreview.js', 'the display resize'], ['app/analysisRegion.js', 'the colour-analysis sample'],
+  for (const [file, what] of [['app/displayPreview.js', 'the display resize'], ['silvercore/analysis/analysisRegion.js', 'the colour-analysis sample'],
     ['app/pngFileLoader.js', 'the 16-bit PNG decoder'], ['app/lensMaps.js', 'the lens remap']]) {
     appendFileSync(join(app, 'src', file), '\n// changed\n');
     const after = displayProxyBuildHashes(app);

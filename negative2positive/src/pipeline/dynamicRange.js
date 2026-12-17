@@ -35,7 +35,7 @@
 
 import { nearestSmoothLength, solvePoissonNeumann } from './dynamicRangeSolver.js';
 import { LINEAR_LUT, LINEAR_STEPS } from '../silvercore/util/localExposure.js';
-import { analysisPixelBounds } from '../app/analysisRegion.js';
+import { analysisPixelBounds } from '../silvercore/analysis/analysisRegion.js';
 
 export const DRC_VERSION = 2;
 

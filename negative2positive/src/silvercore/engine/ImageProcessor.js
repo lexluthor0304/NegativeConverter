@@ -8,7 +8,7 @@
  */
 
 import { colorModels } from './Presets.js'
-import { analysisPixelBounds } from '../../app/analysisRegion.js';
+import { analysisPixelBounds } from '../analysis/analysisRegion.js';
 import { LITTLE_ENDIAN, wordAligned } from '../util/image16.js';
 
 const MAX_16 = 65535;

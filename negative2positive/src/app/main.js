@@ -12,7 +12,7 @@ import { createDisplayProxySpill, createDisplayProxyPort, createDisplayProxyStor
 import { createDesktopProxyRecords } from './displayProxyDesktop.js';
 import { createAdjustedPhotoPreview, samplePhotoPreviewSource, adjustPhotoPreviewSample } from './photoPreview.js';
 import { exactSettingsKey } from './settingsKey.js';
-import { sanitizeSemanticMap } from './semanticAnchors.js';
+import { sanitizeSemanticMap } from '../silvercore/analysis/semanticAnchors.js';
 import { analyzeSemanticPreview } from './semanticModel.js';
 import { isLargeImage } from './imageMemoryBudget.js';
 import { defaultInferencePreference, allowWebKitGpuInference, webKitGpuInferenceSafe, webKitGpuInferenceAllowed } from './inferenceBackend.js';
@@ -59,7 +59,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { mountStudioWorkspace } from './studioWorkspace.js';
     import { AUTO_FRAME_FORMAT_RATIOS, AUTO_FRAME_DEFAULT_120_FORMATS, canAutoApplyImportFrame } from './autoFrameFormats.js';
     import { DEFAULT_CROP_RATIO_CHOICE, findCropRatioPreset, parseCropRatioChoice, serializeCropRatioChoice, fitRectToRatio, resizeRectWithRatio, drawRectWithRatio, preferredCropOrientation, flipOrientation } from './cropRatio.js';
-    import { imageAreaFromDetection, imageAreaFromRect, resolveAnalysisRegion, analysisPixelBounds, imageAreaFromWorkingRect, sampleAnalysisArea } from './analysisRegion.js';
+    import { imageAreaFromDetection, imageAreaFromRect, resolveAnalysisRegion, analysisPixelBounds, imageAreaFromWorkingRect, sampleAnalysisArea } from '../silvercore/analysis/analysisRegion.js';
     import { buildCropDetectionInput, detectCropAreaInRegion, workingPointsToBase, isSameAnalysisFrame, cropWithinArea } from './cropColorAnalysis.js';
     import { createAreaResampler } from './areaResample.js';
     import { pickStudioColors, mergeStudioColors, createStudioThumbnail } from './studioSettings.js';
@@ -222,7 +222,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     } from './filmBaseDetection.js';
     import { cachedAutoDetectFilmBase, cachedDetectFilmType, carryFilmStats, primeFilmStats } from './filmStatsCache.js';
     import { createRollFramePool } from './rollFrameWorkerClient.js';
-    import { estimateAutoWhiteBalance } from './autoWhiteBalance.js';
+    import { estimateAutoWhiteBalance } from '../silvercore/analysis/autoWhiteBalance.js';
     import {
       isRawLikeFileName,
       isPngFile,

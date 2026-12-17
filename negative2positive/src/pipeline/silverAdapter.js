@@ -22,7 +22,7 @@ import {
 } from '../silvercore/util/greyPlane.js';
 import { rasterizeExposureStopsTiled, updateExposureStopsMap, exposureMapKey, exposureStopsBytes, liveStrokeCoverageRect } from '../app/localExposure.js';
 import { applyFlatFieldToImage16 } from '../app/flatField.js';
-import { analysisPixelBounds } from '../app/analysisRegion.js';
+import { analysisPixelBounds } from '../silvercore/analysis/analysisRegion.js';
 import { LARGE_IMAGE_PIXELS } from '../app/imageMemoryBudget.js';
 import { drcEnabled, sampleDrcInput, solveDrcMap, buildDrcStage, exposeDrcReference, drcMapKey, drcMethodParams, drcPrepKey, estimateDrcEffect, drcPictureOf, drcPictureKey } from './dynamicRange.js';
 import { computeFilmBaseGains, compensatedFilmBaseLevels } from './filmBaseCompensation.js';
