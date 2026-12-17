@@ -89,3 +89,4 @@ negative2positive/public/p0-fixtures/
 
 # scripts/build-opencv-js.sh default build tree (source checkout + CMake build of OpenCV.js)
 .opencv-js-build/
+!/cloudflare/package-lock.json

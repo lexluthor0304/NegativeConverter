@@ -5,6 +5,6 @@ import { inject } from '@vercel/analytics';
 // va.vercel-scripts.com as a classic script without `crossorigin`, which the
 // dev server's cross-origin isolation headers (#264) block, so dev skips it.
 // The desktop app never injects it.
-if (typeof window !== 'undefined' && !window.__TAURI__ && !import.meta.env?.DEV) {
+if (import.meta.env?.VITE_NC_CLOUDFLARE !== '1' && typeof window !== 'undefined' && !window.__TAURI__ && !import.meta.env?.DEV) {
   inject();
 }
