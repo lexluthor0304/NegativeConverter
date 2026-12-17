@@ -145,7 +145,7 @@ function throwIfAborted(signal) {
 /**
  * Decode a PNG buffer.
  *
- * Only genuinely 16-bit PNGs go through UPNG in a disposable decode worker
+ * Only genuinely 16-bit PNGs go through png-rs in a disposable decode worker
  * (with a synchronous fallback when workers are unavailable). Everything else — 8-bit, palette,
  * 1/2/4-bit, interlaced, tRNS — is handed to the browser decoder, which is
  * off-thread, handles every colour type correctly and costs ~1/5 the memory.
@@ -174,7 +174,7 @@ export async function loadPngImageData(buffer, { signal = null, sharedPlanes = f
       if (signal?.aborted) throw aborted();
       if (err?.name === 'AbortError' || err === admissionError) throw err;
       if (err?.code === 'IMAGE_TOO_LARGE') throw err;
-      // Fall through: UPNG also handles palette/low-bit-depth correctly.
+      // Fall through: png-rs also handles palette/low-bit-depth correctly.
     }
   }
 

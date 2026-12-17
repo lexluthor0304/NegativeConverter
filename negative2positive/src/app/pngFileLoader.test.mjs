@@ -56,7 +56,7 @@ function buildPng(spec) {
   ihdr[9] = spec.colorType;
   ihdr[10] = 0;
   ihdr[11] = 0;
-  ihdr[12] = 0;
+  ihdr[12] = spec.interlaced ? 1 : 0;
 
   const raw = Buffer.concat(spec.rows.map((row) => Buffer.concat([Buffer.from([0]), Buffer.from(row)])));
   const parts = [
@@ -64,6 +64,7 @@ function buildPng(spec) {
     chunk('IHDR', ihdr)
   ];
   if (spec.palette) parts.push(chunk('PLTE', Buffer.from(spec.palette)));
+  if (spec.transparent) parts.push(chunk('tRNS', Buffer.from(spec.transparent)));
   parts.push(chunk('IDAT', deflateSync(raw)));
   parts.push(chunk('IEND', Buffer.alloc(0)));
 
@@ -152,6 +153,27 @@ assert.equal(isNativeSixteenBitPng(0, 4), false);
   const greys = [0, 4, 8, 12].map((i) => imageData.data[i]);
   assert.deepEqual(greys, [0, 255, 136, 68]);
   assert.deepEqual([3, 7, 11, 15].map((i) => imageData.data[i]), [255, 255, 255, 255]);
+}
+
+// Transparent-key matching uses all 16 bits, even for identical high bytes.
+{
+  const png = buildPng({ width: 2, height: 1, depth: 16, colorType: 0,
+    transparent: [0x12, 0x34], rows: [[0x12, 0x34, 0x12, 0x35]] });
+  const out = loadPngFile(png);
+  assert.deepEqual([...out.__image16.data], [4660, 4660, 4660, 0, 4661, 4661, 4661, 65535]);
+  assert.deepEqual([...out.data], [18, 18, 18, 0, 18, 18, 18, 255]);
+  assert.throws(() => loadPngFile(png.slice(0, -15)), /incomplete PNG/);
+}
+
+// A 3x3 grey + alpha Adam7 image. Passes two and three are empty.
+{
+  const rows = [[0], [2], [6, 8], [1], [7], [3, 4, 5]].map(row => row.flatMap(i => [12, i, 67, i]));
+  const png = buildPng({ width: 3, height: 3, depth: 16, colorType: 4, rows, interlaced: true });
+  const out = loadPngFile(png);
+  for (let i = 0; i < 9; i++) {
+    const v = 12 * 256 + i;
+    assert.deepEqual([...out.__image16.data.slice(i * 4, i * 4 + 4)], [v, v, v, 67 * 256 + i]);
+  }
 }
 
 console.log('pngFileLoader.test.mjs passed');

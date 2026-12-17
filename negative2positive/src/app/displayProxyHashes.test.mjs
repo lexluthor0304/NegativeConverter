@@ -167,7 +167,7 @@ try {
   assert.equal(before.code, real.code, 'the code hash depends on the files only');
   let code = before.code;
   for (const [file, what] of [['app/displayPreview.js', 'the display resize'], ['app/analysisRegion.js', 'the colour-analysis sample'],
-    ['app/pngFileLoader.js', 'the 16-bit PNG decoder'], ['app/lensMaps.js', 'the lens remap']]) {
+    ['app/pngFileLoader.js', 'the PNG loader'], ['workers/png-decode.wasm', 'the PNG decoder'], ['app/lensMaps.js', 'the lens remap']]) {
     appendFileSync(join(app, 'src', file), '\n// changed\n');
     const after = displayProxyBuildHashes(app);
     assert.notEqual(after.code, code, `a change to ${what} is a miss`);
@@ -187,7 +187,6 @@ try {
   // instead of the installed one (LIBRAW_WASM_DIST), are the decoder too.
   changeDecoder(join(dist, 'libraw-threaded.wasm'), 'a threaded build');
   changeDecoder(join(scratch, 'node_modules', 'utif', 'UTIF.js'), 'another UTIF');
-  changeDecoder(join(scratch, 'node_modules', 'upng-js', 'package.json'), 'another upng-js release');
   changeDecoder(join(app, 'public', 'codecs', 'libheif.wasm'), 'another libheif');
   // #278: lensfun's database and runtime shape a lens-corrected proxy.
   changeDecoder(join(lensPackage, 'dist', 'assets', 'lensfun-core.data'), 'another lens database');

@@ -37,7 +37,7 @@ export const DISPLAY_PROXY_CODE_FILES = [
   'app/imageGeometry.js', 'app/imageDataOps.js', 'app/geometryPool.js', 'workers/geometryWorker.js',
   'app/lensfunLoader.js', 'app/lensMaps.js', 'app/displayPreview.js', 'app/displayProxy.js',
   'app/librawRuntime.js', 'app/nativeRawDecoder.js', 'app/nativeRawTransfer.js', 'workers/nativeRawFetchWorker.js',
-  'app/analysisRegion.js', 'silvercore/analysis/analysisRegion.js', 'app/pngFileLoader.js', 'app/heifLoader.js', 'app/scanDecodeClient.js',
+  'app/analysisRegion.js', 'silvercore/analysis/analysisRegion.js', 'app/pngFileLoader.js', 'workers/png-decode.wasm', 'app/heifLoader.js', 'app/scanDecodeClient.js',
   'app/embeddedPreviewRender.js', 'app/rawEmbeddedPreview.js', 'app/jpegHeader.js', 'app/nefJpegPreview.js',
   'app/crossOriginIsolation.js', 'workers/isolationProbe.js', 'app/imageDimensions.js', 'app/rawDecodeEstimate.js',
   'app/filmStatsCache.js', 'app/filmBaseDetection.js', 'app/filmTypeDetection.js', 'app/orderStatistics.js',
@@ -52,11 +52,9 @@ export const DISPLAY_PROXY_DECODER_FILES = [
 ];
 
 // The pinned scan decoders, relative to each package: UTIF decodes TIFF scans
-// (and DNGs LibRaw cannot), UPNG 16-bit PNGs. Both require pako, which only
-// inflates: lossless, so no pako release changes their pixels.
+// (and DNGs LibRaw cannot). The PNG module is hashed with the loader above.
 export const DISPLAY_PROXY_SCAN_DECODER_FILES = {
-  utif: ['package.json', 'UTIF.js'],
-  'upng-js': ['package.json', 'UPNG.js']
+  utif: ['package.json', 'UTIF.js']
 };
 
 // The HEIF codec the app serves (libheif-js, copied into public/codecs),

@@ -60,10 +60,17 @@ const buffers = {
   heif: new Uint8Array([0, 0, 0, 16, 102, 116, 121, 112, 104, 101, 105, 99, 0, 0, 0, 0]).buffer
 };
 const noteStart = kind => scene.starts.push({ kind, foreground: scene.budget.foregroundOutstanding, reserved: scene.budget.reserved });
-for (const [codec, label] of [[UPNG, 'upng'], [UTIF, 'utif']]) {
-  const decode = codec.decode;
-  codec.decode = Object.assign(function (...args) { if (!scene?.inWorker) noteStart(label); return decode.apply(this, args); }, decode);
-}
+const decode = UTIF.decode;
+UTIF.decode = Object.assign(function (...args) {
+  if (!scene?.inWorker) noteStart('utif');
+  return decode.apply(this, args);
+}, decode);
+WebAssembly.Instance = new Proxy(WebAssembly.Instance, {
+  construct(target, args) {
+    if (args[1]?.scan && !scene?.inWorker) noteStart('png-rs');
+    return Reflect.construct(target, args);
+  }
+});
 
 globalThis.document = { createElement: () => ({ getContext: () => ({ drawImage() { scene.readbacks++; },
   getImageData: () => new ImageData(new Uint8ClampedArray(64).fill(17), 4, 4) }) }) };
@@ -172,7 +179,7 @@ for (const route of ['png16', 'tiff']) {
   assert.equal(f.starts.length, 0, `${route}: no page codec retry while foreground owns memory`);
   foreground.release();
   const base = await pending;
-  assert.deepEqual(f.starts, [{ kind: route === 'tiff' ? 'utif' : 'upng', foreground: 0, reserved: 192 }]);
+  assert.deepEqual(f.starts, [{ kind: route === 'tiff' ? 'utif' : 'png-rs', foreground: 0, reserved: 192 }]);
   assert.deepEqual(base.__image16.data, pixels);
   f.cleanup(base);
 }
@@ -212,7 +219,7 @@ for (const route of ['png8', 'standard']) {
 }
 console.log('PNG/TIFF worker abort, decode error and refusal checks passed');
 
-for (const retry of ['worker', 'upng']) {
+for (const retry of ['worker', 'png-rs']) {
   const f = fixture('png8'); f.bitmapFails = f.imageFails = true;
   const { pending } = await f.start(), worker = await f.created.promise; await tick();
   const foreground = await f.budget.reserve(100, { priority: 'foreground' });
@@ -256,7 +263,7 @@ for (const route of ['png8', 'standard']) for (const retry of [false, true]) {
 }
 
 // Cancellation while the non-cancelable bitmap runs closes its late output
-// before canvas readback; neither the img nor UPNG retry can follow it.
+// before canvas readback; neither the img nor PNG retry can follow it.
 for (const route of ['png8', 'standard']) {
   const f = fixture(route); f.bitmapWait = defer();
   const { pending } = await f.start(); await tick();

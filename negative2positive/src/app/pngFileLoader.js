@@ -1,10 +1,19 @@
-import UPNGImport from 'upng-js';
+import { assertCanvasSize } from './imageFileLoaders.js';
 
-const UPNG = (UPNGImport && typeof UPNGImport.decode === 'function')
-  ? UPNGImport
-  : (UPNGImport && UPNGImport.default && typeof UPNGImport.default.decode === 'function'
-    ? UPNGImport.default
-    : UPNGImport);
+// This module is lazy in both the scan worker and the main-thread fallback.
+// Compile once per realm. Only the small, per-decode instance owns WASM memory.
+async function loadDecoder() {
+  const url = new URL('../workers/png-decode.wasm', import.meta.url);
+  if (url.protocol === 'file:') {
+    const fs = 'node:fs/promises';
+    const { readFile } = await import(/* @vite-ignore */ fs);
+    return WebAssembly.compile(await readFile(url));
+  }
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`PNG decoder unavailable (${response.status})`);
+  return WebAssembly.compile(await response.arrayBuffer());
+}
+const decoder = await loadDecoder();
 
 // Samples per pixel for each PNG colour type.
 // 0 = greyscale, 2 = truecolour, 3 = palette (one index per pixel),
@@ -16,72 +25,61 @@ export function pngChannelCount(colorType) {
   return channels === undefined ? 0 : channels;
 }
 
-/**
- * True when UPNG.decode's raw `data` is a flat array of 16-bit big-endian
- * samples we can promote losslessly. Palette (ctype 3) never reaches depth 16,
- * and every depth < 16 layout (bit-packed rows, palette indices, tRNS) is
- * UPNG.toRGBA8's job — decoding those by hand produces noise.
- */
 export function isNativeSixteenBitPng(colorType, depth) {
   return depth === 16 && pngChannelCount(colorType) > 0 && colorType !== 3;
 }
 
-/**
- * Decode a PNG to ImageData.
- *
- * Contract: `__image16` is attached ONLY when the file genuinely carries 16
- * bits per sample. An 8-bit (or palette / low-bit-depth) PNG returns plain
- * ImageData with no 16-bit mirror — silverAdapter promotes on demand, on the
- * cropped region, instead of paying a full-resolution ×257 upscale at load.
- */
-// `alloc(length)` makes the RGBA16 plane of a 16-bit PNG (#264: shared
-// memory for the editor's scans on a cross-origin isolated page).
+// png-rs expands palettes, tRNS and sub-byte greys. Each non-interlaced
+// row or sparse Adam7 row lands directly in the final planes. Preserve
+// straight alpha and every low byte, including in shared-memory planes.
 export function loadPngFile(buffer, { alloc = null } = {}) {
-  const decoded = UPNG.decode(buffer);
-  const { width, height, ctype, depth, data } = decoded;
-  const pixelCount = width * height;
-
-  if (!isNativeSixteenBitPng(ctype, depth)) {
-    // Palette, tRNS, interlaced and 1/2/4/8-bit rows all live in UPNG's
-    // converter. It returns one RGBA8 buffer per (APNG) frame.
-    const frames = UPNG.toRGBA8(decoded);
-    const rgba8 = new Uint8ClampedArray(frames[0]);
-    return new ImageData(rgba8, width, height);
-  }
-
-  const channels = pngChannelCount(ctype);
-  const hasAlpha = ctype === 4 || ctype === 6;
-  const rgba16 = alloc ? alloc(pixelCount * 4) : new Uint16Array(pixelCount * 4);
-  const final8 = new Uint8ClampedArray(pixelCount * 4);
-
-  for (let i = 0; i < pixelCount; i++) {
-    // PNG stores 16-bit samples big-endian; read them straight into the
-    // destination instead of materialising a whole endian-swapped mirror.
-    const src = i * channels * 2;
-    const dst = i * 4;
-
-    const s0 = (data[src] << 8) | data[src + 1];
-    const r16 = s0;
-    const g16 = channels >= 3 ? (data[src + 2] << 8) | data[src + 3] : s0;
-    const b16 = channels >= 3 ? (data[src + 4] << 8) | data[src + 5] : s0;
-    let a16 = 65535;
-    if (hasAlpha) {
-      const alphaOffset = src + (channels - 1) * 2;
-      a16 = (data[alphaOffset] << 8) | data[alphaOffset + 1];
+  const input = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+  if (!input.length || input.length > 0xffffffff) throw new Error('Invalid PNG length');
+  let width, height, channels, rgba8, rgba16;
+  const instance = new WebAssembly.Instance(decoder, { scan: {
+    copy_input(offset, ptr, length) {
+      new Uint8Array(instance.exports.memory.buffer, ptr, length).set(input.subarray(offset, offset + length));
+    },
+    begin(w, h, count, depth) {
+      assertCanvasSize(w, h);
+      width = w;
+      height = h;
+      channels = count;
+      const length = w * h * 4;
+      if (depth === 16) rgba16 = alloc ? alloc(length) : new Uint16Array(length);
+      rgba8 = new Uint8ClampedArray(length);
+    },
+    row(ptr, length, y, x, step) {
+      const bytes = new Uint8Array(instance.exports.memory.buffer, ptr, length);
+      const green = channels >= 3 ? 1 : 0, blue = green * 2;
+      const alpha = channels === 2 || channels === 4;
+      let dst = 4 * (y * width + x);
+      const stride = 4 * step;
+      if (rgba16) {
+        const ai = (channels - 1) * 2;
+        for (let i = 0; i < length; i += channels * 2, dst += stride) {
+          const g = i + green * 2, b = i + blue * 2;
+          rgba16[dst] = (bytes[i] << 8) | bytes[i + 1];
+          rgba16[dst + 1] = (bytes[g] << 8) | bytes[g + 1];
+          rgba16[dst + 2] = (bytes[b] << 8) | bytes[b + 1];
+          rgba16[dst + 3] = alpha ? (bytes[i + ai] << 8) | bytes[i + ai + 1] : 65535;
+          rgba8[dst] = bytes[i];
+          rgba8[dst + 1] = bytes[g];
+          rgba8[dst + 2] = bytes[b];
+          rgba8[dst + 3] = alpha ? bytes[i + ai] : 255;
+        }
+      } else {
+        for (let i = 0; i < length; i += channels, dst += stride) {
+          rgba8[dst] = bytes[i];
+          rgba8[dst + 1] = bytes[i + green];
+          rgba8[dst + 2] = bytes[i + blue];
+          rgba8[dst + 3] = alpha ? bytes[i + channels - 1] : 255;
+        }
+      }
     }
-
-    rgba16[dst] = r16;
-    rgba16[dst + 1] = g16;
-    rgba16[dst + 2] = b16;
-    rgba16[dst + 3] = a16;
-
-    final8[dst] = r16 >>> 8;
-    final8[dst + 1] = g16 >>> 8;
-    final8[dst + 2] = b16 >>> 8;
-    final8[dst + 3] = a16 >>> 8;
-  }
-
-  const imageData = new ImageData(final8, width, height);
-  imageData.__image16 = { width, height, data: rgba16 };
-  return imageData;
+  } });
+  if (!instance.exports.decode_png(input.length)) throw new Error('Invalid or incomplete PNG');
+  const image = new ImageData(rgba8, width, height);
+  if (rgba16) image.__image16 = { width, height, data: rgba16 };
+  return image;
 }
