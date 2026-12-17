@@ -1,4 +1,4 @@
-import { SRGB_PROFILE } from './srgbProfile.js';
+import { SRGB_PROFILE, outputProfile } from '../silvercore/color/profiles.js';
 import { deflate } from 'pako';
 // Attaches analog metadata to an encoded export without re-encoding it:
 // PNG gets an eXIf and an iTXt (XMP) chunk right after IHDR, JPEG gets two
@@ -21,15 +21,16 @@ async function headBytes(blob, length) {
  * @param {{exif?: object, xmp?: string}|null} metadata from analogMetadata.buildExportMetadata
  * @returns {Promise<Blob>} the same blob when there is nothing to add
  */
-export async function attachMetadataToBlob(blob, format, metadata) {
+export async function attachMetadataToBlob(blob, format, metadata, colorSpace = null) {
   if (!(blob instanceof Blob)) return blob;
   metadata ||= {};
   const exifPayload = metadata.exif ? buildExifPayload(metadata.exif) : null;
   if (format === 'png') {
     const head = await headBytes(blob, PNG_HEADER_LENGTH);
     if (head.length < PNG_HEADER_LENGTH || PNG_SIGNATURE.some((b, i) => head[i] !== b)) return blob;
-    const name = new TextEncoder().encode('sRGB\0\0');
-    const compressed = deflate(SRGB_PROFILE);
+    const profile = outputProfile(colorSpace);
+    const name = new TextEncoder().encode(profile.name + '\0\0');
+    const compressed = deflate(profile.bytes);
     const iccp = new Uint8Array(name.length + compressed.length);
     iccp.set(name); iccp.set(compressed, name.length);
     const parts = [blob.slice(0, PNG_HEADER_LENGTH), createPngChunk('iCCP', iccp)];

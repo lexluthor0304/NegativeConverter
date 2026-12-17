@@ -192,6 +192,10 @@ export async function loadPngImageData(buffer, { signal = null, sharedPlanes = f
   throwIfAborted(signal);
   const alloc = sharedPlanes && sharedPlanesAvailable() ? (length) => allocPlane16(length, { shared: true }) : null;
   const image = loadPngFile(buffer, { alloc });
+  if (image.__iccProfile) {
+    const { normalizeScanColor } = await import('../silvercore/color/iccTransform.js');
+    await normalizeScanColor(image, signal);
+  }
   if (image.__image16) markDerivedEightBit(image);
   return image;
 }

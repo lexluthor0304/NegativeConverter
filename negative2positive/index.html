@@ -1821,6 +1821,14 @@
             </div>
             <div class="export-bitdepth-note" id="exportBitDepthNote" data-i18n="bitDepthJpegLocked"></div>
           </div>
+          <div class="export-bitdepth-section" id="exportColorSpaceSection" hidden>
+            <label class="export-format-label" for="exportColorSpace" data-i18n="exportColorSpace">Output profile</label>
+            <select class="preset-select" id="exportColorSpace">
+              <option value="srgb">sRGB</option>
+              <option value="display-p3">Display P3</option>
+              <option value="adobe-rgb" data-i18n="exportAdobeCompatible">Adobe RGB compatible</option>
+            </select>
+          </div>
           <div class="export-quality-section" id="exportQualitySection">
             <div class="export-quality-header">
               <span class="export-quality-label" id="exportQualityLabel" data-i18n="jpegQuality">JPEG Quality</span>

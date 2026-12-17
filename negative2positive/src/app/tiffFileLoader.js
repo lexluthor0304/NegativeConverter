@@ -30,6 +30,16 @@ export function tiffIfdToRgb16(ifd) {
 export function decodeTiffBuffer(buffer, { alloc = null } = {}) {
   const ifds = UTIF.decode(buffer);
   const ifd = ifds[0];
+  const tagged = image => {
+    const bytes = ifd.t34675;
+    // UTIF handles CMYK and palette expansion separately. Only the source
+    // RGB/grey components retain the meaning of their original profile.
+    if (bytes?.length && [1, 2].includes(ifd.t262?.[0])) {
+      if (bytes.length > 4 * 1024 * 1024) throw new Error('TIFF colour profile too large');
+      image.__iccProfile = Uint8Array.from(bytes);
+    }
+    return image;
+  };
   UTIF.decodeImage(buffer, ifd, ifds);
   const wide = tiffIfdToRgb16(ifd);
   if (wide) {
@@ -37,7 +47,7 @@ export function decodeTiffBuffer(buffer, { alloc = null } = {}) {
       const image16 = packRGBToImage16(wide.width, wide.height, wide.rgb16, wide.channels, alloc);
       const imageData = toImageData8(image16);
       imageData.__image16 = image16;
-      return imageData;
+      return tagged(imageData);
     } catch (error) {
       if (error instanceof RangeError || /allocation|out of memory|Array buffer/i.test(error?.message || '')) {
         throw Object.assign(new Error(`Not enough memory on this device to decode ${wide.width}x${wide.height}`), { code: 'DEVICE_MEMORY_LIMIT' });
@@ -50,5 +60,5 @@ export function decodeTiffBuffer(buffer, { alloc = null } = {}) {
     throw Object.assign(new Error(`Unsupported TIFF PhotometricInterpretation: ${photometric}`), { code: 'TIFF_UNSUPPORTED_PHOTOMETRIC' });
   }
   const rgba = UTIF.toRGBA8(ifd);
-  return new ImageData(new Uint8ClampedArray(rgba.buffer, rgba.byteOffset, rgba.byteLength), ifd.width, ifd.height);
+  return tagged(new ImageData(new Uint8ClampedArray(rgba.buffer, rgba.byteOffset, rgba.byteLength), ifd.width, ifd.height));
 }

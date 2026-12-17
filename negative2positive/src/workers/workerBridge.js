@@ -865,6 +865,7 @@ export function createExportWorkerBridge({ workerFactory = defaultWorkerFactory,
           settings: serializedSettings,
           quality: 'full',
           format,
+          colorSpace: opts.colorSpace,
           metadata: format === 'tiff' ? (opts.metadata || null) : null,
           // PNG compression (#257): the same band encoder and settings as the
           // band pool and workerEncodePng16, so the bytes match.
@@ -1017,6 +1018,7 @@ export function createExportWorkerBridge({ workerFactory = defaultWorkerFactory,
   async function workerEncodePng16(imageData, onProgressOrOptions = null) {
     const opts = normalizeRequestOptions(onProgressOrOptions);
     return sendEncode('encodePng16', imageData, 16, opts, {
+      colorSpace: opts.colorSpace,
       level: opts.level,
       strategy: opts.strategy,
       bandBytes: opts.bandBytes
@@ -1049,6 +1051,7 @@ export function createExportWorkerBridge({ workerFactory = defaultWorkerFactory,
   async function workerEncodeTiff(imageData, bitDepth = 8, onProgressOrOptions = null, metadata = null) {
     const opts = normalizeRequestOptions(onProgressOrOptions);
     return sendEncode('encodeTiff', imageData, bitDepth, opts, {
+      colorSpace: bitDepth === 16 ? opts.colorSpace : null,
       bitDepth,
       // Analog metadata (EXIF fields + XMP packet) written into the IFD.
       metadata: metadata || null
@@ -1269,7 +1272,7 @@ export function createPng16BandPool({ size = 1, workerFactory } = {}) {
    *   back to one export worker, then to the main thread). Rejects with an
    *   AbortError on cancellation.
    */
-  async function encode(imageData, { onProgress = null, signal = null, level, strategy, bandBytes } = {}) {
+  async function encode(imageData, { onProgress = null, signal = null, level, strategy, bandBytes, colorSpace } = {}) {
     if (signal && signal.aborted) throw makeError('Worker request aborted', 'AbortError');
     if (disposed) throw disposedError();
     const { samples, sampleBits } = selectExportSamples(imageData, 16);
@@ -1287,6 +1290,7 @@ export function createPng16BandPool({ size = 1, workerFactory } = {}) {
         const pixelData = copyTypedArrayBuffer(samples.subarray(from, from + band.rows * width * 4));
         const result = await slot.workerEncodePng16Band({
           pixelData,
+          colorSpace,
           sourceBits: sampleBits,
           width,
           rows: band.rows,

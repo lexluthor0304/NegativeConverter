@@ -5,6 +5,7 @@ use std::io::{self, BufReader, Read, Seek, SeekFrom};
 #[link(wasm_import_module = "scan")]
 extern "C" {
     fn copy_input(offset: u32, dst: *mut u8, len: usize);
+    fn profile(src: *const u8, len: usize);
     fn begin(width: u32, height: u32, channels: usize, depth: u32);
     fn row(src: *const u8, len: usize, y: u32, x: u32, step: u32);
 }
@@ -52,10 +53,16 @@ const ADAM7: [(u32, u32, u32, u32); 7] = [
 
 fn decode(len: u32) -> Result<bool, png::DecodingError> {
     let mut decoder = png::Decoder::new(BufReader::with_capacity(65536, Input { pos: 0, len }));
-    decoder.set_ignore_iccp_chunk(true);
     decoder.set_ignore_text_chunk(true);
     decoder.set_transformations(png::Transformations::EXPAND);
     let mut reader = decoder.read_info()?;
+    if let Some(icc) = reader.info().icc_profile.as_deref() {
+        if icc.len() > 4 << 20 {
+            return Err(png::DecodingError::LimitsExceeded);
+        }
+        // SAFETY: JS copies this borrowed slice synchronously.
+        unsafe { profile(icc.as_ptr(), icc.len()) };
+    }
     let (color, depth) = reader.output_color_type();
     let (width, height) = reader.info().size();
     let passes: &[_] = if reader.info().interlaced {

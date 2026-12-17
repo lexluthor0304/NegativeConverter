@@ -2639,6 +2639,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // Export settings
       exportFormat: 'png',  // 'png' | 'jpeg' | 'tiff'
       exportBitDepth: 8,    // 8 | 16
+      exportColorSpace: 'srgb',
       jpegQuality: 92,      // 1-100
       sprocketPreviewEnabled: false,
       exportSprocketHolesEnabled: false,
@@ -20927,10 +20928,14 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (normalizedFormat === 'dng') {
         return { format: normalizedFormat, bitDepth: 16, extension: '.dng', mimeType: 'image/x-adobe-dng' };
       }
+      // Snapshot the choice with the job. A later menu change must never
+      // change the profile half way through a batch or a resumed export.
+      const space = state.exportColorSpace;
+      const profile = bitDepth === 16 && (space === 'display-p3' || space === 'adobe-rgb') ? { colorSpace: space } : {};
       if (normalizedFormat === 'tiff') {
-        return { format: normalizedFormat, bitDepth, extension: '.tiff', mimeType: 'image/tiff' };
+        return { format: normalizedFormat, bitDepth, ...profile, extension: '.tiff', mimeType: 'image/tiff' };
       }
-      return { format: 'png', bitDepth, extension: '.png', mimeType: 'image/png' };
+      return { format: 'png', bitDepth, ...profile, extension: '.png', mimeType: 'image/png' };
     }
 
     // A 16-bit export carries real 16-bit samples whenever the conversion
@@ -21454,6 +21459,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       });
       const blob = await exportWorkers.workerAdjust16AndEncode(source, adjustmentSettings, {
         format: exportInfo.format,
+        colorSpace: exportInfo.colorSpace,
         metadata: exportInfo.format === 'tiff' ? metadata : null,
         // PNG16: the band encoder's settings, so the file matches the other paths.
         ...(exportInfo.format === 'png' ? png16EncodeSettings() : {}),
@@ -21463,7 +21469,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       });
       if (!blob) return null;
       trace.end({ bytes: blob.size || 0, worker: true });
-      return exportInfo.format === 'png' ? attachMetadataToBlob(blob, 'png', metadata) : blob;
+      return exportInfo.format === 'png' ? attachMetadataToBlob(blob, 'png', metadata, exportInfo.colorSpace) : blob;
     }
 
     // Render and encode the open photo with `bridge`. `transferPlanes` lets
@@ -21498,7 +21504,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const outputImageData = await applySprocketFrameForExport(imageData, exportInfo, state, state.currentFileIndex, null, neighbours);
       if (outputImageData !== imageData) ownedPlanes.push(outputImageData);
       onEncoding?.();
-      return imageDataToBlob(outputImageData, exportInfo.format, state.jpegQuality, exportInfo.bitDepth, onProgress, metadata, { bridge, png16Pool, signal, transferPlane: transferPlanes });
+      return imageDataToBlob(outputImageData, exportInfo.format, state.jpegQuality, exportInfo.bitDepth, onProgress, metadata, { bridge, png16Pool, signal, transferPlane: transferPlanes, colorSpace: exportInfo.colorSpace });
     }
 
     // The export-time full-resolution conversion of a frame over 16 MP, and
@@ -21805,6 +21811,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       });
     });
 
+    document.getElementById('exportColorSpace')?.addEventListener('change', (event) => {
+      state.exportColorSpace = event.target.value;
+    });
+
     // Quality slider
     document.getElementById('exportQualitySlider').addEventListener('input', (e) => {
       state.jpegQuality = parseInt(e.target.value);
@@ -21833,6 +21843,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (hdrSection) hdrSection.hidden = !isJpeg;
       const bitDepthSection = document.getElementById('exportBitDepthSection');
       if (bitDepthSection) bitDepthSection.style.display = isDng ? 'none' : '';
+      const colorSection = document.getElementById('exportColorSpaceSection');
+      if (colorSection) colorSection.hidden = isDng || isJpeg || state.exportBitDepth !== 16;
       const dngNote = document.getElementById('exportDngNote');
       if (dngNote) dngNote.classList.toggle('show', isDng);
       const qualitySection = document.getElementById('exportQualitySection');
@@ -22452,7 +22464,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // `transferPlane` (#250): the worker may take the frame's planes when this
     // export owns them (the bridge checks the stamp and refuses editor
     // planes); the call may then reject with ExportInputLostError.
-    async function imageDataToBlob(imageData, format = null, quality = null, bitDepth = null, onProgress = null, metadata = null, { bridge = null, png16Pool = null, signal = null, transferPlane = false } = {}) {
+    async function imageDataToBlob(imageData, format = null, quality = null, bitDepth = null, onProgress = null, metadata = null, { bridge = null, png16Pool = null, signal = null, transferPlane = false, colorSpace = null } = {}) {
       const exportInfo = getExportInfo(format || state.exportFormat, bitDepth ?? state.exportBitDepth);
       const jpegQuality = quality !== null ? quality : state.jpegQuality;
       const exportWorkers = bridge || defaultExportWorkers;
@@ -22465,18 +22477,28 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // A transferred 8-bit frame that the worker hands back is a new ImageData.
       let frame = imageData;
       const onRestore = (restored) => { frame = restored; };
+      // Internal 16-bit renders, contact sheets and legacy jobs stay sRGB.
+      // Only explicit export requests carry a colour choice to the encoder.
+      if (exportInfo.bitDepth !== 16) colorSpace = null;
+      const fallbackFrame = async () => {
+        if (!colorSpace) return frame;
+        const { convertOutput16 } = await import('../silvercore/color/iccTransform.js');
+        const { width, height } = frame;
+        const data = await convertOutput16(frame.__image16?.data || frame.data, colorSpace, { signal });
+        return { width, height, __image16: { width, height, data }, preserveAlpha: !frame.__image16 };
+      };
 
       if (exportInfo.format === 'tiff') {
         // Try Worker first for TIFF encoding
         if (exportWorkers.isWorkerAvailable()) {
-          blob = await exportWorkers.workerEncodeTiff(frame, exportInfo.bitDepth, { onProgress, signal, transferPlane, onRestore }, metadata);
+          blob = await exportWorkers.workerEncodeTiff(frame, exportInfo.bitDepth, { onProgress, signal, transferPlane, onRestore, colorSpace }, metadata);
           if (blob) {
             trace.end({ bytes: blob.size || 0, worker: true });
             return blob;
           }
         }
         const { encodeTiffBlob } = await getExportImageEncoders();
-        blob = encodeTiffBlob(frame, exportInfo.bitDepth, metadata);
+        blob = encodeTiffBlob(await fallbackFrame(), exportInfo.bitDepth, metadata, colorSpace);
         trace.end({ bytes: blob.size || 0, worker: false });
         return blob;
       }
@@ -22485,7 +22507,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         // export worker encodes them in turn, then the main thread. All three
         // write the same bytes. The pool copies its bands; the single worker
         // may take the frame's plane (#250).
-        const settings = png16EncodeSettings();
+        const settings = { ...png16EncodeSettings(), colorSpace };
         const ownPool = !png16Pool && !bridge ? createOperationPng16Pool(1) : null;
         const pool = png16Pool || ownPool;
         let bands = 0;
@@ -22507,12 +22529,12 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         }
         if (blob) {
           trace.end({ bytes: blob.size || 0, worker: true, bandWorkers: bands, deflate });
-          return attachMetadataToBlob(blob, 'png', metadata);
+          return attachMetadataToBlob(blob, 'png', metadata, colorSpace);
         }
         const { encodePng16Blob, png16DeflateVariant } = await getExportImageEncoders();
-        blob = encodePng16Blob(frame, settings);
+        blob = encodePng16Blob(await fallbackFrame(), settings);
         trace.end({ bytes: blob.size || 0, worker: false, deflate: png16DeflateVariant() });
-        return attachMetadataToBlob(blob, 'png', metadata);
+        return attachMetadataToBlob(blob, 'png', metadata, colorSpace);
       }
 
       // PNG8 and JPEG (#250): OffscreenCanvas in the export worker, with the
@@ -23778,7 +23800,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           exportInfo.bitDepth,
           null,
           metadata,
-          { bridge: workers.bridge, png16Pool: workers.png16Pool, transferPlane: transferPlanes }
+          { bridge: workers.bridge, png16Pool: workers.png16Pool, transferPlane: transferPlanes, colorSpace: exportInfo.colorSpace }
         );
       } catch (err) {
         // A worker died holding one of this frame's planes. Render the frame
@@ -23991,7 +24013,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         const output = await applySprocketFrameForExport(adjusted, exportInfo, settings, position, options, neighbours);
         if (output !== adjusted) ownedPlanes.push(output);
         return await imageDataToBlob(output, exportInfo.format, jpegQuality, exportInfo.bitDepth, null, metadata,
-          { bridge: workers.bridge, png16Pool: workers.png16Pool, transferPlane: true });
+          { bridge: workers.bridge, png16Pool: workers.png16Pool, transferPlane: true, colorSpace: exportInfo.colorSpace });
       } finally {
         bands.release();
       }

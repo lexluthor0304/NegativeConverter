@@ -112,6 +112,10 @@ async function scan({ buffer, format, sharedPlanes = false }) {
     // a shared buffer is posted as it is, never in the transfer list.
     const alloc = sharedPlanes && sharedPlanesAvailable() ? (length) => allocPlane16(length, { shared: true }) : null;
     const result = decode(buffer, { alloc });
+    if (result.__iccProfile) {
+      const { normalizeScanColor } = await import('../silvercore/color/iccTransform.js');
+      await normalizeScanColor(result);
+    }
     const image16 = result.__image16;
     const transfers = [result.data.buffer];
     if (image16 && image16.data.buffer instanceof ArrayBuffer) transfers.push(image16.data.buffer);

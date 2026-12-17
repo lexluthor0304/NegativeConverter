@@ -211,6 +211,10 @@ async function loadTiffBuffer(buffer, signal = null, sharedPlanes = false, reser
   // Built here, so a shared plane (#264) is allocated here.
   const alloc = sharedPlanes && sharedPlanesAvailable() ? (length) => allocPlane16(length, { shared: true }) : null;
   const image = decodeTiffBuffer(buffer, { alloc });
+  if (image.__iccProfile) {
+    const { normalizeScanColor } = await import('../silvercore/color/iccTransform.js');
+    await normalizeScanColor(image, signal);
+  }
   if (image.__image16) markDerivedEightBit(image);
   return image;
 }

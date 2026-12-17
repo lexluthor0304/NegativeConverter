@@ -1,4 +1,4 @@
-import { SRGB_PROFILE } from '../app/srgbProfile.js';
+import { outputProfile } from '../silvercore/color/profiles.js';
 /**
  * Pure image encoding functions extracted from main.js for use in Web Workers.
  * No DOM dependencies — this module is imported by both the export Worker
@@ -97,7 +97,7 @@ export function selectExportSamples(imageData, bitDepth = 8) {
  * @returns {Blob}
  */
 export function encodePng16Blob(pixelData, width, height, zlib, options = {}) {
-  return encodePng16BandsSerially(pixelData, width, height, exportChannelCount(pixelData), zlib, options);
+  return encodePng16BandsSerially(pixelData, width, height, exportChannelCount(pixelData, options.preserveAlpha), zlib, options);
 }
 
 /** True when this host stores a Uint16Array's samples low byte first. */
@@ -121,11 +121,13 @@ function compactRgba16ToRgbStrip(plane, pixelCount) {
  * plane (alpha is written opaque) or opaque 8-bit data, 4 when 8-bit data
  * has real transparency. Decided once for the whole frame.
  */
-export function exportChannelCount(pixels) {
+export function exportChannelCount(pixels, preserveAlpha = false) {
   // The existing 16-bit export contract makes alpha opaque. Eight-bit
   // callers may supply transparency, which must continue to round-trip.
-  if (pixels instanceof Uint16Array) return 3;
-  for (let i = 3; i < pixels.length; i += 4) if (pixels[i] !== 255) return 4;
+  // A profiled 8-bit source is expanded to u16 before conversion.
+  if (!preserveAlpha && pixels instanceof Uint16Array) return 3;
+  const opaque = pixels instanceof Uint16Array ? 65535 : 255;
+  for (let i = 3; i < pixels.length; i += 4) if (pixels[i] !== opaque) return 4;
   return 3;
 }
 
@@ -153,8 +155,8 @@ export function exportChannelCount(pixels) {
  *   destroyed.
  * @returns {Blob}
  */
-export function encodeTiffBlob(pixels, width, height, bitDepth = 8, metadata = null, { ownedPlane = false, littleEndian = HOST_LITTLE_ENDIAN } = {}) {
-  const channels = exportChannelCount(pixels);
+export function encodeTiffBlob(pixels, width, height, bitDepth = 8, metadata = null, { ownedPlane = false, littleEndian = HOST_LITTLE_ENDIAN, colorSpace, preserveAlpha } = {}) {
+  const channels = exportChannelCount(pixels, preserveAlpha);
   const wants16 = bitDepth === 16;
   const source16 = pixels instanceof Uint16Array;
   const bytesPerSample = wants16 ? 2 : 1;
@@ -184,7 +186,7 @@ export function encodeTiffBlob(pixels, width, height, bitDepth = 8, metadata = n
 
   const sampleBit = wants16 ? 16 : 8;
   const entries = [
-    bytesEntry(34675, SRGB_PROFILE),
+    bytesEntry(34675, outputProfile(wants16 ? colorSpace : 'srgb').bytes),
     longEntry(TIFF_TAGS.ImageWidth, width),
     longEntry(TIFF_TAGS.ImageLength, height),
     shortEntry(TIFF_TAGS.BitsPerSample, Array(channels).fill(sampleBit)),

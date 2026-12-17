@@ -38,6 +38,7 @@ export const DISPLAY_PROXY_CODE_FILES = [
   'app/lensfunLoader.js', 'app/lensMaps.js', 'app/displayPreview.js', 'app/displayProxy.js',
   'app/librawRuntime.js', 'app/nativeRawDecoder.js', 'app/nativeRawTransfer.js', 'workers/nativeRawFetchWorker.js',
   'app/analysisRegion.js', 'silvercore/analysis/analysisRegion.js', 'app/pngFileLoader.js', 'workers/png-decode.wasm', 'app/heifLoader.js', 'app/scanDecodeClient.js',
+  'silvercore/color/iccTransform.js', 'silvercore/color/profiles.js', 'workers/icc-transform.wasm',
   'app/embeddedPreviewRender.js', 'app/rawEmbeddedPreview.js', 'app/jpegHeader.js', 'app/nefJpegPreview.js',
   'app/crossOriginIsolation.js', 'workers/isolationProbe.js', 'app/imageDimensions.js', 'app/rawDecodeEstimate.js', 'app/rawStageBudget.js',
   'app/filmStatsCache.js', 'app/filmBaseDetection.js', 'app/filmTypeDetection.js', 'app/orderStatistics.js',

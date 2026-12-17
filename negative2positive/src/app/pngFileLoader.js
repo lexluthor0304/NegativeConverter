@@ -35,10 +35,13 @@ export function isNativeSixteenBitPng(colorType, depth) {
 export function loadPngFile(buffer, { alloc = null } = {}) {
   const input = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
   if (!input.length || input.length > 0xffffffff) throw new Error('Invalid PNG length');
-  let width, height, channels, rgba8, rgba16;
+  let width, height, channels, rgba8, rgba16, profile;
   const instance = new WebAssembly.Instance(decoder, { scan: {
     copy_input(offset, ptr, length) {
       new Uint8Array(instance.exports.memory.buffer, ptr, length).set(input.subarray(offset, offset + length));
+    },
+    profile(ptr, length) {
+      profile = new Uint8Array(instance.exports.memory.buffer, ptr, length).slice();
     },
     begin(w, h, count, depth) {
       assertCanvasSize(w, h);
@@ -80,6 +83,7 @@ export function loadPngFile(buffer, { alloc = null } = {}) {
   } });
   if (!instance.exports.decode_png(input.length)) throw new Error('Invalid or incomplete PNG');
   const image = new ImageData(rgba8, width, height);
+  if (profile) image.__iccProfile = profile;
   if (rgba16) image.__image16 = { width, height, data: rgba16 };
   return image;
 }

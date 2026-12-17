@@ -65,7 +65,7 @@ self.onmessage = function (e) {
         handleEncodePng16Band(msg);
         break;
       case 'encodeTiff':
-        handleEncodeTiff(msg);
+        handleEncodeTiff(msg).catch(err => postError(msg.id, err));
         break;
       case 'encodeLinearDng':
         handleEncodeLinearDng(msg);
@@ -226,6 +226,13 @@ function handleGainMap16(msg) {
   }
 }
 
+// Colour conversion happens exactly once on a private plane, after edits
+// and before packing. Never return a transformed buffer as a retry input.
+async function convertForEncoding(samples, colorSpace) {
+  const { convertOutput16 } = await import('../silvercore/color/iccTransform.js');
+  return convertOutput16(samples, colorSpace, { owned: true });
+}
+
 // One request per 16-bit file (#250 Part 2): adjust the unadjusted plane in
 // place and encode it. Only the Blob goes back; the adjusted plane never
 // exists on the main thread. PNG metadata is attached there, at Blob level.
@@ -244,9 +251,10 @@ async function handleAdjust16AndEncode(msg) {
   try {
     const zlib = format === 'png' ? await loadPng16Zlib() : null;
     const plane = runAdjustPlane16(id, prepared, width, height, quality);
+    if (msg.colorSpace) await convertForEncoding(plane, msg.colorSpace);
     self.postMessage({ type: 'progress', id, phase: 'encoding', percent: 10 });
     const blob = format === 'tiff'
-      ? encodeTiffBlob(plane, width, height, 16, metadata || null, { ownedPlane: true })
+      ? encodeTiffBlob(plane, width, height, 16, metadata || null, { ownedPlane: true, colorSpace: msg.colorSpace })
       : runWithPng16Fallback(zlib, (deflater) => encodePng16Blob(plane, width, height, deflater, { level, strategy, bandBytes }));
     self.postMessage({ type: 'progress', id, phase: 'encoding', percent: 100 });
     self.postMessage({ type: 'blobResult', id, blob });
@@ -358,12 +366,13 @@ function viewSamples(buffer, sourceBits) {
 async function handleEncodePng16(msg) {
   const { id, pixelData, width, height, sourceBits, level, strategy, bandBytes } = msg;
   try {
-    const data = viewSamples(pixelData, sourceBits);
+    let data = viewSamples(pixelData, sourceBits);
+    if (msg.colorSpace) data = await convertForEncoding(data, msg.colorSpace);
     const zlib = await loadPng16Zlib();
 
     self.postMessage({ type: 'progress', id, phase: 'encoding', percent: 10 });
 
-    const blob = runWithPng16Fallback(zlib, (deflater) => encodePng16Blob(data, width, height, deflater, { level, strategy, bandBytes }));
+    const blob = runWithPng16Fallback(zlib, (deflater) => encodePng16Blob(data, width, height, deflater, { level, strategy, bandBytes, preserveAlpha: sourceBits === 8 }));
 
     self.postMessage({ type: 'progress', id, phase: 'encoding', percent: 100 });
     self.postMessage({ type: 'blobResult', id, blob });
@@ -379,7 +388,8 @@ async function handleEncodePng16(msg) {
 async function handleEncodePng16Band(msg) {
   const { id, pixelData, width, rows, channels, sourceBits, index, isLast, level, strategy } = msg;
   try {
-    const samples = viewSamples(pixelData, sourceBits);
+    let samples = viewSamples(pixelData, sourceBits);
+    if (msg.colorSpace) samples = await convertForEncoding(samples, msg.colorSpace);
     const zlib = await loadPng16Zlib();
     const band = runWithPng16Fallback(zlib, (deflater) => encodePng16Band({
       samples, width, rows, channels, index, isLast, level, strategy
@@ -393,15 +403,16 @@ async function handleEncodePng16Band(msg) {
   }
 }
 
-function handleEncodeTiff(msg) {
+async function handleEncodeTiff(msg) {
   const { id, pixelData, width, height, bitDepth, sourceBits, metadata } = msg;
-  const data = viewSamples(pixelData, sourceBits);
+  let data = viewSamples(pixelData, sourceBits);
+  if (bitDepth === 16 && msg.colorSpace) data = await convertForEncoding(data, msg.colorSpace);
 
   self.postMessage({ type: 'progress', id, phase: 'encoding', percent: 10 });
 
   // The samples are this worker's own copy (or a transferred export plane),
   // so a 16-bit plane may be compacted into the strip in place.
-  const blob = encodeTiffBlob(data, width, height, bitDepth || 8, metadata || null, { ownedPlane: true });
+  const blob = encodeTiffBlob(data, width, height, bitDepth || 8, metadata || null, { ownedPlane: true, colorSpace: msg.colorSpace, preserveAlpha: sourceBits === 8 });
 
   self.postMessage({ type: 'progress', id, phase: 'encoding', percent: 100 });
   self.postMessage({ type: 'blobResult', id, blob });

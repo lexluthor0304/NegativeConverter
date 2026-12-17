@@ -28,7 +28,7 @@ const png16Zlib = await loadPng16Zlib();
  */
 export function encodePng16Blob(imageData, options = {}) {
   const { samples } = selectExportSamples(imageData, 16);
-  return runWithPng16Fallback(png16Zlib, (zlib) => encodePng16Samples(samples, imageData.width, imageData.height, zlib, options));
+  return runWithPng16Fallback(png16Zlib, (zlib) => encodePng16Samples(samples, imageData.width, imageData.height, zlib, { ...options, preserveAlpha: imageData.preserveAlpha }));
 }
 
 /**
@@ -36,7 +36,7 @@ export function encodePng16Blob(imageData, options = {}) {
  * @param {number} [bitDepth] - 8 or 16
  * @returns {Blob}
  */
-export function encodeTiffBlob(imageData, bitDepth = 8, metadata = null) {
+export function encodeTiffBlob(imageData, bitDepth = 8, metadata = null, colorSpace = null) {
   const { samples } = selectExportSamples(imageData, bitDepth);
-  return encodeTiffSamples(samples, imageData.width, imageData.height, bitDepth, metadata);
+  return encodeTiffSamples(samples, imageData.width, imageData.height, bitDepth, metadata, { colorSpace, preserveAlpha: imageData.preserveAlpha });
 }
