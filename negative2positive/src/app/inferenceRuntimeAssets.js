@@ -1,5 +1,5 @@
-// Static asset imports let Vite resolve the binaries in both worker/dev and
-// packaged builds, including worktrees with a shared node_modules symlink.
-import wasmUrl from '../../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm?url';
-import jsepUrl from '../../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm?url';
-export { wasmUrl, jsepUrl };
+// The bundled ORT entrypoints include their own Emscripten glue. These
+// imports emit fingerprinted URLs, without fetching either binary yet.
+import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
+import gpuUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
+export { wasmUrl, gpuUrl };

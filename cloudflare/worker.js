@@ -1,3 +1,4 @@
+import { splitAssetType } from './large-assets.js';
 import { handleFeedback } from '../negative2positive/api/_lib/feedback-service.mjs';
 import { MAX_REQUEST_BYTES } from '../negative2positive/api/_lib/feedback-core.mjs';
 
@@ -31,18 +32,32 @@ async function feedback(request, env) {
     () => readJson(request), env.FEEDBACK_ALLOW_LOCAL_ORIGINS === '1');
 }
 
-async function model(request, env, url) {
+async function streamAsset(request, env, url, type) {
+  // The assets binding can omit Content-Length on HEAD. Read only GET
+  // headers, then cancel the unconsumed bodies on HEAD and cache hits.
   const parts = await Promise.all([0, 1].map(i =>
     env.ASSETS.fetch(new URL(url.pathname + '.' + i, url).href)));
-  if (parts.some(p => p.status !== 200)) return new Response(null, { status: 404 });
-  const length = parts.reduce((sum, p) => sum + Number(p.headers.get('content-length')), 0);
+  const cancel = () => parts.forEach(p => p.body?.cancel().catch(() => {}));
+  if (parts.some(p => p.status !== 200)) {
+    cancel();
+    return new Response(null, { status: 404 });
+  }
+  const sizes = parts.map(p => Number(p.headers.get('content-length')));
+  const length = sizes.every(n => Number.isSafeInteger(n) && n > 0) ? sizes[0] + sizes[1] : 0;
   const headers = {
-    'Content-Type': 'application/octet-stream',
+    'Content-Type': type,
     'Cache-Control': 'public, max-age=31536000, immutable',
     'X-Content-Type-Options': 'nosniff',
     'Cross-Origin-Resource-Policy': 'same-origin',
+    ETag: '"' + url.pathname.slice('/assets/'.length) + '"',
   };
+  const tags = request.headers.get('if-none-match')?.split(',').map(s => s.trim().replace(/^W\//, ''));
+  if (tags?.includes('*') || tags?.includes(headers.ETag)) {
+    cancel();
+    return new Response(null, { status: 304, headers });
+  }
   if (request.method === 'HEAD') {
+    cancel();
     if (length) headers['Content-Length'] = String(length);
     return new Response(null, { headers });
   }
@@ -63,7 +78,8 @@ export default {
     }
     if (/^\/api\/feedback\/?$/.test(path)) return feedback(request, env);
     if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 405 });
-    if (/^\/assets\/migan_pipeline_v2-[\w-]+\.onnx$/.test(path)) return model(request, env, url);
+    const type = splitAssetType(path);
+    if (type) return streamAsset(request, env, url, type);
     if (path === '/zh' || path === '/ja') {
       url.pathname += '/';
       return Response.redirect(url, 308);

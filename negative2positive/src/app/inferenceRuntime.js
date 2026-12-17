@@ -25,7 +25,7 @@ export function inferenceThreadCount({
 let runtimePromise;
 let runtimeThreads = 1;
 // Keep one runtime per realm: registering both bundles would overwrite ORT's
-// provider registry. CPU fallback in Chromium can still use its JSEP runtime.
+// provider registry. CPU fallback in Chromium can still use its Asyncify runtime.
 // `numThreads` and `preference` override the defaults for the first load only
 // (measurements compare thread counts in separate worker realms); ORT fixes
 // its thread count when the first session initialises the WASM.
@@ -33,11 +33,12 @@ export function loadInferenceRuntime({ numThreads = null, preference = null } = 
   if (!runtimePromise) {
     runtimePromise = (async () => {
       const cpu = (preference || defaultInferencePreference()) === 'wasm';
-      const ort = await (cpu ? import('onnxruntime-web') : import('onnxruntime-web/webgpu'));
-      const { wasmUrl, jsepUrl } = await import('./inferenceRuntimeAssets.js');
+      const [ort, { wasmUrl, gpuUrl }] = await Promise.all([
+        cpu ? import('onnxruntime-web/wasm') : import('onnxruntime-web/webgpu'),
+        import('./inferenceRuntimeAssets.js'),
+      ]);
       // Explicit URLs also work inside Vite's dev-optimized worker chunks.
-      const name = cpu ? 'ort-wasm-simd-threaded.wasm' : 'ort-wasm-simd-threaded.jsep.wasm';
-      ort.env.wasm.wasmPaths = { [name]: cpu ? wasmUrl : jsepUrl };
+      ort.env.wasm.wasmPaths = { wasm: new URL(cpu ? wasmUrl : gpuUrl, import.meta.url).href };
       runtimeThreads = Number.isInteger(numThreads) && numThreads >= 1 ? numThreads : inferenceThreadCount();
       ort.env.wasm.numThreads = runtimeThreads;
       return ort;

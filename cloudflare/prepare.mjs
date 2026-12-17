@@ -1,7 +1,8 @@
 // Keep the regular Vercel and desktop outputs untouched.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { resolve, sep } from 'node:path';
+import { MAX_ASSET_BYTES, splitAssetType } from './large-assets.js';
 
 const site = resolve('build/site');
 execFileSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--config',
@@ -14,14 +15,12 @@ writeFileSync(site + '/_headers', rules.map(({ source, headers }) =>
   source.replace('(.*)', '*') + '\n' + headers.map(({ key, value }) =>
     '  ' + key + ': ' + value).join('\n')).join('\n') + '\n');
 
-// Preserve Vite's hashed model URL (also the IndexedDB key). The Worker
-// streams these two assets in order, without buffering an entire model.
-const limit = 25 * 1024 * 1024;
+// Retain each immutable URL, including the IndexedDB key for MI-GAN.
 for (const name of readdirSync(site, { recursive: true })) {
   const path = resolve(site, name);
   const { size } = statSync(path);
-  if (size <= limit) continue;
-  if (!/^assets\/migan_pipeline_v2-[\w-]+\.onnx$/.test(name) || size > 2 * limit) {
+  if (size <= MAX_ASSET_BYTES) continue;
+  if (!splitAssetType('/' + name.split(sep).join('/')) || size > 2 * MAX_ASSET_BYTES) {
     throw new Error('Oversized Cloudflare asset: ' + name);
   }
   const data = readFileSync(path);

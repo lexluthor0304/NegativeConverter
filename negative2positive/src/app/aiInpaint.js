@@ -717,12 +717,16 @@ export async function createInpaintSession(modelBytes, {
       const memo = createTileMemo({ capBytes });
       const infer = runnerFor(ort, session, { memo });
       let pending = Promise.resolve();
+      let closing;
       const run = (...args) => {
+        if (closing) return Promise.reject(new Error('Inference session released'));
         const task = pending.then(() => infer(...args));
         pending = task.catch(() => {});
         return task;
       };
-      const release = async () => { await pending; memo.clear(); await session.release(); };
+      // Closing is idempotent. Already queued tiles finish before the ORT heap
+      // is released; a late message must never run against a freed session.
+      const release = () => closing ??= pending.then(() => { memo.clear(); return session.release(); });
       if (warmUp) {
         const mask = new Float32Array(TILE * TILE);
         mask[(TILE / 2) * TILE + TILE / 2] = 1;
