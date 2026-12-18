@@ -41,6 +41,7 @@ tests.push([join(scriptsDir, 'check-dist-asset-names.mjs'), '--self-test']);
 tests.push(join(scriptsDir, 'export-parity-digest.test.mjs'));
 tests.push(join(scriptsDir, 'portable-assets.test.mjs'));
 tests.push(join(scriptsDir, 'studio-build-id.test.mjs'));
+tests.push(join(scriptsDir, 'blind-rawtherapee.test.mjs'));
 tests.push(join(repoRoot, '.github/scripts/prepare_ios_release.test.mjs'));
 tests.push(join(repoRoot, '.github/scripts/asc_mas_state.test.mjs'));
 tests.push(join(repoRoot, '.github/scripts/store_changes.test.mjs'));

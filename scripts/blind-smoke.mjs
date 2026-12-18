@@ -183,6 +183,19 @@ try {
   await page.reload();
   await page.locator('#message').getByText(/示例图与记录不符/).waitFor();
   assert.ok(await page.locator('#votes .letter').first().isDisabled());
+  const profileSha256 = 'a'.repeat(64);
+  demo.push({ type: 'software', id: 'shared', input: 'b'.repeat(64),
+    entries: ['Profile', 'Engine'].map((name, index) =>
+      ({ name, file, sha256, profileSha256: index === 0 ? profileSha256 : undefined })) });
+  await page.goto(origin + '/blind/?set=software');
+  await page.locator('canvas').first().waitFor();
+  assert.equal(await page.locator('#counter').textContent(), '1 / 1');
+  assert.equal(await page.locator('#origin').textContent(), '跨软件对照');
+  assert.doesNotMatch(await page.locator('body').innerText(), /Profile|Engine/);
+  await score(0);
+  const external = JSON.parse(await read('json'));
+  assert.equal(external.frames[0].candidates.find(c => c.name === 'Profile').profileSha256, profileSha256);
+  assert.ok((await read('csv')).includes(profileSha256));
   assert.deepEqual(errors, []);
   console.log('Blind viewer: local TIFF, synchronized gestures, masked names, CSV/JSON, framing, controls, reveal, mobile and decode failure passed');
 } finally {
