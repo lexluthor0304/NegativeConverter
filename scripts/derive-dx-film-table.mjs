@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const OUTPUT = join(here, '..', 'negative2positive', 'src', 'app', 'dxFilmTable.js');
+const OUTPUT = join(here, '..', 'negative2positive', 'src', 'analysis', 'dxFilmTable.js');
 const SOURCE_URL = 'https://raw.githubusercontent.com/dxdatabase/Open-source-film-database/main/film_database.csv';
 
 const PREFERRED = [
