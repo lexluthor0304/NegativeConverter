@@ -174,12 +174,45 @@ stays where the picture is carried.
 
 Tests: `starvedChroma.test.mjs`.
 
-Limits: a RAW without an embedded JPEG preview is never camera colour; a
-positive whose preview is mostly saturated red would be (35 % of its lit
-area without any blue); there is no switch in the interface yet. TIFF, PNG
-and JPEG scans have no matrix to leave out.
+A RAW without an embedded JPEG cannot vote on its own, but can inherit
+camera colour from its roll. A positive with saturated reds over 35% of
+its lit area can also look like a clipped film base. Studio has no manual
+switch for that decision. TIFF, PNG and JPEG scans have no camera matrix
+to leave out.
 
 Tests: `rawColour.test.mjs`, `node scripts/smoke-test.mjs --raw-colour-only`.
+
+### Scanner DNGs
+
+SilverFast can store a linear RGB negative alongside a small primary
+image, a reduced RGB preview and a separate infrared plane. The
+[header reader](../negative2positive/src/codecs/silverFastDng.js) checks
+the DNG version, the linear raw photometric tag, the SilverFast software
+tag and the original LaserSoft scan frame. A colour-negative hint is only
+used when the ordinary detector would report no mask. It cannot override
+an explicit film choice, DX evidence or a monochrome reading.
+
+`rawColour: "scanner"` means an sRGB decode with a conditional
+[blue-channel pass](../negative2positive/src/silvercore/util/scannerBlue.js).
+The pass measures the residual of blue relative to green, checks channel
+range, correlation and local detail, and uses a rolling window of at most
+seven rows. It skips clipped blue and strong green edges. The original
+file is never changed. This cannot recreate lost colour information.
+
+The choice is local to that frame. A camera roll can vote before the
+first read of another file. Only an unread DNG can revise that vote on
+seeing a scanner header, even if the project was saved in between
+(`rawColourPending: true`). Older project entries without a choice or
+this marker keep their previous sRGB pixels. A confirmed camera or
+scanner choice also stays pinned. Studio regenerates project thumbnails
+from the previous renderer.
+
+`npm run test:promotion` verifies both the current and legacy paths
+with a generated DNG and an actual project download and reopen. For a
+local full-size scan, run `node scripts/bench-scanner-blue.mjs scan.dng`.
+It compares a new import with an explicit sRGB import followed by one
+pass. It checks full-frame digests and reports a local high-frequency
+statistic. See the [metric and limitations](imaging-pipeline-v2.md#silverfast-扫描底片).
 
 ## Gates
 

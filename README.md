@@ -134,7 +134,7 @@ are excluded from the public build.
 
 ### Legacy Vercel deployment
 
-This app must be deployed from the **Vite build output**, not by serving source files directly.
+Use the **Vite build output** for this legacy deployment.
 
 Required settings (as recorded in `.vercel/project.json`):
 
@@ -147,16 +147,26 @@ Required settings (as recorded in `.vercel/project.json`):
 
 Because the Root Directory is `negative2positive`, Vercel reads `negative2positive/vercel.json` (cache and security headers); the repository-root `vercel.json` is not applied to the deployment.
 
-If Vercel serves `negative2positive/index.html` directly, module imports like `pako` / `jszip` will not resolve in browser and upload buttons can stop working.
+If Vercel serves `negative2positive/index.html` directly, module imports like `pako` will not resolve in browser and upload buttons can stop working.
 
-#### Feedback endpoint
+### Feedback endpoint
 
-The header Feedback button posts to `negative2positive/api/feedback.mjs` (a Vercel serverless function) at `/api/feedback/`; the desktop app uses `https://negative-converter.tokugai.com/api/feedback/`. Keep the trailing slash: with `trailingSlash: true` Vercel answers `/api/feedback` with a 308, and the desktop app's cross-origin preflight fails on a redirect. The Vercel project's Root Directory is `negative2positive`, so functions MUST live under `negative2positive/api/` — an `api/` directory at the repository root is silently ignored. The function files the message as a GitHub issue labeled `feedback`. Configure in Vercel → Project → Settings → Environment Variables:
+The website posts to `/api/feedback/`. The desktop app uses
+`https://negative-converter.tokugai.com/api/feedback/`. The
+[Cloudflare Worker](cloudflare/worker.js) and [legacy Vercel handler](negative2positive/api/feedback.mjs)
+share the [feedback service](negative2positive/api/_lib/feedback-service.mjs).
+Keep the trailing slash to avoid a redirected CORS preflight at the legacy origin.
 
-- `FEEDBACK_GITHUB_TOKEN` (required): fine-grained personal access token with **Issues: Read and write** and **Contents: Read and write** on the target repo. Contents is what lets attached screenshots be uploaded to the orphan `feedback-assets` branch, which must already exist — without it the issue is still filed but the images are silently dropped. Without the token entirely the endpoint returns 503 and the form shows the error state.
-- `FEEDBACK_GITHUB_REPO` (optional): `owner/repo` to file issues in; defaults to `lexluthor0304/NegativeConverter`.
+The service creates a GitHub issue with the `feedback` label. Configure
+`FEEDBACK_GITHUB_TOKEN` as a server-side secret with issue write access
+to the destination repository. User-selected attachments also require
+contents write access and an existing `feedback-assets` branch. Treat
+the issue and its images as visible to readers of that repository.
+`FEEDBACK_GITHUB_REPO` can override the default `lexluthor0304/NegativeConverter`.
 
-The endpoint allows cross-origin calls only from the production domain, Tauri desktop webviews, and localhost dev servers.
+The production CORS allowlist covers the site and Tauri webviews. Keep
+`FEEDBACK_ALLOW_LOCAL_ORIGINS` disabled in production. See the
+[Worker setup](cloudflare/README.md) for the origin fallback and local checks.
 
 ### Desktop dev (Tauri)
 

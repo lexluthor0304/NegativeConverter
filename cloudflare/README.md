@@ -31,7 +31,11 @@ The Cloudflare build adds the public [Web Analytics snippet](https://developers.
 from `analytics.html` to each page. It runs only on the production origin. The
 [zone can also inject the beacon](https://developers.cloudflare.com/web-analytics/faq/).
 The module checks the parsed document first so the page loads one beacon.
-If activating zone injection, verify its token matches the manual site token.
+Before changing automatic injection, verify the public token on the
+site entry for `negative-converter.tokugai.com`. A read-only check with
+`cf rum site-info list` on 2026-12-18 found the exact production host and
+script from this build, with `auto_install` disabled. Only the matching
+site's public token belongs in this HTML.
 Local previews, desktop builds and CLI conversions do not load this module.
 
 The local smoke intercepts every request in a simulated production context.
