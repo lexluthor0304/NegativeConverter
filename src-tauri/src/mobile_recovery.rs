@@ -868,6 +868,19 @@ mod tests {
         assert!(f.0.source_info(&a).is_ok());
     }
     #[test]
+    fn original_checksum_matches_pre_upgrade_checkpoints() {
+        let mut f = Fixture::new();
+        f.0.open().unwrap();
+        let id = source(&mut f.0, "film.png", b"abc");
+        let path = f.0.source_path(&id, "json").unwrap();
+        let saved: SavedSource = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+        assert_eq!(
+            saved.sha256,
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        f.0.verify(&id).unwrap();
+    }
+    #[test]
     fn same_size_corruption_is_detected_before_restore() {
         let mut f = Fixture::new();
         f.0.open().unwrap();
