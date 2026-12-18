@@ -6,9 +6,9 @@ import { createHash } from 'node:crypto';
 globalThis.ImageData = class ImageData {
   constructor(data, width, height) { this.data = data; this.width = width; this.height = height; }
 };
-const { areaResampleImageData, areaResizeToMaxSide, rotatePreviewImageData, blockChromaP95, planLineSearch } = await import('./autoFramePreview.js');
+const { windowPreview, areaResampleImageData, areaResizeToMaxSide, rotatePreviewImageData, blockChromaP95, planLineSearch } = await import('./autoFramePreview.js');
 const { rotatedDimensions } = await import('../pipeline/imageGeometry.js');
-const { GOLDEN_PREVIEW_CASES, GOLDEN_PREVIEW_SHA256, goldenPreviewSource } = await import('../../test-fixtures/autoFramePreviewGolden.mjs');
+const { GOLDEN_PREVIEW_CASES, GOLDEN_PREVIEW_SHA256, GOLDEN_WINDOW_SHA256, goldenPreviewSource } = await import('../../test-fixtures/autoFramePreviewGolden.mjs');
 
 let seed = 5;
 const random = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
@@ -25,6 +25,45 @@ GOLDEN_PREVIEW_CASES.forEach((golden, index) => {
   const sha = createHash('sha256').update(preview.data).digest('hex');
   assert.equal(sha, GOLDEN_PREVIEW_SHA256[index], `golden preview ${golden.width}x${golden.height}`);
 });
+
+// Independent centre-coordinate reference. Build the expected RGB from
+// fractional weights rather than the production integer table.
+function referenceWindow(src, side) {
+  const scale = side / Math.max(src.width, src.height);
+  const width = Math.max(1, Math.round(src.width * scale));
+  const height = Math.max(1, Math.round(src.height * scale));
+  const out = new Uint8ClampedArray(width * height * 4);
+  const center = (i, from, to) => Math.floor(16 * (i + 0.5) * from / to) / 16 - 0.5;
+  for (let y = 0; y < height; y++) {
+    const v = center(y, src.height, height), top = Math.floor(v), sy = v - top;
+    for (let x = 0; x < width; x++) {
+      const u = center(x, src.width, width), left = Math.floor(u), sx = u - left;
+      const start = (y * width + x) * 4;
+      for (let c = 0; c < 3; c++) {
+        const read = (x, y) => src.data[4 * (Math.min(y, src.height - 1) * src.width + Math.min(x, src.width - 1)) + c];
+        const row = j => read(left, j) * (1 - sx) + read(left + 1, j) * sx;
+        out[start + c] = Math.floor(row(top) * (1 - sy) + row(top + 1) * sy);
+      }
+      out[start + 3] = 255;
+    }
+  }
+  return out;
+}
+for (const [index, entry] of GOLDEN_PREVIEW_CASES.entries()) {
+  const raw = goldenPreviewSource(entry);
+  const result = windowPreview(raw, entry.maxSide);
+  assert.deepEqual(result.data, referenceWindow(raw, entry.maxSide));
+  assert.equal(createHash('sha256').update(result.data).digest('hex'), GOLDEN_WINDOW_SHA256[index]);
+}
+for (const [width, height, side] of [[1, 27, 11], [32, 1, 4], [99, 71, 3], [37, 29, 31]]) {
+  const raw = goldenPreviewSource({ width, height, seed: 61 });
+  assert.equal(windowPreview(raw, Math.max(width, height)), raw);
+  assert.deepEqual(windowPreview(raw, side).data, referenceWindow(raw, side));
+}
+const padding = new ImageData(new Uint8ClampedArray([250, 255, 245, 0, 10, 20, 30, 255]), 2, 1);
+assert.deepEqual([...windowPreview(padding, 1).data], [10, 20, 30, 128]);
+padding.data[7] = 0;
+assert.deepEqual([...windowPreview(padding, 1).data], [0, 0, 0, 0]);
 
 // The size of the canvas resizer it replaces, and a frame already small
 // enough is returned as it is.

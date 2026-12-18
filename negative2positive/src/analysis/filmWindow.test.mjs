@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { detectFilmType } from './filmTypeDetection.js';
-import { measuredWindow, hasPerforations } from './filmWindow.js';
+import { agreesWithMount, measuredWindow, hasPerforations } from './filmWindow.js';
 import { autoDetectFilmBase, sanitizeFilmBaseForSettings } from './filmBaseDetection.js';
 import { resolveSilverCoreParams, convertColorWithSilverCore } from '../pipeline/silverAdapter.js';
 import { fromImageData8 } from '../silvercore/util/image16.js';
@@ -46,6 +46,18 @@ for (const high of [false, true]) for (const rotate of [false, true]) {
   const aperture = measuredWindow(plane, max);
   assert.equal(aperture?.inset, 16);
   assert.ok(aperture.magenta && aperture.b16 > 45000);
+  const { left, top, right, bottom } = aperture.edges;
+  const points = [[left, top], [right, top], [right, bottom], [left, bottom]]
+    .map(([x, y]) => ({ x: x * plane.width, y: y * plane.height }));
+  const candidate = { points, confidence: 0.91, evidence: { support: 0.94 } };
+  assert.equal(agreesWithMount(candidate, plane, aperture.edges), true);
+  assert.equal(agreesWithMount(null, plane, aperture.edges), false);
+  const moved = points.map(p => ({ ...p }));
+  moved[2].x -= plane.width * 0.04;
+  for (const change of [
+    { incomplete: true }, { requiresReview: true }, { ambiguous: true }, { film: points },
+    { points: moved }, { points: points.slice(0, 3) }, { confidence: 0.79 }, { evidence: { support: 0.8 } },
+  ]) assert.equal(agreesWithMount({ ...candidate, ...change }, plane, aperture.edges), false);
   assert.equal(detectFilmType(source).filmType, 'color');
   const filmBase = autoDetectFilmBase(source);
   assert.equal(filmBase.windowInset, 16);

@@ -107,6 +107,16 @@ export async function studioProof({ checkout, name, directory, dest, verify }) {
 
 if (import.meta.main) {
   assert.ok(process.argv[2], 'Pass a directory containing the four named, unmodified Play Raw samples.');
-  await studioProof({ checkout: resolve(import.meta.dirname, '..'), name: 'Studio current',
+  const proof = await studioProof({ checkout: resolve(import.meta.dirname, '..'), name: 'Studio current',
     directory: resolve(process.argv[2]), verify: true });
+  // Measured once for the four digest-checked inputs. A change here needs
+  // a review of the contact sheet before new dimensions are accepted.
+  const expected = new Map([
+    ['10-1.NEF', [6032, 4032]], ['1997_0001.cr2', [5314, 3546]],
+    ['IMG_7221.cr2', [3529, 2306]], ['IMG_7291.cr2', [3370, 2220]],
+  ]);
+  assert.equal(proof.length, expected.size);
+  for (const row of proof) {
+    assert.deepEqual([row.width, row.height], expected.get(row.id), row.id + ' auto-frame size');
+  }
 }

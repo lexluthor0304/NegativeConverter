@@ -15,6 +15,12 @@ export const GOLDEN_PREVIEW_SHA256 = [
   'f9eb95c6f3c2f1e887ec3b59778fa5dceab7264a9c5d464e9af566a74a6aa659',
 ];
 
+// Fixed bilinear window preview, cross-checked against the scalar oracle.
+export const GOLDEN_WINDOW_SHA256 = [
+  '7bcfe360c06bcb1df0a2d83729af7efa821e2f282dd558cfd03efccc12a13f24',
+  'c4b835a4bfcf1f02c4590289b561ef3f78aeb32eaf29572912d9f3ecc8d36b05',
+];
+
 export function goldenPreviewSource({ width, height, seed }) {
   const data = new Uint8ClampedArray(width * height * 4);
   let state = seed >>> 0;

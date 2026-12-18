@@ -21,12 +21,14 @@ export async function runAutoFrameImportSmoke({ send, evaluate, waitFor, wait, f
   await wait(1000);
 
   const golden = await evaluate(`(async () => {
-    const { areaResizeToMaxSide } = await import('/src/analysis/autoFramePreview.js');
-    const { GOLDEN_PREVIEW_CASES, GOLDEN_PREVIEW_SHA256, goldenPreviewSource } = await import('/test-fixtures/autoFramePreviewGolden.mjs');
+    const { areaResizeToMaxSide, windowPreview } = await import('/src/analysis/autoFramePreview.js');
+    const { GOLDEN_PREVIEW_CASES, GOLDEN_PREVIEW_SHA256, GOLDEN_WINDOW_SHA256, goldenPreviewSource } = await import('/test-fixtures/autoFramePreviewGolden.mjs');
     const hex = async bytes => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(b => b.toString(16).padStart(2, '0')).join('');
     const cases = [];
     for (const [index, entry] of GOLDEN_PREVIEW_CASES.entries()) {
-      const preview = areaResizeToMaxSide(goldenPreviewSource(entry), entry.maxSide);
+      const raw = goldenPreviewSource(entry);
+      const preview = areaResizeToMaxSide(raw, entry.maxSide);
+      cases.push({ actual: await hex(windowPreview(raw, entry.maxSide).data), expected: GOLDEN_WINDOW_SHA256[index] });
       cases.push({ actual: await hex(preview.data), expected: GOLDEN_PREVIEW_SHA256[index] });
     }
     // For the record: the resizer's speed on a 12 MP frame in this engine.
