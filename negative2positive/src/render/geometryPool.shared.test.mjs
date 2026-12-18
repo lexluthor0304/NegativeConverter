@@ -1,7 +1,7 @@
 // Geometry pool with a shared base (#264 Part A phase 2): the bands read the
 // base's rows through views of its shared 16-bit plane and write their 16-bit
 // rows into the shared output in place, so neither 16-bit plane is copied on
-// the main thread; index plans derive their 8-bit source rows in the worker
+// the main thread; index plans derive their 8-bit output rows in the worker
 // when the base's 8-bit plane is its 16-bit one >>> 8. The output equals the
 // synchronous core byte for byte and is marked derived; the base is only read.
 // A display level's bands (#249, R2-003) read such views too and copy nothing.
@@ -154,6 +154,87 @@ for (const derived of [true, false]) {
       assert.equal(pool.counters.copiedBytes, posted.reduce((sum, band) => sum + band.bytes, 0));
       pool.dispose();
     }
+  }
+}
+
+// A quarter-turn band reads through all source rows. It must not allocate a
+// whole source-sized mirror per worker. Exercise aligned and scalar reads,
+// non-opaque alpha, subsampling and the opaque clamp of an index crop.
+for (const offset of [0, 2]) {
+  const width = 53, height = 31, length = width * height * 4;
+  const data16 = new Uint16Array(new SharedArrayBuffer(length * 2 + offset), offset, length);
+  for (let i = 0; i < length; i++) data16[i] = (i * 17689 + 505) & 0xffff;
+  const source = new ImageData(Uint8ClampedArray.from(data16, value => value >>> 8), width, height);
+  source.__image16 = { data: data16, width, height };
+  const src = { x: 0, y: 0, width, height, needs8: true, derive8: true,
+    shared16: { buffer: data16.buffer, byteOffset: offset, length } };
+  for (const [geometry, step] of [
+    [{ rotationAngle: 90 }, 1],
+    [{ rotationAngle: -90, mirrored: true }, 1],
+    [{ rotationAngle: 180 }, 2],
+    [{ cropRegion: { top: 2, left: 4, width: 22, height: 16 } }, 1]
+  ]) {
+    const plan = planGeometry(source, geometry, { step });
+    const expected = renderGeometry(source, plan);
+    const Type = globalThis.Uint8ClampedArray;
+    const allocations = [];
+    let result;
+    try {
+      globalThis.Uint8ClampedArray = new Proxy(Type, {
+        construct(target, args) {
+          const view = Reflect.construct(target, args);
+          allocations.push(view.byteLength);
+          return view;
+        }
+      });
+      result = runGeometryBand({ src, id: 7, plan, y0: 2, y1: 5 }).payload;
+    } finally {
+      globalThis.Uint8ClampedArray = Type;
+    }
+    const row = plan.outWidth * 4;
+    assert.deepEqual(allocations, [3 * row], 'only the output band allocates an 8-bit array');
+    assert.deepEqual(result.data8, expected.data.subarray(2 * row, 5 * row));
+    assert.deepEqual(result.data16, expected.__image16.data.subarray(2 * row, 5 * row));
+  }
+}
+
+// Transferred band buffers from a large crop are private after assembly.
+// A shared base, a final output or a live plane must never go to the sink.
+{
+  const { configurePlaneRelease, setLiveReferenceProbe } = await import('../runtime/planeRelease.js');
+  const released = [];
+  const width = 4096, height = 2049;
+  const data16 = new Uint16Array(new SharedArrayBuffer(width * height * 8));
+  const source = new ImageData(new Uint8ClampedArray(width * height * 4), width, height);
+  source.__image16 = { width, height, data: data16 };
+  data16.fill(0xfffa);
+  source.data.fill(255);
+  markDerivedEightBit(source);
+  const plan = planGeometry(source, { cropRegion: { top: 1, left: 0, width, height: height - 1 } });
+  const pool = createGeometryPool({ workerFactory, workersSupported: true, size: 2 });
+  configurePlaneRelease({ engine: 'chromium', workerFactory: () => ({
+    postMessage(_, buffers) {
+      released.push(...buffers);
+      structuredClone(null, { transfer: buffers });
+      queueMicrotask(() => this.onmessage());
+    },
+    terminate() {}
+  }) });
+  setLiveReferenceProbe(() => new Set([source.data.buffer, data16.buffer]));
+  try {
+    const result = await pool.render(source, plan, { shared: true, bands: 4 });
+    assert.equal(released.length, 4);
+    assert.ok(released.every(buffer => buffer instanceof ArrayBuffer && !buffer.byteLength));
+    assert.equal(result.data.byteLength, 32 << 20);
+    assert.equal(result.data.at(-1), 255);
+    assert.ok(isSharedPlane(result.__image16.data));
+    assert.equal(result.__image16.data.at(-1), 0xfffa);
+    assert.equal(source.data.at(-1), 255);
+    assert.equal(data16.at(-1), 0xfffa);
+  } finally {
+    configurePlaneRelease();
+    setLiveReferenceProbe(null);
+    pool.dispose();
   }
 }
 
