@@ -22,21 +22,29 @@ export function createGpuPreviewInputs({
   // starts again GPU_INPUT_RETRY_MS after a failure (the worker's own load
   // tries again on every conversion).
   function gpuProfileLoaded(name) {
-    if (!name || name === 'none') return true;
     const profile = gpuPreview.profile;
-    if (profile.name === name && profile.lut) return true;
+    if (!name || name === 'none' || (profile.name === name && profile.lut)) {
+      profile.loading = null;
+      return true;
+    }
+    if (profile.loading?.name === name) return false;
+    profile.loading = null;
     const failedAt = profile.failed.get(name);
-    if (profile.loading !== name && (failedAt === undefined || performance.now() - failedAt >= GPU_INPUT_RETRY_MS)) {
-      // Fetch and bake off the input event; the next draw uses it.
+    if (failedAt === undefined || performance.now() - failedAt >= GPU_INPUT_RETRY_MS) {
+      // The editor can switch A → B → A before either fetch completes.
+      // Only the latest choice may replace the active LUT or schedule a retry.
       profile.failed.delete(name);
-      profile.loading = name;
+      const request = { name };
+      profile.loading = request;
       loadProfile(name).then((lut) => {
-        if (profile.loading === name) profile.loading = null;
+        if (profile.loading !== request) return;
+        profile.loading = null;
         profile.name = name;
         profile.lut = lut;
         gpuPreviewScheduler.redraw();
       }, (err) => {
-        if (profile.loading === name) profile.loading = null;
+        if (profile.loading !== request) return;
+        profile.loading = null;
         // The worker then converts with no profile; the GPU stays out of it
         // until a retry loads it.
         profile.failed.set(name, performance.now());
