@@ -6,6 +6,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createServer } from 'vite';
+import { scannerNegativeSmoke } from './scanner-negative-smoke.mjs';
 import { launchStudioBrowser } from './studio-browser.mjs';
 import { writeSyntheticDng, previewSizes, stubJpeg } from './perf/fixtures.mjs';
 import { loadPngFile } from '../negative2positive/src/codecs/pngFileLoader.js';
@@ -107,6 +108,7 @@ try {
     assert.deepEqual(result, expected);
   }
   console.log('RAW promotion, idle hints, sensor hand-off and PNG16 parity passed');
+  await scannerNegativeSmoke(browser, origin, dir);
 } finally {
   await browser?.close();
   await server?.close();

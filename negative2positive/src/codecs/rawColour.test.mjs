@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {
   starvedShare, settleRawColour, rawColourOf, pinRawColour, forgetRawColours, setRawColourPeers, probeRawColour,
-  RAW_COLOUR_CAMERA, RAW_COLOUR_SRGB, STARVED_SHARE_MIN
+  RAW_COLOUR_CAMERA, RAW_COLOUR_SRGB, RAW_COLOUR_SCANNER, STARVED_SHARE_MIN
 } from './rawColour.js';
 import { librawDecodeSettings } from './rawFileLoader.js';
 import { nativeDecodeOptions } from './nativeRawDecoder.js';
@@ -117,6 +117,24 @@ const probe = async (f) => { probes++; return shares.has(f.name) ? shares.get(f.
   assert.equal(project.files[0].rawColour, 'camera');
   assert.equal('rawColour' in project.files[1], false);
   assert.equal('rawColour' in project.files[2], false);
+}
+
+{
+  forgetRawColours();
+  const file = { name: 'silver.dng', size: 4096 };
+  const opts = { scannerNegative: true, probe: () => assert.fail('explicit scanner scan should not vote from a JPEG') };
+  assert.equal(await settleRawColour(file, opts), RAW_COLOUR_SCANNER);
+  assert.equal(rawColourOf(file), RAW_COLOUR_SCANNER);
+  const project = buildRollProject({ files: [{ ...file, rawColour: rawColourOf(file) }] });
+  assert.equal(project.files[0].rawColour, 'scanner');
+  for (const mode of [undefined, RAW_COLOUR_CAMERA, RAW_COLOUR_SCANNER]) {
+    pinRawColour(file, mode);
+    assert.equal(await settleRawColour(file, opts), mode || RAW_COLOUR_SRGB);
+  }
+  const camera = { name: 'orange.nef', size: 2048 };
+  assert.equal(await settleRawColour(camera, { peers: [file], probe: () => 1 }), RAW_COLOUR_CAMERA);
+  assert.equal(rawColourOf(file), RAW_COLOUR_SCANNER);
+  forgetRawColours();
 }
 
 console.log('rawColour.test.mjs passed');
