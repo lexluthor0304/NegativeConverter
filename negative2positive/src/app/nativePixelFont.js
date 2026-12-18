@@ -1,4 +1,4 @@
-import { nativePixelFontCoverage } from './nativePixelFontCoverage.js';
+import { hasNativePixelCode } from './nativePixelFontCoverage.js';
 
 export const NATIVE_PIXEL_SIZE = 12;
 // Literal new URL() calls, so Vite fingerprints each face into immutable
@@ -26,16 +26,7 @@ export function nativePixelFontFamily(locale) {
 }
 
 export function hasNativePixelGlyph(char) {
-  const code = char.codePointAt(0);
-  let low = 0, high = nativePixelFontCoverage.length - 1;
-  while (low <= high) {
-    const middle = (low + high) >> 1;
-    const [first, last] = nativePixelFontCoverage[middle];
-    if (code < first) high = middle - 1;
-    else if (code > last) low = middle + 1;
-    else return true;
-  }
-  return false;
+  return hasNativePixelCode(char.codePointAt(0));
 }
 
 export function isNativePixelFontReady(locale) {
