@@ -231,6 +231,7 @@ async function checkDisplay(browser, edge) {
     }
 
     // The footer must remain usable even if the external host never responds.
+    const setting = page.locator('.guide-choice input:visible');
     await begin('delayed');
     try {
       const pending = page.waitForRequest(adUrl);
@@ -238,13 +239,15 @@ async function checkDisplay(browser, edge) {
       await pending;
       assert.equal(await area.count(), 0);
       await page.locator('footer a[href="/privacy.html"]').click();
-      await page.waitForURL(origin + '/privacy.html');
+      // The privacy page immediately normalizes ?lang via replaceState.
+      // Wait for its usable control, not the transient pre-script URL.
+      await setting.waitFor();
+      const lang = await page.locator('html').getAttribute('lang');
+      assert.equal(page.url(), origin + '/privacy.html?lang=' + lang);
+      await setting.check();
     } finally {
       releaseDownload();
     }
-    await page.goto(origin + '/privacy.html?lang=zh');
-    const setting = page.locator('.guide-choice input:visible');
-    await setting.check();
     for (const lang of ['en', 'ja', 'zh']) {
       await page.click('.lang-btn[data-lang="' + lang + '"]');
       assert.equal(await setting.isChecked(), true, lang);
