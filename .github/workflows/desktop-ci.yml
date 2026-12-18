@@ -133,6 +133,10 @@ jobs:
         if: matrix.shard == 4
         run: npm run test:blind
 
+      - name: Check desktop consent and successful exports on a local bridge
+        if: matrix.shard == 6
+        run: npm run test:desktop-usage
+
       # Local Worker only. The smoke intercepts analytics and GitHub
       # requests. No zone, production credential or deployment is needed.
       - name: Check local Cloudflare assets, analytics and inference
