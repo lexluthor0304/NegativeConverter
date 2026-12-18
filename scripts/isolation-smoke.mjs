@@ -34,7 +34,7 @@ import { mkdtempSync, rmSync, mkdirSync, copyFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, basename } from 'node:path';
 import { writeSyntheticDng } from './perf/fixtures.mjs';
-import { delaySemanticInference, waitForSemanticFixture } from './semantic-test-delay.mjs';
+import { selectSemanticImport, delaySemanticInference, waitForSemanticFixture } from './semantic-test-delay.mjs';
 
 const ready = `document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy && !document.body.dataset.studioDetecting && !document.querySelector('.loading-overlay.visible')`;
 
@@ -312,6 +312,7 @@ export async function runIsolationSmoke({ send, sendTo, onCdpEvent, evaluate, wa
     // A cold semantic pass can outlast a fixed post-import sleep on CI.
     // Delay the real request on only one page: both exports must still use
     // settled recipes, rather than freezing/cancelling that page's pass.
+    await selectSemanticImport(evaluate, waitFor);
     if (label === 'isolated') await delaySemanticInference(evaluate);
     await importFiles([file]);
     await waitFor(`${label}: RAW import converted`, ready, 180_000);

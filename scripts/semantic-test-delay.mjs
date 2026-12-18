@@ -1,3 +1,14 @@
+// Neutral Axis doesn't request a second automatic white balance. Use
+// the actual rescue entry when the test needs a real semantic pass.
+export async function selectSemanticImport(evaluate, waitFor) {
+  await evaluate(`(() => {
+    const label = document.getElementById('uploadExpiredBtn');
+    label.addEventListener('click', event => event.preventDefault(), { once: true });
+    label.click();
+  })()`);
+  await waitFor('rescue entry selected', "document.body.classList.contains('studio-expired')", 15_000);
+}
+
 // Keep the real model and payload, but make the fixture's semantic analysis
 // slower than a fixed post-import sleep. Worker control probes stay immediate.
 export async function delaySemanticInference(evaluate, milliseconds = 4000) {

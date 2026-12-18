@@ -10,6 +10,7 @@
 // history keys edit nothing, Export stays disabled, and the photo settles on
 // the recipe it gets without them (R1-034).
 import { join } from 'node:path';
+import { selectSemanticImport } from './semantic-test-delay.mjs';
 
 const ready = `document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy`;
 
@@ -142,11 +143,8 @@ export async function runFirstPhotoSmoke({ send, evaluate, waitFor, wait, fail, 
     await waitFor('rescue boot', `!!window.__firstPhotoProbe && !!document.getElementById('uploadExpiredBtn') && !document.body.classList.contains('studio-ready')`);
     await installDialogAutoAccept();
     await wait(300);
-    await evaluate(`${probeReset}; (() => {
-      const label = document.getElementById('uploadExpiredBtn');
-      label.addEventListener('click', event => event.preventDefault(), { once: true });
-      label.click();
-    })()`);
+    await evaluate(probeReset);
+    await selectSemanticImport(evaluate, waitFor);
     await importFiles([colourPhoto]);
     await waitFor('rescue semantic pass', `${ready} && window.__firstPhotoProbe.workers.some(url => /semanticWorker/.test(url)) && !window.__ncTwoStage.status().semanticPending`, 90_000);
     probe = await read();
