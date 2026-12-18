@@ -2,6 +2,7 @@ import { createFrameDevelopment } from './frameDevelopment.js';
 import { createBatchPlanning } from './batchPlanning.js';
 import { createBatchRenderer } from './batchRenderer.js';
 import { createDisplayContext } from './displayContext.js';
+import { watchDisplayScale } from './displayScale.js';
 import { createCropHandles } from './cropHandles.js';
 import { mountRangeControls } from './rangeControls.js';
 import { createImportFilmTypes } from './importFilmTypes.js';
@@ -3836,14 +3837,14 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // source it was asked for and does nothing once that has been replaced: a
     // new source (photo switch, rotate, crop) builds its own display preview,
     // and the old one must not be resampled on the main thread meanwhile.
-    function scheduleDisplayPreviewResize() {
+    function scheduleDisplayPreviewResize(delay = 100) {
       if (displayPreviewResizeTimer) clearTimeout(displayPreviewResizeTimer);
       const source = state.conversionSourceImageData;
       displayPreviewResizeTimer = setTimeout(() => {
         displayPreviewResizeTimer = null;
         if (state.conversionSourceImageData !== source) return;
         refreshDisplayPreviewForViewport();
-      }, 100);
+      }, delay);
     }
 
     // A window resize or DPR change needs display planes of another size, never
@@ -6455,7 +6456,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (preview) {
         const target = getDisplayPreviewSize(conversionSourceSize(), undefined, 'normal');
         if (!displaySizeServes(preview, target)) {
-          if (previewTier === 'normal') scheduleDisplayPreviewResize();
+          if (previewTier === 'normal' && !displayPreviewResizeTimer) scheduleDisplayPreviewResize(0);
           return false;
         }
       }
@@ -6660,10 +6661,17 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (!params) return;
       const reference = getColorAnalysisSample(state);
       const key = silverCoreAnalysisKey(mode, params, settings, preview, reference);
-      if (gpuPreview.analysis?.key === key) return;
+      const generation = coreReprocessGeneration;
+      const previous = gpuPreview.analysis;
+      if (previous?.key === key && previous.generation === generation && previous.mode === mode) {
+        // With a fixed analysis sample a resize changes only the display plane.
+        // Paired preparation still has to upload the texture for that plane.
+        const previewId = gpuObjectId(preview);
+        if (previous.previewId !== previewId) gpuPreview.analysis = { ...previous, previewId };
+        return;
+      }
       const failed = gpuPreview.analysisFailed;
       if (failed?.key === key && performance.now() - failed.at < GPU_INPUT_RETRY_MS) return;
-      const generation = coreReprocessGeneration;
       gpuPreview.analyzeFlight = true;
       gpuPreview.analysisWanted = false;
       convertPreviewFrameInWorker.analyze({
@@ -20540,7 +20548,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // that texture, and draw only if the buffer does not match it (the draw
     // then resizes and fills it in one go). The display preview follows at
     // the new size once the resize settles.
-    function refitCanvasToContainer() {
+    function refitCanvasToContainer({ delay } = {}) {
       const texture = webglState.sourceSize;
       if (state.cropping) {
         // The crop canvas follows the display: resized and redrawn next frame.
@@ -20555,7 +20563,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       } else {
         refitMainCanvasBox();
       }
-      scheduleDisplayPreviewResize();
+      scheduleDisplayPreviewResize(delay);
     }
 
     // One observer for everything whose size the page draws to: the viewer,
@@ -20620,23 +20628,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // A drag keeps the curve's client rect only while nothing scrolls.
     document.addEventListener('scroll', () => { invalidateCurveBounds(); }, { capture: true, passive: true });
 
-    // devicePixelRatio changes (moving the window to another display) resize
-    // the display preview. The query matches one ratio, so re-arm each time.
-    function watchDevicePixelRatio() {
-      if (typeof window.matchMedia !== 'function') return;
-      const query = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx), (-webkit-device-pixel-ratio: ${window.devicePixelRatio || 1})`);
-      const onChange = () => {
-        if (query.removeEventListener) query.removeEventListener('change', onChange);
-        else query.removeListener?.(onChange);
-        watchDevicePixelRatio();
-        invalidateCanvasDisplayFit();
-        refitCanvasToContainer();
-        syncBrushTools({ resize: true });
-      };
-      if (query.addEventListener) query.addEventListener('change', onChange);
-      else query.addListener?.(onChange);
-    }
-    watchDevicePixelRatio();
+    watchDisplayScale({ invalidateCanvasDisplayFit, refitCanvasToContainer, syncBrushTools });
 
     let automaticRollImportRunning = false;
     let automaticRollAnalysisRunning = false;
