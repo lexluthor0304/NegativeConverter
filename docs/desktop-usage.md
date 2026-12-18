@@ -1,6 +1,6 @@
 # 桌面版自愿使用统计
 
-本次仅独立下载版提供此选项。Mac App Store 版和移动版不读取统计偏好、不显示开关，也不发送事件。独立下载版用户可在「帮助与设置 → 使用统计」里选择是否分享统计。初次安装默认关闭，取消、按 Esc 和关闭说明框都不会开启统计。停用统计后全部显影和导出功能照常可用。
+用户可在「帮助与设置 → 使用统计」里选择是否分享统计。初次安装默认关闭，取消、按 Esc 和关闭说明框都不会开启统计。停用统计后全部显影和导出功能照常可用。
 
 ## 在 Cloudflare 查看
 
@@ -14,7 +14,7 @@
 | --- | --- | --- |
 | eventType | index1 | start、develop、export 三种操作之一 |
 | platform | blob1 | macos、windows、linux |
-| channel | blob2 | 本次仅 standalone，mac-store 预留 |
+| channel | blob2 | standalone 或 mac-store |
 | appVersion | blob3 | 只包含主版本、次版本和修订号 |
 | eventCount | COUNT(*) | 当前分组的事件计数。发生采样时，Cloudflare SQL API 对支持的聚合函数应用采样权重 |
 
@@ -50,6 +50,8 @@ node negative2positive/api/_lib/desktop-usage.test.mjs
 
 Cloudflare 的构建、绑定和本地请求检查见[运行手册](../cloudflare/README.md)。SQL 的本地 dry run 可检查请求形状。实际账号权限、数据集和面板结果需要在正式部署并收到首条自愿事件后核验。
 
-Mac App Store 版本由 `scripts/build-mas.sh` 显式启用 `mac-app-store` 功能。Apple 的[隐私披露说明](https://developer.apple.com/app-store/app-privacy-details/)要求披露用户首次授权后持续收集的数据。未来开启商店统计前，须先在共享应用记录中更新披露，按实际包复核用于 Analytics 的 Usage Data → Product Interaction，并分别评估用户主动提交的反馈和网页广告。
+Mac App Store 版本由 `scripts/build-mas.sh` 显式启用 `mac-app-store` 功能。Apple 的[隐私披露说明](https://developer.apple.com/app-store/app-privacy-details/)要求披露用户首次授权后持续收集的数据。发布前按实际包复核用于 Analytics 的 Usage Data → Product Interaction，并分别评估用户主动提交的反馈和网页广告。
 
-Mac 和 iOS [共用同一条应用记录](ios-release.md)。[App Store Connect 的隐私答复](https://developer.apple.com/help/app-store-connect/manage-app-information/manage-app-privacy/)覆盖该记录的所有平台。iOS 不发送桌面统计，复核时仍需包含 Mac 版的收集行为。网页指南中的广告脚本不随应用分发。
+Mac 和 iOS [共用同一条应用记录](ios-release.md)。[App Store Connect 的隐私答复](https://developer.apple.com/help/app-store-connect/manage-app-information/manage-app-privacy/)覆盖该记录的所有平台。iOS 不发送桌面统计，复核时仍需包含 Mac 版的收集行为。网页中的广告脚本不随应用分发。
+
+2026-12-18 已在 App Store Connect 发布并重新核对 Product Interaction，仅用于 Analytics，不关联用户身份，不用于跟踪。原有的照片或视频、客户支持仍用于应用功能。商店公开页面可能需要时间更新。
