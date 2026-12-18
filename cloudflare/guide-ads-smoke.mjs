@@ -156,13 +156,17 @@ async function checkDisplay(browser, edge) {
   };
   const area = page.locator('aside[aria-label="Advertisements"]');
   try {
-    for (const [width, path] of [[1200, '/guide.html'], [390, '/film-orange-mask.html'], [352, '/ai-film-photo-repair.html']]) {
+    // The guide templates have different footer markup and mobile spacing.
+    // Check the rendered position and link clearance on every eligible page.
+    const samples = new Map([['/guide.html', 1200], ['/film-orange-mask.html', 390], ['/ai-film-photo-repair.html', 352]]);
+    for (const path of new Set([...samples.keys(), ...guidePaths])) {
+      const width = samples.get(path) ?? 360;
       await begin('filled', width, path);
       const before = await content();
       await scroll();
       await area.waitFor();
       await scroll();
-      assert.deepEqual(await content(), before);
+      assert.deepEqual(await content(), before, path);
       const spec = await page.evaluate(() => {
         const slot = document.querySelector('ins.adsbygoogle');
         const box = slot.getBoundingClientRect();
@@ -181,8 +185,8 @@ async function checkDisplay(browser, edge) {
         width: 320, height: 50, fits: true, fixed: true, wellSeparated: true, inFlow: true,
         client: 'ca-pub-1069480025527043', slot: '6608793497', mode: 'disablePersonalization',
         async: true, crossOrigin: 'anonymous', calls: [{}],
-      });
-      if (shots) await page.screenshot({ path: shots + '/guide-' + width + '.png' });
+      }, path);
+      if (shots && samples.has(path)) await page.screenshot({ path: shots + '/guide-' + width + '.png' });
       await scroll(false);
       await scroll();
       assert.deepEqual(requests, [adUrl]);
