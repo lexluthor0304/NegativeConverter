@@ -286,6 +286,17 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
     await waitFor(label, `window.__twoStageDownloads.length > 0`, 600_000);
     return evaluate(`window.__twoStageDownloads.shift()`);
   };
+  // Only the Standard control produces a replayable automatic grey point.
+  // Make the same selection a user would, before the first history edit.
+  const selectStandard = async scene => {
+    await evaluate(`(() => {
+      const select = document.getElementById('coreColorModelStep2');
+      select.value = 'standard';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await waitFor(scene + ': Standard', `${status}.settings.coreColorModel === 'standard' && ${ready}`, 30000);
+    await evaluate('window.__ncAnalysis.settle()');
+  };
   const selectFormat = async ([format, depth]) => {
     await evaluate(`(() => {
       document.querySelector('.format-btn[data-format="${format}"]').click();
@@ -589,15 +600,7 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
         if (held) await evaluate('window.__ncTwoStage.holdFullDecodes()');
         await importFiles([cropFile, b]);
         await waitFor(scene + ': first photo', `${ready} && ${filename(basename(cropFile))} && ${held ? `${status}.pending` : exact}`, 150_000);
-        if (model === 'standard') {
-          await evaluate(`(() => {
-            const select = document.getElementById('coreColorModelStep2');
-            select.value = 'standard';
-            select.dispatchEvent(new Event('change', { bubbles: true }));
-          })()`);
-          await waitFor(scene + ': Standard', `${status}.settings.coreColorModel === 'standard' && ${ready}`, 30000);
-          await evaluate('window.__ncAnalysis.settle()');
-        }
+        if (model === 'standard') await selectStandard(scene);
         const base = (await evaluate(status)).base;
         const scale = held ? base.scale : 1;
         const confirm = cropRecipe?.confirm || {
@@ -784,6 +787,7 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
           if (staged) await evaluate('window.__ncTwoStage.holdFullDecodes()');
           await importFiles([cropFile]);
           await waitFor(scene + ': photo', `${ready} && ${filename(basename(cropFile))} && ${staged ? `${status}.pending` : exact}`, 150_000);
+          if (ownershipRestore) await selectStandard(scene);
           // The pending hits need Apply to convert before its detection
           // answers; a photo with the rescue waits with Apply for it, so this
           // photo runs without it, as a new photo does (switched off where it
