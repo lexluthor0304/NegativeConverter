@@ -148,6 +148,39 @@ assert.equal(DISABLED_GPU_PREVIEW_SCHEDULER.busy(), false);
 const applies = f => f.log.filter(entry => entry.startsWith('apply:')).map(entry => Number(entry.slice(6)));
 const draws = f => f.log.filter(entry => entry.startsWith('gpu:'));
 
+// Changing profiles while a lookup table is being fetched must not
+// displace a newer table or make it wait for an unnecessary retry.
+for (const next of ['pakon', 'none']) {
+  const f = gpuSettleFixture();
+  const { gpuProfileReady, gpuPreview } = f.context;
+  assert.equal(gpuProfileReady('frontier'), false);
+  assert.equal(gpuProfileReady(next), next === 'none');
+  if (next !== 'none') f.profileLoads[1].resolve({ name: next });
+  await settle();
+  f.profileLoads[0].resolve({ name: 'frontier' });
+  await settle();
+  assert.equal(gpuPreview.profile.name, next);
+  assert.equal(gpuProfileReady(next), true);
+  assert.equal(gpuPreview.engine.enhancedLut?.name ?? 'none', next);
+  assert.equal(f.profileLoads.length, next === 'none' ? 1 : 2);
+}
+
+{
+  const f = gpuSettleFixture();
+  const { gpuProfileReady, gpuPreview } = f.context;
+  gpuProfileReady('frontier');
+  gpuProfileReady('natural');
+  gpuProfileReady('frontier');
+  f.profileLoads[2].resolve({ name: 'frontier', current: true });
+  await settle();
+  f.profileLoads[0].reject(new Error('obsolete response'));
+  f.profileLoads[1].resolve({ name: 'natural' });
+  await settle();
+  assert.equal(gpuPreview.profile.failed.size, 0);
+  assert.equal(gpuProfileReady('frontier'), true);
+  assert.equal(gpuPreview.engine.enhancedLut.current, true);
+}
+
 {
   // The preset's 3D profile failed to load: the GPU cannot draw these ticks,
   // so they are not its. Every tick of a continuous drag converts, and every
