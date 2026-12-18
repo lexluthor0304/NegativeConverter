@@ -8266,7 +8266,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           // estimate (dynamicRangeHint.js), never in the way of opening it.
           if (automatic) {
             // Conveniences: nothing about them may stop a photo from opening.
-            try { scheduleDrcHintEstimate(); scheduleDrcWarm(); } catch { /* no hint for this photo */ }
+            try { scheduleDrcBackground(); } catch { /* no hint for this photo */ }
           }
           if (automatic) {
             maybeAnalyzeExpiredRescue(processed);
@@ -24227,7 +24227,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     });
     syncFocusRecoveryUI();
 
-    const { withDrcSample, gpuDrcInputs, scheduleDrcHintEstimate, scheduleDrcWarm } = mountRangeControls({
+    const { withDrcSample, gpuDrcInputs, scheduleDrcBackground } = mountRangeControls({
       state, gpuPreviewScheduler, gpuPreview, scheduleCoreReprocess, syncSliderFromState,
       usesSilverCoreConversion, conversionSourceSize, setupSlider, pushUndo, markCurrentFileDirty,
       captureSnapshot, convertFromCurrentSource, getLocalizedText, gpuApplyUsable, buildRouterSettings,

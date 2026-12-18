@@ -16,6 +16,46 @@
 
 import { createDrcSampleBuilder, drcEnabled, drcMapKey, drcPrepKey, drcPictureKey, DRC_HINT_THRESHOLD } from '../pipeline/dynamicRange.js';
 
+// Count the idle delay once, starting at the first automatic conversion.
+// A provisional RAW can change crop, white balance and film base on promotion.
+// Do not consume the photo's hint or warm a map for that temporary source.
+export function createDrcIdleQueue(state, {
+  now = () => performance.now(),
+  setTimer = setTimeout, cancelTimer = clearTimeout,
+  idle = task => typeof requestIdleCallback === 'function'
+    ? requestIdleCallback(task, { timeout: 3000 }) : task(),
+  delay = 1200
+} = {}) {
+  const deadlines = new WeakMap();
+  let timer, generation = 0;
+  return (run) => {
+    const id = ++generation;
+    cancelTimer(timer);
+    const file = state.loadedFile;
+    if (!file) return;
+    const provisional = state.provisional;
+    if (provisional && !provisional.swapped) {
+      if (!deadlines.has(provisional)) deadlines.set(provisional, now() + delay);
+      return;
+    }
+    const current = () => generation === id && file === state.loadedFile;
+    const queue = (ms, tries) => {
+      timer = setTimer(() => idle(() => {
+        // An idle callback can outlive its timer, even on a same-file retry.
+        if (!current()) return;
+        if (state.provisional) {
+          if (state.provisional === provisional && tries < 20) queue(delay, tries + 1);
+          return;
+        }
+        if (run(current, tries) === false && tries < 20 && current()) queue(delay, tries + 1);
+      }), ms);
+    };
+    // Give the promoted image's first GPU draw a chance to publish analysis.
+    const due = deadlines.get(provisional);
+    queue(due === undefined ? delay : Math.max(120, due - now()), 0);
+  };
+}
+
 /** The 16-bit plane of a frame (an ImageData with __image16, an Image16, or an 8-bit ImageData read as 16-bit). */
 export function drcPlaneOf(frame) {
   if (!frame) return null;

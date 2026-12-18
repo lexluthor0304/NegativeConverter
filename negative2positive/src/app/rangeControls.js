@@ -1,7 +1,7 @@
 import { isMonochromeFilm } from './filmTypeOverride.js';
 import { showToast } from '../ui/toast.js';
 import { DRC_KEYS, DRC_DEFAULTS, drcEnabled, drcMethodParams, drcPictureOf } from '../pipeline/dynamicRange.js';
-import { createDrcSampler, createDrcMapService, drcAutoSettings, drcHintWanted, drcHintGain } from './dynamicRangeHint.js';
+import { createDrcIdleQueue, createDrcSampler, createDrcMapService, drcAutoSettings, drcHintWanted, drcHintGain } from './dynamicRangeHint.js';
 import { createDrcExposer, drcGpuParity } from '../render/dynamicRangeGpu.js';
 import { resolveConversionMode } from '../pipeline/conversionRouter.js';
 import { drcPathStats } from './conversionWorkerClient.js';
@@ -42,10 +42,10 @@ export function mountRangeControls({
     const method = drcMethodParams(settings);
     return { map, method, inverted: mode !== 'positive', protect: !isMonochromeFilm(settings) ? method.protect : 0 };
   }
-  // The estimate of the open photo's last automatic conversion: { frame, estimate }.
-  let drcLastEstimate = null;
-  // The pause after a photo's automatic conversion before its hint is measured.
-  const DRC_HINT_DELAY_MS = 1200;
+  // The last estimate must neither pin a departed frame nor let two
+  // preview-only photos share a null cache key.
+  const drcEstimates = new WeakMap();
+  const estimateFrame = () => drcSampleFrame() || state.conversionPreviewImageData;
   // Photos the hint was offered for in this session (it is not offered twice).
   const drcHintOffered = new WeakSet();
   const drcSampler = createDrcSampler({
@@ -122,16 +122,17 @@ export function mountRangeControls({
 
   // An estimate of the open photo at Amount 0, measured with its curves.
   async function measureDrcEstimate({ fresh = false, detail = false } = {}) {
-    const frame = drcSampleFrame();
-    if (!fresh && drcLastEstimate && drcLastEstimate.frame === frame) return drcLastEstimate.estimate;
-    if (!usesSilverCoreConversion(state) || (!frame && !state.conversionPreviewImageData)) return null;
+    const frame = estimateFrame();
+    if (!usesSilverCoreConversion(state) || !frame) return null;
+    if (!fresh && drcEstimates.has(frame)) return drcEstimates.get(frame);
     const settings = { ...captureSnapshot('conversion').settings, ...DRC_DEFAULTS };
     const converted = await convertFromCurrentSource(settings, {
       preview: Boolean(state.conversionPreviewImageData), includeAnalysisPreview: false, drcEstimate: detail ? 'candidates' : true
     });
     const estimate = converted?.__drcEstimate || null;
     if (converted) releaseOwnedPlanes(converted, converted.__wbSample, converted.__analysisPreview);
-    if (estimate && frame === drcSampleFrame()) drcLastEstimate = { frame, estimate };
+    if (frame !== estimateFrame()) return null;
+    if (estimate) drcEstimates.set(frame, estimate);
     return estimate;
   }
 
@@ -154,53 +155,28 @@ export function mountRangeControls({
   }
   document.getElementById('drcAutoBtn')?.addEventListener('click', () => void applyDrcAuto());
 
-  // The hint: offered once per photo when its estimate says the compression
-  // brings back enough; Apply sets Auto, "Not now" keeps it away for good.
-  // The hint's estimate for the open photo, measured once the page is idle
-  // after its automatic conversion (a separate conversion of the display
-  // level with its curves, about 0.2 s in the worker), so opening a photo
-  // never waits for it.
-  let drcHintTimer = 0;
-  function scheduleDrcHintEstimate() {
-    clearTimeout(drcHintTimer);
-    const file = state.loadedFile;
-    const wanted = () => file && file === state.loadedFile && !(state.drcAmount > 0) && !state.drcHintDismissed && !file.__ncDrcEstimated
-      && usesSilverCoreConversion(state);
-    if (!wanted()) return;
-    let tries = 0;
-    const later = () => {
-      drcHintTimer = setTimeout(() => {
-        if (typeof requestIdleCallback === 'function') requestIdleCallback(() => void run(), { timeout: 3000 });
-        else void run();
-      }, DRC_HINT_DELAY_MS);
-    };
-    const run = async () => {
-      if (!wanted()) return;
-      // Busy (a conversion, an export): later, a few times.
-      if (document.body.dataset.studioBusy || !state.processedImageData) { if (++tries < 20) later(); return; }
-      file.__ncDrcEstimated = true;
-      const estimate = await measureDrcEstimate().catch(() => null);
-      if (estimate && file === state.loadedFile) noteDrcEstimate(estimate);
-    };
-    later();
+  // Automatic suggestions and the default preview map both need the final
+  // geometry. Explicit controls still work on the editor's current source.
+  const queueDrc = createDrcIdleQueue(state);
+  function scheduleDrcBackground() {
+    let warming = true;
+    queueDrc((current, tries) => {
+      if (document.body.dataset.studioBusy || !state.processedImageData) return false;
+      if (warming) warming = !warmDrcPreview() && tries < 10 && !drcEnabled(state);
+      const file = state.loadedFile;
+      const wanted = () => current() && !state.provisional && !drcEnabled(state)
+        && !state.drcHintDismissed && !file.__ncDrcEstimated && usesSilverCoreConversion(state);
+      if (wanted()) {
+        const frame = estimateFrame();
+        void measureDrcEstimate().then(estimate => {
+          if (estimate && wanted() && estimateFrame() === frame) noteDrcEstimate(estimate);
+        }).catch(() => {});
+      }
+      return !warming;
+    });
   }
 
-  // The first switch-on draws at once: when the page is idle after a photo
-  // opens, its sample is made and the map at the default settings is solved
-  // (in the map worker), so the GPU preview has the photo's map to stand in
-  // while the one for the chosen Amount is solved.
-  let drcWarmTimer = 0;
-  function scheduleDrcWarm(tries = 0) {
-    clearTimeout(drcWarmTimer);
-    drcWarmTimer = setTimeout(() => {
-      const run = () => {
-        // The GPU preview's analysis comes with its first draw: later, a few times.
-        if (!warmDrcPreview() && tries < 10 && !drcEnabled(state)) scheduleDrcWarm(tries + 1);
-      };
-      if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 3000 });
-      else run();
-    }, DRC_HINT_DELAY_MS);
-  }
+
   function warmDrcPreview() {
     if (drcEnabled(state)) return true;
     if (document.body.dataset.studioBusy || !gpuPreview.analysis || !gpuApplyUsable()) return false;
@@ -214,8 +190,6 @@ export function mountRangeControls({
   }
 
   function noteDrcEstimate(estimate) {
-    const frame = drcSampleFrame();
-    drcLastEstimate = { frame, estimate };
     const file = state.loadedFile;
     // Not estimated again for this photo in this session (a reopen, a
     // stored session's hit): the hint is offered once anyway.
@@ -297,8 +271,11 @@ export function mountRangeControls({
   if (typeof window !== 'undefined') {
     window.__ncDynamicRange = {
       settings: () => ({ ...Object.fromEntries(DRC_KEYS.map(key => [key, state[key]])), drcHintDismissed: state.drcHintDismissed }),
-      estimate: () => (drcLastEstimate ? { benefit: drcLastEstimate.estimate.benefit, reduction: drcLastEstimate.estimate.reduction, ends: drcLastEstimate.estimate.ends,
-        suggested: drcLastEstimate.estimate.suggested ? { ...drcLastEstimate.estimate.suggested } : null } : null),
+      estimate: () => {
+        const estimate = drcEstimates.get(estimateFrame());
+        return estimate ? { benefit: estimate.benefit, reduction: estimate.reduction, ends: estimate.ends,
+          suggested: estimate.suggested ? { ...estimate.suggested } : null } : null;
+      },
       sampleReady: () => drcSampler.has(drcSampleFrame()),
       // Where compressed conversions ran (the workers' WebGL2 stage or the reference).
       paths: () => drcPathStats(),
@@ -340,6 +317,6 @@ export function mountRangeControls({
   }
 
   return {
-    withDrcSample, gpuDrcInputs, scheduleDrcHintEstimate, scheduleDrcWarm
+    withDrcSample, gpuDrcInputs, scheduleDrcBackground
   };
 }
