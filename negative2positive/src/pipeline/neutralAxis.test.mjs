@@ -61,4 +61,23 @@ const ab = structuredClone(a);
 mergeAxisStats(ab, b);
 mergeAxisStats(b, a);
 assert.deepEqual(ab, b);
+// An excellent fit in a narrow slice of the exposure can give red a
+// 40% output floor in the shadows of an otherwise high-contrast scan.
+// The overall red transmission never reaches half of the blue range.
+for (const n of [1, 4, 19]) {
+  const width = 128 * n, height = 128;
+  const data = new Uint16Array(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    const t = y / (height - 1);
+    for (let x = 0; x < width; x++) {
+      const grey = 15000 + t * 14500;
+      data.set(x < width / 4 ? [grey + 128, grey, grey - 64, 65535]
+        : [13000 + 16500 * t, 9000 + 36000 * t, 2000 + 51000 * t, 65535],
+      (y * width + x) * 4);
+    }
+  }
+  const levels = analyzeImage({ width, height, data }, settings);
+  assert.ok(levels[0].blackPointOrigin < 30500);
+  assert.ok(levels[2].blackPointOrigin > 52000);
+}
 console.log('Neutral axis: chart colour, grey error, crop, roll lock, fallback and band parity passed');

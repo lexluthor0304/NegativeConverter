@@ -1,3 +1,4 @@
+import { balanceUncalibrated } from '../silvercore/analysis/tonalBalance.js';
 import assert from 'node:assert/strict';
 import { analyzeSilverCoreFrame, convertColorWithSilverCore } from './silverAdapter.js';
 import { convertInBands } from './silverBands.js';
@@ -91,4 +92,25 @@ for (let y = 0; y < plane.height; y += 13) {
   accumulateAnalysisHistograms(segment, rect, settings, partial, y);
 }
 assert.deepEqual(partial, full);
+// A preview samples a slightly different fraction of near-neutral tones
+// than a full scan. Straddling 4% must not flip all three corrections.
+{
+  const image = chart([.6, 1, 1.4]);
+  const plane = image.__image16;
+  const { width, height } = plane;
+  const stats = accumulateAnalysisHistograms(plane, { left: 0, top: 0, width, height },
+    settings, createAnalysisHistograms()).axis;
+  const basic = await original(image);
+  const corrected = fraction => {
+    const count = new Uint32Array(64);
+    count.fill(Math.round(stats.total * fraction / 12), 16, 28);
+    return balanceUncalibrated({ ...stats, count }, basic);
+  };
+  const full = corrected(.042);
+  assert.notDeepEqual(full, basic);
+  assert.deepEqual(corrected(.032), full);
+  assert.deepEqual(corrected(.01), basic);
+  assert.notDeepEqual(corrected(.023), basic);
+  assert.notDeepEqual(corrected(.023), full);
+}
 console.log('Strong layer crossover, dominant colours, grain and strip boundaries passed');
