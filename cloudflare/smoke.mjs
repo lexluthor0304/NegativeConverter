@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
-import { chromium } from 'playwright-core';
+import { launchStudioBrowser } from '../scripts/studio-browser.mjs';
 import { preview } from 'vite';
 import { checkAnalytics } from './analytics-smoke.mjs';
 
@@ -72,8 +72,7 @@ try {
   }
   assert.equal((await get('/assets/ort-wasm-simd-threaded.asyncify-missing.wasm')).status, 404);
   console.log('Cloudflare routes, headers, preflights, asset sizes and both model and runtime hashes passed');
-  browser = await chromium.launch(process.env.CHROME_BIN
-    ? { executablePath: process.env.CHROME_BIN } : { channel: 'chrome' });
+  browser = await launchStudioBrowser();
   if (!remote) await checkAnalytics(browser, pages);
   const page = await browser.newPage();
   const problems = [];
@@ -195,10 +194,10 @@ try {
     assert.equal(ai.count, 3 * 512 * 512);
     assert.ok(ai.finite && ai.released);
     console.log('Built inference workers', ai);
-    console.log('Chrome: local PNG16, Neutral Axis default and Lensfun search passed');
+    console.log('Local PNG16, Neutral Axis default and Lensfun search passed');
   }
   assert.deepEqual(problems, []);
-  console.log('Chrome: isolated, imported fixture, Studio conversion ready without photo uploads');
+  console.log('Isolated, imported fixture, Studio conversion ready without photo uploads');
 } finally {
   await browser?.close();
   await server?.close();
