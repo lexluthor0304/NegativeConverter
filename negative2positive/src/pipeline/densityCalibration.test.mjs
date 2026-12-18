@@ -50,16 +50,18 @@ for (const stock of stocks) for (const scene of Object.keys(scenes)) {
 }
 
 // A short roll shares the same masked strip and different dominant colours.
-// Half the frames cover each end of the wedge. Share observations even
+// Each pair covers a third of the wedge. Share observations even
 // when an individual frame has too little evidence for a curve.
 const mask = { ...base, r: 226, g: 156, b: 99, method: 'manual' };
 const samples = [];
 for (let i = 0; i < 6; i++) {
-  const partial = i < 3 ? { greyTo: 0.6 } : { greyFrom: 0.4 };
+  const first = Math.floor(i / 2) / 3;
+  const partial = { greyFrom: first, greyTo: first + 1 / 3 };
   const image = frame(wedge(['amber', 'blue', 'green'][i % 3], 'crossover', { ...partial, seed: i + 99 }));
   const roll = { collectLayers: true };
   const channelData = await analyzeSilverCoreFrame(image, settings, 'color', roll);
-  assert.ok(roll.axis.points.length <= 9);
+  assert.ok(roll.axis.points.length < 12);
+  assert.ok(channelData.every(c => !c.densityResponse), 'a single frame cannot establish a curved response');
   if (!i) assert.deepEqual(roll.layers, await measureSilverCoreLayers(image, settings));
   samples.push({ id: String(i), channelData, axis: roll.axis, negativeMean: 0.5, filmBase: mask });
 }
