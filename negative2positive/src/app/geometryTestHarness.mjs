@@ -32,7 +32,7 @@ const { compactDustSteps, runSteps } = await import('./dustColdState.js');
 
 export { geometry, imageDataOps, backingBuffers, createPhotoSessionCache };
 
-const source = studioSource('labMatchControls');
+const source = studioSource('labMatchControls', 'recipeControls');
 export function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `runtime function exists: ${name}`);

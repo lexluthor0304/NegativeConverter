@@ -1,3 +1,4 @@
+import { studioSource } from './controllerTestSource.mjs';
 // The edge-marking styles in main.js itself: the settings carry the style
 // through the snapshot, the batch job and its resume; "auto" resolves per
 // photo; choosing a style fills its values. Real main.js functions, extracted
@@ -10,7 +11,7 @@ import { DEFAULT_SPROCKET_EDGE_MARKINGS, normalizeSprocketEdgeMarkings } from '.
 import { isMonochromePositive } from './filmTypeOverride.js';
 import * as styles from '../analysis/edgeMarkingStyles.js';
 
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('contactSheetExport');
 const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
 const i18n = readFileSync(new URL('./i18n.js', import.meta.url), 'utf8');
 function functionSource(name) {

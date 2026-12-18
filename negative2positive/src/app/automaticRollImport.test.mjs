@@ -41,7 +41,7 @@ import { applyFlatFieldToImage16, declinedFlatFieldId } from '../pipeline/flatFi
 
 // Test the actual orchestration functions, not a second scheduler. Deferred
 // decoders/analysis replies make navigation and recipe races deterministic.
-const source = studioSource('filmEdgeControls');
+const source = studioSource('filmEdgeControls', 'learningControls');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists`);

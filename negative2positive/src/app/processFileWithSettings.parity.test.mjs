@@ -1,3 +1,4 @@
+import { studioSource } from './controllerTestSource.mjs';
 import { largeRepair } from './conversionReview.js';
 // The export branch of processFileWithSettings (no previewMaxDimension, no
 // tileMaxDimension) must behave exactly as it did before #247: the same
@@ -10,7 +11,6 @@ import { largeRepair } from './conversionReview.js';
 // its real helpers from main.js.
 // Run with: node negative2positive/src/app/processFileWithSettings.parity.test.mjs
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import vm from 'node:vm';
 import v8 from 'node:v8';
@@ -28,7 +28,7 @@ const { ROLL_MONOCHROME } = await import('./rollFilmType.js');
 const { knownImageDimensions, resolveHalfDecodeFullSize } = await import('../codecs/imageDimensions.js');
 const { isRawLikeFileName } = await import('../codecs/imageFileLoaders.js');
 
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('learningControls');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists`);

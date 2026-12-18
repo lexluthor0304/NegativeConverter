@@ -1,3 +1,4 @@
+import { studioSource } from './controllerTestSource.mjs';
 // setLanguage's hooks for text it cannot re-apply from data-i18n keys
 // (R2-069): the Studio menu's photo-cache line (#displayCacheCount, #249)
 // and learned-defaults line (#learnedDefaultsCount, #231) interpolate their
@@ -5,12 +6,11 @@
 // run in a vm over a DOM-free document of those two lines, with the real
 // dictionaries; every other update the switch runs is a no-op here.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { i18n } from './i18n.js';
 import { interpolateText } from './textUtils.js';
 
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('displayCacheControls', 'learningControls');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `runtime function exists: ${name}`);

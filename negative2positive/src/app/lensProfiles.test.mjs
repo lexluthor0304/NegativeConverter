@@ -1,3 +1,4 @@
+import { studioSource } from './controllerTestSource.mjs';
 // Lens profiles in recipes (#278), on main.js's own functions and the
 // installed @neoanaloglabkk/lensfun-wasm:
 // - choosing a profile sets the lens, not the shot: the photo's focal
@@ -11,7 +12,6 @@
 //   panel's "select a lens profile" path, the frame uncorrected.
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { readFileSync } from 'node:fs';
 
 globalThis.ImageData = class ImageData {
   constructor(dataOrWidth, width, height) {
@@ -26,7 +26,7 @@ const lensMaps = await import('../pipeline/lensMaps.js');
 const { createGeometryPool } = await import('../render/geometryPool.js');
 const { lensfunNodeClient, lensfunPackageVersion, versionAtLeast } = await import('./lensfunNodeClient.mjs');
 
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('lensControls');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists`);

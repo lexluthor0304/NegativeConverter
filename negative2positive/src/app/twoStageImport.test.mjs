@@ -1,3 +1,4 @@
+import { studioSource } from './controllerTestSource.mjs';
 import { firstEditableRaw } from './interactiveRaw.js';
 import { DEFAULT_COLOR_MODEL } from './colorModel.js';
 // Two-stage RAW imports (#255) with the real main.js functions in a vm
@@ -43,7 +44,6 @@ import { DEFAULT_COLOR_MODEL } from './colorModel.js';
 //   undone after the swap installs its region in full units, and Apply Crop
 //   then maps within the full decode (real geometry).
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createSharedDecodes } from './sharedDecodes.js';
 import { rawDecodePlan, knownImageDimensions, rememberImageDimensions, resolveHalfDecodeFullSize } from '../codecs/imageDimensions.js';
@@ -66,7 +66,7 @@ import { createSemanticAnalyzer } from './semanticModel.js';
 import { sanitizeSemanticMap } from './semanticAnchors.js';
 import { declinedFlatFieldId } from '../pipeline/flatField.js';
 
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('learningControls');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists`);

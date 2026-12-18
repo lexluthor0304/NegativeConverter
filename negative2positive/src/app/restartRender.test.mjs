@@ -1,6 +1,6 @@
+import { studioSource } from './controllerTestSource.mjs';
 import { DEFAULT_COLOR_MODEL } from './colorModel.js';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createCoreReprocessGates } from './coreReprocessDispatcher.js';
 import { routeCoreConversion, keepsFullPlaneOnDowngrade, fullResolutionIsStale } from './fullResolutionRouting.js';
@@ -16,7 +16,7 @@ import { INERT_FOCUS_STAGE } from './focusStage.js';
 // Exercise the actual browser lifecycle functions without loading a DOM,
 // OpenCV, or ONNX. Only their UI and expensive conversion dependencies are
 // replaced; deferred conversion replies make the failing ordering repeatable.
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('learningControls');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `runtime function exists: ${name}`);

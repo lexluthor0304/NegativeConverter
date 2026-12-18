@@ -123,7 +123,7 @@ function fixture() {
     hasPendingCropDetection: () => false, settlePendingCropDetection: async () => {},
     dropDetailLayer: noop,
     // #278: the photo's focal length and aperture from its file (none here).
-    rememberShotMetadata: noop,
+    rememberShotMetadata: noop, updateBeforeAfterButtonState: noop,
     geometryDiagnostics: { coldSessions: false },
     getLoadingOverlay: () => ({ hide: noop }), noteCoreReprocessSettled: noop,
     assertRepairCurrent: valid => { if (!valid()) throw new DOMException('Superseded', 'AbortError'); },

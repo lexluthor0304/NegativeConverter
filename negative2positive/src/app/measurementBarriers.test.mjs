@@ -32,7 +32,7 @@ import {
   analyzeExpiredFilm, defaultExpiredRescueParams, EXPIRED_RESCUE_DEFAULTS, EXPIRED_RESCUE_KEYS
 } from '../pipeline/expiredRescue.js';
 
-const source = studioSource('labMatchControls');
+const source = studioSource('labMatchControls', 'recipeControls');
 // A callback main.js passes inline (a Studio option or a click listener), as
 // a named function: from `marker` to the first line equal to `close`.
 function inlineSource(name, marker, close) {
@@ -92,6 +92,7 @@ function measureContext(base = makeBase(90, 64, 7)) {
     }
   }
   Object.assign(h.target, {
+    getLoadGeneration: () => h.target.loadGeneration,
     ImageData: TestImageData,
     // #233: the preview worker keeps a retained frame's plane until a commit.
     corePreviewRetained: null, corePreviewCommit: null, corePreviewCommitWanted: false, corePreviewCommitTimer: null,
