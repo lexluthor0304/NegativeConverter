@@ -1,10 +1,10 @@
-import { resizeImageDataToMaxSide } from '../runtime/imageDataOps.js';
 import { AUTO_FRAME_FORMAT_RATIOS as DEFAULT_FORMAT_RATIOS, AUTO_FRAME_DEFAULT_120_FORMATS as DEFAULT_120_FORMATS } from './autoFrameFormats.js';
 import { detectImageWindow, projectWindowCrop } from './imageWindowDetector.js';
 import { houghLineCount } from './opencvLines.js';
 import { rotatedDimensions } from '../pipeline/imageGeometry.js';
-import { areaResizeToMaxSide, rotatePreviewImageData, planLineSearch } from './autoFramePreview.js';
+import { windowPreview, areaResizeToMaxSide, rotatePreviewImageData, planLineSearch } from './autoFramePreview.js';
 import { scanPictureArea } from './scanCells.js';
+import { agreesWithMount, measuredWindow } from './filmWindow.js';
 
 const DEFAULT_SCORE_WEIGHTS = {
   area: 0.18,
@@ -1564,7 +1564,7 @@ export function beginFrameDetection(imageData, options = {}) {
   };
   const previewData = deterministicPreview
     ? areaResizeToMaxSide(imageData, context.maxSide)
-    : resizeImageDataToMaxSide(imageData, context.maxSide);
+    : windowPreview(imageData, context.maxSide);
   context.reusablePreview = previewData;
   clock.mark('preview');
   // The line search's planes, decided once per frame. Recorded only if the
@@ -1584,6 +1584,7 @@ export function beginFrameDetection(imageData, options = {}) {
     targets: getAutoFrameAspectTargets(context),
     rotatedOutput,
     deterministicPreview,
+    frameFilmType: options.frameFilmType ?? context.settings.filmType,
     withStages,
     needsFullResolution: () => withStages({ needsFullResolution: true }),
     fullFrame,
@@ -1597,6 +1598,22 @@ export function beginFrameDetection(imageData, options = {}) {
     planLines() { lineSearchRan = true; return linePlanOf(); },
     lineSearchRecord: () => (lineSearchRan ? linePlan.record : { channels: null, reason: 'not-run', chromaP95: null })
   };
+}
+
+// Fine texture in a slide mount can break a straight line into fragments.
+// Only an empty first search may retry on an area average. Keep a positive
+// result, ambiguity and incomplete-edge review intact, and never infer a
+// crop from the aspect ratio or the film-base estimate.
+function recoverMountedWindow(detection) {
+  const { frameFilmType, deterministicPreview, imageData, previewData, targets, context } = detection;
+  if (frameFilmType !== 'color' || deterministicPreview || previewData === imageData) return null;
+  const mount = measuredWindow(previewData, 255);
+  if (!mount) return null;
+  const smooth = areaResizeToMaxSide(imageData, context.maxSide);
+  const candidate = detectImageWindow(smooth, targets);
+  detection.clock.mark('mountRetry');
+  return agreesWithMount(candidate, smooth, mount.edges)
+    ? { ...candidate, method: 'opencv-mounted-window' } : null;
 }
 
 /**
@@ -1614,6 +1631,7 @@ export function settleFromWindow(detection, window) {
     detectedFormat: 'unknown', requiresReview: true, ...frameOutput(fullFrame(0)),
     diagnostics: { method: window.ambiguous ? 'opencv-ambiguous-window' : 'opencv-incomplete-window', incomplete: Boolean(window.incomplete), lineSearch: detection.lineSearchRecord() }
   });
+  window ??= recoverMountedWindow(detection);
   if (window) {
     const angle = Number(window.angle.toFixed(2));
     const frame = fullFrame(angle);
@@ -1825,8 +1843,9 @@ export function finishFromFallback(detection, fallback, passes) {
  * - `frameFilmType`: the frame's own film type, which may send the line
  *   search to the grey plane only (settings.neutralLineSearch, see
  *   planLineSearch). `settings.filmType` keeps choosing the scoring profile.
- * - `settings.deterministicPreview` builds the preview and its fallback
- *   rotations in JS (autoFramePreview.js) instead of a 2D canvas.
+ * - The default window preview uses fixed bilinear sampling.
+ *   `settings.deterministicPreview` uses area averaging and fixed-point
+ *   preview rotations from the start (autoFramePreview.js).
  *
  * The serial composition of the stages above: the reference the parallel
  * detector (#252) must equal.

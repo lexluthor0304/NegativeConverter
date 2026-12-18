@@ -95,5 +95,19 @@ export function measuredWindow(source, max) {
   // A holder is not the film base. Inside the window, the least dense
   // observations bound each dye separately, even on a strongly faded scan.
   const [r16, g16, b16] = channels.map(values => Math.round(values[Math.floor(0.995 * n)] * scale));
-  return { r16, g16, b16, magenta: magenta > orange, inset: Math.ceil(inset * 100 + 1.5), samples: n };
+  return { r16, g16, b16, edges: { left, top, right: 1 - right, bottom: 1 - bottom },
+    magenta: magenta > orange, inset: Math.ceil(inset * 100 + 1.5), samples: n };
+}
+
+// A mount measurement can corroborate four edges, never supply a missing
+// one. Reject holders with multiple openings, partial frames and windows
+// whose corners do not agree with the independently measured aperture.
+export function agreesWithMount(candidate, { width, height }, edges) {
+  if (!edges || candidate?.points?.length !== 4 || candidate.requiresReview || candidate.incomplete
+      || candidate.ambiguous || candidate.film || !(candidate.confidence >= 0.85)
+      || !(candidate.evidence?.support >= 0.88)) return false;
+  const { left, right, top, bottom } = edges;
+  const corners = [[left, top], [right, top], [right, bottom], [left, bottom]];
+  return candidate.points.every(({ x, y }, i) => Math.abs(x / width - corners[i][0]) <= 0.03
+    && Math.abs(y / height - corners[i][1]) <= 0.03);
 }

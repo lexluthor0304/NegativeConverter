@@ -2,14 +2,8 @@
 // preview rotations of its fallback angle passes, and the planes its line
 // search reads.
 //
-// A 2D canvas resamples with engine-specific filters (and in a WebKit worker
-// probably through the GPU process), so the web app and the desktop app fed
-// the detector different pixels. The resizer and the rotation below use
-// integer arithmetic only (every intermediate is an exact integer below
-// 2^53, every division is by a power of two or rounds a quotient far from a
-// tie), so V8 and JavaScriptCore produce the same bytes. They are the
-// flagged part 2 of #251 and run only when `settings.deterministicPreview`
-// is on.
+// Window detection uses a fixed bilinear sample. The area average and
+// fixed-point angle passes remain available for the full #251 experiment.
 import { rotatedDimensions } from '../pipeline/imageGeometry.js';
 import { LINE_SEARCH_CHANNELS } from './imageWindowLines.js';
 
@@ -18,6 +12,53 @@ const LITTLE_ENDIAN = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
 function previewSize(width, height, maxSide) {
   const scale = maxSide / Math.max(width, height);
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+}
+
+// The window detector needs repeatable edge positions. A browser canvas
+// can choose a different kernel per engine or graphics device. Sample the
+// pixel centres at 1/16 px precision (two 4-bit weights per axis), the
+// response used by our reference 8-bit previews. This reads at most four
+// pixels per output and avoids backing a canvas at the full sensor size.
+function samplePositions(size, target) {
+  const indices = new Int32Array(target);
+  for (let i = 0; i < target; i++) indices[i] = Math.floor((2 * i + 1) * 8 * size / target) - 8;
+  return indices;
+}
+
+export function windowPreview(image, maxSide) {
+  if (!image || Math.max(image.width, image.height) <= maxSide) return image;
+  const { width: w, height: h, data } = image;
+  const { width, height } = previewSize(w, h, maxSide);
+  const xs = samplePositions(w, width), ys = samplePositions(h, height);
+  const pixels = new Uint8ClampedArray(width * height * 4);
+  let k = 0;
+  for (let y = 0; y < height; y++) {
+    const row = ys[y] >> 4, v = ys[y] & 15;
+    const row0 = row * w, row1 = Math.min(row + 1, h - 1) * w;
+    for (let x = 0; x < width; x++, k += 4) {
+      const left = xs[x] >> 4, u = xs[x] & 15;
+      const right = Math.min(left + 1, w - 1);
+      const a = (row0 + left) * 4, b = (row0 + right) * 4;
+      const c = (row1 + left) * 4, d = (row1 + right) * 4;
+      const wa = (16 - u) * (16 - v), wb = u * (16 - v), wc = (16 - u) * v, wd = u * v;
+      if ((data[a + 3] & data[b + 3] & data[c + 3] & data[d + 3]) === 255) {
+        for (let i = 0; i < 3; i++) {
+          pixels[k + i] = (wa * data[a + i] + wb * data[b + i] + wc * data[c + i] + wd * data[d + i]) >> 8;
+        }
+        pixels[k + 3] = 255;
+      } else {
+        // Ignore hidden RGB in transparent padding when interpolating edges.
+        const p = wa * data[a + 3], q = wb * data[b + 3], r = wc * data[c + 3], s = wd * data[d + 3];
+        const alpha = p + q + r + s;
+        pixels[k + 3] = (alpha + 128) >> 8;
+        if (!pixels[k + 3]) continue;
+        for (let i = 0; i < 3; i++) {
+          pixels[k + i] = Math.floor((p * data[a + i] + q * data[b + i] + r * data[c + i] + s * data[d + i]) / alpha);
+        }
+      }
+    }
+  }
+  return new ImageData(pixels, width, height);
 }
 
 // Source spans of each output cell along one axis, as integer coverage in
