@@ -24,7 +24,7 @@
 // fails the decode at once instead of leaving it to the loader's timeout.
 import LibRaw from 'libraw-wasm';
 import { isCrossOriginIsolated, sharedMemoryAvailable } from '../runtime/crossOriginIsolation.js';
-import { detectReleaseEngine } from '../runtime/planeRelease.js';
+import { avoidWasmThreadPool } from '../runtime/browserEngine.js';
 
 // The foreground decode may use every core up to this; the spec's pool is
 // min(cores, 8) - 1 workers plus the calling thread.
@@ -72,13 +72,6 @@ export function planLibRawThreads({ isolated = false, hardwareConcurrency = 4, b
   return background ? Math.min(BACKGROUND_LIBRAW_THREADS, pool) : pool;
 }
 
-// WebKit 27.2 can lose its entire content process while compiling the
-// pthread module, before the worker can report an error. Skip that build
-// on this release line. Sensor hand-off and shared image planes still work.
-function avoidLibRawPool(env) {
-  return /\bVersion\/27\.2(?:[.\s]|$)/.test(env?.navigator?.userAgent || '') && detectReleaseEngine(env) === 'webkit';
-}
-
 /**
  * The LibRaw instance for one decode, and how it was chosen:
  * `{ raw, threads, threaded }`. `background`: a lane's decode (capped). A
@@ -93,7 +86,7 @@ export function createLibRaw({ background = false, previewOnly = false, LibRawCl
   const isolated = sharedMemoryAvailable(env);
   // A second pthread pool for the short-lived, half-size sensor preview
   // can retain the first WASM heap while the exact render is being built.
-  if (previewOnly || !support || !isolated || threadedStartFailed || avoidLibRawPool(env)) {
+  if (previewOnly || !support || !isolated || threadedStartFailed || avoidWasmThreadPool(env)) {
     return { raw: watchLibRawWorker(new LibRawClass()), threads: 1, threaded: false };
   }
   const threads = planLibRawThreads({

@@ -1,5 +1,6 @@
 import { defaultInferencePreference } from './inferenceBackend.js';
 import { sharedMemoryAvailable } from './crossOriginIsolation.js';
+import { avoidWasmThreadPool } from './browserEngine.js';
 
 const inWorkerRealm = () => typeof globalThis.WorkerGlobalScope === 'function'
   && globalThis instanceof globalThis.WorkerGlobalScope;
@@ -10,14 +11,18 @@ const inWorkerRealm = () => typeof globalThis.WorkerGlobalScope === 'function'
  * its pthreads, so a worker gets min(4, cores - 2), at least 1; everywhere
  * else (macOS WKWebView reports isolation without SharedArrayBuffer), and on
  * the page's main thread (the inference fallback, which must not block on its
- * pool), one thread as before.
+ * pool), one thread as before. An explicit measurement can change the
+ * count only in a realm where a pool is safe.
  */
 export function inferenceThreadCount({
-  isolated = sharedMemoryAvailable(),
-  hardwareConcurrency = globalThis.navigator?.hardwareConcurrency,
+  env = globalThis,
+  isolated = sharedMemoryAvailable(env),
+  hardwareConcurrency = env?.navigator?.hardwareConcurrency,
+  numThreads = null,
   worker = inWorkerRealm()
 } = {}) {
-  if (!isolated || !worker) return 1;
+  if (!isolated || !worker || avoidWasmThreadPool(env)) return 1;
+  if (Number.isInteger(numThreads) && numThreads >= 1) return numThreads;
   const cores = Number.isFinite(hardwareConcurrency) && hardwareConcurrency > 0 ? Math.floor(hardwareConcurrency) : 4;
   return Math.min(4, Math.max(1, cores - 2));
 }
@@ -61,7 +66,7 @@ export function loadInferenceRuntime({ numThreads = null, preference = null } = 
       ]);
       // Explicit URLs also work inside Vite's dev-optimized worker chunks.
       ort.env.wasm.wasmPaths = { wasm: new URL(cpu ? wasmUrl : gpuUrl, import.meta.url).href };
-      runtimeThreads = Number.isInteger(numThreads) && numThreads >= 1 ? numThreads : inferenceThreadCount();
+      runtimeThreads = inferenceThreadCount({ numThreads });
       ort.env.wasm.numThreads = runtimeThreads;
       if (adapter) ort.env.webgpu.adapter = adapter;
       return Object.freeze({ ...ort, hasGpuAdapter: Boolean(adapter) });

@@ -1,3 +1,5 @@
+import { detectBrowserEngine as detectReleaseEngine } from './browserEngine.js';
+
 // Ownership and release of export pixel planes (#250).
 //
 // An export copies a frame at every stage boundary only because nothing could
@@ -126,21 +128,7 @@ let engineOverride = null;
 let workerFactoryOverride = null;
 let sinkUrl = null;
 
-/** 'webkit', 'chromium' or 'none' (drop references only). */
-export function detectReleaseEngine(env = globalThis) {
-  const nav = env && env.navigator;
-  if (!nav) return 'none';
-  const brands = nav.userAgentData && Array.isArray(nav.userAgentData.brands) ? nav.userAgentData.brands : null;
-  if (brands && brands.some((brand) => /Chromium|Google Chrome|Microsoft Edge/i.test(brand.brand || ''))) return 'chromium';
-  const ua = String(nav.userAgent || '');
-  // Every browser on iOS and iPadOS runs WebKit, Chrome (CriOS), Edge
-  // (EdgiOS) and Firefox (FxiOS) included, and none of them has
-  // userAgentData there: never the worker sink.
-  if (/AppleWebKit\//.test(ua) && /\b(?:iPhone|iPad|iPod)\b|\b(?:CriOS|EdgiOS|FxiOS)\//.test(ua)) return 'webkit';
-  if (/Chrome\/|Chromium\/|Edg\//.test(ua)) return 'chromium';
-  if (/AppleWebKit\//.test(ua)) return 'webkit';
-  return 'none';
-}
+export { detectReleaseEngine };
 
 /** Test hook: force the engine and the throwaway-worker factory. */
 export function configurePlaneRelease({ engine = null, workerFactory = null } = {}) {
