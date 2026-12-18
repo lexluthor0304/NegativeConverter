@@ -254,6 +254,46 @@ const draws = f => f.log.filter(entry => entry.startsWith('gpu:'));
 }
 
 {
+  // A resize may keep the analysis key when using a separate reference.
+  // Never borrow the previous texture or an analysis from another generation.
+  const { context, state } = gpuSettleFixture();
+  const preview = context.gpuPreview;
+  const data = preview.analysis.data = { channelData: [] };
+  const reference = { width: 120, height: 90 };
+  let calls = 0;
+  Object.assign(context, {
+    getColorAnalysisSample: () => reference, silverCoreAnalysisKey: () => 'key',
+    previewRequestImage: image => ({ image }),
+    convertPreviewFrameInWorker: { analyze: async () => ({ result: ++calls }) },
+  });
+  vm.runInContext(mainFunction('requestGpuAnalyze'), context);
+  state.conversionPreviewImageData = { width: 400, height: 300 };
+  context.requestGpuAnalyze();
+  assert.equal(calls, 0);
+  assert.equal(preview.analysis.data, data);
+  assert.equal(context.gpuPreviewCanTake(), false, 'texture still belongs to the previous size');
+  preview.prepared.previewId = context.gpuObjectId(state.conversionPreviewImageData);
+  assert.equal(context.gpuPreviewCanTake(), true, 'fixed analysis follows the new texture');
+  context.coreReprocessGeneration++;
+  preview.prepared.generation++;
+  assert.equal(context.gpuPreviewCanTake(), false);
+  context.requestGpuAnalyze();
+  await settle();
+  assert.equal(calls, 1);
+  assert.equal(preview.analysis.data.result, 1);
+  assert.equal(context.gpuPreviewCanTake(), true);
+}
+{
+  const { context } = gpuSettleFixture();
+  const requests = [];
+  Object.assign(context, {
+    displaySizeServes: () => false, displayPreviewResizeTimer: null,
+    scheduleDisplayPreviewResize: delay => { requests.push(delay); context.displayPreviewResizeTimer = 1; }
+  });
+  for (let i = 0; i < 12; i++) assert.equal(context.gpuPreviewCanTake(), false);
+  assert.deepEqual(requests, [0], 'a stream of slider inputs must not defer a pending resolution change');
+}
+{
   // A failed analysis is asked again for another key at once, and for the same
   // key after the retry delay, never in a loop.
   const f = gpuSettleFixture();

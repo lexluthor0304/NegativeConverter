@@ -140,6 +140,7 @@ export async function runRealtimePreviewSmoke({ send, evaluate, wait, fail }) {
       for (const [worker, record] of workers) worker.removeEventListener('message', record.receive);
     };
   })()`);
+  let normalTarget, gpuReady = true;
   for (const dpr of [1, 2]) {
     await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: dpr, mobile: false });
     await wait(3200);
@@ -190,6 +191,8 @@ export async function runRealtimePreviewSmoke({ send, evaluate, wait, fail }) {
         slider: Number(slider.value), duration: end - start };
     })()`);
     const gpu = result.applyDraws > 0;
+    if (dpr === 1) normalTarget = await evaluate('window.__ncDisplay.state().target');
+    gpuReady &&= gpu;
     if (gpu) {
       if (result.applyDraws < 3 || result.applyChanges < 3) fail('GPU preview did not update before release: ' + JSON.stringify(result));
       // The first ticks may convert while the GPU inputs are still being prepared.
@@ -216,7 +219,7 @@ export async function runRealtimePreviewSmoke({ send, evaluate, wait, fail }) {
       || result.slider !== 87 || !result.converged) fail('preview worker did not reuse source / converge to latest displayed pixels: ' + JSON.stringify(result));
     console.log(`ok: continuous sharp preview (${gpu ? 'GPU frames' : 'worker frames'}) ` + JSON.stringify({ ...result, requests: result.requests.length }));
   }
-  await runTrustedDragCheck({ send, evaluate, wait, fail });
+  await runTrustedDragCheck({ send, evaluate, wait, fail, normalTarget, gpuReady });
   await evaluate(`(() => {
     window.__restorePreviewProbe();
     const slider = document.getElementById('coreExposure');
@@ -231,9 +234,15 @@ export async function runRealtimePreviewSmoke({ send, evaluate, wait, fail }) {
 // request must leave in the input's own task (not after a timer), every value
 // change must be requested, and the release must not request the shown value
 // again.
-async function runTrustedDragCheck({ send, evaluate, wait, fail }) {
+async function runTrustedDragCheck({ send, evaluate, wait, fail, normalTarget, gpuReady }) {
   await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await wait(3200);
+  // Changing just the scale factor can leave the CSS viewport unchanged.
+  // Check before the next input can repair a stale target.
+  const target = await evaluate('window.__ncDisplay.state().target');
+  if (!target || !normalTarget || target.width !== normalTarget.width || target.height !== normalTarget.height) {
+    fail('display target did not follow a DPR-only switch: ' + JSON.stringify({ target, normalTarget }));
+  }
   const track = await evaluate(`(() => {
     const slider = document.getElementById('coreExposure');
     slider.scrollIntoView({ block: 'center' });
@@ -303,6 +312,7 @@ async function runTrustedDragCheck({ send, evaluate, wait, fail }) {
     };
   })()`);
   if (drag.inputs < 5 || !drag.released) fail('trusted slider drag did not drive the slider: ' + JSON.stringify(drag));
+  if (gpuReady && !drag.applyDraws) fail('GPU did not recover after switching screens: ' + JSON.stringify(drag));
   if (drag.applyDraws > 0) {
     // GPU preview: every value change drawn within a frame, no conversion per tick
     // (the pause before release settles once).
