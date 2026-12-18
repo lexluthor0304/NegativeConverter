@@ -1,3 +1,11 @@
+import {
+  clampBetween, createInitialLensCorrectionState, sanitizeDustRemoval, sanitizePresetType,
+  inferFilmTypeFromLegacyPreset, sanitizeNumeric, sanitizeLensCorrection, sanitizeLensSelection,
+  createDefaultLensCorrectionSettings
+} from './recipeValues.js';
+import { createStudioState } from './studioState.js';
+import { createSettingsValidation } from './settingsValidation.js';
+import { createImportDefaults } from './importDefaults.js';
 import { createAppDialogs } from './appDialogs.js';
 import { mountLensControls } from './lensControls.js';
 import { mountCurveEditor } from './curveEditor.js';
@@ -18,7 +26,8 @@ import { mountFilmEdgeControls } from './filmEdgeControls.js';
 import { mountPrintControls } from './printControls.js';
 import { mountLabMatchControls } from './labMatchControls.js';
 import { mountCameraScanning } from './cameraScanning.js';
-import { DEFAULT_COLOR_MODEL, sanitizeCoreColorModel } from './colorModel.js';
+import { DEFAULT_COLOR_MODEL } from './colorModel.js';
+import { DEFAULT_ADJUSTMENTS } from './defaultAdjustments.js';
 import { refineGate } from './scanQuality.js';
 import { mountScanStation } from './scanStation.js';
 import { batchMask } from './batchMask.js';
@@ -53,12 +62,10 @@ import { isTiffContainerRawName } from '../codecs/rawEmbeddedPreview.js';
 import { renderEmbeddedPreview, createDocumentPreviewEnv } from '../codecs/embeddedPreviewRender.js';
 import { canPublishThumbnail } from './thumbnailRank.js';
 import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isSharedPlane, allocPlane16 } from '../runtime/crossOriginIsolation.js';
-    import { detectedImportSettings } from '../analysis/filmTypeDetection.js';
     import { createAiModelLoader } from './aiModelLoading.js';
     import { openCvPageGlueUrl, installPageOpenCvHook, describeOpenCvRuntime } from './opencvModule.js';
     import { i18n } from './i18n.js';
     import { interpolateText, summarizePathForUi } from './textUtils.js';
-    import { computeSpline } from './curveMath.js';
     import { deepCopySanitizedSettings } from './settingsSnapshot.js';
     import { computeZoomGeometry, clampPanValues } from './zoomGeometry.js';
     import { showToast, readingTimeMs } from '../ui/toast.js';
@@ -88,9 +95,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { createDrcSampler, createDrcMapService, drcAutoSettings, drcHintWanted, drcHintGain } from './dynamicRangeHint.js';
     import { createDrcExposer, drcGpuParity } from '../render/dynamicRangeGpu.js';
     import { createOpenCvTaskRunner, cropDetectionMessage, expiredSpatialMessage } from '../analysis/openCvAnalysisTasks.js';
-    import { readFilmEdge, sanitizeFilmEdgeForSettings } from '../analysis/filmEdgeReader.js';
+    import { readFilmEdge } from '../analysis/filmEdgeReader.js';
     import { rawColourOf, pinRawColour, setRawColourPeers, rawColourDecodes, RAW_COLOUR_CAMERA, RAW_COLOUR_SRGB } from '../codecs/rawColour.js';
-    import { groupAutomaticRollFrames, aggregateRollAnalysis, measureNegativeMean, sanitizeRollFrameForSettings, rollFrameExposureUnits, rollFrameLayers } from './rollAnalysis.js';
+    import { groupAutomaticRollFrames, aggregateRollAnalysis, measureNegativeMean, sanitizeRollFrameForSettings, rollFrameLayers } from './rollAnalysis.js';
     import { buildLayerCurves, describeLayerCurves } from '../pipeline/layerCurves.js';
     import { sanitizeLocalExposureForSettings, sanitizeLocalExposureStrokes, sanitizeStrokePoint, workingPointToBase, basePointToWorking, strokeBrush, MAX_STROKE_POINTS } from '../pipeline/localExposure.js';
     import { createBrushFeedback, BRUSH_FEEDBACK_STYLES, pointerSamples, movedEnough, resampleStrokePoints, createStrokeRecorder, DENSE_STROKE_POINTS } from './brushFeedback.js';
@@ -98,7 +105,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { sanitizeRepairStrokes, buildRepairMask, pointerToRepairPoint, lensSourcePoint } from './repairBrush.js';
     import { capturePhotoCropDraftState, photoCropDraftMatches, restorePhotoCropDraftState } from './photoCropDraft.js';
     import { createRepairStamps, sameRepairStrokes, captureDustPass, dustPassMatches, restoreDustPass } from './repairReuse.js';
-    import { normalizePaperId, normalizeToningId } from '../silvercore/engine/PaperProfiles.js';
     import { buildFlatFieldMap, scoreBlankFrame, applyFlatFieldToImage16, packFlatFieldMap, unpackFlatFieldMap, FLAT_FIELD_DECLINED, declinedFlatFieldId } from '../pipeline/flatField.js';
     import { estimateRollFlatFields } from '../pipeline/rollFlatField.js';
     import { estimateBareLightFields } from '../analysis/bareLightField.js';
@@ -197,10 +203,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { loadLensClient } from './lensfunLoader.js';
     import { buildLensMaps, lensHandleFor, lensMapBuffers, lensMapRequest, lensMapsMovePixels, lensProfileKey } from '../pipeline/lensMaps.js';
     import { createOpenCvLoader } from './opencvLoader.js';
-    import {
-      sampleFilmBase as sampleFilmBaseRobust,
-      sanitizeFilmBaseForSettings
-    } from '../analysis/filmBaseDetection.js';
+    import { sampleFilmBase as sampleFilmBaseRobust } from '../analysis/filmBaseDetection.js';
     import { cachedAutoDetectFilmBase, cachedDetectFilmType, carryFilmStats, primeFilmStats } from '../analysis/filmStatsCache.js';
     import { createRollFramePool } from './rollFrameWorkerClient.js';
     import { estimateAutoWhiteBalance } from '../silvercore/analysis/autoWhiteBalance.js';
@@ -326,10 +329,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       centerPrior: 0.08,
       aspect: 0.12
     };
-    // Must stay in step with PROFILES in silvercore/engine/EnhancedProfiles.js.
-    // 'noritsu' was missing here, so the shipped noritsu.bin and the profile the
-    // "Noritsu Lab" film preset asks for were sanitised away to 'none'.
-    const CORE_ENHANCED_PROFILE_OPTIONS = new Set(['none', 'frontier', 'crystal', 'natural', 'pakon', 'noritsu']);
     const SPROCKET_EDGE_CONTROL_IDS = Object.freeze({
       style: 'sprocketStyleSelect',
       textEnabled: 'sprocketTextEnabledInput',
@@ -1127,497 +1126,16 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       }
     });
 
-    // ===========================================
-    // Film Type
-    // ===========================================
-    const PRESET_TYPES = ['color', 'bw', 'positive'];
 
-    function sanitizePresetType(type) {
-      return PRESET_TYPES.includes(type) ? type : 'color';
-    }
-
-    function inferFilmTypeFromLegacyPreset(presetId, fallback = 'color') {
-      const fallbackType = sanitizePresetType(fallback);
-      const normalized = String(presetId || '').trim().toLowerCase();
-      if (!normalized) return fallbackType;
-
-      if (
-        normalized.endsWith('_positive')
-        || normalized.includes('positive')
-        || normalized.includes('provia')
-        || normalized.includes('velvia')
-        || normalized.includes('ektachrome')
-        || normalized.includes('slide')
-      ) {
-        return 'positive';
-      }
-
-      if (
-        normalized.endsWith('_bw')
-        || normalized.includes('bw')
-        || normalized.includes('ilford')
-        || normalized.includes('trix')
-        || normalized.includes('tri-x')
-        || normalized.includes('tmax')
-        || normalized.includes('acros')
-        || normalized.includes('hp5')
-        || normalized.includes('fp4')
-        || normalized.includes('panf')
-        || normalized.includes('delta')
-        || normalized.includes('sfx')
-        || normalized.includes('xp2')
-        || normalized.includes('neopan')
-      ) {
-        return 'bw';
-      }
-
-      return 'color';
-    }
-
-    function sanitizeCoreEnhancedProfile(value, fallback = 'none') {
-      const normalizedFallback = CORE_ENHANCED_PROFILE_OPTIONS.has(fallback) ? fallback : 'none';
-      const normalized = String(value || normalizedFallback);
-      return CORE_ENHANCED_PROFILE_OPTIONS.has(normalized) ? normalized : normalizedFallback;
-    }
-
-    function createDefaultLensCorrectionSettings() {
-      return {
-        enabled: false,
-        selectedLens: null,
-        params: {
-          focal: 50,
-          crop: 1,
-          aperture: 8,
-          distance: 1000,
-          stepMode: 'auto',
-          step: 2
-        },
-        modes: {
-          includeTca: true,
-          includeVignetting: true
-        },
-        lastError: ''
-      };
-    }
-
-    function createInitialLensCorrectionState() {
-      const base = createDefaultLensCorrectionSettings();
-      return {
-        enabled: base.enabled,
-        selectedLens: base.selectedLens,
-        params: { ...base.params },
-        modes: { ...base.modes },
-        lastError: base.lastError,
-        search: {
-          lensModel: '',
-          lensMaker: '',
-          cameraModel: '',
-          cameraMaker: ''
-        },
-        searchResults: [],
-        // The camera the search of `searchResults` was narrowed to, which a
-        // profile chosen from them keeps (sanitizeLensSelection).
-        searchCamera: null,
-        statusKey: 'lensStatusIdle',
-        statusVars: {},
-        source: null,
-        // Session-wide: a crop factor, distance or grid step the user typed
-        // is kept when a profile is chosen. A typed focal length or aperture
-        // is the photo's own (params.focalSource / apertureSource 'user').
-        paramTouched: {
-          crop: false,
-          distance: false,
-          stepMode: false,
-          step: false
-        }
-      };
-    }
-
-    // A lens profile as recipes and projects store it (#278): lensfun's maker
-    // and model for the lens, the crop factor its calibration was measured
-    // at, its focal and aperture ranges, and the camera the search that found
-    // it was narrowed to (lensProfileIdentity in lensMaps.js). The running
-    // lensfun build's handle for it is looked up when maps are built
-    // (lensHandleFor): a handle is an address in one build's memory. Recipes
-    // saved before kept the handle besides the name: the name is read, the
-    // handle and the search score dropped. A record without a maker or model
-    // (a handle alone) names no lens: enabled lens correction then asks for a
-    // profile.
-    function sanitizeLensSelection(input, fallback = null) {
-      const source = (input && typeof input === 'object') ? input : fallback;
-      if (!source || typeof source !== 'object') return null;
-      const maker = String(source.maker || '').trim();
-      const model = String(source.model || '').trim();
-      if (!maker && !model) return null;
-      const cameraModel = String(source.camera?.model || '').trim();
-      return {
-        maker,
-        model,
-        minFocal: sanitizeNumeric(source.minFocal, 0, 0, 10_000),
-        maxFocal: sanitizeNumeric(source.maxFocal, 0, 0, 10_000),
-        minAperture: sanitizeNumeric(source.minAperture, 0, 0, 512),
-        maxAperture: sanitizeNumeric(source.maxAperture, 0, 0, 512),
-        cropFactor: sanitizeNumeric(source.cropFactor, 1, 0.1, 10),
-        camera: cameraModel ? { maker: String(source.camera.maker || '').trim(), model: cameraModel } : null
-      };
-    }
-
-    // Where a lens block's focal length or aperture came from (#278): the
-    // photo's file metadata ('metadata') or the user ('user'); null for a
-    // default, a guess or a value of unknown origin. Kept with its value: a
-    // value taken from the fallback brings the fallback's source.
-    function sanitizeLensShotSource(key, sourceParams, fallbackParams) {
-      const value = Number(sourceParams[key]);
-      const from = Number.isFinite(value) ? sourceParams : fallbackParams;
-      const source = from?.[`${key}Source`];
-      return source === 'metadata' || source === 'user' ? source : null;
-    }
-
-    function sanitizeLensCorrection(input, fallback = null) {
-      const fallbackValue = (fallback && typeof fallback === 'object')
-        ? fallback
-        : createDefaultLensCorrectionSettings();
-      const source = (input && typeof input === 'object') ? input : {};
-      const selectedLens = sanitizeLensSelection(source.selectedLens, fallbackValue.selectedLens);
-
-      const fallbackParams = (fallbackValue.params && typeof fallbackValue.params === 'object')
-        ? fallbackValue.params
-        : createDefaultLensCorrectionSettings().params;
-      const sourceParams = (source.params && typeof source.params === 'object') ? source.params : {};
-      const stepMode = sourceParams.stepMode === 'manual'
-        ? 'manual'
-        : (fallbackParams.stepMode === 'manual' ? 'manual' : 'auto');
-
-      const fallbackModes = (fallbackValue.modes && typeof fallbackValue.modes === 'object')
-        ? fallbackValue.modes
-        : createDefaultLensCorrectionSettings().modes;
-      const sourceModes = (source.modes && typeof source.modes === 'object') ? source.modes : {};
-
-      const focalSource = sanitizeLensShotSource('focal', sourceParams, fallbackParams);
-      const apertureSource = sanitizeLensShotSource('aperture', sourceParams, fallbackParams);
-
-      return {
-        enabled: Boolean(source.enabled ?? fallbackValue.enabled),
-        selectedLens,
-        params: {
-          focal: sanitizeNumeric(sourceParams.focal, fallbackParams.focal ?? 50, 1, 10_000),
-          crop: sanitizeNumeric(sourceParams.crop, fallbackParams.crop ?? 1, 0.1, 10),
-          aperture: sanitizeNumeric(sourceParams.aperture, fallbackParams.aperture ?? 8, 0.5, 512),
-          distance: sanitizeNumeric(sourceParams.distance, fallbackParams.distance ?? 1000, 0.1, 100_000),
-          stepMode,
-          step: Math.round(sanitizeNumeric(sourceParams.step, fallbackParams.step ?? 2, 1, 16)),
-          ...(focalSource ? { focalSource } : {}),
-          ...(apertureSource ? { apertureSource } : {})
-        },
-        modes: {
-          includeTca: (sourceModes.includeTca ?? fallbackModes.includeTca) !== false,
-          includeVignetting: (sourceModes.includeVignetting ?? fallbackModes.includeVignetting) !== false
-        },
-        lastError: String(source.lastError || fallbackValue.lastError || '').slice(0, 300)
-      };
-    }
-
-    // Neutral orange-mask estimate used until a real film base is detected or
-    // sampled. Shared so the initial state and the per-file reset cannot drift.
-    const DEFAULT_FILM_BASE = { r: 210, g: 140, b: 90 };
-
-    // ===========================================
-    // Application State
-    // ===========================================
+    const { state, DEFAULT_FILM_BASE } = createStudioState({
+      mobileRecovery, safeStorageGet, createSprocketEdgeSettings
+    });
     // A RAW's decode colour is decided with the roll it is in (rawColour.js).
     setRawColourPeers(() => state.fileQueue.map(item => item.file));
-    const state = {
-      // Workflow state
-      currentStep: 1,  // 1=crop, 2=film base, 3=adjust
-
-      // Image data
-      loadedBaseImageData: null,    // File-loaded baseline (never transformed)
-      originalImageData: null,      // Working frame (rotation, mirror); a size-only descriptor beside a crop (#244)
-      croppedImageData: null,       // After cropping (still negative)
-      processedImageData: null,     // After negative conversion
-      displayImageData: null,       // After all adjustments
-      conversionSourceImageData: null, // Lens-corrected source used for core conversion rerender
-      conversionPreviewImageData: null, // Display target of preview-resolution SilverCore: its size and level (#248), or the source itself
-      // The retained display level of conversionSourceImageData (#248): a k x k
-      // box average never smaller than the 4 MP cap (the source itself when k is
-      // 1). The preview worker keeps it and resamples each display target from it.
-      displayLevelImageData: null,
-      // The auto-WB sample of the conversion source (#248), a converted positive
-      // independent of the viewport: { source, image }.
-      autoWbSample: null,
-      previewSourceImageData: null, // Downscaled source for preview renders
-      histogramSourceImageData: null, // Further downscaled source for histogram updates
-      webglSourceImageData: null,   // Downscaled source for WebGL preview renders
-      // A geometry build is running in the pool (#244): the planes above still
-      // hold the previous geometry until geometryReady resolves.
-      geometryPending: false,
-      geometryReady: Promise.resolve(true),
-      // A two-stage RAW import (#255): `provisional` while the loaded base is
-      // the half-size stand-in (and until the full decode's settings are
-      // installed), `fullDecode` the exact decode behind it (see "Two-stage
-      // RAW imports"). `rawDecodePending` is true from the stand-in until the
-      // full base is installed or the photo is left; only the fullDecode
-      // helpers write it.
-      provisional: null,
-      fullDecode: null,
-      rawDecodePending: false,
-      // A photo session restored without its decoded base (#249): the base's
-      // size and geometry id, until ensureBase() decodes it again. Planes the
-      // session dropped are size-only stand-ins ({ width, height, released }).
-      baseDescriptor: null,
-      // A display-resolution session (Tier B, #249): the conversion source's
-      // size and the key of the display proxy it restored, until
-      // ensureSource() rebuilds the source. Previews convert from the proxy.
-      sourcePending: null,
-
-      // 16-bit pipeline (Stage 2+) — full-precision counterparts to the 8-bit fields above.
-      // Shape: { width, height, data: Uint16Array }, RGBA, range [0, 65535].
-      // SilverCore Engine consumes Image16 starting in Stage 3; until then these are dormant.
-
-      // Film settings
-      filmType: 'color',
-      importFilmTypeAuto: true,
-      positiveMode: 'correct',
-      positiveMonochrome: false,
-      filmTypeSource: 'manual',
-      filmTypeConfidence: null,
-      filmTypeReason: null,
-      mirrored: false,
-      filmBase: { ...DEFAULT_FILM_BASE },
-      filmBaseSet: false,
-      grayPointSampled: false,
-      step2Mode: 'border', // 'border' | 'noBorder'
-      frontierGuideAutoAppliedForImage: false,
-      frontierGuideStep2ChoiceTouched: false,
-      lensCorrection: createInitialLensCorrectionState(),
-      rawMetadata: null,
-      // Perforation / DX edge barcode reading for the current file (per-file setting).
-      filmEdge: null,
-      // Whole-roll analysis: the current file's share (per-file setting) ...
-      rollFrame: null,
-
-      // SilverCore conversion controls (for color/bw negatives)
-      coreFilmPreset: 'none',
-      coreColorModel: DEFAULT_COLOR_MODEL,
-      coreEnhancedProfile: 'none',
-      coreProfileStrength: 100,
-      corePreSaturation: 100,
-      coreBorderBuffer: 10,
-      coreBorderBufferBorderValue: 10,
-      coreBrightness: 0,
-      coreExposure: 0,
-      coreContrast: 0,
-      coreHighlights: 0,
-      coreShadows: 0,
-      coreWhites: 0,
-      coreBlacks: 0,
-      coreWbMode: 'auto',
-      coreTemperature: 0,
-      coreTint: 0,
-      // Cyan/red balance: the enlarger's C filtration.
-      coreCyan: 0,
-      // Paper emulation (print character after every colour decision).
-      corePaper: 'none',
-      corePaperToning: 'none',
-      corePaperToningStrength: 100,
-      // Dodge and burn strokes (per-file setting), see localExposure.js.
-      localExposure: null,
-      repairStrokes: [],
-      // Lab-match look (colour setting, see labMatch.js).
-      look: null,
-      // Expired-film rescue (pipeline/expiredRescue.js). The strengths are
-      // colour settings; the analysis is this frame's own measurement.
-      // `expiredSession` is the separate entry: photos added while it is on
-      // start rescued. `colorCorrectRoll` is the roll's choice of the
-      // automatic colour correction (the rescue under its everyday name):
-      // set by "whole roll", it is what photos new to the roll start with.
-      expiredSession: false,
-      colorCorrectRoll: false,
-      ...EXPIRED_RESCUE_DEFAULTS,
-      expiredBrightnessUserOverride: false,
-      expiredContrastUserOverride: false,
-      expiredAnalysis: null,
-      // Dynamic range compression (pipeline/dynamicRange.js): six tone
-      // settings, Amount 0 is off. They travel with Sync color like the core
-      // controls. `drcHintDismissed` is the photo's own: the hint that offers
-      // the compression stays away once dismissed or used.
-      drcAmount: 0,
-      drcDetail: 50,
-      drcShadows: 50,
-      drcHighlights: 50,
-      drcLocalContrast: 50,
-      drcSaturation: 75,
-      drcHintDismissed: false,
-      // Analog metadata: the roll (session-wide) and this frame (per file).
-      rollMetadata: sanitizeRollMetadata({}),
-      frameMetadata: sanitizeFrameMetadata({}),
-      // A recovery copy of the last roll exists in IndexedDB (see rollProject.js).
-      projectRecoveryAvailable: false,
-      mobileRecoveryRestoring: false,
-      mobileRecoveryEnabled: Boolean(mobileRecovery),
-      // Flat field: session registry of gain maps and the current file's choice.
-      flatFields: {},
-      flatFieldActiveId: null,
-      flatFieldId: null,
-      // Control paradigm (UI preference): 'digital' sliders or 'enlarger' head.
-      controlParadigm: 'digital',
-      // Dodge and burn brush UI state (session only).
-      dodgeBurn: { active: false, mode: 'burn', stops: 0.5, size: 12, feather: 50, showOverlay: true },
-      coreSaturation: 100,
-      coreGlow: 0,
-      focusRecovery: 0,     // 0-100: the share of the frame's excess blur to undo (focusRecovery.js); 0 is off
-      coreFade: 0,
-      coreCurvePrecision: 'auto',
-      coreUseWebGL: true,
-
-      // White balance multipliers
-      wbR: 1.0,
-      wbG: 1.0,
-      wbB: 1.0,
-      // Provenance of the current gains: null = defaults / user-owned,
-      // 'high' | 'medium' = set by the automatic gray-point estimator.
-      wbAutoConfidence: null,
-      wbSemanticApplied: false,
-      // True once the user touches the RGB gain sliders directly; the
-      // estimator then keeps its hands off this image.
-      wbUserOverride: false,
-
-      // Tone adjustments
-      exposure: 0,
-      contrast: 0,
-      highlights: 0,
-      shadows: 0,
-
-      // Color adjustments
-      temperature: 0,
-      tint: 0,
-      vibrance: 0,
-      saturation: 0,
-
-      // CMY
-      cyan: 0,
-      magenta: 0,
-      yellow: 0,
-
-      // Curves (256-value lookup tables)
-      curves: { r: null, g: null, b: null },
-      // Control points for each channel [{x, y}, ...] sorted by x
-      curvePoints: {
-        r: [{ x: 0, y: 0 }, { x: 255, y: 255 }],
-        g: [{ x: 0, y: 0 }, { x: 255, y: 255 }],
-        b: [{ x: 0, y: 0 }, { x: 255, y: 255 }]
-      },
-
-      // Zoom/Pan state
-      zoomLevel: 1,
-      panX: 0,
-      panY: 0,
-      isPanning: false,
-      panStartX: 0,
-      panStartY: 0,
-      panStartPanX: 0,
-      panStartPanY: 0,
-
-      // UI state
-      cropping: false,
-      cropStart: null,
-      cropDraft: null,
-      croppingActive: false,
-      samplingMode: null,  // null, 'filmBase', 'whiteBalance'
-      rotationAngle: 0,
-      beforeAfterActive: false,
-      beforeAfterSource: null, // null | 'button' | 'shortcut'
-
-      autoFrame: {
-        enabled: true,
-        onImport: true,
-        marginRatio: 0.02,
-        minConfidence: 0.55,
-        highConfidence: 0.72,
-        autoApplyHighConfidence: true,
-        formatPreference: 'auto', // 'auto' | '135' | '120'
-        allowed120Formats: Object.fromEntries(AUTO_FRAME_DEFAULT_120_FORMATS.map(format => [format, true])),
-        lowConfidenceBehavior: 'suggest', // 'suggest' | 'rotateOnly' | 'ignore'
-        rotate180Default: false,
-        // #251 part 4b (a flagged detector change): the line search reads only
-        // the grey plane of a frame whose own film type is B&W or whose
-        // preview is neutral. Internal kill switch, no UI:
-        // localStorage nc_autoframe_neutral_lines_v1 = 'off'.
-        neutralLineSearch: safeStorageGet('nc_autoframe_neutral_lines_v1') !== 'off',
-        // #251 part 2 (flagged, off until signed off on real rolls and the
-        // macOS build): the detector's preview and its fallback rotations in
-        // integer JS, the same bytes in every engine, instead of a 2D canvas.
-        // localStorage nc_autoframe_js_preview_v1 = 'on'.
-        deterministicPreview: safeStorageGet('nc_autoframe_js_preview_v1') === 'on',
-        lastDiagnostics: null
-      },
-
-      // Batch mode state
-      batchMode: false,
-      batchSessionActive: false,
-      // fileQueue item: {id, file, selected, status, error, settings: null | {...}, isDirty: boolean}
-      // settings = null means use auto-detect for film base
-      fileQueue: [],
-      fileListSort: normalizeFileListSort(safeStorageGet('nc_photo_sort_v1')),
-      currentFileIndex: 0,
-      // Saved crop region for current image (used when saving settings)
-      cropRegion: null,
-
-      // Roll-level reference profile (session scoped)
-      rollReference: {
-        enabled: false,
-        sourceFileId: null,
-        settingsSnapshot: null,
-        applyLock: false,
-        applyCrop: false
-      },
-      // ... and the roll-wide result (session scoped, like the roll reference).
-      rollAnalysis: {
-        id: null,
-        filmBase: null,
-        channelData: null,
-        count: 0,
-        usable: 0,
-        outlierCount: 0,
-        outliers: [],
-        equalize: true
-      },
-
-      // Dust removal
-      dustRemoval: {
-        enabled: false,
-        strength: 3,
-        maxParticleSize: 40,   // px at full resolution; scaled down for preview detection
-        mask: null,          // Uint8Array (h*w)
-        showMask: false,
-        processing: false,
-        particleCount: 0,
-        _state: null,        // Internal state for updateDustStrength
-        inpaintedImageData: null, // ImageData after inpainting
-        // Bumped whenever the mask or the repaired image changes, including
-        // in-place brush patches; staleness checks compare it, not identity.
-        revision: 0,
-        maskTag: null,       // names the mask's content for the dust worker's copy
-        brushSize: 5,
-        ai: true,            // MI-GAN by default; loaded on intent (ensureAiRepairPreload)
-      },
-
-      // Export settings
-      exportFormat: 'png',  // 'png' | 'jpeg' | 'tiff'
-      exportBitDepth: 8,    // 8 | 16
-      exportColorSpace: 'srgb',
-      jpegQuality: 92,      // 1-100
-      sprocketPreviewEnabled: false,
-      exportSprocketHolesEnabled: false,
-      // A new session follows the film it recognises; until it recognises
-      // one the border looks as it always did.
-      sprocketEdge: createSprocketEdgeSettings({ style: EDGE_STYLE_AUTO, natural: 1, neighbourFrames: true }),
-
-      // Render state
-      processedImageDataIsPreview: false,
-      fullResolutionPending: false,
-      fullResolutionPromise: null
-    };
+    const { usesSilverCoreConversion, sanitizeSettings, buildCoreConversionSettings, dustRemovalOfItem,
+      getEffectiveFilmType } = createSettingsValidation({
+      state
+    });
     const { updateConsoleReadouts, nudgeConsoleChannel, resetConsoleChannels } = mountCorrectionConsole({
       state, syncSliderFromState, markCurrentFileDirty, schedulePreviewUpdate, scheduleCoreReprocess,
       scheduleFullUpdate, pushUndo
@@ -3911,355 +3429,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
 
     const adjustmentLutScratch = createAdjustmentLutScratch();
 
-    function makeLinearCurveLut() {
-      const curve = new Uint8Array(256);
-      for (let i = 0; i < 256; i++) curve[i] = i;
-      return curve;
-    }
-
-    function makeLinearCurvePoints() {
-      return [{ x: 0, y: 0 }, { x: 255, y: 255 }];
-    }
-
-    function sanitizeNumeric(value, fallback, min = -Infinity, max = Infinity) {
-      const n = Number(value);
-      const base = Number.isFinite(n) ? n : fallback;
-      if (!Number.isFinite(base)) return Number.isFinite(fallback) ? fallback : 0;
-      return clampBetween(base, min, max);
-    }
-
-    function sanitizeFilmBase(input, fallback = null) {
-      return sanitizeFilmBaseForSettings(input, fallback);
-    }
-
-    function sanitizeCurvePointChannel(points, fallbackPoints = null) {
-      const source = Array.isArray(points) ? points : (Array.isArray(fallbackPoints) ? fallbackPoints : null);
-      if (!source || source.length < 2) return makeLinearCurvePoints();
-
-      const normalized = [];
-      source.forEach((point) => {
-        if (!point || typeof point !== 'object') return;
-        const x = sanitizeNumeric(point.x, NaN, 0, 255);
-        const y = sanitizeNumeric(point.y, NaN, 0, 255);
-        if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-        normalized.push({ x: Math.round(x), y: Math.round(y) });
-      });
-      if (normalized.length < 2) return makeLinearCurvePoints();
-
-      normalized.sort((a, b) => a.x - b.x);
-      const deduped = [];
-      normalized.forEach((point) => {
-        if (!deduped.length) {
-          deduped.push(point);
-          return;
-        }
-        const last = deduped[deduped.length - 1];
-        if (point.x === last.x) {
-          last.y = point.y;
-        } else {
-          deduped.push(point);
-        }
-      });
-      if (deduped.length < 2) return makeLinearCurvePoints();
-
-      if (deduped[0].x !== 0) {
-        deduped.unshift({ x: 0, y: deduped[0].y });
-      } else {
-        deduped[0].y = Math.round(sanitizeNumeric(deduped[0].y, 0, 0, 255));
-      }
-
-      const tail = deduped[deduped.length - 1];
-      if (tail.x !== 255) {
-        deduped.push({ x: 255, y: tail.y });
-      } else {
-        tail.y = Math.round(sanitizeNumeric(tail.y, 255, 0, 255));
-      }
-
-      if (deduped.length < 2 || deduped[0].x !== 0 || deduped[deduped.length - 1].x !== 255) {
-        return makeLinearCurvePoints();
-      }
-      return deduped;
-    }
-
-    function buildCurveLutFromPoints(points) {
-      const safePoints = sanitizeCurvePointChannel(points, null);
-      const curve = new Uint8Array(256);
-      let spline = null;
-      try {
-        spline = computeSpline(safePoints);
-      } catch (err) {
-        spline = null;
-      }
-      if (!spline) return makeLinearCurveLut();
-
-      for (let i = 0; i < 256; i++) {
-        const value = Math.round(spline(i));
-        curve[i] = clampBetween(value, 0, 255);
-      }
-      return curve;
-    }
-
-    function sanitizeCurveLut(channelCurve, fallbackCurve = null) {
-      if (channelCurve instanceof Uint8Array && channelCurve.length >= 256) {
-        return channelCurve;
-      }
-      const source = (channelCurve && typeof channelCurve.length === 'number' && channelCurve.length >= 256)
-        ? channelCurve
-        : ((fallbackCurve && typeof fallbackCurve.length === 'number' && fallbackCurve.length >= 256)
-          ? fallbackCurve
-          : null);
-      if (!source) return null;
-
-      const next = new Uint8Array(256);
-      for (let i = 0; i < 256; i++) {
-        const value = Number(source[i]);
-        if (!Number.isFinite(value)) return null;
-        next[i] = clampBetween(Math.round(value), 0, 255);
-      }
-      return next;
-    }
-
-    // A photo's dust removal: whether it is on, and what counts as dust.
-    function sanitizeDustRemoval(dust) {
-      const number = (value, low, high, fallback) => (value !== null && value !== undefined && Number.isFinite(Number(value))
-        ? Math.min(high, Math.max(low, Math.round(Number(value)))) : fallback);
-      return { enabled: Boolean(dust?.enabled), strength: number(dust?.strength, 1, 10, 3), maxParticleSize: number(dust?.maxParticleSize, 6, 80, 40) };
-    }
-    // The dust removal of a photo in the queue: the editor's for the open
-    // photo, else its recipe's, or what is waiting for a photo without one.
-    function dustRemovalOfItem(item) {
-      if (item && item.file === state.loadedFile && state.originalImageData) return sanitizeDustRemoval(state.dustRemoval);
-      return sanitizeDustRemoval(item?.settings ? item.settings.dustRemoval : item?.pendingEdits?.dustRemoval);
-    }
-
-    function sanitizeSettings(rawSettings, options = {}) {
-      const fallbackSettings = (options.fallbackSettings && typeof options.fallbackSettings === 'object')
-        ? options.fallbackSettings
-        : state;
-      const source = (rawSettings && typeof rawSettings === 'object') ? rawSettings : {};
-      const includeCurvePoints = options.includeCurvePoints !== false;
-      const includeCurves = options.includeCurves !== false;
-
-      const fallbackType = sanitizePresetType(fallbackSettings.filmType || 'color');
-      const inferredType = inferFilmTypeFromLegacyPreset(source.filmPreset, fallbackType);
-      const filmType = sanitizePresetType(source.filmType || inferredType || fallbackType);
-      const sourceMeta = source === state ? state.autoFrame.lastDiagnostics : source.autoFrameMeta;
-      const fallbackMeta = fallbackSettings === state ? state.autoFrame.lastDiagnostics : fallbackSettings.autoFrameMeta;
-
-      const safe = {
-        cropRegion: source.cropRegion ? { ...source.cropRegion } : (fallbackSettings.cropRegion ? { ...fallbackSettings.cropRegion } : null),
-        rotationAngle: normalizeAngleDegrees(sanitizeNumeric(source.rotationAngle, fallbackSettings.rotationAngle || 0, -3600, 3600)),
-        mirrored: Boolean('mirrored' in source ? source.mirrored : fallbackSettings.mirrored),
-        autoFrameMeta: sourceMeta ? structuredClone(sourceMeta) : ((source === state || Object.hasOwn(source, 'autoFrameMeta')) ? null : (fallbackMeta ? structuredClone(fallbackMeta) : null)),
-        semanticMap: sanitizeSemanticMap(source.semanticMap),
-        learnedDefaults: source.learnedDefaults && typeof source.learnedDefaults.key === 'string' ? { key: source.learnedDefaults.key.slice(0, 500), n: Math.max(0, Math.min(32, Number(source.learnedDefaults.n) || 0)) } : null,
-        reviewed: Boolean(source.reviewed),
-        wbUserOverride: Boolean(source.wbUserOverride),
-        wbSemanticApplied: Boolean(source.wbSemanticApplied),
-        filmType,
-        positiveMode: source.positiveMode === 'edit' ? 'edit' : 'correct',
-        ...(filmType === 'positive' ? { positiveMonochrome: source.positiveMonochrome === true } : {}),
-        filmTypeSource: source.filmTypeSource === 'auto' ? 'auto' : 'manual',
-        filmTypeConfidence: ['high', 'medium', 'low'].includes(source.filmTypeConfidence) ? source.filmTypeConfidence : null,
-        filmTypeReason: typeof source.filmTypeReason === 'string' ? source.filmTypeReason : null,
-        filmBase: sanitizeFilmBase(source.filmBase, fallbackSettings.filmBase),
-        // Per-file like the crop: never inherited from the fallback frame.
-        filmEdge: sanitizeFilmEdgeForSettings(source === state ? state.filmEdge : source.filmEdge),
-        rollFrame: sanitizeRollFrameForSettings(source === state ? state.rollFrame : source.rollFrame),
-        lensCorrection: sanitizeLensCorrection(source.lensCorrection, fallbackSettings.lensCorrection),
-        coreFilmPreset: String(source.coreFilmPreset || fallbackSettings.coreFilmPreset || 'none'),
-        coreColorModel: sanitizeCoreColorModel(
-          source.coreColorModel,
-          sanitizeCoreColorModel(fallbackSettings.coreColorModel, 'standard')
-        ),
-        coreEnhancedProfile: sanitizeCoreEnhancedProfile(source.coreEnhancedProfile, sanitizeCoreEnhancedProfile(fallbackSettings.coreEnhancedProfile, 'none')),
-        coreProfileStrength: sanitizeNumeric(source.coreProfileStrength, fallbackSettings.coreProfileStrength ?? 100, 0, 200),
-        corePreSaturation: sanitizeNumeric(source.corePreSaturation, fallbackSettings.corePreSaturation ?? 100, 0, 200),
-        coreBorderBuffer: sanitizeNumeric(source.coreBorderBuffer, fallbackSettings.coreBorderBuffer ?? 10, 0, 30),
-        coreBorderBufferBorderValue: sanitizeNumeric(
-          source.coreBorderBufferBorderValue,
-          source.coreBorderBuffer ?? fallbackSettings.coreBorderBufferBorderValue ?? fallbackSettings.coreBorderBuffer ?? 10,
-          0,
-          30
-        ),
-        coreBrightness: sanitizeNumeric(source.coreBrightness, fallbackSettings.coreBrightness ?? 0, -100, 100),
-        coreExposure: sanitizeNumeric(source.coreExposure, fallbackSettings.coreExposure ?? 0, -300, 300),
-        coreContrast: sanitizeNumeric(source.coreContrast, fallbackSettings.coreContrast ?? 0, -100, 100),
-        coreHighlights: sanitizeNumeric(source.coreHighlights, fallbackSettings.coreHighlights ?? 0, -100, 100),
-        coreShadows: sanitizeNumeric(source.coreShadows, fallbackSettings.coreShadows ?? 0, -100, 100),
-        coreWhites: sanitizeNumeric(source.coreWhites, fallbackSettings.coreWhites ?? 0, -100, 100),
-        coreBlacks: sanitizeNumeric(source.coreBlacks, fallbackSettings.coreBlacks ?? 0, -100, 100),
-        coreWbMode: String(source.coreWbMode || fallbackSettings.coreWbMode || 'auto'),
-        coreTemperature: sanitizeNumeric(source.coreTemperature, fallbackSettings.coreTemperature ?? 0, -100, 100),
-        coreTint: sanitizeNumeric(source.coreTint, fallbackSettings.coreTint ?? 0, -100, 100),
-        coreCyan: sanitizeNumeric(source.coreCyan, fallbackSettings.coreCyan ?? 0, -100, 100),
-        corePaper: normalizePaperId(source.corePaper ?? fallbackSettings.corePaper),
-        corePaperToning: normalizeToningId(source.corePaperToning ?? fallbackSettings.corePaperToning),
-        corePaperToningStrength: sanitizeNumeric(source.corePaperToningStrength, fallbackSettings.corePaperToningStrength ?? 100, 0, 100),
-        // Per-file like the crop: strokes are never inherited from the fallback frame.
-        localExposure: sanitizeLocalExposureForSettings(source === state ? state.localExposure : source.localExposure),
-        repairStrokes: sanitizeRepairStrokes(source.repairStrokes),
-        // Dust removal is the photo's own switch. A recipe that does not name
-        // it (a partial patch, a project saved before the switch was per
-        // photo) takes the fallback's: the editor's when that is the live
-        // state, off for another photo (perPhotoSettingsFallback).
-        dustRemoval: (({ enabled, strength, maxParticleSize } = {}) => ({
-          enabled: Boolean(enabled),
-          strength: Number.isFinite(Number(strength)) && strength !== null ? Math.min(10, Math.max(1, Math.round(Number(strength)))) : 3,
-          maxParticleSize: Number.isFinite(Number(maxParticleSize)) && maxParticleSize !== null ? Math.min(80, Math.max(6, Math.round(Number(maxParticleSize)))) : 40
-        }))((source === state || !Object.hasOwn(source, 'dustRemoval') ? (source === state ? state : fallbackSettings).dustRemoval : source.dustRemoval) || undefined),
-        // A colour setting like the curves: copied with the look, inherited from the fallback frame.
-        look: sanitizeLookForSettings(source === state ? state.look : (Object.hasOwn(source, 'look') ? source.look : fallbackSettings.look)),
-        // Expired-film rescue: the strengths are colour settings and inherit like
-        // the look; the analysis is this frame's own measurement, never inherited.
-        ...sanitizeExpiredRescueParams(source, fallbackSettings),
-        expiredBrightnessUserOverride: Boolean(source.expiredBrightnessUserOverride),
-        expiredContrastUserOverride: Boolean(source.expiredContrastUserOverride),
-        expiredAnalysis: sanitizeExpiredAnalysis(source === state ? state.expiredAnalysis : source.expiredAnalysis),
-        // Dynamic range compression (pipeline/dynamicRange.js): tone settings,
-        // inherited like the core controls; 0-100, Amount 0 is off.
-        drcAmount: Math.round(sanitizeNumeric(source.drcAmount, fallbackSettings.drcAmount ?? 0, 0, 100)),
-        drcDetail: Math.round(sanitizeNumeric(source.drcDetail, fallbackSettings.drcDetail ?? 50, 0, 100)),
-        drcShadows: Math.round(sanitizeNumeric(source.drcShadows, fallbackSettings.drcShadows ?? 50, 0, 100)),
-        drcHighlights: Math.round(sanitizeNumeric(source.drcHighlights, fallbackSettings.drcHighlights ?? 50, 0, 100)),
-        drcLocalContrast: Math.round(sanitizeNumeric(source.drcLocalContrast, fallbackSettings.drcLocalContrast ?? 50, 0, 100)),
-        drcSaturation: Math.round(sanitizeNumeric(source.drcSaturation, fallbackSettings.drcSaturation ?? 75, 0, 100)),
-        // The hint's dismissal is the photo's own (never the fallback frame's).
-        drcHintDismissed: Boolean(source === state ? state.drcHintDismissed : source.drcHintDismissed),
-        frameMetadata: sanitizeFrameMetadata(source === state ? state.frameMetadata : (Object.hasOwn(source, 'frameMetadata') ? source.frameMetadata : fallbackSettings.frameMetadata)),
-        // Roll-level like the film base: a new file inherits the roll's flat
-        // field when that is a blank frame's. One measured from the roll
-        // (rollFlatField.js) belongs to the frames of its sitting, and its
-        // being switched off to one photo: neither is inherited.
-        flatFieldId: typeof source.flatFieldId === 'string' ? source.flatFieldId.slice(0, 64)
-          : typeof fallbackSettings.flatFieldId === 'string' && !declinedFlatFieldId(fallbackSettings.flatFieldId)
-            && !state.flatFields[fallbackSettings.flatFieldId]?.stats?.roll ? fallbackSettings.flatFieldId.slice(0, 64) : null,
-        coreSaturation: sanitizeNumeric(source.coreSaturation, fallbackSettings.coreSaturation ?? 100, 0, 200),
-        coreGlow: sanitizeNumeric(source.coreGlow, fallbackSettings.coreGlow ?? 0, 0, 100),
-        // Focus recovery is the photo's own, like its dust removal: the blur it undoes is that frame's.
-        focusRecovery: sanitizeNumeric(source.focusRecovery, fallbackSettings.focusRecovery ?? 0, 0, 100),
-        coreFade: sanitizeNumeric(source.coreFade, fallbackSettings.coreFade ?? 0, 0, 100),
-        coreCurvePrecision: String(source.coreCurvePrecision || fallbackSettings.coreCurvePrecision || 'auto'),
-        coreUseWebGL: typeof source.coreUseWebGL === 'boolean'
-          ? source.coreUseWebGL
-          : (typeof fallbackSettings.coreUseWebGL === 'boolean' ? fallbackSettings.coreUseWebGL : true),
-        exposure: sanitizeNumeric(source.exposure, fallbackSettings.exposure ?? 0, -3, 3),
-        contrast: sanitizeNumeric(source.contrast, fallbackSettings.contrast ?? 0, -100, 100),
-        highlights: sanitizeNumeric(source.highlights, fallbackSettings.highlights ?? 0, -100, 100),
-        shadows: sanitizeNumeric(source.shadows, fallbackSettings.shadows ?? 0, -100, 100),
-        temperature: sanitizeNumeric(source.temperature, fallbackSettings.temperature ?? 0, -100, 100),
-        tint: sanitizeNumeric(source.tint, fallbackSettings.tint ?? 0, -100, 100),
-        vibrance: sanitizeNumeric(source.vibrance, fallbackSettings.vibrance ?? 0, -100, 100),
-        saturation: sanitizeNumeric(source.saturation, fallbackSettings.saturation ?? 0, -100, 100),
-        cyan: sanitizeNumeric(source.cyan, fallbackSettings.cyan ?? 0, -100, 100),
-        magenta: sanitizeNumeric(source.magenta, fallbackSettings.magenta ?? 0, -100, 100),
-        yellow: sanitizeNumeric(source.yellow, fallbackSettings.yellow ?? 0, -100, 100),
-        wbR: sanitizeNumeric(source.wbR, fallbackSettings.wbR ?? 1, 0.5, 2),
-        wbG: sanitizeNumeric(source.wbG, fallbackSettings.wbG ?? 1, 0.5, 2),
-        wbB: sanitizeNumeric(source.wbB, fallbackSettings.wbB ?? 1, 0.5, 2),
-        wbAutoConfidence: (['high', 'medium', 'low'].includes(source.wbAutoConfidence))
-          ? source.wbAutoConfidence
-          : null,
-        grayPointSampled: typeof source.grayPointSampled === 'boolean'
-          ? source.grayPointSampled
-          : Boolean(fallbackSettings.grayPointSampled)
-      };
-
-      // Recipes copied across a roll can carry the previous model's gains.
-      // Keep manual and sampled values, including older unmarked gains.
-      if (safe.coreColorModel === 'neutral-axis' && filmType === 'color'
-        && !safe.wbUserOverride && !safe.grayPointSampled && safe.wbAutoConfidence) {
-        if (safe.wbAutoConfidence !== 'low') safe.wbR = safe.wbG = safe.wbB = 1;
-        safe.wbAutoConfidence = null;
-        safe.wbSemanticApplied = false;
-      }
-
-      if (includeCurvePoints) {
-        const fallbackPoints = fallbackSettings.curvePoints || {};
-        const sourcePoints = source.curvePoints || {};
-        safe.curvePoints = {
-          r: sanitizeCurvePointChannel(sourcePoints.r, fallbackPoints.r),
-          g: sanitizeCurvePointChannel(sourcePoints.g, fallbackPoints.g),
-          b: sanitizeCurvePointChannel(sourcePoints.b, fallbackPoints.b)
-        };
-      }
-
-      if (includeCurves) {
-        const sourceCurves = source.curves || {};
-        const fallbackCurves = fallbackSettings.curves || {};
-        let rCurve = sanitizeCurveLut(sourceCurves.r, fallbackCurves.r);
-        let gCurve = sanitizeCurveLut(sourceCurves.g, fallbackCurves.g);
-        let bCurve = sanitizeCurveLut(sourceCurves.b, fallbackCurves.b);
-
-        if (!rCurve || !gCurve || !bCurve) {
-          const curvePoints = safe.curvePoints || {
-            r: sanitizeCurvePointChannel((source.curvePoints || {}).r, (fallbackSettings.curvePoints || {}).r),
-            g: sanitizeCurvePointChannel((source.curvePoints || {}).g, (fallbackSettings.curvePoints || {}).g),
-            b: sanitizeCurvePointChannel((source.curvePoints || {}).b, (fallbackSettings.curvePoints || {}).b)
-          };
-          if (!rCurve) rCurve = buildCurveLutFromPoints(curvePoints.r);
-          if (!gCurve) gCurve = buildCurveLutFromPoints(curvePoints.g);
-          if (!bCurve) bCurve = buildCurveLutFromPoints(curvePoints.b);
-        }
-
-        safe.curves = { r: rCurve, g: gCurve, b: bCurve };
-      }
-
-      return safe;
-    }
-
-    function getEffectiveFilmType(settings = state) {
-      return sanitizePresetType(settings.filmType || 'color');
-    }
-
-    function usesSilverCoreConversion(settings = state) {
-      const type = getEffectiveFilmType(settings);
-      return type === 'color' || type === 'bw' || type === 'positive';
-    }
-
-    function buildCoreConversionSettings(settings = state) {
-      const safe = sanitizeSettings(settings, {
-        fallbackSettings: state,
-        includeCurvePoints: false,
-        includeCurves: false
-      });
-
-      return {
-        ...safe,
-        filmPreset: safe.coreFilmPreset || 'none',
-        colorModel: safe.coreColorModel,
-        enhancedProfile: safe.coreEnhancedProfile,
-        profileStrength: safe.coreProfileStrength,
-        preSaturation: safe.corePreSaturation,
-        borderBuffer: safe.coreBorderBuffer,
-        // Roll analysis: shared histogram levels for every locked frame and the
-        // per-frame density offset folded into the exposure the engine sees.
-        // With the colour correction on, an aged roll's layer curves and the
-        // levels measured under them (layerCurves.js).
-        analysisOverride: safe.rollFrame?.locked ? (rollFrameLayers(safe.rollFrame, safe.expiredEnabled)?.channelData || safe.rollFrame.channelData) : null,
-        layerCurves: rollFrameLayers(safe.rollFrame, safe.expiredEnabled)?.curves || null,
-        brightness: safe.coreBrightness,
-        exposure: Math.max(-300, Math.min(300, safe.coreExposure + rollFrameExposureUnits(safe.rollFrame))),
-        contrast: safe.coreContrast,
-        highlights: safe.coreHighlights,
-        shadows: safe.coreShadows,
-        whites: safe.coreWhites,
-        blacks: safe.coreBlacks,
-        wbMode: safe.coreWbMode,
-        temperature: safe.coreTemperature,
-        tint: safe.coreTint,
-        colorCyan: safe.coreCyan,
-        paper: safe.corePaper,
-        paperToning: safe.corePaperToning,
-        paperToningStrength: safe.corePaperToningStrength,
-        localExposure: safe.localExposure,
-        saturation: safe.coreSaturation,
-        glow: safe.coreGlow,
-        fade: safe.coreFade,
-        curvePrecision: safe.coreCurvePrecision,
-        useWebGL: safe.coreUseWebGL
-      };
-    }
 
     function buildRouterSettings(settings = state, source = baseSizeSource()) {
       const router = usesSilverCoreConversion(settings)
@@ -14902,11 +14071,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       canvasContainer, clampBetween, state, applyAdjustmentsToBuffer
     });
 
-    function clampBetween(v, min, max) {
-      if (v < min) return min;
-      if (v > max) return max;
-      return v;
-    }
 
 
     [canvas, glCanvas].forEach(el => {
@@ -18735,52 +17899,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       cancelGeometryJob();
       const ready = rebuildingGeometry ? applyGeometryFromBase() : null;
       // Reset adjustments only
-      state.coreFilmPreset = 'none';
-      state.coreColorModel = DEFAULT_COLOR_MODEL;
-      state.coreEnhancedProfile = 'none';
-      state.coreProfileStrength = 100;
-      state.corePreSaturation = 100;
-      state.coreBorderBuffer = 10;
-      state.coreBorderBufferBorderValue = 10;
-      state.coreBrightness = 0;
-      state.coreExposure = 0;
-      state.coreContrast = 0;
-      state.coreHighlights = 0;
-      state.coreShadows = 0;
-      state.coreWhites = 0;
-      state.coreBlacks = 0;
-      state.coreWbMode = 'auto';
-      state.coreTemperature = 0;
-      state.coreTint = 0;
-      state.coreCyan = 0;
-      state.corePaper = 'none';
-      state.corePaperToning = 'none';
-      state.corePaperToningStrength = 100;
+      Object.assign(state, DEFAULT_ADJUSTMENTS);
       state.look = null;
       resetExpiredStrengthsInState();
-      Object.assign(state, { drcAmount: 0, drcDetail: 50, drcShadows: 50, drcHighlights: 50, drcLocalContrast: 50, drcSaturation: 75 });
-      state.coreSaturation = 100;
-      state.coreGlow = 0;
-      state.coreFade = 0;
-      state.coreCurvePrecision = 'auto';
-      state.coreUseWebGL = true;
-
-      state.exposure = 0;
-      state.contrast = 0;
-      state.highlights = 0;
-      state.shadows = 0;
-      state.temperature = 0;
-      state.tint = 0;
-      state.vibrance = 0;
-      state.saturation = 0;
-      state.cyan = 0;
-      state.magenta = 0;
-      state.yellow = 0;
-      state.wbR = 1;
-      state.wbG = 1;
-      state.wbB = 1;
-      state.grayPointSampled = false;
-      state.wbAutoConfidence = null; state.wbSemanticApplied = false;
+      state.wbAutoConfidence = null;
+      state.wbSemanticApplied = false;
       state.wbUserOverride = false;
 
       updateSlidersFromState();
@@ -20380,146 +19503,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // inherit the same values, otherwise pressing "Convert positive" and then
     // Export All returns every unviewed slide inverted as a colour negative,
     // and a B&W roll comes back tinted by an orange-mask compensation.
-    // The border buffer new-photo defaults detect the film base with. A RAW
-    // decode that will need defaults asks its worker for the statistics at
-    // this buffer, so createDefaultSettings finds them cached.
-    function defaultFilmBaseBuffer() {
-      return sanitizeNumeric(state.coreBorderBuffer, 10, 0, 30);
-    }
-
-    // What createDefaultSettings reads from the state besides the pixels. A
-    // two-stage import (#255) captures them when the stand-in's pass begins
-    // and measures the full decode with the same inputs.
-    function defaultSettingsInputs(item = null) {
-      const choice = sanitizeFilmTypeOverride(item?.filmTypeOverride);
-      return {
-        automatic: !choice && state.importFilmTypeAuto,
-        filmType: choice?.filmType || state.filmType,
-        positiveMode: choice?.positiveMode || state.positiveMode,
-        positiveMonochrome: choice ? isMonochromePositive(choice) : isMonochromePositive(state),
-        borderBuffer: defaultFilmBaseBuffer()
-      };
-    }
-
-    const CAMERA_COLOUR_SATURATION = 140;
-    function startingSaturationOf(item) {
-      return item?.file && rawColourOf(item.file) === RAW_COLOUR_CAMERA ? CAMERA_COLOUR_SATURATION : 100;
-    }
-
-    function scanCellDefaults(cell) {
-      return {
-        autoFrameMeta: {
-          confidence: 1, confidenceLevel: 'high', detectedFormat: 'unknown', method: 'scan-cell', appliedMode: 'none',
-          rotateOnly: false, frameIncomplete: false, imageArea: null
-        }
-      };
-    }
-
-    function createDefaultSettings(imageData, item = null, inputs = defaultSettingsInputs(item)) {
-      const trace = createPerfTrace('createDefaultSettings', { pixels: getImageDataPixelCount(imageData) });
-      const importSettings = detectedImportSettings(imageData, { automatic: inputs.automatic, filmType: inputs.filmType, positiveMode: inputs.positiveMode, positiveMonochrome: inputs.positiveMonochrome, detect: cachedDetectFilmType });
-      const borderBuffer = inputs.borderBuffer;
-      const borderBufferBorderValue = sanitizeNumeric(state.coreBorderBufferBorderValue, 10, 0, 30);
-      const filmBase = autoDetectFilmBase(imageData, borderBuffer);
-      // The editor's lens block carries over to the next photo of the roll,
-      // with the photo's own focal length and aperture where its file gives
-      // them, over values carried from another photo, typed ones too (#278).
-      const lensCorrection = state.lensCorrection
-        ? sanitizeLensCorrection(state.lensCorrection, createDefaultLensCorrectionSettings())
-        : createDefaultLensCorrectionSettings();
-      if (item?.file) applyShotMetadata(lensCorrection.params, shotMetadataFor(item.file), { replaceUser: true });
-      trace.end();
-      return {
-        cropRegion: null,
-        rotationAngle: 0,
-        mirrored: false,
-        autoFrameMeta: null,
-        // Off until it is switched on for the photo; the sensitivity carries over.
-        dustRemoval: { ...sanitizeDustRemoval(state.dustRemoval), enabled: false },
-        focusRecovery: 0,
-        ...importSettings,
-        filmBase: filmBase,
-        // A picture cut from a scan (splitSelectedScans) is the picture and
-        // nothing else: there is no frame to look for.
-        ...(item?.scanCell ? scanCellDefaults(item.scanCell) : {}),
-        filmEdge: null,
-        rollFrame: null,
-        lensCorrection,
-        coreFilmPreset: 'none',
-        coreColorModel: DEFAULT_COLOR_MODEL,
-        coreEnhancedProfile: 'none',
-        coreProfileStrength: 100,
-        corePreSaturation: 100,
-        coreBorderBuffer: borderBuffer,
-        coreBorderBufferBorderValue: borderBufferBorderValue,
-        coreBrightness: 0,
-        coreExposure: 0,
-        coreContrast: 0,
-        coreHighlights: 0,
-        coreShadows: 0,
-        coreWhites: 0,
-        coreBlacks: 0,
-        coreWbMode: 'auto',
-        coreTemperature: 0,
-        coreTint: 0,
-        coreCyan: 0,
-        corePaper: 'none',
-        corePaperToning: 'none',
-        corePaperToningStrength: 100,
-        localExposure: null,
-        repairStrokes: [],
-        look: null,
-        ...EXPIRED_RESCUE_DEFAULTS,
-        // The automatic colour correction is the user's choice: off until
-        // they press "One-click color correction" for the photo, or for the
-        // whole roll, whose photos then start corrected, like the photos of
-        // the expired-roll session (startsColorCorrected). A photo that
-        // starts corrected is measured once per conversion source by
-        // maybeAnalyzeExpiredRescue, with no undo step.
-        expiredEnabled: startsColorCorrected() && !item?.scanCell?.develop,
-        expiredAnalysis: null,
-        expiredBrightnessUserOverride: false,
-        expiredContrastUserOverride: false,
-        // Off for a new photo; the hint may offer it once the photo is converted.
-        drcAmount: 0, drcDetail: 50, drcShadows: 50, drcHighlights: 50, drcLocalContrast: 50, drcSaturation: 75,
-        drcHintDismissed: false,
-        frameMetadata: sanitizeFrameMetadata({}),
-        // A picture cut from a scan had the scan's light taken out at the cut.
-        flatFieldId: item?.scanCell ? null : state.flatFieldId || null,
-        // A decode in the camera's own colour (rawColour.js) has no matrix
-        // to spread its primaries: its colours start fuller.
-        coreSaturation: startingSaturationOf(item),
-        coreGlow: 0,
-        coreFade: 0,
-        coreCurvePrecision: 'auto',
-        coreUseWebGL: true,
-        exposure: 0,
-        contrast: 0,
-        highlights: 0,
-        shadows: 0,
-        temperature: 0,
-        tint: 0,
-        vibrance: 0,
-        saturation: 0,
-        cyan: 0,
-        magenta: 0,
-        yellow: 0,
-        wbR: 1,
-        wbG: 1,
-        wbB: 1,
-        grayPointSampled: false,
-        curvePoints: {
-          r: [{ x: 0, y: 0 }, { x: 255, y: 255 }],
-          g: [{ x: 0, y: 0 }, { x: 255, y: 255 }],
-          b: [{ x: 0, y: 0 }, { x: 255, y: 255 }]
-        },
-        curves: {
-          r: makeLinearCurveLut(),
-          g: makeLinearCurveLut(),
-          b: makeLinearCurveLut()
-        }
-      };
-    }
+    const { defaultFilmBaseBuffer, createDefaultSettings, defaultSettingsInputs } = createImportDefaults({
+      state, createPerfTrace, getImageDataPixelCount, autoDetectFilmBase, applyShotMetadata,
+      shotMetadataFor, startsColorCorrected
+    });
 
     // Process a file with its own settings or auto-detect.
     //
