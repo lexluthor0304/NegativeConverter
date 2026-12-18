@@ -61,31 +61,55 @@ export function startSession(scenes, draw = uniform) {
   });
 }
 
+// Check for identical files, not for similar-looking pictures. A control is
+// still presented blind. It has no bearing on the ranking of the versions.
+export async function identicalOutputs(entries) {
+  const [first, ...rest] = entries;
+  if (!rest.length) return false;
+  if (first.sha256) return rest.every(e => e.sha256 === first.sha256);
+  if (!first.file?.size || rest.some(e => e.file?.size !== first.file.size)) return false;
+  // Only equal-size local files need comparison. Avoid retaining a second
+  // full copy of a high-resolution TIFF alongside its decoded pixels.
+  const block = 512 * 1024;
+  for (let offset = 0; offset < first.file.size; offset += block) {
+    const read = async file => new Uint8Array(await file.slice(offset, offset + block).arrayBuffer());
+    const a = await read(first.file);
+    for (const entry of rest) {
+      const b = await read(entry.file);
+      if (a.length !== b.length) return false;
+      for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    }
+  }
+  return true;
+}
+
 export function report(scenes) {
   const tally = new Map();
-  const frames = scenes.map(({ id, type, input, entries, vote, note, reason, credit }, index) => {
+  const frames = scenes.map(({ id, type, input, entries, vote, note, reason, credit, identical = false }, index) => {
     if (!(vote === 'tie' || vote === 'skip' || Number.isInteger(vote) && entries[vote])) {
       throw new Error('请先完成每组评分，可以跳过不适合比较的照片。');
     }
     const candidates = entries.map(({ name, sha256, geometry }, slot) => {
-      const key = JSON.stringify([type, name]);
-      if (!tally.has(key)) tally.set(key, { type, name, win: 0, loss: 0, tie: 0, skip: 0 });
       const result = typeof vote === 'string' ? vote : slot === vote ? 'win' : 'loss';
-      tally.get(key)[result]++;
+      if (!identical) {
+        const key = JSON.stringify([type, name]);
+        if (!tally.has(key)) tally.set(key, { type, name, win: 0, loss: 0, tie: 0, skip: 0 });
+        tally.get(key)[result]++;
+      }
       return { label: letters[slot], name, sha256, geometry, result };
     });
-    return { frame: index + 1, id, type, input, candidates, note, reason, credit };
+    return { frame: index + 1, id, type, input, candidates, note, reason, credit, identical };
   });
   const summary = Array.from(tally.values()).sort((a, b) => a.type.localeCompare(b.type) || b.win - a.win || a.name.localeCompare(b.name));
   return { schema: 1, summary, frames };
 }
 
 export function exportCsv({ frames }) {
-  const rows = [['frame', 'id', 'type', 'blind_label', 'source', 'vote', 'criterion', 'note', 'sha256', 'author', 'work', 'license', 'changes']];
+  const rows = [['frame', 'id', 'type', 'blind_label', 'source', 'vote', 'criterion', 'note', 'sha256', 'author', 'work', 'license', 'changes', 'identical_files']];
   for (const frame of frames) for (const c of frame.candidates) {
     const { credit } = frame;
     rows.push([frame.frame, frame.id, frame.type, c.label, c.name, c.result, frame.reason, frame.note, c.sha256,
-      credit?.author, credit?.source, credit?.license, credit?.changes]);
+      credit?.author, credit?.source, credit?.license, credit?.changes, frame.identical]);
   }
   function cell(value) {
     const text = String(value ?? '');

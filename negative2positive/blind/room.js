@@ -1,4 +1,4 @@
-import { letters, groups, reasons, fromFiles, startSession, report, exportCsv } from './session.js';
+import { letters, groups, reasons, fromFiles, startSession, identicalOutputs, report, exportCsv } from './session.js';
 import { createViewer, decode, ComparisonError } from './viewer.js';
 
 const el = id => document.getElementById(id);
@@ -102,6 +102,8 @@ async function show(index) {
       if (current !== generation) { bitmap.close(); return; }
       loaded.push(bitmap);
     }
+    scene.identical ??= await identicalOutputs(scene.entries);
+    if (current !== generation) return;
     const first = loaded[0];
     const framing = scene.type === 'framing';
     if (!framing && loaded.some(b => Math.abs(b.width * first.height / (b.height * first.width) - 1) > .005)) {
@@ -147,7 +149,7 @@ function loadLocal(files, folder) {
   }
 }
 function results() {
-  const { summary } = report(scenes);
+  const { summary, frames } = report(scenes);
   revealed = true;
   sync();
   const table = el('table');
@@ -165,6 +167,8 @@ function results() {
       for (const value of [row.name, row.win, row.tie, row.loss, row.skip]) add(tr, 'td', value);
     }
   }
+  const controls = frames.filter(frame => frame.identical).map(frame => frame.frame);
+  if (controls.length) add(table, 'p', '第 ' + controls.join('、') + ' 组的文件完全相同。保留选择记录，未计入偏好。');
   add(table, 'p', '结果仅代表本轮选择。复看时，照片上方显示来源，选中的字母保留在下方。');
   el('results').showModal();
 }
