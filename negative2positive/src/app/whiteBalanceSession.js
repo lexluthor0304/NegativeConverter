@@ -220,14 +220,16 @@ export function createWhiteBalanceSession({
   async function restorePromotedWhiteBalance(measurement, isCurrent) {
     while (measurement?.pending) measurement = measurement.measurement || measurement.previous;
     if (!measurement) return;
-    const acceptsReading = () => isCurrent() && frameWantsAutoWhiteBalance(state)
+    // Replay the saved event under its original interpretation. Eligibility
+    // for installing a new grey point is checked separately on the live frame.
+    const sameEvent = () => isCurrent() && !state.wbUserOverride && !state.grayPointSampled && !state.wbSemanticApplied
       && !filmInterpretationChanged(state, measurement.settings) && state.expiredEnabled === measurement.settings.expiredEnabled;
-    if (!acceptsReading()) return;
+    if (!sameEvent()) return;
     // The event may precede this entry's controls. Its recipe stays its own;
     // adoption belongs to the entry that starts replay, unless its inputs
     // change during the off-state work and a newer measurement takes over.
     const inputs = cropMeasurementInputs(state);
-    const ownsInputs = () => acceptsReading() && cropMeasurementInputsMatch(state, inputs);
+    const ownsInputs = () => sameEvent() && cropMeasurementInputsMatch(state, inputs);
     const base = state.loadedBaseImageData;
     if (!base) return;
     const sameFrame = effectiveGeometryAngle(state.rotationAngle) === effectiveGeometryAngle(measurement.settings.rotationAngle)
@@ -249,7 +251,7 @@ export function createWhiteBalanceSession({
           options: { preview: false, forceFullProcess: true, includeAnalysisPreview: true, analysisImageData: getColorAnalysisSample(settings, base) },
           wbSample: { fromSource: true, geometry: { sourceWidth: source.width, sourceHeight: source.height, k: 1 } } });
       }
-      if (!ownsInputs()) return;
+      if (!ownsInputs() || !frameWantsAutoWhiteBalance(state)) return;
       const result = automaticWhiteBalanceResult(processed, settings, {
         meta: settings.autoFrameMeta, base, wbSample: processed?.__wbSample
       });
