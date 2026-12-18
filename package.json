@@ -22,6 +22,7 @@
     "test": "node scripts/run-tests.mjs",
     "test:color": "node scripts/color-management-smoke.mjs",
     "test:smoke": "node scripts/smoke-test.mjs",
+    "bench:gpu": "node scripts/bench-gpu-analysis.mjs",
     "bench:interactive": "node scripts/perf/bench-interactive.mjs",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
     "test:hsl-sweep": "node scripts/hsl-parity-sweep.mjs",
