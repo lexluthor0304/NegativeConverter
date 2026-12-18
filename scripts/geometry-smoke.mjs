@@ -50,7 +50,7 @@ const TIMING_BUDGETS = !process.env.CI;
 export async function runGeometrySmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port, root }) {
   const second = join(root, 'negative2positive', 'test-fixtures', 'negative-sample.jpg');
   const pako = createRequire(join(root, 'package.json'))('pako');
-  const { encodePng16Blob } = await import(join(root, 'negative2positive', 'src', 'workers', 'imageEncoders.js'));
+  const { encodePng16Blob } = await import(join(root, 'negative2positive', 'src', 'codecs', 'imageEncoders.js'));
   // Orange rebate around a dark, textured frame turned by 4 degrees. The
   // samples are not multiples of 257, so the 16-bit kernel is exercised.
   const W = 2400, H = 1700, frameW = 1800, frameH = 1200, angle = 4 * Math.PI / 180;
