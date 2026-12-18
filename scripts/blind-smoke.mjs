@@ -124,6 +124,51 @@ try {
   assert.equal(await page.locator('#origin').textContent(), 'Studio 默认成片');
   assert.doesNotMatch(await page.locator('body').innerText(), /Older|Current/);
   assert.deepEqual(await outside(), { x: 0, y: 0 });
+  // A default crop disagreement is for composition only. Keep both original
+  // aspect ratios all the way to the canvas, regardless of candidate order.
+  const entries = [];
+  for (const width of [80, 160]) {
+    const bytes = Buffer.from(await page.evaluate(width => {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = 80;
+      canvas.getContext('2d').fillRect(0, 0, width, 80);
+      return canvas.toDataURL('image/jpeg').split(',')[1];
+    }, width), 'base64');
+    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    const file = sha256.slice(0, 20) + '.jpg';
+    await page.route('**/' + file, route => route.fulfill({ contentType: 'image/jpeg', body: bytes }));
+    entries.push({ file, sha256, name: 'Shape' + width });
+  }
+  demo.push({ type: 'framing', id: 'crop', entries });
+  await page.reload();
+  await page.locator('canvas:visible').first().waitFor();
+  await page.locator('#next').click();
+  await page.locator('#message').getByText(/只评取景/).waitFor();
+  assert.equal(await page.locator('#reason').inputValue(), '自动取景');
+  assert.ok(await page.locator('#reason').isDisabled());
+  assert.ok(!await page.locator('#plus').isVisible());
+  assert.doesNotMatch(await page.locator('body').innerText(), /Shape/);
+  assert.deepEqual(await outside(), { x: 0, y: 0 });
+  await page.setViewportSize({ width: 1336, height: 860 });
+  await page.locator('#side').click();
+  await page.waitForFunction(() => [...document.querySelectorAll('canvas')].every(c => c.width > 300));
+  const ratios = await page.locator('canvas').evaluateAll(all => all.map(canvas => {
+    const { width, height } = canvas;
+    const ctx = canvas.getContext('2d');
+    const opaque = pixels => pixels.data.reduce((n, a, i) => n + Number(i % 4 === 3 && a > 127), 0);
+    return opaque(ctx.getImageData(0, height / 2, width, 1)) / opaque(ctx.getImageData(width / 2, 0, 1, height));
+  }).sort((a, b) => a - b));
+  assert.ok(ratios.length === 2 && ratios.every((v, i) => Math.abs(v - (1 + i)) < .01));
+  await page.locator('#prev').click();
+  await page.locator('#reason:enabled').waitFor();
+  assert.ok(await page.locator('#plus').isVisible());
+  demo[1].type = 'studio';
+  await page.reload();
+  await page.locator('canvas:visible').first().waitFor();
+  await page.locator('#next').click();
+  await page.locator('#message').getByText(/长宽比不一致/).waitFor();
+  assert.ok(await page.locator('#votes .letter').first().isDisabled());
   demo[0].entries[0].sha256 = '0'.repeat(64);
   await page.reload();
   await page.locator('#message').getByText(/示例图与记录不符/).waitFor();

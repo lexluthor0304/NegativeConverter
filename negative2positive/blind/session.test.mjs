@@ -36,4 +36,17 @@ assert.equal(results.summary.filter(r => r.type === 'synthetic' && r.skip === 1)
 assert.ok(!JSON.stringify(results).includes('webkitRelativePath'));
 assert.ok(exportCsv(results).includes(`"'=cmd,""a"""`));
 assert.equal(exportCsv(results).split('\r\n').length, 8);
+const samePair = [{ name: 'v1', geometry: { width: 600, height: 400 } },
+  { name: 'v2', geometry: { width: 512, height: 400 } }];
+const separate = startSession([{ id: '01', type: 'studio', entries: samePair },
+  { id: '02', type: 'framing', entries: samePair }], () => 0);
+separate[0].vote = 0;
+separate[1].vote = 1;
+const evidence = report(separate);
+assert.equal(evidence.frames[1].reason, '自动取景');
+assert.equal(evidence.frames[1].candidates[0].geometry.width, 512);
+assert.equal(evidence.summary.length, 4);
+assert.equal(evidence.summary.find(r => r.type === 'studio' && r.name === 'v1').win, 0);
+assert.equal(evidence.summary.find(r => r.type === 'framing' && r.name === 'v1').win, 1);
+assert.match(exportCsv(evidence), /"framing".*"自动取景"/);
 console.log('Blind sessions: pairing, independent shuffles, disclosure, separate evidence and CSV safety passed');
