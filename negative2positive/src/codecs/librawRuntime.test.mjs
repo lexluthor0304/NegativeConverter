@@ -116,6 +116,11 @@ const webkitEnv = { crossOriginIsolated: true, navigator: { hardwareConcurrency:
   resetLibRawRuntime();
   log.length = 0;
   const Starts = makeClass(() => Promise.resolve({ threaded: true, crossOriginIsolated: true, poolSize: 7, threads: 8 }));
+  const preview = createLibRaw({ LibRawClass: Starts, env: isolatedEnv, previewOnly: true });
+  assert.equal(preview.threaded, false, 'a compact preview does not allocate a second pthread pool');
+  assert.equal((await decodeWith(preview.raw)).width, 4);
+  preview.raw.dispose();
+  log.length = 0;
   const ok = createLibRaw({ LibRawClass: Starts, env: isolatedEnv });
   assert.equal(ok.threaded, true);
   assert.equal((await decodeWith(ok.raw)).width, 4);
