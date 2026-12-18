@@ -288,6 +288,12 @@ receiveCdp = (msg) => {
     pageErrors.push(msg.params?.exceptionDetails?.exception?.description
       || msg.params?.exceptionDetails?.text || 'unknown exception');
   }
+  if (msg.method === 'Runtime.consoleAPICalled' && msg.params?.type === 'warning') {
+    // The main-thread retry can return perfect exports after a malformed
+    // worker payload. Surface that regression even if the pixels match.
+    const message = (msg.params.args || []).map(arg => arg.description || arg.value || arg.type).join(' ');
+    if (/^Conversion failed in worker,.*ImageData/.test(message)) pageErrors.push(message);
+  }
   if (msg.method === 'Runtime.consoleAPICalled' && msg.params?.type === 'error') {
     const message = (msg.params.args || []).map(arg => arg.description || arg.value || arg.type).join(' ');
     // ONNX Runtime emits provider-placement warnings through console.error.
