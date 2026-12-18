@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
+import { checkAnalytics } from './analytics-smoke.mjs';
 
 const remote = process.env.NC_VERIFY_ORIGIN;
 const server = remote ? null : await preview({ preview: { host: '127.0.0.1', port: 8794, strictPort: true } });
@@ -73,6 +74,7 @@ try {
   console.log('Cloudflare routes, headers, preflights, asset sizes and both model and runtime hashes passed');
   browser = await chromium.launch(process.env.CHROME_BIN
     ? { executablePath: process.env.CHROME_BIN } : { channel: 'chrome' });
+  if (!remote) await checkAnalytics(browser, pages);
   const page = await browser.newPage();
   const problems = [];
   const localAssets = new Set();
@@ -84,19 +86,19 @@ try {
   page.on('pageerror', error => problems.push(error.message));
   page.on('request', req => {
     const url = new URL(req.url());
-    if (url.origin === 'https://negative-converter.tokugai.com' &&
+    if (remote && ['https://negative-converter.tokugai.com', 'https://cloudflareinsights.com'].includes(url.origin) &&
         url.pathname === '/cdn-cgi/rum' && req.method() === 'POST') {
       const body = req.postData() || '';
       try {
         const data = JSON.parse(body);
-        if (typeof data.eventType === 'number' && body.length < 32768 &&
+        if (data.siteToken === 'c54ec4c198244ad08a841fec699691b4' && typeof data.eventType === 'number' && body.length < 32768 &&
             !/negative-sample|data:image|base64/i.test(body)) {
           console.log('Cloudflare performance beacon', data.eventType, body.length);
           return;
         }
       } catch { /* Unexpected payloads fail the smoke below. */ }
     }
-    if (req.method() !== 'GET' || req.url().includes('/_vercel/')) problems.push(req.url());
+    if (req.method() !== 'GET' || req.url().includes('/_vercel/') || (!remote && req.url().includes('cloudflareinsights.com'))) problems.push(req.url());
   });
   await page.goto(origin);
   assert.ok(await page.evaluate(() => crossOriginIsolated && typeof SharedArrayBuffer === 'function'));
