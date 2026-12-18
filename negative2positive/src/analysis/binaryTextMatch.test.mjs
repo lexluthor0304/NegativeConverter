@@ -66,3 +66,30 @@ assert.deepEqual(readEdgeTextLine({ ...input, data: input.data.map(v => v * 0.5)
 assert.equal(readEdgeTextLine({ width: 1600, data: new Float32Array(1600 * 7) },
   { cv: { matchTemplate() {}, matFromArray() { assert.fail('impossible word reached OpenCV'); } } }), null);
 console.log('Binary rebate text: %d supported matches, %d near cutoff, %d screened, stock/year/frame preserved', matches, near, rejected);
+
+// Compare the actual OpenCV score, position-dependent frame number and
+// classification with and without the prefilter. An epsilon takes the
+// non-binary path yet disappears on conversion to the same CV_32F input.
+const { loadOpenCv } = await import('../../../scripts/opencv-node.mjs');
+for (const variant of ['simd', 'scalar']) {
+  const cv = await loadOpenCv(variant);
+  let accepted = 0, skipped = 0;
+  for (const text of ['KODAK  ●■×  PORTRA 400    18A', '12    ILFORD HP5', 'FUJI SUPERIA 200    22',
+    'LEICA MONOPAN 50     02', '      DELTA 3200', 'ULTRAMAX 400', 'NOT A FILM', '  KODAK  ▲■●']) {
+    for (const flips of [0, 1, 4, 9, 50, 120]) {
+      const line = edgeTextTemplate(text);
+      for (let k = 0; k < flips; k++) line.data[Math.floor(random() * line.data.length)] ^= 1;
+      const reference = Float64Array.from(line.data);
+      reference[reference.indexOf(1)] += Number.EPSILON;
+      assert.equal(columns(reference), null);
+      assert.deepEqual(Float32Array.from(reference), line.data);
+      const full = readEdgeTextLine({ ...line, data: reference }, { cv });
+      const screened = readEdgeTextLine(line, { cv });
+      assert.deepEqual(screened, full, variant + ' ' + text + ' with ' + flips + ' flipped cells');
+      if (screened) accepted++;
+      else skipped++;
+    }
+  }
+  assert.ok(accepted >= 10 && skipped >= 10);
+  console.log('OpenCV %s: %d recognitions and %d non-matches unchanged', variant, accepted, skipped);
+}
