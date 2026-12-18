@@ -22,6 +22,8 @@ const script = join(repoRoot, '.github', 'scripts', 'r2_sync_release.py');
 const root = mkdtempSync(join(tmpdir(), 'nc-updater-manifest-'));
 const version = '9.9.9';
 const assets = [
+  ['bundle-ubuntu-latest/tools', 'linuxdeploy-07333c6-x86_64.AppImage', false],
+  ['bundle-ubuntu-latest/tools', 'linuxdeploy-plugin-appimage.AppImage', false],
   ['bundle-windows-latest/nsis', `Negative Converter_${version}_x64-setup.exe`, true],
   ['bundle-windows-latest/msi', `Negative Converter_${version}_x64_en-US.msi`, true],
   ['bundle-ubuntu-latest/appimage', `Negative Converter_${version}_amd64.AppImage`, true],
@@ -84,6 +86,7 @@ try {
 
   // Signatures ship next to their installers; the manifests are last.
   const uploads = result.stdout.split('\n').filter((l) => l.startsWith('[dry-run] Would upload:'));
+  assert.ok(uploads.every((l) => !l.includes('linuxdeploy')));
   assert.ok(uploads.some((l) => l.includes('Negative Converter_9.9.9_x64-setup.exe.sig')));
   assert.ok(uploads.at(-1).includes('negative-converter/release/updater.json'));
 
@@ -144,7 +147,7 @@ console.log(`feedback endpoint: ok (native ${nativeFeedback}, web ${webFeedback}
 function publishedManifestDirs() {
   const dirs = new Set();
   for (const workflow of ['desktop-release.yml', 'r2-sync.yml']) {
-    const calls = read('.github', 'workflows', workflow).split('.github/scripts/r2_sync_release.py').slice(1);
+    const calls = read('.github', 'workflows', workflow).split(/\bpython3?\s+\.github\/scripts\/r2_sync_release\.py\b/).slice(1);
     assert.ok(calls.length, `${workflow}: no r2_sync_release.py call`);
     for (const call of calls) {
       // The call's own lines, up to the first one that does not continue.
