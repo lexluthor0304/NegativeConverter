@@ -2,7 +2,7 @@
 // repair, so an export can take the result on screen instead of repairing
 // again, and the dust half of a commit, kept as the 64 px blocks it changed so
 // the next stroke on the same photo can skip it.
-import { cloneImageDataChunked } from './aiInpaint.js';
+import { cloneImageDataChunked } from '../inference/aiInpaint.js';
 
 // A very dusty 60 MP frame keeps a few tens of MB of blocks. Beyond this the
 // pass is simply run again.

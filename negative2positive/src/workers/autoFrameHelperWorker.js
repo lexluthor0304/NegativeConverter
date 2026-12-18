@@ -7,7 +7,7 @@
  */
 import './isolationProbe.js'; // first: answers the page's isolation probe (#264)
 import { acceptOpenCvMessage, loadOpenCv, openCvRealmStats } from './opencvWorkerRuntime.js';
-import { applyRotationToImageData } from '../app/imageGeometry.js';
+import { applyRotationToImageData } from '../pipeline/imageGeometry.js';
 import { createAutoFrameHelperTask } from './autoFrameHelperTask.js';
 
 const task = createAutoFrameHelperTask({ loadCv: loadOpenCv, rotate: applyRotationToImageData });

@@ -3,7 +3,7 @@
 // `crossOriginIsolated`, and stops the message before the worker's own
 // handler sees it. Listeners run in registration order, and this module is
 // evaluated before the entry's body registers `onmessage`.
-import { ISOLATION_PROBE, describeRealmIsolation } from '../app/crossOriginIsolation.js';
+import { ISOLATION_PROBE, describeRealmIsolation } from '../runtime/crossOriginIsolation.js';
 
 const scope = typeof WorkerGlobalScope === 'function' && typeof self !== 'undefined' && self instanceof WorkerGlobalScope
   ? self : null;

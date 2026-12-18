@@ -3,7 +3,7 @@
 // answer to OpenCV workers asking for it, and the hook the page's own OpenCV
 // realm instantiates it through.
 import { opencvGlueUrl, opencvWasmUrl, opencvSimdGlueUrl, opencvSimdWasmUrl } from 'virtual:opencv-assets';
-import { chooseOpenCvVariant, compileWasmFromUrl, createOpenCvModuleCache, provideOpenCvModuleSource } from './opencvRuntime.js';
+import { chooseOpenCvVariant, compileWasmFromUrl, createOpenCvModuleCache, provideOpenCvModuleSource } from '../runtime/opencvRuntime.js';
 
 export { opencvGlueUrl, opencvWasmUrl, opencvSimdGlueUrl, opencvSimdWasmUrl };
 

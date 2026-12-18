@@ -7,8 +7,8 @@
  */
 import './isolationProbe.js'; // first: answers the page's isolation probe (#264)
 import { acceptOpenCvMessage, loadOpenCv, openCvRealmStats } from './opencvWorkerRuntime.js';
-import { detectFrameAndRotation } from '../app/autoFrameAnalyzer.js';
-import { applyRotationToImageData } from '../app/imageGeometry.js';
+import { detectFrameAndRotation } from '../analysis/autoFrameAnalyzer.js';
+import { applyRotationToImageData } from '../pipeline/imageGeometry.js';
 import { createFilmEdgeReader } from './filmEdgeRead.js';
 import { createRollFrameTask } from './rollFrameTask.js';
 

@@ -1,9 +1,9 @@
-import { isLargeImage } from './imageMemoryBudget.js';
-import { markOwnedPlanes, mayTransferBuffer, releaseOwnedPlanes } from './planeRelease.js';
-import { isSharedPlane, guardSharedPlanes, sharedPlanesAvailable } from './crossOriginIsolation.js';
+import { isLargeImage } from '../runtime/imageMemoryBudget.js';
+import { markOwnedPlanes, mayTransferBuffer, releaseOwnedPlanes } from '../runtime/planeRelease.js';
+import { isSharedPlane, guardSharedPlanes, sharedPlanesAvailable } from '../runtime/crossOriginIsolation.js';
 import { planConversionBands, haloFor } from '../pipeline/silverBands.js';
 import { unsharpMaskHaloRows } from '../silvercore/engine/Sharpening.js';
-import { assertDetailAllocation, assertDetailRoiAllocation, assertDetailGeometry, DETAIL_MAX_OUTPUT_PIXELS, DETAIL_MAX_DIMENSION } from './detailLayer.js';
+import { assertDetailAllocation, assertDetailRoiAllocation, assertDetailGeometry, DETAIL_MAX_OUTPUT_PIXELS, DETAIL_MAX_DIMENSION } from '../render/detailLayer.js';
 
 /**
  * Promise bridge to the conversion worker. Callers should fall back to the

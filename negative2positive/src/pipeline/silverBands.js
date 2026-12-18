@@ -55,8 +55,8 @@ import { generateCurves } from '../silvercore/engine/CurveEngine.js';
 import { applyUnsharpMaskBand, unsharpMaskHaloRows } from '../silvercore/engine/Sharpening.js';
 import { toImageData8, cloneImage16 } from '../silvercore/util/image16.js';
 import { packGreyTable, convertGreyFromSource, greyHistogramFromSource } from '../silvercore/util/greyPlane.js';
-import { applyFlatFieldToImage16 } from '../app/flatField.js';
-import { rasterizeExposureStopsTiled, exposureStopsBytes } from '../app/localExposure.js';
+import { applyFlatFieldToImage16 } from './flatField.js';
+import { rasterizeExposureStopsTiled, exposureStopsBytes } from './localExposure.js';
 import { applyFilmBaseCompensationToBuffer } from './filmBaseCompensation.js';
 import { resolveConversionMode } from './conversionRouter.js';
 import { drcEnabled, drcSolveSize, solveDrcMap, drcMethodParams, drcPrepKey, drcPictureOf } from './dynamicRange.js';
@@ -69,8 +69,8 @@ import {
   silverCoreAnalysisReference,
   loadSilverCoreProfile,
 } from './silverAdapter.js';
-import { applyAdjustmentsToPixels, computeAdjustmentParams } from '../workers/pixelAdjustments.js';
-import { applyAdjustmentsToPixels16, downconvertPlane16 } from '../workers/pixelAdjustments16.js';
+import { applyAdjustmentsToPixels, computeAdjustmentParams } from './pixelAdjustments.js';
+import { applyAdjustmentsToPixels16, downconvertPlane16 } from './pixelAdjustments16.js';
 
 /**
  * Splits `height` rows into at most `count` bands of whole rows, in order.

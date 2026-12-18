@@ -19,7 +19,7 @@
  * process, and encoded payloads waiting for their write (the byte cap).
  */
 import { budgetFor, hasPeriodicMemoryPurge, LOW_MEMORY_RAM_BYTES } from './memoryBudget.js';
-import { estimateRawDecodeBytes } from './rawDecodeEstimate.js';
+import { estimateRawDecodeBytes } from '../codecs/rawDecodeEstimate.js';
 
 // One in-flight frame keeps roughly 50 bytes per pixel alive across the RAW
 // decoder heap, the 16-bit source, the worker clone, the 16-bit and 8-bit

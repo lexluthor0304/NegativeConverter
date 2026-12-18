@@ -11,14 +11,14 @@
  * bridge reports the plane as lost.
  */
 import './isolationProbe.js'; // first: answers the page's isolation probe (#264)
-import { applyAdjustmentsToPixels, computeAdjustmentParams } from './pixelAdjustments.js';
-import { applyAdjustmentsToPixels16, downconvertPlane16 } from './pixelAdjustments16.js';
-import { encodePng16Blob, encodeTiffBlob } from './imageEncoders.js';
-import { encodePng16Band } from './png16Bands.js';
-import { loadPng16Zlib, png16DeflateVariant, runWithPng16Fallback } from './pngDeflateWasm.js';
-import { computeGainMap } from './gainMap.js';
-import { buildLinearPositive, encodeLinearDngBlob } from '../app/linearDng.js';
-import { toImage16 } from '../app/multiShot.js';
+import { applyAdjustmentsToPixels, computeAdjustmentParams } from '../pipeline/pixelAdjustments.js';
+import { applyAdjustmentsToPixels16, downconvertPlane16 } from '../pipeline/pixelAdjustments16.js';
+import { encodePng16Blob, encodeTiffBlob } from '../codecs/imageEncoders.js';
+import { encodePng16Band } from '../codecs/png16Bands.js';
+import { loadPng16Zlib, png16DeflateVariant, runWithPng16Fallback } from '../codecs/pngDeflateWasm.js';
+import { computeGainMap } from '../codecs/gainMap.js';
+import { buildLinearPositive, encodeLinearDngBlob } from '../codecs/linearDng.js';
+import { toImage16 } from '../pipeline/multiShot.js';
 
 const adjustmentLutScratch = {
   lutR: new Uint8Array(256),

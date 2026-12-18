@@ -24,10 +24,10 @@
  */
 import {
   runRawPostDecode, finishRawPostDecode, describeView, viewFromDescription, isTransferableRawData
-} from './rawPostDecode.js';
-import { answerOpenCvWorker } from './opencvRuntime.js';
-import { restoreRollSample } from './rollSample.js';
-import { primeFilmStats } from './filmStatsCache.js';
+} from '../codecs/rawPostDecode.js';
+import { answerOpenCvWorker } from '../runtime/opencvRuntime.js';
+import { restoreRollSample } from '../analysis/rollSample.js';
+import { primeFilmStats } from '../analysis/filmStatsCache.js';
 import { ROLL_OPENCV_REALM_BYTES } from './batchExportScheduler.js';
 
 const READY_TIMEOUT_MS = 5000;

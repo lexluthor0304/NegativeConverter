@@ -5,7 +5,7 @@ import { readMatch } from './rollMembership.js';
 // order. Reopening matches the originals by hash, then by name, and reports
 // what is missing or changed. A recovery copy lives in IndexedDB.
 
-import { scanCellRecord } from './scanCellPlanes.js';
+import { scanCellRecord } from '../analysis/scanCellPlanes.js';
 
 export const PROJECT_VERSION = 1;
 export const PROJECT_KIND = 'neoanaloglab-roll';

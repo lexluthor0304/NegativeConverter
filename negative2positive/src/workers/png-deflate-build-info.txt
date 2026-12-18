@@ -1,4 +1,4 @@
-png-deflate (#301): zlib-rs raw deflate behind a C ABI, for workers/pngDeflateWasm.js
+png-deflate (#301): zlib-rs raw deflate behind a C ABI, for codecs/pngDeflateWasm.js
 source:    wasm/png-deflate (Cargo.lock), built by scripts/build-png-deflate-wasm.sh
 zlib-rs:   0.6.8 (Zlib licence)
 toolchain: rustc 1.95.0 (59807616e 2026-04-14)

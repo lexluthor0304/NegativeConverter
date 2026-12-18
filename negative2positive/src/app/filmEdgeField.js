@@ -30,7 +30,7 @@
 //     surface flatter than the other estimates' threshold is no field.
 //
 // The field is achromatic, like the roll's: thin exposure tints the film.
-import { rollFlatFieldInternals } from './rollFlatField.js';
+import { rollFlatFieldInternals } from '../pipeline/rollFlatField.js';
 
 const VALUE_MIN = 0.002;
 const VALUE_MAX = 0.985;

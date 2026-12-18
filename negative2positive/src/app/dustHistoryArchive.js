@@ -1,4 +1,4 @@
-import { hasDerivedEightBit, markDerivedEightBit } from './crossOriginIsolation.js';
+import { hasDerivedEightBit, markDerivedEightBit } from '../runtime/crossOriginIsolation.js';
 
 // Parking must release the full mutable planes dust history patches, while
 // retaining their exact bytes and shared identities. These records are undo

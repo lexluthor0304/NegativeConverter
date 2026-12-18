@@ -5,7 +5,7 @@
  * thread never copies the pixels (nativeRawTransfer.js).
  */
 import './isolationProbe.js'; // first: answers the page's isolation probe (#264)
-import { handleNativePlaneMessage } from '../app/nativeRawTransfer.js';
+import { handleNativePlaneMessage } from '../codecs/nativeRawTransfer.js';
 
 self.onmessage = (event) => {
   handleNativePlaneMessage(event.data, (message, transfer) => self.postMessage(message, transfer || []));

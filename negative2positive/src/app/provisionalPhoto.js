@@ -1,5 +1,5 @@
-import { rawStageBudget } from './rawStageBudget.js';
-import { rotatedDimensions } from './imageGeometry.js';
+import { rawStageBudget } from '../codecs/rawStageBudget.js';
+import { rotatedDimensions } from '../pipeline/imageGeometry.js';
 import { applyInterpretationPatch } from './filmTypeOverride.js';
 import { defaultExpiredRescueParams } from '../pipeline/expiredRescue.js';
 

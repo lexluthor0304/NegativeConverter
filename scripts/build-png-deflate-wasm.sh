@@ -37,7 +37,7 @@ line() { # <module name> <how>
 }
 
 {
-  echo "png-deflate (#301): zlib-rs raw deflate behind a C ABI, for workers/pngDeflateWasm.js"
+  echo "png-deflate (#301): zlib-rs raw deflate behind a C ABI, for codecs/pngDeflateWasm.js"
   echo "source:    wasm/png-deflate (Cargo.lock), built by scripts/build-png-deflate-wasm.sh"
   echo "zlib-rs:   $(awk '/^name = "zlib-rs"/{getline; print $3}' "$CRATE/Cargo.lock" | tr -d '"') (Zlib licence)"
   echo "toolchain: $(cd "$CRATE" && rustc -V)"

@@ -1,4 +1,4 @@
-import { isCameraRawFileName } from './importFormats.js';
+import { isCameraRawFileName } from '../codecs/importFormats.js';
 
 // Visibility only. A non-default effect must remain discoverable and undoable.
 export const PANEL_RULES = {

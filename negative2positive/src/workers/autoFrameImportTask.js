@@ -1,6 +1,6 @@
 // The auto-frame worker's requests that carry a frame (#251), kept apart
 // from the worker shell so they run in Node tests with the real analyzer.
-import { deriveEightBit } from '../app/crossOriginIsolation.js';
+import { deriveEightBit } from '../runtime/crossOriginIsolation.js';
 
 /**
  * The 8-bit plane of a request: posted, or (`derive8`, #264) derived here from

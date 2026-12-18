@@ -8,15 +8,15 @@ import { numericEdit } from './numericEdit.js';
 import { applyAutomaticFilmType, applyFilmTypeOverride, applyInterpretationPatch, filmEdgeChoice, filmInterpretationChanged, filmTypeChoiceOf, filmTypeFieldsOfChoice, isMonochromeFilm, isMonochromePositive, sanitizeFilmTypeOverride, withoutFilmTypeAnalysis, dropExpiredMeasurement } from './filmTypeOverride.js';
 import { decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget, ROLL_MONOCHROME } from './rollFilmType.js';
 import { createPhotoSessionCache, backingBuffers } from './photoSessionCache.js';
-import { displayProxyKey, displayPlaneHash } from './displayProxy.js';
-import { createDisplayProxySpill, createDisplayProxyPort, createDisplayProxyStore, createPortRecords, namedRecords, displayProxyFileKey, sha256Hex, DISPLAY_PROXY_STORE_DEFAULT_LIMIT_BYTES } from './displayProxyStore.js';
+import { displayProxyKey, displayPlaneHash } from '../render/displayProxy.js';
+import { createDisplayProxySpill, createDisplayProxyPort, createDisplayProxyStore, createPortRecords, namedRecords, displayProxyFileKey, sha256Hex, DISPLAY_PROXY_STORE_DEFAULT_LIMIT_BYTES } from '../render/displayProxyStore.js';
 import { createDesktopProxyRecords } from './displayProxyDesktop.js';
 import { createAdjustedPhotoPreview, samplePhotoPreviewSource, adjustPhotoPreviewSample } from './photoPreview.js';
 import { exactSettingsKey } from './settingsKey.js';
 import { sanitizeSemanticMap } from '../silvercore/analysis/semanticAnchors.js';
 import { analyzeSemanticPreview } from './semanticModel.js';
-import { isLargeImage } from './imageMemoryBudget.js';
-import { defaultInferencePreference, allowWebKitGpuInference, webKitGpuInferenceSafe, webKitGpuInferenceAllowed } from './inferenceBackend.js';
+import { isLargeImage } from '../runtime/imageMemoryBudget.js';
+import { defaultInferencePreference, allowWebKitGpuInference, webKitGpuInferenceSafe, webKitGpuInferenceAllowed } from '../runtime/inferenceBackend.js';
 import { readDesktopImportFile } from './desktopImportReader.js';
 import { preferredScanCamera } from './phoneCamera.js';
 import { TETHER_PREFIX, isTetherDevice, tetherErrorKey, createTetherFeed, exposureVerdict, SHUTTER_AUTO, shutterLabel, shutterChoices, compensationLabel } from './tetherCamera.js';
@@ -24,20 +24,20 @@ import { learnedDefaultsKey, learnedDelta, recordLearnedObservation, applyLearne
 import { readLearnedDefaults, writeLearnedDefaults, resetLearnedDefaults } from './learnedDefaultsStore.js';
 import { exportNameStem } from './exportFileName.js';
 import { frameNeedsReview } from './reviewQueue.js';
-import { yieldForJob, yieldToPaint, yieldTaskForJob, yieldTask } from './yieldToPaint.js';
+import { yieldForJob, yieldToPaint, yieldTaskForJob, yieldTask } from '../runtime/yieldToPaint.js';
 import { createHiddenJobGate, hiddenJobLimitsApply, estimateHiddenJobBytes, HIDDEN_BUDGET_BYTES } from './hiddenJobGate.js';
 import { createMemoryBudget, createRetainedLedger, createMemoryClaim, createIdleCheck, relievePressure, budgetFor, resolveMemoryRam, planningRamBytes, memoryEngine, hasPeriodicMemoryPurge, DECODED_BYTES_PER_PIXEL, IDLE_RETAINED_TARGET_BYTES, RAM_OVERRIDE_KEY } from './memoryBudget.js';
 import { createBackgroundGate, BACKGROUND_STEP_WAIT_CAP_MS, BACKGROUND_INPUT_QUIET_MS, BACKGROUND_BUSY_POLL_MS } from './backgroundGate.js';
 import { createSharedDecodes } from './sharedDecodes.js';
 import { pickBackgroundJob, travelDirection, displayDistance } from './backgroundPhotoScheduler.js';
 import { createJobMarker, clearJobMarker, matchJobFiles, planResumedExport, resumedJobMarker, jobNeedsSafeMode, jobMarkerRecordsOptions, findInterruptedJobMarkers, markJobMarkerReported, interruptedJobMessage, JOB_HEARTBEAT_MS } from './jobMarker.js';
-import { estimateRawDecodeBytes } from './rawDecodeEstimate.js';
-import { createEmbeddedPreviewPool } from './scanDecodeClient.js';
-import { isTiffContainerRawName } from './rawEmbeddedPreview.js';
-import { renderEmbeddedPreview, createDocumentPreviewEnv } from './embeddedPreviewRender.js';
+import { estimateRawDecodeBytes } from '../codecs/rawDecodeEstimate.js';
+import { createEmbeddedPreviewPool } from '../codecs/scanDecodeClient.js';
+import { isTiffContainerRawName } from '../codecs/rawEmbeddedPreview.js';
+import { renderEmbeddedPreview, createDocumentPreviewEnv } from '../codecs/embeddedPreviewRender.js';
 import { canPublishThumbnail } from './thumbnailRank.js';
-import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isSharedPlane, allocPlane16 } from './crossOriginIsolation.js';
-    import { detectedImportSettings, detectFilmType } from './filmTypeDetection.js';
+import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isSharedPlane, allocPlane16 } from '../runtime/crossOriginIsolation.js';
+    import { detectedImportSettings, detectFilmType } from '../analysis/filmTypeDetection.js';
     import { createAiModelLoader } from './aiModelLoading.js';
     import { openCvPageGlueUrl, installPageOpenCvHook, describeOpenCvRuntime } from './opencvModule.js';
     import { i18n } from './i18n.js';
@@ -48,20 +48,20 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { showToast, readingTimeMs } from '../ui/toast.js';
     import { writeDesktopBlob, pickWritableDestination } from './desktopExportWriter.js';
     import { parseVersion, shouldCheckNow, bannerDecision, serializeDismissal, parseDismissal, SCHEDULE_TICK_MS } from './desktopUpdateSchedule.js';
-    import { normalizeAngleDegrees, applyRotationToImageData, mirrorImageDataHorizontal, applyGeometryChainToImageData, rotatedDimensions, sanitizeCropRect, planGeometry, renderGeometry, geometryCounters } from './imageGeometry.js';
-    import { createGeometryPool, yieldToEventLoop } from './geometryPool.js';
+    import { normalizeAngleDegrees, applyRotationToImageData, mirrorImageDataHorizontal, applyGeometryChainToImageData, rotatedDimensions, sanitizeCropRect, planGeometry, renderGeometry, geometryCounters } from '../pipeline/imageGeometry.js';
+    import { createGeometryPool, yieldToEventLoop } from '../render/geometryPool.js';
     import { analyzeFrameInWorker, createAutoFrameWorkerPool, warmUpAutoFrameWorker, runAnalysisInWorker } from './autoFrameWorkerClient.js';
     import { detectFrameWithFallback, runImportAnalyses } from './autoFrameExecution.js';
     import { importConversionKey } from './importDetection.js';
-    import { createAnalysisSampleStore } from './analysisSampleStore.js';
-    import { reducedTileGeometry, renderReducedGeometry, reducedGeometryExact, tileGeometryKey } from './reducedGeometry.js';
-    import { createThumbnailSourceCache, TILE_ANALYSIS_REFERENCE_PIXELS } from './thumbnailSources.js';
+    import { createAnalysisSampleStore } from '../render/analysisSampleStore.js';
+    import { reducedTileGeometry, renderReducedGeometry, reducedGeometryExact, tileGeometryKey } from '../analysis/reducedGeometry.js';
+    import { createThumbnailSourceCache, TILE_ANALYSIS_REFERENCE_PIXELS } from '../analysis/thumbnailSources.js';
     import { createRollSampleCache } from './rollSampleCache.js';
     import { mountStudioWorkspace } from './studioWorkspace.js';
-    import { AUTO_FRAME_FORMAT_RATIOS, AUTO_FRAME_DEFAULT_120_FORMATS, canAutoApplyImportFrame } from './autoFrameFormats.js';
+    import { AUTO_FRAME_FORMAT_RATIOS, AUTO_FRAME_DEFAULT_120_FORMATS, canAutoApplyImportFrame } from '../analysis/autoFrameFormats.js';
     import { DEFAULT_CROP_RATIO_CHOICE, findCropRatioPreset, parseCropRatioChoice, serializeCropRatioChoice, fitRectToRatio, resizeRectWithRatio, drawRectWithRatio, preferredCropOrientation, flipOrientation } from './cropRatio.js';
-    import { imageAreaFromDetection, imageAreaFromRect, resolveAnalysisRegion, analysisPixelBounds, imageAreaFromWorkingRect, sampleAnalysisArea } from './analysisRegion.js';
-    import { buildCropDetectionInput, detectCropAreaInRegion, workingPointsToBase, isSameAnalysisFrame, cropWithinArea } from './cropColorAnalysis.js';
+    import { imageAreaFromDetection, imageAreaFromRect, resolveAnalysisRegion, analysisPixelBounds, imageAreaFromWorkingRect, sampleAnalysisArea } from '../analysis/analysisRegion.js';
+    import { buildCropDetectionInput, detectCropAreaInRegion, workingPointsToBase, isSameAnalysisFrame, cropWithinArea } from '../analysis/cropColorAnalysis.js';
     import { createAreaResampler } from './areaResample.js';
     import { pickStudioColors, mergeStudioColors, createStudioThumbnail } from './studioSettings.js';
     import {
@@ -69,38 +69,38 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       describeExpiredAnalysis, aggregateExpiredRoll, attachExpiredRoll,
       EXPIRED_RESCUE_DEFAULTS, EXPIRED_RESCUE_KEYS, EXPIRED_ROLL_MIN_FRAMES
     } from '../pipeline/expiredRescue.js';
-    import { sampleExpiredSpatialInputSliced, measureExpiredSpatialMapsFromSample, expiredAnalysisFromMaps } from './expiredRescueOpenCv.js';
+    import { sampleExpiredSpatialInputSliced, measureExpiredSpatialMapsFromSample, expiredAnalysisFromMaps } from '../analysis/expiredRescueOpenCv.js';
     import { DRC_KEYS, DRC_DEFAULTS, drcEnabled, drcMethodParams, drcPictureOf } from '../pipeline/dynamicRange.js';
     import { createDrcSampler, createDrcMapService, drcAutoSettings, drcHintWanted, drcHintGain } from './dynamicRangeHint.js';
     import { createDrcExposer, drcGpuParity } from '../render/dynamicRangeGpu.js';
-    import { createOpenCvTaskRunner, cropDetectionMessage, expiredSpatialMessage, alignmentMessage, alignAndWarp } from './openCvAnalysisTasks.js';
-    import { readFilmEdge, sanitizeFilmEdgeForSettings, formatFilmEdgeFrames } from './filmEdgeReader.js';
-    import { loadDxFilmTable, describeDxFilm, shortFilmName } from './dxFilmDatabase.js';
-    import { rawColourOf, pinRawColour, setRawColourPeers, rawColourDecodes, RAW_COLOUR_CAMERA, RAW_COLOUR_SRGB } from './rawColour.js';
+    import { createOpenCvTaskRunner, cropDetectionMessage, expiredSpatialMessage, alignmentMessage, alignAndWarp } from '../analysis/openCvAnalysisTasks.js';
+    import { readFilmEdge, sanitizeFilmEdgeForSettings, formatFilmEdgeFrames } from '../analysis/filmEdgeReader.js';
+    import { loadDxFilmTable, describeDxFilm, shortFilmName } from '../analysis/dxFilmDatabase.js';
+    import { rawColourOf, pinRawColour, setRawColourPeers, rawColourDecodes, RAW_COLOUR_CAMERA, RAW_COLOUR_SRGB } from '../codecs/rawColour.js';
     import { groupAutomaticRollFrames, aggregateRollAnalysis, measureNegativeMean, sanitizeRollFrameForSettings, rollFrameExposureUnits, rollFrameLayers } from './rollAnalysis.js';
     import { buildLayerCurves, describeLayerCurves } from '../pipeline/layerCurves.js';
     import { filtrationFromSliders, slidersFromFiltration, stopsFromExposureUnits, exposureUnitsFromStops, contrastForGradeValue, gradeValueForContrast, gradeLabelForValue, TEST_STRIP_AXES, formatAxisValue, testStripValues } from './enlarger.js';
-    import { sanitizeLocalExposureForSettings, sanitizeLocalExposureStrokes, sanitizeStrokePoint, workingPointToBase, basePointToWorking, strokeBrush, MAX_STROKE_POINTS } from './localExposure.js';
+    import { sanitizeLocalExposureForSettings, sanitizeLocalExposureStrokes, sanitizeStrokePoint, workingPointToBase, basePointToWorking, strokeBrush, MAX_STROKE_POINTS } from '../pipeline/localExposure.js';
     import { createBrushFeedback, BRUSH_FEEDBACK_STYLES, pointerSamples, movedEnough, resampleStrokePoints, createStrokeRecorder, DENSE_STROKE_POINTS } from './brushFeedback.js';
-    import { buildDustTintRect, buildDustTintInBands } from './dustTint.js';
+    import { buildDustTintRect, buildDustTintInBands } from '../analysis/dustTint.js';
     import { sanitizeRepairStrokes, buildRepairMask, pointerToRepairPoint, lensSourcePoint } from './repairBrush.js';
     import { capturePhotoCropDraftState, photoCropDraftMatches, restorePhotoCropDraftState } from './photoCropDraft.js';
     import { createRepairStamps, sameRepairStrokes, captureDustPass, dustPassMatches, restoreDustPass } from './repairReuse.js';
     import { paperProfiles, paperIdsForFilmKind, normalizePaperId, normalizeToningId } from '../silvercore/engine/PaperProfiles.js';
-    import { buildFlatFieldMap, scoreBlankFrame, applyFlatFieldToImage16, packFlatFieldMap, unpackFlatFieldMap, FLAT_FIELD_DECLINED, declinedFlatFieldId } from './flatField.js';
-    import { estimateRollFlatFields } from './rollFlatField.js';
-    import { estimateBareLightFields } from './bareLightField.js';
+    import { buildFlatFieldMap, scoreBlankFrame, applyFlatFieldToImage16, packFlatFieldMap, unpackFlatFieldMap, FLAT_FIELD_DECLINED, declinedFlatFieldId } from '../pipeline/flatField.js';
+    import { estimateRollFlatFields } from '../pipeline/rollFlatField.js';
+    import { estimateBareLightFields } from '../analysis/bareLightField.js';
     import { estimateFilmEdgeFields } from './filmEdgeField.js';
-    import { scanCellName } from './scanCellPlanes.js';
-    import { cellCurvesRecord } from './scanCellDevelop.js';
+    import { scanCellName } from '../analysis/scanCellPlanes.js';
+    import { cellCurvesRecord } from '../analysis/scanCellDevelop.js';
     import { createScanClient } from './scanJobClient.js';
     import { createScanReader, parentForCell, scanSource, virtualPicture } from './scanSources.js';
-    import { TRANSFER_REC709, TRANSFER_SRGB } from './transferCurves.js';
-    import { alignmentSide, sampleAlignmentGray } from './imageAlignment.js';
+    import { TRANSFER_REC709, TRANSFER_SRGB } from '../pipeline/transferCurves.js';
+    import { alignmentSide, sampleAlignmentGray } from '../pipeline/imageAlignment.js';
     import { collectPairs, fitLook, sanitizeLookForSettings } from './labMatch.js';
-    import { toImage16 } from './multiShot.js';
+    import { toImage16 } from '../pipeline/multiShot.js';
     import { createMultiShotMergeJob, createMultiShotProgress, multiShotFitsBudget, estimateMultiShotWorkerBytes } from './multiShotWorkerClient.js';
-    import { MultiShotError, describeMultiShotError } from './multiShotErrors.js';
+    import { MultiShotError, describeMultiShotError } from '../pipeline/multiShotErrors.js';
     import { sanitizeRollMetadata, sanitizeFrameMetadata, buildExportMetadata, frameNumberFor } from './analogMetadata.js';
     import { attachMetadataToBlob } from './exportMetadata.js';
     import { buildRollProject, serializeRollProject, parseRollProject, matchProjectFiles, hashFileForProject, projectFileName, isProjectFileName, saveProjectRecovery as saveWebProjectRecovery, loadProjectRecovery as loadWebProjectRecovery, clearProjectRecovery as clearWebProjectRecovery, projectThumbnailContext, restorableProjectThumbnail } from './rollProject.js';
@@ -126,7 +126,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       displayPreviewSize, resizeDisplayPreview, resizeDisplayPreviewInBands, updateDisplayPreviewRect, noteDisplayFilter,
       displayLevelFactor, displayLevelGeometry, buildDisplayLevelInBands, resampleDisplayLevel, displayTargetFor, isDisplayTarget,
       displaySizeServes, displayFilterOf, adoptDisplayLevel, displayResampleMode
-    } from './displayPreview.js';
+    } from '../render/displayPreview.js';
     import { settledDisplayRoute, step3FrameReference, upscaleReference, frameRectTransform } from './displayCanvas.js';
     import { createCoreReprocessGates, previewDispatchAction, CORE_FULL_REPROCESS_DELAY_MS } from './coreReprocessDispatcher.js';
     import { createPreviewTierController, previewTierMaxPixels, capBackingSize, parsePreviewTierOverride } from './previewTier.js';
@@ -142,11 +142,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { createFocusStage } from './focusStage.js';
     import { planDetailRegion, detailRegionServes, detailSlotSize, snapPanToDevicePixels, copyRegionRows, buildDetailFrameLevel,
       assertDetailAllocation, assertDetailRoiAllocation, detailSizeAllowed, DETAIL_MAX_NATIVE_PIXELS, DETAIL_MAX_OUTPUT_PIXELS, DETAIL_MAX_DIMENSION, DETAIL_SETTLE_MS,
-      DETAIL_STEP_SETTLE_MS, planDetailBands, planDetailBandCount } from './detailLayer.js';
+      DETAIL_STEP_SETTLE_MS, planDetailBands, planDetailBandCount } from '../render/detailLayer.js';
     import { applyPreviewChain, displayStageUniforms, displayModesSupported, regionFrame } from '../render/previewTables.js';
     import { buildSelfTestCases, buildDisplayModesCases, displayParity, buildDrcSelfTestCases } from '../render/gpuPreviewSelfTest.js';
     import { createBorderUnderlay, photoViewport } from '../render/borderUnderlay.js';
-    import { computeAdjustmentParams } from '../workers/pixelAdjustments.js';
+    import { computeAdjustmentParams } from '../pipeline/pixelAdjustments.js';
     import { createGpuPreviewScheduler, GPU_INPUT_RETRY_MS } from './gpuPreviewScheduler.js';
     import { canUseBrowserZipStreaming, ZipStoreWriter, createZipNameDeduper } from './zipStoreWriter.js';
     import {
@@ -156,16 +156,16 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       applyPreparedAdjustmentsToBuffer16,
       applyPreparedAdjustmentsToPlane16,
       areAdjustmentsIdentity
-    } from './adjustmentPipeline.js';
+    } from '../pipeline/adjustmentPipeline.js';
     import { gainMapInputsMatch, requestExportGainMap } from './exportGainMap.js';
-    import { buildLinearPositive, buildLinearPositiveAsync, encodeLinearDngBlob } from './linearDng.js';
-    import { inpaintWithModel, fetchModelBytes, inpaintBackends, DEFAULT_MODEL_URL, TILE as AI_TILE, CONTEXT as AI_CONTEXT } from './aiInpaint.js';
+    import { buildLinearPositive, buildLinearPositiveAsync, encodeLinearDngBlob } from '../codecs/linearDng.js';
+    import { inpaintWithModel, fetchModelBytes, inpaintBackends, DEFAULT_MODEL_URL, TILE as AI_TILE, CONTEXT as AI_CONTEXT } from '../inference/aiInpaint.js';
     import { createInpaintSessionInWorker } from './aiInpaintWorkerClient.js';
     import {
       downsampleImageDataForMaxPixels,
       downsampleImageDataForMaxDim,
       cropImageDataRegion
-    } from './imageDataOps.js';
+    } from '../runtime/imageDataOps.js';
     import {
       createImageDataCanvasBlobEncoder
     } from './canvasBlobEncoder.js';
@@ -194,17 +194,17 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       edgeStyleDx,
       parseEdgeFilmValue,
       resolveAutoEdgeStyle
-    } from './edgeMarkingStyles.js';
+    } from '../analysis/edgeMarkingStyles.js';
     import { renderFileList, setFileListRowDirty } from './fileListView.js';
     import { normalizeFileListSort, orderedFileIndices, selectionRangeIndices } from './fileListOrder.js';
     import { createSprocketFrameCache } from './sprocketFrameCache.js';
     import { firstEditableRaw } from './interactiveRaw.js';
-    import { imagePixelsForBatch, imagePixelsWithSiblings, importPixelsForRoll, rememberImageDimensions, knownImageDimensions, resolveHalfDecodeFullSize, rawDecodePlan } from './imageDimensions.js';
+    import { imagePixelsForBatch, imagePixelsWithSiblings, importPixelsForRoll, rememberImageDimensions, knownImageDimensions, resolveHalfDecodeFullSize, rawDecodePlan } from '../codecs/imageDimensions.js';
     import {
       TWO_STAGE_MIN_MP_DEFAULT, twoStageMinPixels, stageTwoStartMode, createExactGeometry, windowEdits, overlayWindowEdits,
       geometryEdits, hasWindowEdits, analysisAreaEdited, confirmedImageArea
     } from './provisionalPhoto.js';
-    import { buildRollAnalysisSample as buildRollAnalysisSampleOf, buildRollSample as buildRollSampleOf, rollSampleSettings } from './rollSample.js';
+    import { buildRollAnalysisSample as buildRollAnalysisSampleOf, buildRollSample as buildRollSampleOf, rollSampleSettings } from '../analysis/rollSample.js';
     import {
       createDustWorkerClient, detectDustInWorker, inpaintDustInWorker, strokeDustInWorker, followDustMaskInWorker,
       pinDustWorker, unpinDustWorker, disposeDustWorker, dustWorker, dustMaskInfo, forgetDustMaskInfo
@@ -216,13 +216,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import {
       buildLensMaps, lensHandleFor, lensMapBuffers, lensMapRequest, lensMapsMovePixels, lensProfileKey,
       rememberLensHandle
-    } from './lensMaps.js';
+    } from '../pipeline/lensMaps.js';
     import { createOpenCvLoader } from './opencvLoader.js';
     import {
       sampleFilmBase as sampleFilmBaseRobust,
       sanitizeFilmBaseForSettings
-    } from './filmBaseDetection.js';
-    import { cachedAutoDetectFilmBase, cachedDetectFilmType, carryFilmStats, primeFilmStats } from './filmStatsCache.js';
+    } from '../analysis/filmBaseDetection.js';
+    import { cachedAutoDetectFilmBase, cachedDetectFilmType, carryFilmStats, primeFilmStats } from '../analysis/filmStatsCache.js';
     import { createRollFramePool } from './rollFrameWorkerClient.js';
     import { estimateAutoWhiteBalance } from '../silvercore/analysis/autoWhiteBalance.js';
     import {
@@ -232,8 +232,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       loadRawImageData,
       loadRawImageDataPreview,
       loadStandardImage
-    } from './imageFileLoaders.js';
-    import { IMAGE_IMPORT_ACCEPT } from './importFormats.js';
+    } from '../codecs/imageFileLoaders.js';
+    import { IMAGE_IMPORT_ACCEPT } from '../codecs/importFormats.js';
     import { Histogram } from '../silvercore/ui/Histogram.js';
     import { loadFilmPresets } from '../silvercore/engine/filmPresetsLoader.js';
     import { detectDust, updateDustStrength, inpaintMasked } from '../silvercore/engine/DustRemoval.js';
@@ -268,7 +268,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       releaseOwnedPlanes,
       setLiveReferenceProbe,
       sharesPlaneBuffers
-    } from './planeRelease.js';
+    } from '../runtime/planeRelease.js';
     import { registerEvictablePlane, evictPlane } from './evictablePlanes.js';
     import { resolvePlatform, applyPlatformClasses } from './platform.js';
 
@@ -17232,7 +17232,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
 
     function getAutoFrameAnalyzer() {
       if (!autoFrameAnalyzerPromise) {
-        autoFrameAnalyzerPromise = import('./autoFrameAnalyzer.js').catch((err) => {
+        autoFrameAnalyzerPromise = import('../analysis/autoFrameAnalyzer.js').catch((err) => {
           autoFrameAnalyzerPromise = null;
           throw err;
         });
@@ -25638,7 +25638,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const now = getPerfNow();
       if (now - importWarmUpAt < IMPORT_WARM_UP_INTERVAL_MS) return;
       importWarmUpAt = now;
-      void import('./rawFileLoader.js').catch(() => {});
+      void import('../codecs/rawFileLoader.js').catch(() => {});
       if (state.autoFrame.enabled) void warmUpAutoFrameWorker();
       void convertPreviewFrameInWorker.warmUp();
     }

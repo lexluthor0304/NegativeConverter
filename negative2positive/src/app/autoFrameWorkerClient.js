@@ -1,5 +1,5 @@
-import { answerOpenCvWorker } from './opencvRuntime.js';
-import { isSharedPlane, hasDerivedEightBit, guardSharedPlanes } from './crossOriginIsolation.js';
+import { answerOpenCvWorker } from '../runtime/opencvRuntime.js';
+import { isSharedPlane, hasDerivedEightBit, guardSharedPlanes } from '../runtime/crossOriginIsolation.js';
 import { ROLL_OPENCV_REALM_BYTES } from './batchExportScheduler.js';
 
 const abortError = () => new DOMException('Auto-frame request was superseded', 'AbortError');

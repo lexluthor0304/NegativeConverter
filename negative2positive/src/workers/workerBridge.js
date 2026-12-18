@@ -22,7 +22,7 @@
  *
  * Planes (#250): a request copies its input for the worker unless the caller
  * sets `transferPlane` and the buffer is stamped export-owned and referenced by
- * no live editor plane (app/planeRelease.js); then the buffer itself moves to
+ * no live editor plane (runtime/planeRelease.js); then the buffer itself moves to
  * the worker. Copies of large planes are spread over several tasks, except for
  * planes the editor rewrites in place (the dust-repaired image, #259, marked
  * with markLiveMutableBuffer), which are copied in one task so an undo cannot
@@ -32,11 +32,11 @@
  * ExportInputLostError and the caller renders the frame again.
  */
 
-import { selectExportSamples, exportChannelCount } from './imageEncoders.js';
-import { planPng16Bands, assemblePng16Blob, combineBandAdlers } from './png16Bands.js';
-import { computeAdjustmentParams, isIdentityAdjustmentParams } from './pixelAdjustments.js';
-import { downconvertPlane16 } from './pixelAdjustments16.js';
-import { isLiveMutableBuffer, markOwnedPlanes, mayTransferBuffer } from '../app/planeRelease.js';
+import { selectExportSamples, exportChannelCount } from '../codecs/imageEncoders.js';
+import { planPng16Bands, assemblePng16Blob, combineBandAdlers } from '../codecs/png16Bands.js';
+import { computeAdjustmentParams, isIdentityAdjustmentParams } from '../pipeline/pixelAdjustments.js';
+import { downconvertPlane16 } from '../pipeline/pixelAdjustments16.js';
+import { isLiveMutableBuffer, markOwnedPlanes, mayTransferBuffer } from '../runtime/planeRelease.js';
 
 /** Base allowance for a request, plus a per-megapixel allowance on top. */
 export const WORKER_TIMEOUT_BASE_MS = 30_000;

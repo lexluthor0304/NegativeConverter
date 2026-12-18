@@ -1,4 +1,4 @@
-// Derives negative2positive/src/app/dxFilmTable.js from The Big Film Database
+// Derives negative2positive/src/analysis/dxFilmTable.js from The Big Film Database
 // (https://github.com/dxdatabase/Open-source-film-database, CC BY-SA 4.0).
 //
 // Usage:

@@ -6,8 +6,8 @@ import { deflate } from 'pako';
 // IFD, which the encoder writes itself (imageEncoders.encodeTiffBlob). The
 // Blob is spliced, so a large image is never copied.
 
-import { buildExifPayload, jpegApp1Exif, jpegApp1Xmp, jpegInsertOffset } from '../workers/exifWriter.js';
-import { createPngChunk, pngExifChunk, pngXmpChunk, PNG_HEADER_LENGTH } from '../workers/imageEncoders.js';
+import { buildExifPayload, jpegApp1Exif, jpegApp1Xmp, jpegInsertOffset } from '../codecs/exifWriter.js';
+import { createPngChunk, pngExifChunk, pngXmpChunk, PNG_HEADER_LENGTH } from '../codecs/imageEncoders.js';
 
 const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
 

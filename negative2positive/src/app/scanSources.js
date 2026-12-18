@@ -1,5 +1,5 @@
 import { createScanClient } from './scanJobClient.js';
-import { scanCellName, scanCellRecord } from './scanCellPlanes.js';
+import { scanCellName, scanCellRecord } from '../analysis/scanCellPlanes.js';
 
 // Never resolve a renamed original by guessing among identical names. The
 // digest is the same first-MiB + length fingerprint used by roll projects.

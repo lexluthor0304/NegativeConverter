@@ -37,7 +37,7 @@ for (const file of [
   'scripts/agent-plan.mjs',
   'scripts/agent-integrity.mjs',
   'scripts/cross-origin-isolation.mjs',
-  'negative2positive/src/app/importFormats.js',
+  'negative2positive/src/codecs/importFormats.js',
   'node_modules/playwright-core',
   'docs/agent-batch.md',
   'docs/scan-station.md',

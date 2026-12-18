@@ -3,8 +3,8 @@
 // exact table map (`workerGainMap16`); when it cannot, the same pass and the
 // same `computeGainMap` run on the main thread. Either way the map is the one
 // the main thread computed before (#240): same plane, same tables, same order.
-import { computeGainMap } from '../workers/gainMap.js';
-import { releaseOwnedPlanes } from './planeRelease.js';
+import { computeGainMap } from '../codecs/gainMap.js';
+import { releaseOwnedPlanes } from '../runtime/planeRelease.js';
 
 function abortError() {
   const err = new Error('Gain map request aborted');

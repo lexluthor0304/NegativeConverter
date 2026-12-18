@@ -1,6 +1,6 @@
 import './isolationProbe.js'; // first: answers the page's isolation probe (#264)
-import { loadInferenceRuntime } from '../app/inferenceRuntime.js';
-import { defaultInferencePreference } from '../app/inferenceBackend.js';
+import { loadInferenceRuntime } from '../runtime/inferenceRuntime.js';
+import { defaultInferencePreference } from '../runtime/inferenceBackend.js';
 let ort;
 let session, bytes, provider;
 // One WASM thread (#264): at 4 threads EfficientViT's logits differ from one

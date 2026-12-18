@@ -17,8 +17,8 @@
 // `return-planes` for a frame the foreground adopts, or a failed step that
 // leaves the rest to the page). Detection must not write its input plane:
 // the film edge and the sample read the same one.
-import { runRawPostDecode, describeView, viewFromDescription } from '../app/rawPostDecode.js';
-import { buildRollSample, packRollSample } from '../app/rollSample.js';
+import { runRawPostDecode, describeView, viewFromDescription } from '../codecs/rawPostDecode.js';
+import { buildRollSample, packRollSample } from '../analysis/rollSample.js';
 
 /**
  * The frame's own film type, as createDefaultSettings would choose it: the

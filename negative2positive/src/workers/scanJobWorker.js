@@ -1,5 +1,5 @@
 import './isolationProbe.js';
-import { createScanJob } from '../app/scanJob.js';
+import { createScanJob } from '../analysis/scanJob.js';
 
 const run = createScanJob();
 self.onmessage = ({ data }) => {

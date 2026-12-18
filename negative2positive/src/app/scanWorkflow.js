@@ -1,9 +1,9 @@
 import { frameNeedsReview } from './reviewQueue.js';
 import { inspectCapture, reviewRoll, scenePatch, publicCheck } from './scanQuality.js';
 import { measureTile } from './conversionReview.js';
-import { basePointToWorking } from './localExposure.js';
+import { basePointToWorking } from '../pipeline/localExposure.js';
 import { sanitizeLookForSettings } from './labMatch.js';
-import { unpackFlatFieldMap } from './flatField.js';
+import { unpackFlatFieldMap } from '../pipeline/flatField.js';
 
 export function readProfile(profile) {
   if (!profile) return {};

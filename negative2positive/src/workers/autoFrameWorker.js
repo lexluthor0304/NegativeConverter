@@ -1,9 +1,9 @@
 import './isolationProbe.js'; // first: answers the page's isolation probe (#264)
 import { acceptOpenCvMessage, loadOpenCv, openCvRealmStats } from './opencvWorkerRuntime.js';
-import { detectFrameAndRotation } from '../app/autoFrameAnalyzer.js';
-import { applyRotationToImageData } from '../app/imageGeometry.js';
+import { detectFrameAndRotation } from '../analysis/autoFrameAnalyzer.js';
+import { applyRotationToImageData } from '../pipeline/imageGeometry.js';
 import { createFilmEdgeReader } from './filmEdgeRead.js';
-import { isOpenCvAnalysisType, runOpenCvAnalysisTask } from '../app/openCvAnalysisTasks.js';
+import { isOpenCvAnalysisType, runOpenCvAnalysisTask } from '../analysis/openCvAnalysisTasks.js';
 import { detectFrameForRequest, packFrameResult, runImportRequest, requestRgba } from './autoFrameImportTask.js';
 import { createHelperLink, detectFrameAndRotationParallel } from './autoFrameParallel.js';
 

@@ -5,14 +5,14 @@
 // keeps up to two of these workers alive while it has work.
 import './isolationProbe.js'; // first: answers the page's isolation probe (#264)
 import { fromImageData8 } from '../silvercore/util/image16.js';
-import { renderEmbeddedPreview } from '../app/embeddedPreviewRender.js';
-import { allocPlane16, sharedPlanesAvailable } from '../app/crossOriginIsolation.js';
+import { renderEmbeddedPreview } from '../codecs/embeddedPreviewRender.js';
+import { allocPlane16, sharedPlanesAvailable } from '../runtime/crossOriginIsolation.js';
 
 // png-rs and LibTIFF load only when a scan job needs them, so an image-only worker
 // starts without paying for them.
 const scanLoaders = {
-  png: () => import('../app/pngFileLoader.js').then(module => (buffer, options) => module.loadPngFile(buffer, options)),
-  tiff: () => import('../app/tiffFileLoader.js').then(module => (buffer, options) => module.decodeTiffBuffer(buffer, options)),
+  png: () => import('../codecs/pngFileLoader.js').then(module => (buffer, options) => module.loadPngFile(buffer, options)),
+  tiff: () => import('../codecs/tiffFileLoader.js').then(module => (buffer, options) => module.decodeTiffBuffer(buffer, options)),
 };
 
 // A real 1x1 baseline JPEG (libjpeg, with EOI). Decoding it and drawing it into an OffscreenCanvas

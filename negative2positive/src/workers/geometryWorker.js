@@ -2,7 +2,7 @@
 // the source rows posted with it, and transfers the band back. Also the
 // 2D-canvas rotation of a whole 8-bit frame on an OffscreenCanvas (#293).
 import './isolationProbe.js'; // first: answers the page's isolation probe (#264)
-import { runGeometryBand, runCanvasRotation } from '../app/geometryPool.js';
+import { runGeometryBand, runCanvasRotation } from '../render/geometryPool.js';
 
 self.onmessage = ({ data }) => {
   if (data?.type === 'geometry-rotate') {

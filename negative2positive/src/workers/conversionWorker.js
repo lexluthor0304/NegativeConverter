@@ -12,14 +12,14 @@ import './isolationProbe.js'; // first: answers the page's isolation probe (#264
 import { convertFrameWithRouter, resolveConversionMode } from '../pipeline/conversionRouter.js';
 import { releaseSlotBuffers, prepareSilverCorePreview, analyzeSilverCorePreview, renderLiveExposureRect, liveExposureGeometry, setDrcExposerFactory } from '../pipeline/silverAdapter.js';
 import { createDrcExposer } from '../render/dynamicRangeGpu.js';
-import { createLiveStrokeCoverage, addLiveStrokePoints, unionRect } from '../app/localExposure.js';
+import { createLiveStrokeCoverage, addLiveStrokePoints, unionRect } from '../pipeline/localExposure.js';
 import { convertAdjustedFrame } from '../pipeline/adjustedFrame.js';
-import { createAdjustmentLutScratch } from '../app/adjustmentPipeline.js';
+import { createAdjustmentLutScratch } from '../pipeline/adjustmentPipeline.js';
 import { fromImageData8 } from '../silvercore/util/image16.js';
-import { downsampleImageDataForMaxPixels } from '../app/imageDataOps.js';
+import { downsampleImageDataForMaxPixels } from '../runtime/imageDataOps.js';
 import { resampleDisplayLevel, filterDisplayImage, buildDisplayLevel, displayLevelFactor, displayLevelRows, resampleDisplayLevelRows,
-  displayFootprint, filterDisplayRegion } from '../app/displayPreview.js';
-import { assertDetailAllocation, assertDetailRoiAllocation, assertDetailGeometry, DETAIL_MAX_OUTPUT_PIXELS, DETAIL_MAX_DIMENSION } from '../app/detailLayer.js';
+  displayFootprint, filterDisplayRegion } from '../render/displayPreview.js';
+import { assertDetailAllocation, assertDetailRoiAllocation, assertDetailGeometry, DETAIL_MAX_OUTPUT_PIXELS, DETAIL_MAX_DIMENSION } from '../render/detailLayer.js';
 
 // Dynamic range compression's exposure stage on this worker's own WebGL2
 // context (OffscreenCanvas), made the first time a compressed frame needs it;

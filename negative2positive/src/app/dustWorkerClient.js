@@ -1,5 +1,5 @@
-import { answerOpenCvWorker } from './opencvRuntime.js';
-import { isSharedPlane, hasDerivedEightBit, guardSharedPlanes } from './crossOriginIsolation.js';
+import { answerOpenCvWorker } from '../runtime/opencvRuntime.js';
+import { isSharedPlane, hasDerivedEightBit, guardSharedPlanes } from '../runtime/crossOriginIsolation.js';
 
 // Content hash and occupied blocks of each mask the worker returned, keyed by
 // the mask object. A mask made on the page (the OpenCV fallback) has none.

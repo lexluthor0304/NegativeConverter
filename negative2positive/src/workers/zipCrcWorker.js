@@ -4,7 +4,7 @@
 // (app/zipStoreWriter.js) writes the payload whole in the meantime and
 // computes the CRC itself when this worker cannot run.
 import './isolationProbe.js'; // first: answers the page's isolation probe (#264)
-import { crc32OfBlob } from './blobCrc32.js';
+import { crc32OfBlob } from '../codecs/blobCrc32.js';
 
 self.onmessage = async ({ data }) => {
   if (data?.type !== 'zip-crc32') return;

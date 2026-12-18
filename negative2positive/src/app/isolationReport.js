@@ -6,8 +6,8 @@
 // worker of an isolated page is isolated exactly when its own response
 // carries COEP), and a threaded build reports from inside where it can
 // (librawRuntime.js).
-import { ISOLATION_PROBE, describeRealmIsolation, planeGuardReport } from './crossOriginIsolation.js';
-import { probeLibRawWorker } from './librawRuntime.js';
+import { ISOLATION_PROBE, describeRealmIsolation, planeGuardReport } from '../runtime/crossOriginIsolation.js';
+import { probeLibRawWorker } from '../codecs/librawRuntime.js';
 
 const PROBE_TIMEOUT_MS = 20_000;
 
