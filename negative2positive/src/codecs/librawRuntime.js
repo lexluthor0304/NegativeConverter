@@ -78,7 +78,7 @@ export function planLibRawThreads({ isolated = false, hardwareConcurrency = 4, b
  * waits for the instance to start (`startTimeoutMs`) and otherwise runs the
  * decode on `new LibRaw()`; its `threads` then reads 1.
  */
-export function createLibRaw({ background = false, previewOnly = false, LibRawClass = LibRaw, env = globalThis, startTimeoutMs = THREADED_START_TIMEOUT_MS, beforeDecode = null } = {}) {
+export function createLibRaw({ background = false, previewOnly = false, LibRawClass = LibRaw, env = globalThis, startTimeoutMs = THREADED_START_TIMEOUT_MS, beforeDecode = null, sourceBlob = null, stallMs = 12_000 } = {}) {
   const support = librawThreadSupport(LibRawClass);
   // Threads need shared memory, not only the isolation flag: macOS WKWebView
   // reports crossOriginIsolated without a SharedArrayBuffer constructor.
@@ -90,7 +90,7 @@ export function createLibRaw({ background = false, previewOnly = false, LibRawCl
     isolated, background, maxThreads: support.maxThreads,
     hardwareConcurrency: env?.navigator?.hardwareConcurrency
   });
-  return { raw: threadedLibRaw(LibRawClass, threads, startTimeoutMs, beforeDecode), threads, threaded: true };
+  return { raw: threadedLibRaw(LibRawClass, threads, startTimeoutMs, beforeDecode, sourceBlob, stallMs), threads, threaded: true };
 }
 
 // `new LibRaw({ threads })` behind libraw-wasm's interface. The instance's
@@ -98,10 +98,12 @@ export function createLibRaw({ background = false, previewOnly = false, LibRawCl
 // sends) answers once its module and pool are up; until then nothing else is
 // posted, so the bytes `open()` transfers are still here when the instance
 // fails to start, and the single-threaded build decodes them instead.
-function threadedLibRaw(LibRawClass, threads, startTimeoutMs, beforeDecode) {
+function threadedLibRaw(LibRawClass, threads, startTimeoutMs, beforeDecode, sourceBlob, stallMs) {
   let current = watchLibRawWorker(new LibRawClass({ threads }));
   let started = null;
   let disposed = false;
+  let replay = null;
+  let smallScan = false;
   const decoder = {
     threads,
     threaded: true,
@@ -148,7 +150,51 @@ function threadedLibRaw(LibRawClass, threads, startTimeoutMs, beforeDecode) {
     if (fn === 'imageData' && beforeDecode) await beforeDecode();
     if (disposed) throw new Error('LibRaw disposed');
     if (typeof current[fn] !== 'function') return undefined;
+    if (fn === 'open') {
+      // The file is immutable. Remember how to reopen it, never an extra
+      // copy of the upload buffer, which open() transfers to the worker.
+      const [input, settings] = args;
+      replay = sourceBlob && sourceBlob.size === input?.byteLength && sourceBlob.size <= 40 * 1024 * 1024
+        && typeof sourceBlob.arrayBuffer === 'function' ? { ...settings } : null;
+      smallScan = false;
+    }
+    if (fn === 'metadata') {
+      const meta = await current.metadata(...args);
+      const pixels = Number(meta?.width) * Number(meta?.height);
+      smallScan = pixels > 0 && pixels <= 8_000_000;
+      return meta;
+    }
+    if (fn === 'imageData' && decoder.threaded && smallScan && replay) return recoverableDemosaic();
     return current[fn](...args);
+  }
+
+  // A running pthread pool can also stall after startup. The original
+  // timeout, abort signal and memory claim still cover the entire attempt.
+  // The previous heap is gone before a byte of the original is read again.
+  async function recoverableDemosaic() {
+    let timer;
+    try {
+      return await Promise.race([current.imageData(), new Promise((_, reject) => {
+        timer = setTimeout(() => reject(Object.assign(new Error('No demosaic result'), { code: 'RAW_DECODE_TIMEOUT' })), stallMs);
+      })]);
+    } catch (error) {
+      if (disposed || error?.code !== 'RAW_DECODE_TIMEOUT') throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+    console.warn('[RAW] Retrying a stalled small scan with the single-threaded decoder');
+    disposeInstance(current);
+    current = null;
+    decoder.threads = 1;
+    decoder.threaded = false;
+    const bytes = new Uint8Array(await sourceBlob.arrayBuffer());
+    if (disposed) throw new Error('LibRaw disposed');
+    current = watchLibRawWorker(new LibRawClass());
+    await current.open(bytes, replay);
+    await current.metadata(true);
+    if (beforeDecode) await beforeDecode();
+    if (disposed) throw new Error('LibRaw disposed');
+    return current.imageData();
   }
 
   return decoder;

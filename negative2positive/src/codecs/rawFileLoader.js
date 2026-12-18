@@ -372,7 +372,7 @@ export async function loadRawFile(buffer, fileName, options = {}) {
   let wasmDecoder = null;
   try {
     raw = await createRawDecoder(() => {
-      wasmDecoder = createLibRaw({ background, previewOnly: useHalfSize && options.compactPreview === true, beforeDecode: admitRaw });
+      wasmDecoder = createLibRaw({ background, sourceBlob: options.sourceBlob, previewOnly: useHalfSize && options.compactPreview === true, beforeDecode: admitRaw });
       return wasmDecoder.raw;
     }, { priority: background ? 'background' : 'user', openTimeoutMs, decodeTimeoutMs, beforeDecode: admitRaw });
   } catch (err) {
