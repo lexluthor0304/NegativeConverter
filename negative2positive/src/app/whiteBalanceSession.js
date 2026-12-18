@@ -14,7 +14,7 @@ export function createWhiteBalanceSession({
   },
   geometry: {
     effectiveGeometryAngle, sameCropRect, provisionalUnits, liveGeometry, windowFrameIntent,
-    resolvePendingFrameEdits, renderGeometryChain, applyLensCorrectionWithSettings
+    resolvePendingFrameEdits, renderGeometryChain, applyLensCorrectionWithSettings, lensSignatureOf
   },
   conversion: { convertFromCurrentSource, convertFrameOffMainThread, buildRouterSettings },
   editor: {
@@ -229,12 +229,15 @@ export function createWhiteBalanceSession({
     // adoption belongs to the entry that starts replay, unless its inputs
     // change during the off-state work and a newer measurement takes over.
     const inputs = cropMeasurementInputs(state);
-    const ownsInputs = () => sameEvent() && cropMeasurementInputsMatch(state, inputs);
+    const liveLens = lensSignatureOf(state.lensCorrection);
+    const ownsInputs = () => sameEvent() && cropMeasurementInputsMatch(state, inputs)
+      && lensSignatureOf(state.lensCorrection) === liveLens;
     const base = state.loadedBaseImageData;
     if (!base) return;
     const sameFrame = effectiveGeometryAngle(state.rotationAngle) === effectiveGeometryAngle(measurement.settings.rotationAngle)
       && Boolean(state.mirrored) === Boolean(measurement.settings.mirrored)
-      && sameCropRect(state.cropRegion, measurement.settings.cropRegion);
+      && sameCropRect(state.cropRegion, measurement.settings.cropRegion)
+      && liveLens === lensSignatureOf(measurement.settings.lensCorrection);
     const settings = sameFrame ? { ...measurement.settings, autoFrameMeta: state.autoFrame.lastDiagnostics }
       : await resolvePendingFrameEdits({ settings: measurement.settings, pendingFrameEdit: { intent: measurement.intent } },
         measurement.settled, base, { isCurrent });
@@ -245,7 +248,7 @@ export function createWhiteBalanceSession({
       else {
         pixels = await renderGeometryChain(base, settings, { isCurrent });
         if (!ownsInputs()) return;
-        source = await applyLensCorrectionWithSettings(pixels, settings.lensCorrection, { isCurrent: ownsInputs });
+        source = await applyLensCorrectionWithSettings(pixels, settings, { isCurrent: ownsInputs });
         if (!ownsInputs()) return;
         processed = await convertFrameOffMainThread({ imageData: source, settings: buildRouterSettings(settings, base),
           options: { preview: false, forceFullProcess: true, includeAnalysisPreview: true, analysisImageData: getColorAnalysisSample(settings, base) },

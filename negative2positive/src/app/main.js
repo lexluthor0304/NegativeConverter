@@ -1,3 +1,7 @@
+import { createLensProcessing } from './lensProcessing.js';
+import { createShotMetadata } from './shotMetadata.js';
+import { createHistoryMemory } from './historyMemory.js';
+import { createGpuPreviewInputs } from './gpuPreviewInputs.js';
 import { createWhiteBalanceSession } from './whiteBalanceSession.js';
 import { createFilmPresetSelection } from './filmPresetSelection.js';
 import { createEditorBindings } from './editorBindings.js';
@@ -147,7 +151,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { describeWebglRenderer, startsReducedReason, formatRenderEnvironmentLine, formatPreviewSessionLine } from './renderEnvironment.js';
     import { invalidateSilverCoreCache, analyzeSilverCoreFrame, trySilverCoreParams, silverCoreAnalysisKey, silverCorePreparedKey } from '../pipeline/silverAdapter.js';
     import { Engine } from '../silvercore/engine/Engine.js';
-    import { loadProfile } from '../silvercore/engine/EnhancedProfiles.js';
     import { toImageData8 } from '../silvercore/util/image16.js';
     import { createGpuPreviewRenderer, webgl2PrecisionOk } from '../render/gpuPreviewRenderer.js';
     import { createFocusRecoverer, estimateFocus, focusPlan } from '../render/focusRecovery.js';
@@ -156,10 +159,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       assertDetailAllocation, assertDetailRoiAllocation, detailSizeAllowed, DETAIL_MAX_NATIVE_PIXELS, DETAIL_MAX_OUTPUT_PIXELS, DETAIL_MAX_DIMENSION, DETAIL_SETTLE_MS,
       DETAIL_STEP_SETTLE_MS, planDetailBands, planDetailBandCount } from '../render/detailLayer.js';
     import { applyPreviewChain, displayStageUniforms, displayModesSupported, regionFrame } from '../render/previewTables.js';
-    import { buildSelfTestCases, buildDisplayModesCases, displayParity, buildDrcSelfTestCases } from '../render/gpuPreviewSelfTest.js';
+    import { buildDisplayModesCases, displayParity } from '../render/gpuPreviewSelfTest.js';
     import { createBorderUnderlay, photoViewport } from '../render/borderUnderlay.js';
     import { computeAdjustmentParams } from '../pipeline/pixelAdjustments.js';
-    import { createGpuPreviewScheduler, GPU_INPUT_RETRY_MS } from './gpuPreviewScheduler.js';
+    import { createGpuPreviewScheduler } from './gpuPreviewScheduler.js';
     import { canUseBrowserZipStreaming, ZipStoreWriter, createZipNameDeduper } from './zipStoreWriter.js';
     import {
       createAdjustmentLutScratch,
@@ -195,10 +198,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       pinDustWorker, unpinDustWorker, disposeDustWorker, dustWorker, dustMaskInfo, forgetDustMaskInfo
     } from './dustWorkerClient.js';
     import { applyStrokePatch, applyDustDelta, amendDustDelta, copyImageRect, pasteImageRect, sameFramePixels } from './dustStrokeHistory.js';
-    import { compactDustSteps, rebuildDustSteps, frameDigestSteps, coldDustRecordBytes, runSteps, runStepsInSlices } from './dustColdState.js';
+    import { rebuildDustSteps, frameDigestSteps, coldDustRecordBytes, runStepsInSlices } from './dustColdState.js';
     import { createDustHistoryArchive } from './dustHistoryArchive.js';
-    import { loadLensClient } from './lensfunLoader.js';
-    import { buildLensMaps, lensHandleFor, lensMapBuffers, lensMapRequest, lensMapsMovePixels, lensProfileKey } from '../pipeline/lensMaps.js';
+    import { lensProfileKey } from '../pipeline/lensMaps.js';
     import { createOpenCvLoader } from './opencvLoader.js';
     import { sampleFilmBase as sampleFilmBaseRobust } from '../analysis/filmBaseDetection.js';
     import { cachedAutoDetectFilmBase, cachedDetectFilmType, primeFilmStats } from '../analysis/filmStatsCache.js';
@@ -306,7 +308,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         : runAnalysisInWorker(type, payload, transfers),
       ensureOpenCvReady
     });
-    const lensMapCache = new Map();
     // The lens (lensSignatureOf) a source was corrected with, when lens
     // correction did correct it, and the lens each display level carries
     // (null: none). A display proxy whose key names a lens is stored only
@@ -315,13 +316,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // leave a level its key does not describe.
     const lensCorrectedSources = new WeakMap();
     const displayLevelLenses = new WeakMap();
-    const lensfunRuntime = {
-      initPromise: null,
-      client: null,
-      source: null,
-      searchFlags: 2,
-      lastError: ''
-    };
 
     function rgbaToHex(color, fallback = '#ffffff') {
       if (!Array.isArray(color) && !ArrayBuffer.isView(color)) return fallback;
@@ -608,272 +602,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       return output;
     }
 
-    function formatLensLabel(lens) {
-      if (!lens || typeof lens !== 'object') return '';
-      const maker = String(lens.maker || '').trim();
-      const model = String(lens.model || '').trim();
-      return `${maker} ${model}`.trim() || model || maker || '';
-    }
-
-    function sanitizeLensRuntimeError(err) {
-      const raw = String(err?.message || err || '').replace(/\s+/g, ' ').trim();
-      if (!raw) return 'unknown';
-      return raw.slice(0, 180);
-    }
-
-    async function ensureLensfunClient() {
-      if (lensfunRuntime.client) {
-        const { client, source, searchFlags } = lensfunRuntime;
-        return { client, source, searchFlags };
-      }
-      if (!lensfunRuntime.initPromise) {
-        lensfunRuntime.initPromise = loadLensClient().then(runtime => {
-          Object.assign(lensfunRuntime, runtime, { lastError: '' });
-          return runtime;
-        }).catch(error => {
-          lensfunRuntime.lastError = sanitizeLensRuntimeError(error);
-          throw new Error(lensfunRuntime.lastError);
-        }).finally(() => { lensfunRuntime.initPromise = null; });
-      }
-      return lensfunRuntime.initPromise;
-    }
-
-    function resolveLensStatusKeyForSource(source) {
-      return source === 'cdn' ? 'lensStatusReadyCdn' : 'lensStatusReadyLocal';
-    }
-
-    function setLensStatus(statusKey, statusVars = {}) {
-      if (!state || !state.lensCorrection) return;
-      state.lensCorrection.statusKey = statusKey || 'lensStatusIdle';
-      state.lensCorrection.statusVars = statusVars && typeof statusVars === 'object'
-        ? { ...statusVars }
-        : {};
-      if (stateReady) updateLensCorrectionUI();
-    }
-
-    // The lens block a frame converts with: its own, or the global one when it
-    // has none (sanitised with `state` as fallback).
-    function resolveLensCorrection(settings) {
-      return sanitizeSettings(settings, {
-        fallbackSettings: state,
-        includeCurvePoints: false,
-        includeCurves: false
-      }).lensCorrection;
-    }
-
-    // Whether applyLensCorrectionWithSettings corrects this frame: enabled, with
-    // a selected lens. Such frames keep their native-resolution tile path (#247).
-    function lensCorrectionActive(settings) {
-      const lensCorrection = resolveLensCorrection(settings);
-      return Boolean(lensCorrection.enabled && lensCorrection.selectedLens);
-    }
-
-    // The error lensCorrectionMaps throws for a saved lens profile the running
-    // lensfun build has no entry for (#278): the frame converts uncorrected
-    // and the lens panel asks for the profile again.
-    function lensProfileMissingError(profile) {
-      const error = new Error(`lensfun has no profile ${formatLensLabel(profile) || 'for this lens'}`);
-      error.code = 'lens-profile-missing';
-      return error;
-    }
-    // The missing profiles already reported: once each a session.
-    const missingLensProfilesWarned = new Set();
-
-    // lensfun's maps for a frame of this size under a resolved lens block
-    // (buildLensMaps: distortion, with TCA and vignetting where the lens has
-    // them), for the lens its saved profile names in the running lensfun
-    // build (lensHandleFor, looked up once a session), cached by what they
-    // are built from (lensMapRequest). `remember: false` (a display-proxy
-    // fill, #278) reads the cache without growing it. The cache keeps the
-    // newest sets within 128 MB (a 60 MP crop's distortion, TCA and
-    // vignetting maps take about 41 MB at step 8), at most 12.
-    function lensCorrectionMaps(runtime, lensCorrection, width, height, { remember = true } = {}) {
-      const lensHandle = lensHandleFor(runtime.client, lensCorrection.selectedLens);
-      if (!lensHandle) throw lensProfileMissingError(lensCorrection.selectedLens);
-      const { key, request } = lensMapRequest(lensCorrection, width, height, lensHandle);
-      let maps = lensMapCache.get(key);
-      if (!maps) {
-        maps = buildLensMaps(runtime.client, request);
-        if (remember) {
-          lensMapCache.set(key, maps);
-          const bytesOf = entry => lensMapBuffers(entry).reduce((sum, buffer) => sum + buffer.byteLength, 0);
-          let bytes = 0;
-          for (const entry of lensMapCache.values()) bytes += bytesOf(entry);
-          for (const [oldestKey, oldest] of lensMapCache) {
-            if (lensMapCache.size <= 1 || (lensMapCache.size <= 12 && bytes <= 128 * 1024 * 1024)) break;
-            lensMapCache.delete(oldestKey);
-            bytes -= bytesOf(oldest);
-          }
-        }
-      }
-      return maps;
-    }
-
-    // `file` (an export's): the photo's own focal length and aperture from its
-    // file's metadata replace values the user did not type (#278), as
-    // restoreSettings does for the editor's photo.
-    // `isCurrent` (#293): the remap stops once it turns false and the call
-    // resolves null; `geometryBands` bounds a batch lane's bands in flight.
-    async function applyLensCorrectionWithSettings(imageData, settings, options = {}) {
-      const { updateUi = false, file = null, isCurrent = () => true, geometryBands = null } = options;
-      const lensCorrection = resolveLensCorrection(settings);
-      const selectedLens = lensCorrection.selectedLens;
-
-      if (!lensCorrection.enabled) {
-        if (updateUi) setLensStatus('lensStatusSkipped');
-        return imageData;
-      }
-
-      if (!selectedLens) {
-        if (updateUi) setLensStatus('lensStatusNeedProfile');
-        return imageData;
-      }
-      if (file) applyShotMetadata(lensCorrection.params, shotMetadataFor(file));
-
-      if (updateUi) setLensStatus('lensStatusLoading');
-
-      let runtime;
-      try {
-        runtime = await ensureLensfunClient();
-      } catch (err) {
-        const reason = sanitizeLensRuntimeError(err);
-        if (updateUi) {
-          state.lensCorrection.lastError = reason;
-          setLensStatus('lensStatusInitFailed', { reason });
-        }
-        return imageData;
-      }
-
-      if (updateUi) {
-        state.lensCorrection.source = runtime.source;
-        setLensStatus(resolveLensStatusKeyForSource(runtime.source));
-      }
-
-      try {
-        const maps = lensCorrectionMaps(runtime, lensCorrection, imageData.width, imageData.height);
-        // The remap in the geometry pool (#293): row bands on its workers,
-        // the bytes of the whole-image remap (applyLensMapsToImage, which
-        // the pool runs itself when it has no workers); null once stale.
-        const corrected = await geometryPool.renderLensRemap(imageData, maps, lensCorrection.modes, {
-          isCurrent, maxInFlight: geometryBands || interactiveGeometryBands({ outWidth: imageData.width, outHeight: imageData.height })
-        });
-        if (!corrected) return null;
-        // Keep the display-to-source map for brush coordinates, when the remap
-        // moves pixels (not for vignetting alone). Non-enumerable metadata
-        // avoids copying the grid into conversion worker messages.
-        if (lensMapsMovePixels(maps, lensCorrection.modes)) {
-          Object.defineProperty(corrected, '__lensMapping', { value: { maps, includeTca: lensCorrection.modes.includeTca } });
-        }
-        Object.defineProperty(corrected, '__lensCorrections', { value: {
-          distortion: Boolean(maps.geometry), tca: Boolean(lensCorrection.modes.includeTca && maps.tca),
-          vignetting: Boolean(lensCorrection.modes.includeVignetting && maps.vignetting)
-        } });
-        // The lens it carries, which a display proxy of it names (#278).
-        lensCorrectedSources.set(corrected, lensSignatureOf(lensCorrection));
-        if (updateUi) {
-          state.lensCorrection.lastError = '';
-          setLensStatus('lensStatusApplied');
-        }
-        return corrected;
-      } catch (err) {
-        const reason = sanitizeLensRuntimeError(err);
-        if (err?.code === 'lens-profile-missing') {
-          // A profile saved with another lensfun build (or database) that this
-          // one does not have: choose it again (#278).
-          if (!missingLensProfilesWarned.has(reason)) {
-            missingLensProfilesWarned.add(reason);
-            console.warn('Lens correction skipped:', reason);
-          }
-          if (updateUi) {
-            state.lensCorrection.lastError = reason;
-            setLensStatus('lensStatusNeedProfile');
-          }
-          return imageData;
-        }
-        if (updateUi) {
-          state.lensCorrection.lastError = reason;
-          setLensStatus('lensStatusApplyFailed', { reason });
-        }
-        return imageData;
-      }
-    }
-
-    // A photo's shot data for lens correction (#278): the focal length and
-    // aperture its file's metadata gives (a RAW file's, extractRawLensMetadata),
-    // by file, recorded by every decode that reads it. Zero or missing values
-    // (a manual lens reports none) are unknown.
-    const shotMetadataByFile = new WeakMap();
-    function rememberShotMetadata(file, metadata) {
-      if (!file || typeof file !== 'object' || !metadata || typeof metadata !== 'object') return;
-      const known = value => (Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : null);
-      const shot = { focal: known(metadata.focal), aperture: known(metadata.aperture) };
-      if (shot.focal !== null || shot.aperture !== null) shotMetadataByFile.set(file, shot);
-    }
-    function shotMetadataFor(file) {
-      return (file && typeof file === 'object' && shotMetadataByFile.get(file)) || null;
-    }
-
-    // A lens block's focal length and aperture are the photo's: what its file's
-    // metadata gives (`shot`, source 'metadata'), unless the user typed the
-    // value for the photo (source 'user'). `replaceUser`: for a new photo's
-    // block taken over from another photo, whose typed values were typed for
-    // that one. Mutates `params`; returns whether anything changed.
-    function applyShotMetadata(params, shot, { replaceUser = false } = {}) {
-      if (!params || !shot) return false;
-      let changed = false;
-      for (const [key, min, max] of [['focal', 1, 10_000], ['aperture', 0.5, 512]]) {
-        const sourceKey = `${key}Source`;
-        if (!Number.isFinite(shot[key]) || shot[key] <= 0 || (params[sourceKey] === 'user' && !replaceUser)) continue;
-        const value = clampBetween(shot[key], min, max);
-        if (params[key] !== value || params[sourceKey] !== 'metadata') changed = true;
-        params[key] = value;
-        params[sourceKey] = 'metadata';
-      }
-      return changed;
-    }
-
-    // A photo's lens block after a copy from another (apply to selected, the
-    // roll reference): its own focal length and aperture stay, from its
-    // file's metadata or as it had them, unless the copied ones were typed.
-    function withReceivingShot(copied, previous, shot) {
-      if (!copied?.params) return copied;
-      const params = { ...copied.params };
-      for (const key of ['focal', 'aperture']) {
-        const sourceKey = `${key}Source`;
-        if (params[sourceKey] === 'user') continue;
-        const own = previous?.params && (previous.params[sourceKey] === 'metadata' || previous.params[sourceKey] === 'user');
-        if (own && Number.isFinite(Number(previous.params[key]))) {
-          params[key] = Number(previous.params[key]);
-          params[sourceKey] = previous.params[sourceKey];
-        }
-      }
-      applyShotMetadata(params, shot);
-      return { ...copied, params };
-    }
-
-    function applyLensMetadataPrefill(metadata) {
-      if (!metadata || typeof metadata !== 'object') return;
-      const search = state.lensCorrection.search;
-      if (!search.lensModel && metadata.lensModel) search.lensModel = metadata.lensModel;
-      if (!search.lensMaker && metadata.lensMaker) search.lensMaker = metadata.lensMaker;
-      if (!search.cameraModel && metadata.cameraModel) search.cameraModel = metadata.cameraModel;
-      if (!search.cameraMaker && metadata.cameraMaker) search.cameraMaker = metadata.cameraMaker;
-      updateLensCorrectionUI();
-    }
-
 
     startDesktopUpdates();
-
-    window.addEventListener('beforeunload', () => {
-      if (lensfunRuntime.client && typeof lensfunRuntime.client.dispose === 'function') {
-        try {
-          lensfunRuntime.client.dispose();
-        } catch (err) {
-          // ignore
-        }
-      }
-    });
-
 
     const { state, DEFAULT_FILM_BASE } = createStudioState({
       mobileRecovery, safeStorageGet, createSprocketEdgeSettings
@@ -923,15 +653,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // (keepColdRestoredDust). That conversion replaces the dust state itself,
     // so only a history move, clearDustState and the photo let it go.
     let coldRestoredDust = null;
-    // Compactions of cold entries' dust states in progress, by the pixel
-    // record they fill (startColdDustJob), and the digests of clean sources.
-    const coldDustJobs = new Map();
-    const cleanSourceDigests = new WeakMap();
-    // A record larger than this is not kept: that entry detects again.
-    const COLD_DUST_MAX_BYTES = 96 * 1024 * 1024;
-    // Compactions that filled a record or ended without one, and cold undos
-    // or redos that kept their dust state (?debug=1: __ncMemory.coldDust()).
-    const coldDustDiagnostics = { compacted: 0, failed: 0, kept: 0 };
 
     let fullResolutionRenderTimer = null;
     // The exact render above 16 MP in flight: { controller, token, generation }
@@ -950,6 +671,21 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // rotation from the base.
     let pendingImportRotation = null;
     const geometryPool = createGeometryPool();
+    const { applyShotMetadata, shotMetadataFor, rememberShotMetadata, withReceivingShot } = createShotMetadata();
+    const { lensfunRuntime, applyLensCorrectionWithSettings, resolveLensCorrection, ensureLensfunClient,
+      lensCorrectionMaps, sanitizeLensRuntimeError, lensMapCache, applyLensMetadataPrefill,
+      formatLensLabel, setLensStatus, resolveLensStatusKeyForSource, lensCorrectionActive } = createLensProcessing({
+      state, sanitizeSettings, applyShotMetadata, shotMetadataFor, geometryPool,
+      interactiveGeometryBands, lensCorrectedSources, lensSignatureOf,
+      updateLensCorrectionUI: () => updateLensCorrectionUI()
+    });
+    window.addEventListener('beforeunload', () => {
+      try {
+        lensfunRuntime.client?.dispose?.();
+      } catch {
+        // The lens runtime may already be closing.
+      }
+    });
     let geometryToken = 0;
     let geometryJob = null;
     let geometryBusyOwner = null;
@@ -1461,244 +1197,16 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     }
 
     // Snapshots hold references to up to eight full-resolution buffers each.
-    // Slider moves share them, but every rotate/crop/dust operation makes new
-    // ones, so a handful of transforms on a large scan can pin gigabytes.
-    // History budgets only the bytes it holds exclusively: buffers live state
-    // holds anyway do not count (#244). Over budget, the oldest entries lose
-    // their pixel references and become cold instead of being dropped; a cold
-    // entry restores its exact scalars and rebuilds its pixels from the base.
-    // The most recent geometry entry stays hot, so undoing the last geometry
-    // edit remains an instant reference swap, and so does redoing the one
-    // just undone.
-    const HISTORY_MEMORY_BUDGET_BYTES = 768 * 1024 * 1024;
-    const GEOMETRY_UNDO_LABELS = new Set(['crop', 'rotation', 'mirror', 'autoFrame', 'restoreFullFrame']);
-
-    function liveHistoryRoots() {
-      return [
-        ...SNAPSHOT_REF_KEYS.map(key => state[key]), state.loadedBaseImageData, state.displayImageData,
-        state.dustRemoval.mask, state.dustRemoval.inpaintedImageData, state.dustRemoval.cleanSource, state.dustRemoval._state
-      ];
-    }
-
-    // Every entry an edit, Undo or Redo pushes is numbered, so history knows
-    // which one holds the state the user left last.
-    function pushHistoryEntry(stack, entry) {
-      let newest = 0;
-      for (const other of undoStack) newest = Math.max(newest, other.pushed || 0);
-      for (const other of redoStack) newest = Math.max(newest, other.pushed || 0);
-      entry.pushed = newest + 1;
-      stack.push(entry);
-      return entry;
-    }
-
-    // The geometry entry pushed last, on either stack: the geometry the last
-    // edit, Undo or Redo left (R1-064). After an edit it is the newest
-    // geometry entry of the undo stack; after an Undo of a geometry edit, the
-    // redo entry of the state just left. Null when it is cold. Entries pushed
-    // without a number tie, and the later one (redo over undo, top over
-    // bottom) wins.
-    function hotGeometrySnapshot() {
-      let hot = null;
-      for (const entry of [...undoStack, ...redoStack]) {
-        if (GEOMETRY_UNDO_LABELS.has(entry.label) && (!hot || (entry.pushed || 0) >= (hot.pushed || 0))) hot = entry;
-      }
-      return hot && !hot.refs.cold ? hot : null;
-    }
-
-    // Bytes reachable only through history, once per ArrayBuffer. `spared`
-    // entries count as owned elsewhere (the hot geometry snapshot).
-    function historyExclusiveBytes(spared = null) {
-      const owned = backingBuffers([liveHistoryRoots(), spared?.refs || null]);
-      let bytes = 0;
-      // A dust-stroke entry (#259) holds its changed bytes and the objects it
-      // patches; live state usually owns the latter.
-      for (const buffer of backingBuffers([...undoStack, ...redoStack].map(entry => entry.dustDelta || entry.refs))) {
-        if (!owned.has(buffer)) bytes += buffer.byteLength;
-      }
-      return bytes;
-    }
-
-    // `limit`: the memory budget's pressure (#258) strips below the history
-    // budget; `stripOnly` keeps every step (no dust-stroke entry is dropped).
-    function pruneHistoryForMemory({ limit = HISTORY_MEMORY_BUDGET_BYTES, stripOnly = false } = {}) {
-      const hot = hotGeometrySnapshot();
-      // An entry that holds nothing but what live state and the hot entry
-      // hold anyway frees nothing when stripped (R1-066): a slider step on
-      // the planes on screen stays hot.
-      const owned = backingBuffers([liveHistoryRoots(), hot?.refs || null]);
-      // Oldest first: the bottom of the undo stack, then the far end of redo
-      // (redoStack[0]; the next redo is its last entry).
-      for (const snapshot of [...undoStack, ...redoStack]) {
-        if (historyExclusiveBytes(hot) <= limit) return;
-        if (snapshot === hot || snapshot.dustDelta) continue;
-        if (!snapshot.refs.cold) {
-          if (![...backingBuffers(snapshot.refs)].some(buffer => !owned.has(buffer))) continue;
-          // Only references are dropped; buffers are never detached, so the
-          // session cache and live state keep theirs. The dust state the
-          // entry settled stays with it (#281).
-          snapshot.refs = coldRefsFor(snapshot.refs);
-        }
-        compactColdDust(snapshot);
-      }
-      if (stripOnly) return;
-      // A dust-stroke entry (#259) patches the objects it holds and cannot go
-      // cold. One that still pins objects live state has let go of is dropped
-      // with everything older on its stack, so undo and redo stay LIFO.
-      for (const stack of [undoStack, redoStack]) {
-        for (let i = 0; i < stack.length; i++) {
-          if (historyExclusiveBytes(hot) <= limit) return;
-          if (!stack[i].dustDelta) continue;
-          stack.splice(0, i + 1);
-          i = -1;
-        }
-      }
-      // The strokes that held a cold entry's mask and repaired image may be
-      // gone now: compact them. Past that, the oldest records go, and their
-      // entries detect dust again as before.
-      for (const snapshot of [...undoStack, ...redoStack]) {
-        if (historyExclusiveBytes(hot) <= limit) return;
-        if (snapshot.refs?.cold) compactColdDust(snapshot);
-      }
-      for (const snapshot of [...undoStack, ...redoStack]) {
-        if (historyExclusiveBytes(hot) <= limit) return;
-        if (snapshot.refs?.cold && snapshot.refs.dust?.pixels?.record) snapshot.refs = { cold: true };
-      }
-    }
-
-    // What a stripped entry keeps (#281): its scalars, and the dust state it
-    // had settled (refs.dustSettled), first by reference. compactColdDust
-    // compacts that once nothing else holds its mask and repaired image.
-    // `stamp` is the committed repair's recipe (#246) without identities, so
-    // the rebuilt image can carry it as a session restore's does; only one
-    // without a lens mapping, whose object a rebuild does not bring back.
-    function coldRefsFor(refs) {
-      if (!refs?.dustSettled || !refs.dustCleanSource || !refs.dustMask) return { cold: true };
-      const recipe = repairStamps.recipeOf(refs.dustInpaintedImageData);
-      const stamp = recipe && recipe.source === refs.dustCleanSource && recipe.lensMapping === null
-        && (!recipe.dustEnabled || recipe.dustMask === refs.dustMask)
-        ? { dustEnabled: recipe.dustEnabled, dustUsedAi: recipe.dustUsedAi, revision: recipe.revision, strokes: recipe.strokes } : null;
-      return { cold: true, dust: { kind: 'objects', cleanSource: refs.dustCleanSource, mask: refs.dustMask,
-        inpaintedImageData: refs.dustInpaintedImageData || null, maskTag: refs.dustMaskTag ?? null,
-        particleCount: refs.dustParticleCount, settled: refs.dustSettled, stamp } };
-    }
-
-    // The masks and repaired images held outside cold entries: by live state,
-    // a restore in progress, a stroke entry or an entry that keeps its
-    // pixels. A cold entry's dust state that names one stays by reference:
-    // its bytes are held anyway, and only the history position that matches
-    // their content (LIFO, as for hot entries) may read them, since strokes
-    // and their undo write into them.
-    function heldDustObjects() {
-      const dust = state.dustRemoval;
-      const held = new Set([dust.mask, dust.inpaintedImageData, state.processedImageData,
-        restoredDust?.mask, restoredDust?.inpaintedImageData]);
-      const restoring = coldRestoredDust?.dust;
-      if (restoring?.kind === 'objects') held.add(restoring.mask).add(restoring.inpaintedImageData);
-      for (const entry of [...undoStack, ...redoStack]) {
-        if (entry.dustDelta) held.add(entry.dustDelta.target).add(entry.dustDelta.mask);
-        else if (!entry.refs?.cold) held.add(entry.refs.dustMask).add(entry.refs.dustInpaintedImageData).add(entry.refs.processedImageData);
-      }
-      held.delete(null);
-      held.delete(undefined);
-      return held;
-    }
-
-    // A cold entry's dust state kept by reference is compacted (#281) once
-    // nothing else holds its mask or repaired image. Then nothing can write
-    // into them any more: every cold entry that names them is compacted here
-    // too (each keeps its own count and inpainter, all share one pixel
-    // record), no stroke or hot entry names them, and only live state can
-    // give them to a stroke. So their content is these entries' and stays so
-    // while the record is filled, off the edit's task.
-    function compactColdDust(entry) {
-      const dust = entry.refs?.dust;
-      if (dust?.kind !== 'objects') return;
-      const held = heldDustObjects();
-      if (held.has(dust.mask) || held.has(dust.inpaintedImageData)) return;
-      const pixels = { pending: true, record: null };
-      for (const other of [...undoStack, ...redoStack]) {
-        const kept = other.refs?.dust;
-        if (kept?.kind === 'objects' && kept.mask === dust.mask && kept.inpaintedImageData === dust.inpaintedImageData
-          && kept.cleanSource === dust.cleanSource) {
-          other.refs.dust = { kind: 'compact', particleCount: kept.particleCount, settled: kept.settled, stamp: kept.stamp, pixels };
-        }
-      }
-      startColdDustJob(pixels, dust);
-    }
-
-    // Fills `pixels.record` from `objects` across tasks (dustColdState.js):
-    // the clean source's digest (once per source), the mask's runs and bytes,
-    // the repaired pixels that differ from the clean source. About 0.5 s of
-    // slices of a few ms at 60 MP; the ledger counts what it holds until it
-    // ends. It stops when no entry (nor a restore in progress) wants the
-    // record any more, or with the photo: `record` stays null, and an undo of
-    // such an entry detects dust again.
-    function startColdDustJob(pixels, { cleanSource, mask, inpaintedImageData }) {
-      const objects = { cleanSource, mask, inpaintedImageData };
-      const job = { pixels, objects, generation: loadGeneration,
-        steps: compactDustSteps(objects, { digest: cleanSourceDigests.get(cleanSource) || null, maxBytes: COLD_DUST_MAX_BYTES }) };
-      coldDustJobs.set(pixels, job);
-      heldJobFrames.add(objects);
-      job.done = (async () => {
-        try {
-          for (;;) {
-            await yieldTaskForJob();
-            if (coldDustJobs.get(pixels) !== job) return;
-            if (!isCurrentLoad(job.generation) || !coldDustWanted(pixels)) { endColdDustJob(job, null); return; }
-            const { done, value } = job.steps.next();
-            if (done) { endColdDustJob(job, value); return; }
-          }
-        } catch (error) {
-          console.warn('Compacting the dust state of a history step failed:', error);
-          endColdDustJob(job, null);
-        }
-      })();
-    }
-
-    function endColdDustJob(job, record) {
-      if (coldDustJobs.get(job.pixels) !== job) return;
-      coldDustJobs.delete(job.pixels);
-      if (heldJobFrames.delete(job.objects)) memoryBudget.poke();
-      if (record) cleanSourceDigests.set(job.objects.cleanSource, record.digest);
-      coldDustDiagnostics[record ? 'compacted' : 'failed']++;
-      job.pixels.pending = false;
-      job.pixels.record = record || null;
-      job.objects = job.steps = null;
-    }
-
-    function coldDustWanted(pixels) {
-      const wants = entry => entry.refs?.dust?.pixels === pixels;
-      return coldRestoredDust?.dust?.pixels === pixels || undoStack.some(wants) || redoStack.some(wants);
-    }
-
-    // Runs compactions to their end in this task, before history goes into a
-    // photo session or the parking archive (which end them with the photo).
-    function finishColdDustJobs() {
-      for (const job of [...coldDustJobs.values()]) {
-        let record = null;
-        try { record = runSteps(job.steps); }
-        catch (error) { console.warn('Compacting the dust state of a history step failed:', error); }
-        endColdDustJob(job, record);
-      }
-    }
-
-    // Above 16 MP, a restored step without repairs or the AI brush converts
-    // the display preview and drops any full-resolution plane (#237). History
-    // keeps the display plane in its place, so no undo or redo step pins a
-    // 60 MP plane that nothing would read. Repairs keep theirs: the dust mask
-    // and the brushes work on that plane.
-    function trimHistorySnapshot(snapshot) {
-      const refs = snapshot?.refs;
-      if (!refs || !snapshot.frame || snapshot.frame.previewOnly) return snapshot;
-      const settings = snapshot.settings || {};
-      const repairs = Boolean(settings.dustRemoval?.enabled || settings.repairStrokes?.length);
-      if (!isLargeImage(refs.conversionSourceImageData) || repairs || isAiBrushEnabled()) return snapshot;
-      const preview = refs.previewSourceImageData;
-      if (!preview || !refs.processedImageData || preview === refs.processedImageData) return snapshot;
-      refs.processedImageData = preview;
-      snapshot.frame = { previewOnly: true, fullResolutionPending: true };
-      return snapshot;
-    }
+    // Charge buffers held between background steps to the same ledger as history.
+    const heldJobFrames = new Set();
+    const repairStamps = createRepairStamps();
+    const { trimHistorySnapshot, pushHistoryEntry, pruneHistoryForMemory, coldDustJobs,
+      cleanSourceDigests, coldDustDiagnostics, finishColdDustJobs, liveHistoryRoots,
+      historyExclusiveBytes, hotGeometrySnapshot } = createHistoryMemory({
+      SNAPSHOT_REF_KEYS, state, undoStack, redoStack, repairStamps, getRestoredDust: () => restoredDust,
+      getColdRestoredDust: () => coldRestoredDust, getLoadGeneration: () => loadGeneration,
+      heldJobFrames, isCurrentLoad, memoryBudget, isAiBrushEnabled
+    });
 
     function commitUndoSnapshot(snapshot) {
       const entry = trimHistorySnapshot(snapshot);
@@ -3592,7 +3100,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     }
 
     const { disableWebGLByError, initWebGLRenderer } = createDisplayContext({
-      webglState, updateCanvasVisibility, glBorder, resetGpuPreview, resetDisplayModes, glCanvas,
+      webglState, updateCanvasVisibility, glBorder, resetGpuPreview: () => resetGpuPreview(), resetDisplayModes, glCanvas,
       schedulePreviewUpdate, state, GPU_PREVIEW_MODE, renderEnvironment, noteWebglRenderer
     });
 
@@ -5618,241 +5126,18 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       lastHistogramUpdateTime = now;
     }
 
-    function gpuProfileReady(name) {
-      if (!gpuProfileLoaded(name)) return false;
-      gpuPreview.engine.enhancedLut = !name || name === 'none' ? null : gpuPreview.profile.lut;
-      return true;
-    }
-
-    // Whether the GPU has the 3D profile `name`; when not, its load starts, or
-    // starts again GPU_INPUT_RETRY_MS after a failure (the worker's own load
-    // tries again on every conversion).
-    function gpuProfileLoaded(name) {
-      if (!name || name === 'none') return true;
-      const profile = gpuPreview.profile;
-      if (profile.name === name && profile.lut) return true;
-      const failedAt = profile.failed.get(name);
-      if (profile.loading !== name && (failedAt === undefined || performance.now() - failedAt >= GPU_INPUT_RETRY_MS)) {
-        // Fetch and bake off the input event; the next draw uses it.
-        profile.failed.delete(name);
-        profile.loading = name;
-        loadProfile(name).then((lut) => {
-          if (profile.loading === name) profile.loading = null;
-          profile.name = name;
-          profile.lut = lut;
-          gpuPreviewScheduler.redraw();
-        }, (err) => {
-          if (profile.loading === name) profile.loading = null;
-          // The worker then converts with no profile; the GPU stays out of it
-          // until a retry loads it.
-          profile.failed.set(name, performance.now());
-          console.warn('GPU preview profile failed to load:', err?.message || err);
-        });
-      }
-      return false;
-    }
-
-    // Asks the preview worker for the prepared negative of the frame on screen and
-    // uploads it once. Main keeps no copy: for a display target (#248) the worker
-    // sends its resampled negative when no film-base or flat-field compensation
-    // makes another one; a source shown whole uploads its own planes (8-bit
-    // sources as RGBA8UI).
-    function requestGpuPrepare() {
-      const renderer = webglState.renderer2;
-      const preview = state.conversionPreviewImageData;
-      if (!renderer || gpuPreview.status !== 'ready' || !preview) return;
-      const settings = buildRouterSettings(state);
-      const mode = resolveConversionMode(settings);
-      const tag = gpuPreparedTag(settings, mode);
-      if (gpuPreview.prepared?.tag === tag || gpuPreview.prepareFlight?.tag === tag) return;
-      const generation = coreReprocessGeneration;
-      const flight = { tag };
-      gpuPreview.prepareFlight = flight;
-      convertPreviewFrameInWorker.prepare({
-        ...previewRequestImage(preview),
-        settings,
-        options: {
-          preview: preview !== state.conversionSourceImageData,
-          analysisImageData: getColorAnalysisSample(state),
-          histogramSamples: HISTOGRAM_MAX_SAMPLES
-        }
-      }).then((reply) => {
-        if (gpuPreview.prepareFlight !== flight) return;
-        gpuPreview.prepareFlight = null;
-        if (generation !== coreReprocessGeneration || state.conversionPreviewImageData !== preview
-          || webglState.renderer2 !== renderer || gpuPreview.status !== 'ready') return;
-        const source16 = preview.__image16?.data instanceof Uint16Array ? preview.__image16 : null;
-        const plane = reply.pristine
-          ? { width: reply.width, height: reply.height, data16: reply.pristine }
-          : source16 ? { width: preview.width, height: preview.height, data16: source16.data }
-            : { width: preview.width, height: preview.height, data8: preview.data };
-        try {
-          if (!renderer.uploadPrepared(plane) || !renderer.uploadStops(reply.stops, reply.width, reply.height)) return;
-        } catch (err) {
-          failGpuPreview(`prepared upload: ${err?.message || err}`);
-          return;
-        }
-        // Identities only: a stale display preview must not stay alive through this.
-        gpuPreview.prepared = { tag, previewId: gpuObjectId(preview), generation, width: reply.width, height: reply.height, histogram: reply.histogram };
-        scheduleGpuPreviewWarmup();
-      }).catch((err) => {
-        if (gpuPreview.prepareFlight === flight) gpuPreview.prepareFlight = null;
-        console.warn('GPU preview prepare failed:', err?.message || err);
-      });
-    }
-
-    // The worker's analysis for the current settings, newest wins: one request in
-    // flight, the latest state asked again when it lands.
-    function requestGpuAnalyze() {
-      if (gpuPreview.analyzeFlight) {
-        gpuPreview.analysisWanted = true;
-        return;
-      }
-      const preview = state.conversionPreviewImageData;
-      if (!preview || gpuPreview.status !== 'ready') return;
-      const settings = buildRouterSettings(state);
-      const mode = resolveConversionMode(settings);
-      const params = trySilverCoreParams(mode, settings);
-      if (!params) return;
-      const reference = getColorAnalysisSample(state);
-      const key = silverCoreAnalysisKey(mode, params, settings, preview, reference);
-      const generation = coreReprocessGeneration;
-      const previous = gpuPreview.analysis;
-      if (previous?.key === key && previous.generation === generation && previous.mode === mode) {
-        // With a fixed analysis sample a resize changes only the display plane.
-        // Paired preparation still has to upload the texture for that plane.
-        const previewId = gpuObjectId(preview);
-        if (previous.previewId !== previewId) gpuPreview.analysis = { ...previous, previewId };
-        return;
-      }
-      const failed = gpuPreview.analysisFailed;
-      if (failed?.key === key && performance.now() - failed.at < GPU_INPUT_RETRY_MS) return;
-      gpuPreview.analyzeFlight = true;
-      gpuPreview.analysisWanted = false;
-      convertPreviewFrameInWorker.analyze({
-        ...previewRequestImage(preview),
-        settings,
-        options: { preview: preview !== state.conversionSourceImageData, analysisImageData: reference }
-      }, key).then((reply) => {
-        if (generation !== coreReprocessGeneration || state.conversionPreviewImageData !== preview) return;
-        gpuPreview.analysis = { key, mode, previewId: gpuObjectId(preview), generation, data: reply };
-        gpuPreviewScheduler.redraw();
-      }, (err) => {
-        gpuPreview.analysisFailed = { key, at: performance.now() };
-        console.warn('GPU preview analysis failed:', err?.message || err);
-      }).finally(() => {
-        gpuPreview.analyzeFlight = false;
-        if (gpuPreview.analysisWanted) {
-          gpuPreview.analysisWanted = false;
-          requestGpuAnalyze();
-        }
-      });
-    }
-
-    function failGpuPreview(reason, status = 'failed') {
-      gpuPreview.status = status;
-      gpuPreview.reason = reason;
-      gpuPreview.prepared = null;
-      webglState.renderer2?.dropPrepared();
-      if (gpuPreviewScheduler.isAhead()) gpuPreviewScheduler.settleNow();
-      console.info('GPU preview of SilverCore controls is off:', reason);
-    }
-
-    // A lost or restored context: the textures are gone. A GPU frame on screen
-    // settles into its exact frame; the next warm-up starts from scratch.
-    function resetGpuPreview() {
-      if (gpuPreviewScheduler.isAhead()) gpuPreviewScheduler.settleNow();
-      gpuPreview.renderer = null;
-      gpuPreview.status = 'none';
-      gpuPreview.reason = null;
-      gpuPreview.prepared = null;
-      gpuPreview.prepareFlight = null;
-      gpuPreview.lastDraw = null;
-      gpuPreview.lastFrame = null;
-    }
-
+    const { scheduleGpuPreviewWarmup, resetGpuPreview, requestGpuPrepare, requestGpuAnalyze,
+      gpuProfileLoaded, gpuProfileReady } = createGpuPreviewInputs({
+      gpuPreview, gpuPreviewScheduler, webglState, state, buildRouterSettings, gpuPreparedTag,
+      getGeneration: () => coreReprocessGeneration, previewRequestImage, getColorAnalysisSample,
+      HISTOGRAM_MAX_SAMPLES, gpuObjectId, GPU_PREVIEW_MODE, gpuPreviewCanTake, runWhenIdle,
+      gpuApplyUsable
+    });
     function runWhenIdle(task) {
       if (typeof requestIdleCallback === 'function') requestIdleCallback(task, { timeout: 500 });
       else setTimeout(task, 50);
     }
 
-    // Compile, self-test and upload off the interaction path, after an exact frame
-    // is on screen: then the prepared negative, the analysis and the preset's
-    // profile for it. Idempotent; each step runs in its own idle slot.
-    function scheduleGpuPreviewWarmup() {
-      if (GPU_PREVIEW_MODE === 'off' || gpuPreview.warmupQueued) return;
-      if (!webglState.webgl2 || !webglState.renderer2 || webglState.disabledByError) return;
-      if (state.currentStep < 3 || !state.conversionPreviewImageData) return;
-      if (gpuPreview.status === 'failed' || gpuPreview.status === 'unsupported') return;
-      // In place for this frame already (a Step-3 drag redraws every frame): a draw
-      // that finds something else stale asks for it itself.
-      if (gpuPreviewCanTake()) return;
-      gpuPreview.warmupQueued = true;
-      runWhenIdle(() => {
-        gpuPreview.warmupQueued = false;
-        warmUpGpuPreview();
-      });
-    }
-
-    function warmUpGpuPreview() {
-      const renderer = webglState.renderer2;
-      if (!renderer || webglState.disabledByError) return;
-      if (gpuPreview.renderer !== renderer) {
-        resetGpuPreview();
-        gpuPreview.renderer = renderer;
-      }
-      if (gpuPreview.status === 'none') {
-        const environment = describeWebglRenderer(renderer.gl);
-        gpuPreview.environment = environment;
-        if (!webgl2PrecisionOk(renderer.gl)) return failGpuPreview('highp precision', 'unsupported');
-        // A software rasteriser is slower than the worker (#263).
-        if (environment.software && GPU_PREVIEW_MODE !== 'force') {
-          return failGpuPreview(`software renderer ${environment.renderer}`, 'unsupported');
-        }
-        renderer.startApplyCompile();
-        gpuPreview.status = 'compiling';
-      }
-      if (gpuPreview.status === 'compiling') {
-        const linked = renderer.applyStatus();
-        if (linked === 'pending') {
-          requestAnimationFrame(scheduleGpuPreviewWarmup);
-          return;
-        }
-        if (linked !== 'linked') return failGpuPreview(`applyProgram: ${renderer.applyError()}`);
-        gpuPreview.status = 'testing';
-        scheduleGpuPreviewWarmup();
-        return;
-      }
-      if (gpuPreview.status === 'testing') {
-        // The CPU reference in one idle slot, the draws and the readback in the next.
-        if (!gpuPreview.selfTestCases) {
-          gpuPreview.selfTestCases = buildSelfTestCases();
-          scheduleGpuPreviewWarmup();
-          return;
-        }
-        const result = renderer.selfTest(gpuPreview.selfTestCases, { corrupt: GPU_PREVIEW_MODE === 'selftest-fail' });
-        gpuPreview.selfTestCases = null;
-        gpuPreview.selfTest = result;
-        if (!result.ok) return failGpuPreview(`self-test ${JSON.stringify(result)}`);
-        // Dynamic range compression's stage on its own: where it does not draw
-        // as the CPU chain does, compressed photos stay on the preview worker.
-        try {
-          gpuPreview.drcSelfTest = renderer.selfTest(buildDrcSelfTestCases());
-        } catch (error) {
-          gpuPreview.drcSelfTest = { ok: false, error: String(error?.message || error) };
-        }
-        gpuPreview.status = 'ready';
-      }
-      // Inputs only for a frame the GPU may draw: an excluded mode (crop,
-      // repairs, a look or rescue before the mode programs are ready, ...) asks
-      // again with its next exact frame once it ends.
-      if (gpuPreview.status !== 'ready' || !gpuApplyUsable()) return;
-      const settings = buildRouterSettings(state);
-      const params = trySilverCoreParams(resolveConversionMode(settings), settings);
-      if (params) gpuProfileReady(params.enhancedProfile);
-      requestGpuPrepare();
-      requestGpuAnalyze();
-    }
 
     // ===========================================
     // Display modes on the GPU (#253)
@@ -7410,7 +6695,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // The last dust pass as the blocks it changed (repairReuse.js), and the
     // recipes of committed repairs that export can reuse (#246).
     let dustPassCache = null;
-    const repairStamps = createRepairStamps();
 
     function getDustSource() {
       return state.dustRemoval.cleanSource || state.processedImageData;
@@ -9615,9 +8899,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     }
 
     // ---- The ledger ----------------------------------------------------------
-    // Frames a job keeps between its items (the blank-frame search's best
-    // candidate) and the roll-analysis sample stores in use.
-    const heldJobFrames = new Set();
     const liveSampleStores = new Set();
     // Long-lived workers: { residentBytes(), idle(), release() }. Workers a
     // lane owns are inside its reservation while a frame is in flight;
@@ -24450,13 +23731,14 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       },
       geometry: {
         effectiveGeometryAngle, sameCropRect, provisionalUnits, liveGeometry, windowFrameIntent,
-        resolvePendingFrameEdits, renderGeometryChain, applyLensCorrectionWithSettings
+        resolvePendingFrameEdits, renderGeometryChain, applyLensCorrectionWithSettings, lensSignatureOf
       },
       conversion: { convertFromCurrentSource, convertFrameOffMainThread, buildRouterSettings },
       editor: {
         updateWBSliders, updateGrayPointGuideUI, markCurrentFileDirty, updatePreview, scheduleFullUpdate
       }
     });
+
     const { borderNeighbourFrames, BORDER_NEIGHBOUR_EXPORT_MAX, rollNeighboursOf, borderNeighbourEdgesOf,
       BORDER_NEIGHBOUR_DISPLAY_MAX, noteExportMeasurements } = createNeighbourFrames({
       frameWantsAutoWhiteBalance, state, cloneSettings, getSettingsForExport, coveredMemoryClaim,
