@@ -11,6 +11,7 @@ import { attachMetadataToBlob } from '../negative2positive/src/app/exportMetadat
 import { encodePng16BandsSerially } from '../negative2positive/src/codecs/png16Bands.js';
 import { loadPngFile } from '../negative2positive/src/codecs/pngFileLoader.js';
 import { normalizeScanColor } from '../negative2positive/src/silvercore/color/iccTransform.js';
+import { medianY16 } from '../negative2positive/blind/luminance.js';
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 
@@ -90,16 +91,17 @@ export async function compareFilmSoftware({ image, id, credit, engine, dest }) {
     const external = await readFile(output);
     const own = await png16(await engine.convert(scan));
     assert.equal(hash(scan.__image16.data), hash(crop.data), 'The engine changed the input');
-    for (const bytes of [own, external]) {
-      const positive = await verify(bytes, crop);
-      verifyReversal(crop.data, positive.__image16.data);
-    }
-
     async function save(bytes) {
       const sha256 = hash(bytes);
       const file = sha256.slice(0, 20) + '.png';
       await writeFile(join(dest, file), bytes);
       return { file, sha256 };
+    }
+    async function positive(bytes) {
+      const decoded = await verify(bytes, crop);
+      const pixels = decoded.__image16.data;
+      verifyReversal(crop.data, pixels);
+      return { ...await save(bytes), medianY: medianY16(pixels) };
     }
     const shared = await save(input);
     console.log('Software comparison', id, crop.width, crop.height, 'RawTherapee', version, 'input', shared.sha256);
@@ -107,8 +109,8 @@ export async function compareFilmSoftware({ image, id, credit, engine, dest }) {
       id, type: 'software', input: shared.sha256, inputFile: shared.file,
       credit: { ...credit, changes: 'LibRaw RGB16, downsampled, centre crop, automatic inversion and PNG export. CC BY-SA 4.0.' },
       entries: [
-        { name: engine.name, ...await save(own) },
-        { name: 'RawTherapee ' + version + ' · Film Negative', ...await save(external), profileSha256: hash(pp3) }
+        { name: engine.name, ...await positive(own) },
+        { name: 'RawTherapee ' + version + ' · Film Negative', ...await positive(external), profileSha256: hash(pp3) }
       ]
     };
   } finally {

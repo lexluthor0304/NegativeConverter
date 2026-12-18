@@ -1,4 +1,5 @@
 import { letters } from './session.js';
+import { matchedPixels } from './luminance.js';
 
 export class ComparisonError extends Error {}
 
@@ -22,6 +23,10 @@ export async function decode(entry) {
   const read = tiff ? (await import('../src/codecs/tiffFileLoader.js')).decodeTiffBuffer
     : (await import('../src/codecs/pngFileLoader.js')).loadPngFile;
   const frame = await normalizeScanColor(read(await file.arrayBuffer()));
+  if (entry.previewGain !== undefined) {
+    const pixels = matchedPixels(frame.__image16?.data, entry);
+    return createImageBitmap(new ImageData(pixels, frame.width, frame.height));
+  }
   return createImageBitmap(frame);
 }
 
@@ -143,7 +148,11 @@ export function createViewer(view, scale) {
     select(single, 0);
   }
   function reveal(entries) {
-    panes.forEach(({ name }, i) => { name.textContent = entries[i].name; });
+    panes.forEach(({ name }, i) => {
+      const entry = entries[i];
+      const ev = entry.previewGain === undefined ? '' : ' · ' + Math.log2(entry.previewGain).toFixed(2) + ' EV';
+      name.textContent = entry.name + ev;
+    });
   }
   return { clear, install, select, reveal, magnify, actual };
 }

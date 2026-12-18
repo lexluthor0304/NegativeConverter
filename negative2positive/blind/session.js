@@ -1,7 +1,7 @@
 export const letters = 'ABCD';
 export const groups = {
   studio: 'Studio 默认成片', framing: '自动取景', film: '引擎实拍', software: '跨软件对照',
-  synthetic: '合成测试图', local: '自选照片',
+  matched: '亮度对齐', synthetic: '合成测试图', local: '自选照片',
 };
 export const reasons = ['整体观感', '颜色自然', '肤色', '高光与阴影', '细节与颗粒'];
 const supported = /\.(?:jpe?g|png|webp|tiff?)$/i;
@@ -59,7 +59,7 @@ export function startSession(scenes, draw = uniform) {
   if (!scenes.length) throw new Error('没有找到可用照片。');
   return scenes.map(scene => {
     checkCount(scene.entries.length);
-    const reason = scene.type === 'framing' ? groups.framing : reasons[0];
+    const reason = scene.type === 'framing' ? groups.framing : scene.type === 'matched' ? reasons[1] : reasons[0];
     return { ...scene, entries: shuffle(scene.entries, draw), vote: null, reason, note: '' };
   });
 }
@@ -92,14 +92,14 @@ export function report(scenes) {
     if (!(vote === 'tie' || vote === 'skip' || Number.isInteger(vote) && entries[vote])) {
       throw new Error('请先完成每组评分，可以跳过不适合比较的照片。');
     }
-    const candidates = entries.map(({ name, sha256, geometry, profileSha256 }, slot) => {
+    const candidates = entries.map(({ name, sha256, geometry, profileSha256, medianY, previewGain }, slot) => {
       const result = typeof vote === 'string' ? vote : slot === vote ? 'win' : 'loss';
       if (!identical) {
         const key = JSON.stringify([type, name]);
         if (!tally.has(key)) tally.set(key, { type, name, win: 0, loss: 0, tie: 0, skip: 0 });
         tally.get(key)[result]++;
       }
-      return { label: letters[slot], name, sha256, geometry, profileSha256, result };
+      return { label: letters[slot], name, sha256, geometry, profileSha256, medianY, previewGain, result };
     });
     return { frame: index + 1, id, type, input, candidates, note, reason, credit, identical };
   });
@@ -108,11 +108,13 @@ export function report(scenes) {
 }
 
 export function exportCsv({ frames }) {
-  const rows = [['frame', 'id', 'type', 'blind_label', 'source', 'vote', 'criterion', 'note', 'sha256', 'author', 'work', 'license', 'changes', 'identical_files', 'input_sha256', 'profile_sha256']];
+  const rows = [['frame', 'id', 'type', 'blind_label', 'source', 'vote', 'criterion', 'note', 'sha256',
+    'author', 'work', 'license', 'changes', 'identical_files', 'input_sha256', 'profile_sha256', 'median_y16', 'preview_gain']];
   for (const frame of frames) for (const c of frame.candidates) {
     const { credit } = frame;
     rows.push([frame.frame, frame.id, frame.type, c.label, c.name, c.result, frame.reason, frame.note, c.sha256,
-      credit?.author, credit?.source, credit?.license, credit?.changes, frame.identical, frame.input, c.profileSha256]);
+      credit?.author, credit?.source, credit?.license, credit?.changes, frame.identical, frame.input, c.profileSha256,
+      c.medianY, c.previewGain]);
   }
   function cell(value) {
     const text = String(value ?? '');

@@ -1,5 +1,6 @@
 import { letters, groups, reasons, fromFiles, startSession, identicalOutputs, report, exportCsv } from './session.js';
 import { createViewer, decode, ComparisonError } from './viewer.js';
+import { matchedScenes } from './luminance.js';
 
 const el = id => document.getElementById(id);
 const viewer = createViewer(el('viewer'), el('scale'));
@@ -15,7 +16,7 @@ const button = (parent, label, action) => {
   result.onclick = action;
   return result;
 };
-let demo = [], scenes = [], frame = 0, chosen = 0, generation = 0;
+let demo = [], software = [], matched = [], scenes = [], frame = 0, chosen = 0, generation = 0;
 let single = false, manualMode = false;
 let revealed = false, loading = false, unavailable = false;
 for (const reason of reasons) add(el('reason'), 'option', reason);
@@ -109,7 +110,8 @@ async function show(index) {
     if (!framing && loaded.some(b => Math.abs(b.width * first.height / (b.height * first.width) - 1) > .005)) {
       throw new ComparisonError('照片长宽比不一致，请用相同裁切重新导入，或跳过这组。');
     }
-    announce(framing ? '自动裁切范围不同。这组只评取景，单独计分。' :
+    announce(scene.type === 'matched' ? '预览已按亮度中位数对齐，原始文件保持不变。' :
+      framing ? '自动裁切范围不同。这组只评取景，单独计分。' :
       loaded.every(b => b.width === first.width && b.height === first.height) ? '' :
       '各版本分辨率不同，已对齐画面。判断细节时建议用相同尺寸。');
     if (!manualMode) {
@@ -197,6 +199,8 @@ for (const [id, input] of [['pick', 'files'], ['pickRoll', 'folder']]) {
   el(input).onchange = e => { loadLocal(e.target.files, input === 'folder'); e.target.value = ''; };
 }
 el('demo').onclick = () => start(demo);
+el('software').onclick = () => start(software);
+el('matched').onclick = () => start(matched);
 el('reset').onclick = () => start(scenes);
 el('review').onclick = () => { el('results').close(); void show(0); };
 el('json').onclick = () => download('json');
@@ -235,10 +239,14 @@ sync();
 try {
   const response = await fetch('./generated/set.json', { cache: 'no-store' });
   if (!response.ok || !response.headers.get('content-type')?.includes('json')) throw new Error();
-  const all = await response.json();
-  demo = new URLSearchParams(location.search).get('set') === 'software'
-    ? all.filter(scene => scene.type === 'software') : all;
+  demo = await response.json();
   if (!demo.length) throw new Error();
+  software = demo.filter(scene => scene.type === 'software');
+  matched = matchedScenes(software);
+  const set = new URLSearchParams(location.search).get('set');
+  const initial = set === 'software' ? software : set === 'matched' ? matched : demo;
+  el('comparisons').hidden = !software.length;
+  el('matched').hidden = !matched.length;
   el('demo').hidden = false;
   const credits = el('credits').querySelector('div');
   const sources = new Set();
@@ -248,7 +256,13 @@ try {
   }
   if (credits.children.length) add(credits, 'p', '原作与转换图按 CC BY-SA 4.0 许可。示例经 RAW 解码、自动转换和导出，部分样张缩小后用同一输入比较反相效果。https://creativecommons.org/licenses/by-sa/4.0/');
   el('credits').hidden = !credits.children.length;
-  if (!scenes.length) start(demo);
+  if (!scenes.length) {
+    if (initial.length) start(initial);
+    else {
+      el('importError').textContent = '当前没有这组样片。请选择其他示例或导入照片。';
+      el('picker').showModal();
+    }
+  }
 } catch {
   el('credits').hidden = true;
   if (!scenes.length) el('picker').showModal();
