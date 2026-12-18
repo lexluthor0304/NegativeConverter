@@ -1,3 +1,4 @@
+import { mountExportControls } from './exportControls.js';
 import { mountFeedbackDialog } from './feedbackDialog.js';
 import { createDesktopUpdates } from './desktopUpdates.js';
 import { mountCorrectionConsole } from './correctionConsole.js';
@@ -20057,11 +20058,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       getImageDataPixelCount, startExportGainMap
     });
 
-    const hdrGainInput = document.getElementById('exportHdrGainMap');
-    if (hdrGainInput) {
-      hdrGainInput.checked = safeStorageGet('nc_hdr_gain_map_v1') !== 'off';
-      hdrGainInput.addEventListener('change', () => safeStorageSet('nc_hdr_gain_map_v1', hdrGainInput.checked ? 'on' : 'off'));
-    }
     function getEffectiveExportBitDepth(format = state.exportFormat, requestedBitDepth = state.exportBitDepth) {
       if (format === 'jpeg') return 8;
       if (format === 'dng') return 16;
@@ -20939,86 +20935,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       }
     });
 
-    // Format toggle buttons
-    document.querySelectorAll('.format-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.format-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        state.exportFormat = btn.dataset.format;
-        updateExportUI();
-      });
+    const updateExportUI = mountExportControls({
+      state, safeStorageGet, safeStorageSet, isTauriRuntime, getLocalizedText,
+      sync() {
+        updateSprocketControlsUI();
+        studioWorkspace?.sync();
+      }
     });
-
-    // Bit depth toggle buttons
-    document.querySelectorAll('.bitdepth-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        if (btn.classList.contains('disabled')) return;
-        document.querySelectorAll('.bitdepth-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        state.exportBitDepth = parseInt(btn.dataset.bitdepth, 10) === 16 ? 16 : 8;
-        updateExportUI();
-      });
-    });
-
-    document.getElementById('exportColorSpace')?.addEventListener('change', (event) => {
-      state.exportColorSpace = event.target.value;
-    });
-
-    // Quality slider
-    document.getElementById('exportQualitySlider').addEventListener('input', (e) => {
-      state.jpegQuality = parseInt(e.target.value);
-      document.getElementById('exportQualityValue').textContent = state.jpegQuality + '%';
-    });
-
-    function updateDesktopExportMenuUI() {
-      const zipBtn = document.getElementById('exportZipBtn');
-      const exportAllBtn = document.getElementById('exportAllBtn');
-      if (!zipBtn || !exportAllBtn) return;
-
-      const desktop = isTauriRuntime();
-      zipBtn.style.display = desktop ? 'none' : '';
-      const exportAllKey = desktop ? 'exportIndividualDesktop' : 'exportIndividual';
-      exportAllBtn.textContent = getLocalizedText(exportAllKey, exportAllBtn.textContent || 'Export All Individually');
-      exportAllBtn.setAttribute('data-i18n', exportAllKey);
-    }
-
-    function updateExportUI() {
-      updateDesktopExportMenuUI();
-      const format = state.exportFormat;
-      const isJpeg = format === 'jpeg';
-      const isDng = format === 'dng';
-      if (isJpeg) state.exportBitDepth = 8;
-      const hdrSection = document.getElementById('exportHdrGainMapSection');
-      if (hdrSection) hdrSection.hidden = !isJpeg;
-      const bitDepthSection = document.getElementById('exportBitDepthSection');
-      if (bitDepthSection) bitDepthSection.style.display = isDng ? 'none' : '';
-      const colorSection = document.getElementById('exportColorSpaceSection');
-      if (colorSection) colorSection.hidden = isDng || isJpeg || state.exportBitDepth !== 16;
-      const dngNote = document.getElementById('exportDngNote');
-      if (dngNote) dngNote.classList.toggle('show', isDng);
-      const qualitySection = document.getElementById('exportQualitySection');
-      qualitySection.classList.toggle('show', isJpeg);
-
-      const bitDepthNote = document.getElementById('exportBitDepthNote');
-      bitDepthNote.classList.toggle('show', isJpeg);
-
-      document.querySelectorAll('.bitdepth-btn').forEach(btn => {
-        const depth = parseInt(btn.dataset.bitdepth, 10) === 16 ? 16 : 8;
-        const disabled = isJpeg && depth === 16;
-        btn.classList.toggle('disabled', disabled);
-        btn.classList.toggle('active', depth === state.exportBitDepth);
-      });
-
-      // Studio's sync owns the labels of exportBtn, exportSprocketBtn and
-      // exportSingleBtn, and the disabled state of the first two.
-      const bitDepthButtons = document.querySelectorAll('.bitdepth-btn');
-      bitDepthButtons.forEach((btn) => {
-        const depth = parseInt(btn.dataset.bitdepth, 10) === 16 ? 16 : 8;
-        btn.textContent = depth === 16 ? '16-bit' : '8-bit';
-      });
-      updateSprocketControlsUI();
-      studioWorkspace?.sync();
-    }
 
     updateExportUI();
 

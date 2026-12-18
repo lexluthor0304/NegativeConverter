@@ -1,3 +1,4 @@
+import { exportSummary } from './exportControls.js';
 import { panelRelevance, inferSourceKind } from './panelRelevance.js';
 import { DEFAULT_FILE_LIST_SORT, normalizeFileListSort } from './fileListOrder.js';
 import '../styles/studio.css';
@@ -512,11 +513,12 @@ export function mountStudioWorkspace({ getState, getLanguage, getText, isExportL
   }
   const exportSettings = document.createElement('details');
   exportSettings.id = 'studioExportSettings';
-  exportSettings.innerHTML = '<summary data-studio="exportSettings"></summary>';
-  ['.export-format-section', '.export-bitdepth-section', '.export-quality-section'].forEach(selector => {
+  exportSettings.innerHTML = '<summary><span data-studio="exportSettings"></span><small id="studioExportSummary"></small></summary>';
+  const exportLabel = exportSettings.querySelector('small');
+  ['.export-format-section', '#exportBitDepthSection', '#exportColorSpaceSection', '#exportHdrGainMapSection', '#exportQualitySection'].forEach(selector => {
     exportSettings.append(document.querySelector(selector));
   });
-  $('exportDropdownMenu').append(exportSettings);
+  $('exportSingleBtn').before(exportSettings);
   const exportBorder = document.createElement('label');
   exportBorder.className = 'studio-export-border';
   exportBorder.innerHTML = '<input type="checkbox" id="studioExportBorder"><span data-studio="borderExport"></span>';
@@ -524,7 +526,6 @@ export function mountStudioWorkspace({ getState, getLanguage, getText, isExportL
   exportBorder.addEventListener('click', event => event.stopPropagation());
   $('studioExportBorder').addEventListener('change', event => onExportBorder(event.target.checked));
   exportSettings.addEventListener('click', event => event.stopPropagation());
-  move('exportAllBtn', exportSettings);
   const mobileHistory = document.createElement('div');
   mobileHistory.id = 'studioMobileHistory';
   mobileHistory.innerHTML = '<button type="button" id="studioUndo" data-studio="undo"></button><button type="button" id="studioRedo" data-studio="redo"></button>';
@@ -1105,6 +1106,7 @@ export function mountStudioWorkspace({ getState, getLanguage, getText, isExportL
     set(node.studioResetAll, 'disabled', Boolean(!ready || locked));
     set(node.studioRestart, 'disabled', Boolean(!loaded || locked));
     set(node.exportSprocketBtn, 'disabled', Boolean(!ready || locked || state.exportFormat === 'dng'));
+    set(exportLabel, 'textContent', exportSummary(state));
     set(node.studioExportBorder, 'checked', Boolean(state.exportSprocketHolesEnabled));
     set(node.studioExportBorder, 'disabled', Boolean(!ready || locked));
     set(node.studioClearQueue, 'disabled', Boolean(locked || !state.fileQueue.length));
