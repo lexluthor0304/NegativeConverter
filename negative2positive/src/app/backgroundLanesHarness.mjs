@@ -19,10 +19,11 @@ import { MEMORY_FUNCTIONS, memoryGlobals } from './memoryHarness.mjs';
 import { displaySessionStubs, DISPLAY_SESSION_HELPERS } from './displaySessionHarness.mjs';
 import { knownImageDimensions } from '../codecs/imageDimensions.js';
 
-const source = studioSource('cameraScanning', 'recipeValues', 'settingsValidation');
+const source = studioSource('cameraScanning', 'recipeValues', 'settingsValidation', 'historyMemory');
+export const SNAPSHOT_REF_KEYS = /const SNAPSHOT_REF_KEYS = (\[[^\]]+\]);/.exec(source)[1];
 export function functionSource(name) {
-  const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
-  assert.ok(match, `${name} exists in main.js`);
+  const match = new RegExp(`^    (?:async )?function\\*? ${name}\\(`, 'm').exec(source);
+  assert.ok(match, `${name} exists in Studio`);
   const end = source.indexOf('\n    }', match.index);
   return source.slice(match.index, end + 6);
 }
