@@ -30,6 +30,32 @@ if (typeof globalThis.ImageData === 'undefined') {
   };
 }
 
+// Match the former Float32 raster, including the stride change either side
+// of 200k samples. Byte and floating inputs must have identical thresholds.
+for (const [width, height] of [[11 * 36, 501], [400, 500], [401, 500], [1401, 943], [2741, 1771]]) {
+  const step = Math.ceil(Math.max(width, height) / 1400);
+  const w = Math.floor(width / step), h = Math.floor(height / step);
+  const data = new Uint8ClampedArray(width * height * 4);
+  const stride = Math.ceil(w * h / 200000);
+  const reference = [];
+  for (let i = 0; i < w * h; i++) {
+    const p = (Math.floor(i / w) * width + i % w) * step * 4;
+    data[p] = (i * 31 + 17) % 250;
+    data[p + 1] = (i * 13 + 1) % 251;
+    data[p + 2] = (i * 111 + 5) % 252;
+    if (i % stride === 0) reference.push(Math.fround((data[p] + data[p + 1] + data[p + 2]) / 3));
+  }
+  reference.sort((a, b) => a - b);
+  const debug = {};
+  detectPerforationLanes({ data, width, height }, { debug });
+  assert.equal(debug.raster.bright, reference[Math.floor(reference.length * 0.995)]);
+  if (width <= 401) {
+    const floating = {};
+    detectPerforationLanes({ data: Float32Array.from(data), width, height }, { debug: floating });
+    assert.deepEqual(floating, debug);
+  }
+}
+
 // --- bit level ----------------------------------------------------------------
 
 for (const sample of [

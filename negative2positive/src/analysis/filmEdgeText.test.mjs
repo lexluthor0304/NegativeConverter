@@ -42,6 +42,11 @@ for (let trial = 0; trial < 400; trial++) {
   if (trial % 7 === 0) plain.push(null, undefined, 0.1 + 0.2, -Infinity);
   assert.equal(bandMedian(plain), referenceMedian(plain), `plain-array median keeps its exact doubles, trial ${trial}`);
 }
+for (const band of [Float32Array.of(-0, 0, -0), Float64Array.of(0, -0), Float32Array.of(0, -0, 3, NaN)]) {
+  const original = band.slice();
+  assert.equal(bandMedian(band), band.slice().filter(Number.isFinite).sort()[1]);
+  assert.deepEqual(band, original);
+}
 // The reader still finds text in a band whose rectified rows are NaN.
 const lane = new Float32Array(width * (rows + 6)).fill(NaN);
 lane.set(values, width * 3);
