@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFile, mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
@@ -112,6 +113,21 @@ try {
   await page.locator('#open').click();
   await files.setInputFiles(candidates.slice(0, 2));
   await page.locator('canvas').first().waitFor();
+  const proof = await readFile('negative2positive/test-fixtures/store-negative.jpg');
+  const sha256 = createHash('sha256').update(proof).digest('hex');
+  const file = sha256.slice(0, 20) + '.jpg';
+  const demo = [{ type: 'studio', id: 'frame', entries: ['Older', 'Current'].map(name => ({ name, file, sha256 })) }];
+  await page.route('**/set.json', route => route.fulfill({ json: demo }));
+  await page.route('**/' + file, route => route.fulfill({ contentType: 'image/jpeg', body: proof }));
+  await page.reload();
+  await page.locator('canvas:visible').first().waitFor();
+  assert.equal(await page.locator('#origin').textContent(), 'Studio 默认成片');
+  assert.doesNotMatch(await page.locator('body').innerText(), /Older|Current/);
+  assert.deepEqual(await outside(), { x: 0, y: 0 });
+  demo[0].entries[0].sha256 = '0'.repeat(64);
+  await page.reload();
+  await page.locator('#message').getByText(/示例图与记录不符/).waitFor();
+  assert.ok(await page.locator('#votes .letter').first().isDisabled());
   assert.deepEqual(errors, []);
   console.log('Blind viewer: local-only TIFF, synchronized gestures, masked names, CSV/JSON, reveal, mobile and decode failure passed');
 } finally {
