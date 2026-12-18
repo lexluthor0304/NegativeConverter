@@ -13,7 +13,8 @@ async function create(preferGpu) {
   if (session) await session.release().catch(() => {});
   provider = defaultInferencePreference() !== 'wasm' && preferGpu && navigator.gpu ? 'webgpu' : 'wasm';
   ort ||= await loadInferenceRuntime({ numThreads: SEMANTIC_THREADS, preference: provider });
-  session = await ort.InferenceSession.create(bytes, { executionProviders: provider === 'webgpu' ? ['webgpu', 'wasm'] : ['wasm'], graphOptimizationLevel: 'all' });
+  if (!ort.hasGpuAdapter) provider = 'wasm';
+  session = await ort.InferenceSession.create(bytes, { executionProviders: [provider], graphOptimizationLevel: 'all' });
   // The worker is single-use, so a WASM warm-up only doubled the one real run.
   // On WebGPU it still probes the kernels here, where a failure can fall back.
   if (provider === 'webgpu') {

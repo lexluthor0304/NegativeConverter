@@ -706,7 +706,9 @@ export async function createInpaintSession(modelBytes, {
   if (webKitGpu === true) allowWebKitGpuInference(true);
   const useGpu = prefer === 'webgpu' && defaultInferencePreference() !== 'wasm' && backends().webgpu;
   const ort = await loadRuntime({ preference: useGpu ? 'webgpu' : 'wasm', numThreads });
-  const attempts = useGpu ? [['webgpu', 'wasm'], ['wasm']] : [['wasm']];
+  // Request one provider at a time. ORT can otherwise fall through to
+  // WASM while our session and the UI still report the first provider.
+  const attempts = useGpu && ort.hasGpuAdapter ? [['webgpu'], ['wasm']] : [['wasm']];
   const capBytes = Number.isFinite(memoBytes) && memoBytes >= 0 ? memoBytes
     : inWorkerRealm() ? TILE_MEMO_BYTES : MAIN_REALM_TILE_MEMO_BYTES;
   let lastError = null;
