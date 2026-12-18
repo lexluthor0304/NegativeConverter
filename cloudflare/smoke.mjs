@@ -5,6 +5,8 @@ import { createHash } from 'node:crypto';
 import { launchStudioBrowser } from '../scripts/studio-browser.mjs';
 import { preview } from 'vite';
 import { checkAnalytics, checkStudioAnalytics } from './analytics-smoke.mjs';
+import { checkGuideAds } from './guide-ads-smoke.mjs';
+import { guidePaths } from './guide-ads.js';
 
 const remote = process.env.NC_VERIFY_ORIGIN;
 const server = remote ? null : await preview({ preview: { host: '127.0.0.1', port: 8794, strictPort: true } });
@@ -23,9 +25,12 @@ try {
     const response = await get(path);
     if (response.status !== 200) console.error(response.url, response.headers.get('cf-ray'), (await response.text()).match(/<title>.*?<\/title>/)?.[0]);
     assert.equal(response.status, 200, path);
-    assert.equal(response.headers.get('cross-origin-embedder-policy'), 'require-corp');
+    const html = await response.text();
+    const guide = html.includes('src="/guide-display.js"');
+    if (guide) assert.ok(remote && guidePaths.includes(path), path);
+    assert.equal(response.headers.get('cross-origin-embedder-policy'), guide ? 'unsafe-none' : 'require-corp');
     assert.equal(response.headers.get('cross-origin-opener-policy'), 'same-origin');
-    assert.doesNotMatch(await response.text(), /Vercel Web Analytics/);
+    assert.doesNotMatch(html, /Vercel Web Analytics/);
   }
   for (const path of ['/', '/ja/', '/zh/']) {
     const response = await get(path + 'index.html?lang=test');
@@ -102,6 +107,7 @@ try {
   console.log('Cloudflare routes, headers, preflights, asset sizes and both model and runtime hashes passed');
   browser = await launchStudioBrowser();
   if (!remote) {
+    await checkGuideAds(browser, pages);
     await checkAnalytics(browser, pages);
     await checkStudioAnalytics(browser, origin);
   }
