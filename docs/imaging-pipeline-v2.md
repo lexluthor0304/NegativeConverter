@@ -54,18 +54,24 @@
 
 下列原片来自 Play Raw，按 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 在本地处理。对比图是经翻转、调整、裁切、缩放或重新编码的派生作品。保留作者、来源与相同许可。仓库没有提交原片或生成的对比图。
 
-| 原片讨论和作者 | 三个浏览器的自动裁切导出尺寸 |
+| 原片讨论和作者 | 三个浏览器按默认设置导出的尺寸 |
 |---|---:|
-| [Joachim Braun](https://discuss.pixls.us/t/negadoctor-color-negative/43472) | 6032 × 4032 |
-| [Hans Petter](https://discuss.pixls.us/t/negatives-and-color-profiles/20293) | 5314 × 3546 |
+| [Joachim Braun，林间车辆](https://discuss.pixls.us/t/negadoctor-color-negative/43472) | 6032 × 4032（保留全图） |
+| [Hans Petter，岸边岩石](https://discuss.pixls.us/t/negatives-and-color-profiles/20293) | 5314 × 3546 |
 | [Gustavo Adolfo，Bumba Meu Boi](https://discuss.pixls.us/t/negative-bumba-meu-boi/16916) | 3529 × 2306 |
-| [Gustavo Adolfo，海边岩石](https://discuss.pixls.us/t/deeply-messed-up-negative/16778) | 3370 × 2220 |
+| [Gustavo Adolfo，山景人像](https://discuss.pixls.us/t/deeply-messed-up-negative/16778) | 3370 × 2220 |
 
 自动片种识别从 2/4 提升到 4/4，其中一张仍提示低置信度。片窗缩略图改用固定小数点双线性采样。第一次没有候选且四边橙色遮框证据充分时才重试面积平均，避免覆盖已有裁切。详见[裁切回归记录](auto-frame-regression.md)。
 
-`node scripts/studio-export-proof.mjs /path/to/play-raw` 通过浏览器导入、显影和下载 JPEG，比较画面中心 80% 的预览与导出 RGB 分位数。这里测的是预览一致性。四张都用于开发，缺少参考正片和色卡，海边岩石仍可能偏蓝。
+`node scripts/studio-export-proof.mjs /path/to/play-raw` 通过浏览器导入、显影和下载 JPEG，比较画面中心 80% 的预览与导出 RGB 分位数。这里测的是预览一致性。四张都用于开发，缺少参考正片和色卡。第二张的岩石阴影还有些偏蓝。第一张保留原图，部分画面边缘仍有片框，精确取景需要人工复核。
 
-`npm run blind:set -- /path/to/reference /path/to/play-raw --studio` 生成 12 组本地对比，包含 4 组 Studio 完整流程、5 组共用同一输入的引擎对比和 3 组合成图。样片文件名与归属见[样片清单](../scripts/blind-film-samples.mjs)。比较页支持 2 至 4 个来源、逐组随机排序、同步放大、平局、跳过、笔记及 JSON 和 CSV 导出。要比较 Negative Lab Pro、FilmLab、Grain2Pixel，需要另行提供它们对同一批原片的输出。建议按整卷隔离新样本，统一裁切、分辨率和输出色彩空间，记录各软件版本及手调时间，再分别评价灰阶、肤色、细节和偏好。本轮没有取得这些软件的实测排名。
+`npm run blind:set -- /path/to/reference /path/to/play-raw --studio` 生成 12 组本地对比。样片文件名与归属见[样片清单](../scripts/blind-film-samples.mjs)。支持 2 至 4 个来源、逐组随机排序、同步放大、平局、跳过、笔记及 JSON 和 CSV 导出。
+
+- 4 组走 Studio 完整流程，记录同一原片的旋转、镜像、裁切位置和导出尺寸。山景人像在旧版保留 4386 × 2920，新版裁到 3370 × 2220。该组按各自比例显示全图，仅比较自动取景，单独计分。
+- 5 组在相同输入上比较去色罩和反相，另有 3 组合成图。两版在 `store-negative.jpg` 上生成完全相同的文件。所有候选文件逐字节相同的组会保留投票记录，在揭晓后标出，排除在偏好统计之外。自选照片也有这项检查。文件编码或元数据不同但看起来一样的图片仍由评审判断。
+- Chrome、WebKit 和 Firefox 各走完 12 组，核对 24 项文件哈希、揭晓前的来源隐藏和导出的记录。自动测试逐组选择跳过，没有模拟个人偏好。
+
+要比较 Negative Lab Pro、FilmLab、Grain2Pixel，需要另行提供它们对同一批原片的输出。建议按整卷隔离新样本，统一裁切、分辨率和输出色彩空间，记录各软件版本及手调时间，再分别评价灰阶、肤色、细节和偏好。本轮没有取得这些软件的实测排名。
 
 ## RAW 导入、片边和内存
 
