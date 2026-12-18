@@ -91,17 +91,35 @@ async function checkDisplay(browser, edge) {
   let scenario;
   const errors = [];
   const requests = [];
+  // Replay the public beacon only on the first visit. Check that revealing
+  // the unit cannot turn a referral into a second page view.
+  const referral = 'https://referrer.invalid/';
+  let replay = process.env.NC_TEST_BEACON_FILE && readFileSync(process.env.NC_TEST_BEACON_FILE);
+  const reports = [];
   const stub = { 'access-control-allow-origin': '*' };
   page.on('pageerror', err => errors.push(err.message));
   await context.route('**/*', async route => {
     const url = route.request().url();
+    if (url === referral + 'photos') {
+      return route.fulfill({
+        contentType: 'text/html',
+        body: '<!doctype html><a href="' + origin + '/guide.html">Read the guide</a>'
+      });
+    }
     if (url === adUrl) {
       requests.push(url);
       if (scenario === 'blocked') return route.abort();
       const body = '(' + mockAd.toString() + ')(' + JSON.stringify(scenario) + ')';
       return route.fulfill({ contentType: 'text/javascript', headers: stub, body });
     }
-    if (url === beacon) return route.fulfill({ contentType: 'text/javascript', headers: stub, body: '' });
+    if (url === beacon) return route.fulfill({ contentType: 'text/javascript', headers: stub, body: replay || '' });
+    const target = new URL(url);
+    if (route.request().method() === 'POST' && target.pathname === '/cdn-cgi/rum'
+        && [origin, 'https://cloudflareinsights.com'].includes(target.origin)) {
+      const body = route.request().postData();
+      if (body) reports.push(body);
+      return route.fulfill({ status: 204, headers: stub });
+    }
     if (!url.startsWith(origin + '/') || route.request().method() !== 'GET') {
       errors.push(url);
       return route.abort();
@@ -125,7 +143,12 @@ async function checkDisplay(browser, edge) {
     scenario = kind;
     requests.length = 0;
     await page.setViewportSize({ width, height: width < 600 ? 760 : 820 });
-    await page.goto(origin + path);
+    if (replay) {
+      await page.goto(referral + 'photos');
+      await Promise.all([page.waitForURL(origin + path), page.getByText('Read the guide').click()]);
+    } else {
+      await page.goto(origin + path);
+    }
     await page.evaluate(() => document.fonts.ready);
     await settle();
     assert.equal(requests.length, 0, 'no ad on initial visit');
@@ -164,6 +187,18 @@ async function checkDisplay(browser, edge) {
       await scroll();
       assert.deepEqual(requests, [adUrl]);
       assert.deepEqual(await page.evaluate(() => window.calls), [{}]);
+      if (replay) {
+        const source = await page.evaluate(() => document.referrer);
+        // Some browsers omit the source on cross-site navigations. A page
+        // view must retain exactly what the browser chose to disclose.
+        assert.ok(['', referral].includes(source));
+        await page.goto('about:blank');
+        replay = null;
+        const views = reports.map(body => JSON.parse(body)).filter(event => event.eventType === 1);
+        assert.deepEqual(views.map(view => [view.location, view.referrer || '']), [[origin + path, source]]);
+        assert.equal(views[0].siteToken, 'c54ec4c198244ad08a841fec699691b4');
+        console.log('Guide with a simulated ad: one intercepted page view, referrer', source || '(withheld)');
+      }
     }
     for (const kind of ['unfilled', 'blocked']) {
       await begin(kind);
