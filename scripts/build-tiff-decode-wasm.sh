@@ -19,6 +19,7 @@ embuilder build zlib libjpeg
 sysroot="$(em-config CACHE)/sysroot"
 lib="$sysroot/lib/wasm32-emscripten"
 emcmake cmake -S "$base/$name" -B "$base/out" \
+  "-DCMAKE_C_FLAGS=-ffile-prefix-map=$PWD/$base=/tiff-build" \
   -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS_RELEASE="-O3 -flto -DNDEBUG -fwasm-exceptions -sSUPPORT_LONGJMP=wasm" \
   -DBUILD_SHARED_LIBS=OFF -Dtiff-tools=OFF -Dtiff-tests=OFF -Dtiff-docs=OFF \
   -Dtiff-contrib=OFF -Dcxx=OFF -Dzlib=ON -Djpeg=ON -Djpeg-prefer-standard=ON \
