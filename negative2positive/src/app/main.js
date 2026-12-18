@@ -1,3 +1,10 @@
+import { createFrameDevelopment } from './frameDevelopment.js';
+import { createBatchPlanning } from './batchPlanning.js';
+import { createBatchRenderer } from './batchRenderer.js';
+import { createDisplayContext } from './displayContext.js';
+import { createCropHandles } from './cropHandles.js';
+import { mountRangeControls } from './rangeControls.js';
+import { createImportFilmTypes } from './importFilmTypes.js';
 import { uncertainFilmStatus } from './filmTypeStatus.js';
 import {
   clampBetween, createInitialLensCorrectionState, sanitizeDustRemoval, sanitizePresetType,
@@ -35,8 +42,8 @@ import { batchMask } from './batchMask.js';
 import { measureTile, largeRepair, refreshQuality } from './conversionReview.js';
 import { rollCandidates, memberCorrection, readMatch, sameMembers } from './rollMembership.js';
 import { numericEdit } from './numericEdit.js';
-import { applyAutomaticFilmType, applyFilmTypeOverride, applyInterpretationPatch, filmInterpretationChanged, filmTypeChoiceOf, filmTypeFieldsOfChoice, isMonochromeFilm, isMonochromePositive, sanitizeFilmTypeOverride, withoutFilmTypeAnalysis, dropExpiredMeasurement } from './filmTypeOverride.js';
-import { decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget, ROLL_MONOCHROME } from './rollFilmType.js';
+import { applyFilmTypeOverride, applyInterpretationPatch, filmInterpretationChanged, filmTypeChoiceOf, filmTypeFieldsOfChoice, isMonochromeFilm, isMonochromePositive, sanitizeFilmTypeOverride, withoutFilmTypeAnalysis, dropExpiredMeasurement } from './filmTypeOverride.js';
+import { ROLL_MONOCHROME } from './rollFilmType.js';
 import { createPhotoSessionCache, backingBuffers } from './photoSessionCache.js';
 import { displayProxyKey, displayPlaneHash } from '../render/displayProxy.js';
 import { createDisplayProxySpill, createDisplayProxyPort, createDisplayProxyStore, createPortRecords, namedRecords, displayProxyFileKey, sha256Hex, DISPLAY_PROXY_STORE_DEFAULT_LIMIT_BYTES } from '../render/displayProxyStore.js';
@@ -47,7 +54,7 @@ import { sanitizeSemanticMap } from '../silvercore/analysis/semanticAnchors.js';
 import { analyzeSemanticPreview } from './semanticModel.js';
 import { isLargeImage } from '../runtime/imageMemoryBudget.js';
 import { defaultInferencePreference, allowWebKitGpuInference, webKitGpuInferenceSafe, webKitGpuInferenceAllowed } from '../runtime/inferenceBackend.js';
-import { learnedDefaultsKey, applyLearnedDefaults, withoutLearnedDefaults, LEARNED_NUMERIC_KEYS, LEARNED_CATEGORY_KEYS } from './learnedDefaults.js';
+import { LEARNED_NUMERIC_KEYS, LEARNED_CATEGORY_KEYS } from './learnedDefaults.js';
 import { exportNameStem } from './exportFileName.js';
 import { frameNeedsReview } from './reviewQueue.js';
 import { yieldForJob, yieldToPaint, yieldTaskForJob, yieldTask } from '../runtime/yieldToPaint.js';
@@ -76,12 +83,12 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { detectFrameWithFallback, runImportAnalyses } from './autoFrameExecution.js';
     import { importConversionKey } from './importDetection.js';
     import { createAnalysisSampleStore } from '../render/analysisSampleStore.js';
-    import { reducedTileGeometry, renderReducedGeometry, reducedGeometryExact, tileGeometryKey } from '../analysis/reducedGeometry.js';
-    import { createThumbnailSourceCache, TILE_ANALYSIS_REFERENCE_PIXELS } from '../analysis/thumbnailSources.js';
+    import { reducedTileGeometry, tileGeometryKey } from '../analysis/reducedGeometry.js';
+    import { createThumbnailSourceCache } from '../analysis/thumbnailSources.js';
     import { createRollSampleCache } from './rollSampleCache.js';
     import { mountStudioWorkspace } from './studioWorkspace.js';
     import { AUTO_FRAME_FORMAT_RATIOS, AUTO_FRAME_DEFAULT_120_FORMATS, canAutoApplyImportFrame } from '../analysis/autoFrameFormats.js';
-    import { DEFAULT_CROP_RATIO_CHOICE, findCropRatioPreset, parseCropRatioChoice, serializeCropRatioChoice, fitRectToRatio, resizeRectWithRatio, drawRectWithRatio, preferredCropOrientation, flipOrientation } from './cropRatio.js';
+    import { DEFAULT_CROP_RATIO_CHOICE, findCropRatioPreset, parseCropRatioChoice, serializeCropRatioChoice, fitRectToRatio, preferredCropOrientation, flipOrientation } from './cropRatio.js';
     import { imageAreaFromDetection, imageAreaFromRect, resolveAnalysisRegion, analysisPixelBounds, imageAreaFromWorkingRect, sampleAnalysisArea } from '../analysis/analysisRegion.js';
     import { buildCropDetectionInput, detectCropAreaInRegion, workingPointsToBase, isSameAnalysisFrame, cropWithinArea } from '../analysis/cropColorAnalysis.js';
     import { createAreaResampler } from './areaResample.js';
@@ -92,9 +99,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       EXPIRED_RESCUE_DEFAULTS, EXPIRED_RESCUE_KEYS, EXPIRED_ROLL_MIN_FRAMES
     } from '../pipeline/expiredRescue.js';
     import { sampleExpiredSpatialInputSliced, measureExpiredSpatialMapsFromSample, expiredAnalysisFromMaps } from '../analysis/expiredRescueOpenCv.js';
-    import { DRC_KEYS, DRC_DEFAULTS, drcEnabled, drcMethodParams, drcPictureOf } from '../pipeline/dynamicRange.js';
-    import { createDrcSampler, createDrcMapService, drcAutoSettings, drcHintWanted, drcHintGain } from './dynamicRangeHint.js';
-    import { createDrcExposer, drcGpuParity } from '../render/dynamicRangeGpu.js';
     import { createOpenCvTaskRunner, cropDetectionMessage, expiredSpatialMessage } from '../analysis/openCvAnalysisTasks.js';
     import { readFilmEdge } from '../analysis/filmEdgeReader.js';
     import { rawColourOf, pinRawColour, setRawColourPeers, rawColourDecodes, RAW_COLOUR_CAMERA, RAW_COLOUR_SRGB } from '../codecs/rawColour.js';
@@ -120,12 +124,12 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { createMobileRecovery } from './mobileRecovery.js';
 
     import { convertFrameWithRouter, resolveConversionMode } from '../pipeline/conversionRouter.js';
-    import { convertFrameInWorker, convertPreviewFrameInWorker, convertFullResolutionFrameInWorker, createConversionWorkerClient, createConversionWorkerPool, CONVERSION_FAILED, WORKER_TIMEOUT, WORKER_ABORTED, isConversionInputLost, createConversionBandPool, planBandPoolSize, planBandCount, BAND_POOL_MIN_PIXELS, drcPathStats } from './conversionWorkerClient.js';
+    import { convertFrameInWorker, convertPreviewFrameInWorker, convertFullResolutionFrameInWorker, createConversionWorkerClient, createConversionWorkerPool, CONVERSION_FAILED, WORKER_TIMEOUT, WORKER_ABORTED, isConversionInputLost, createConversionBandPool, planBandPoolSize, planBandCount, BAND_POOL_MIN_PIXELS } from './conversionWorkerClient.js';
     import { createBandedExportBridge } from './bandedExportBridge.js';
     import { bandsSupported } from '../pipeline/silverBands.js';
     import { routeCoreConversion, keepsFullPlaneOnDowngrade, fullResolutionIsStale, restoredFrameFlags, viewportRefreshBranch, repairsNeedSettling } from './fullResolutionRouting.js';
     import { poolRepairMask, repoolRepairMaskRect, countPooledCells } from './repairedPreview.js';
-    import { planBatchParallelism, runBatchPipeline, planGeometryBandsInFlight, LANE_BYTES_PER_PIXEL, DRC_BYTES_PER_PIXEL, createLearningBarrier, planDecodeAhead, EXPORT_MAX_UNWRITTEN_BYTES, planRollAnalysis, createDecodeSlots, ROLL_ANALYSIS_MIN_RAM_BYTES, rollAnalysisFootprint, ROLL_OPENCV_REALM_BYTES } from './batchExportScheduler.js';
+    import { runBatchPipeline, planGeometryBandsInFlight, LANE_BYTES_PER_PIXEL, DRC_BYTES_PER_PIXEL, createLearningBarrier, planDecodeAhead, EXPORT_MAX_UNWRITTEN_BYTES, rollAnalysisFootprint, ROLL_OPENCV_REALM_BYTES } from './batchExportScheduler.js';
     import {
       displayPreviewSize, resizeDisplayPreview, resizeDisplayPreviewInBands, updateDisplayPreviewRect, noteDisplayFilter,
       displayLevelFactor, displayLevelGeometry, buildDisplayLevelInBands, resampleDisplayLevel, displayTargetFor, isDisplayTarget,
@@ -135,12 +139,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { createCoreReprocessGates, previewDispatchAction, CORE_FULL_REPROCESS_DELAY_MS } from './coreReprocessDispatcher.js';
     import { createPreviewTierController, previewTierMaxPixels, capBackingSize, parsePreviewTierOverride } from './previewTier.js';
     import { describeWebglRenderer, startsReducedReason, formatRenderEnvironmentLine, formatPreviewSessionLine } from './renderEnvironment.js';
-    import {
-      invalidateSilverCoreCache, analyzeSilverCoreFrame, trySilverCoreParams, silverCoreAnalysisKey, silverCorePreparedKey, setDrcExposerFactory, drcPrepFor } from '../pipeline/silverAdapter.js';
+    import { invalidateSilverCoreCache, analyzeSilverCoreFrame, trySilverCoreParams, silverCoreAnalysisKey, silverCorePreparedKey } from '../pipeline/silverAdapter.js';
     import { Engine } from '../silvercore/engine/Engine.js';
     import { loadProfile } from '../silvercore/engine/EnhancedProfiles.js';
     import { toImageData8 } from '../silvercore/util/image16.js';
-    import { VERTEX_SHADER_100, STEP3_FRAGMENT_SHADER_100 } from '../render/previewShader.js';
     import { createGpuPreviewRenderer, webgl2PrecisionOk } from '../render/gpuPreviewRenderer.js';
     import { createFocusRecoverer, estimateFocus, focusPlan } from '../render/focusRecovery.js';
     import { createFocusStage } from './focusStage.js';
@@ -188,7 +190,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { normalizeFileListSort, orderedFileIndices, selectionRangeIndices } from './fileListOrder.js';
     import { createSprocketFrameCache } from './sprocketFrameCache.js';
     import { firstEditableRaw } from './interactiveRaw.js';
-    import { imagePixelsForBatch, imagePixelsWithSiblings, importPixelsForRoll, rememberImageDimensions, knownImageDimensions, resolveHalfDecodeFullSize, rawDecodePlan } from '../codecs/imageDimensions.js';
+    import { imagePixelsWithSiblings, rememberImageDimensions, knownImageDimensions, resolveHalfDecodeFullSize, rawDecodePlan } from '../codecs/imageDimensions.js';
     import {
       TWO_STAGE_MIN_MP_DEFAULT, twoStageMinPixels, stageTwoStartMode, createExactGeometry, windowEdits, overlayWindowEdits,
       geometryEdits, hasWindowEdits, analysisAreaEdited, confirmedImageArea
@@ -206,7 +208,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { createOpenCvLoader } from './opencvLoader.js';
     import { sampleFilmBase as sampleFilmBaseRobust } from '../analysis/filmBaseDetection.js';
     import { cachedAutoDetectFilmBase, cachedDetectFilmType, carryFilmStats, primeFilmStats } from '../analysis/filmStatsCache.js';
-    import { createRollFramePool } from './rollFrameWorkerClient.js';
     import { estimateAutoWhiteBalance } from '../silvercore/analysis/autoWhiteBalance.js';
     import {
       isRawLikeFileName,
@@ -224,15 +225,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { getLoadingOverlay } from '../ui/LoadingOverlay.js';
     import { createPerfTraceFactory, readPerfFlags } from './perfTrace.js';
     import { createCpuPreviewRenderer } from './cpuPreviewRenderer.js';
-    import { workerApplyAdjustments, workerApplyAdjustments16, workerGainMap16, workerAdjust16AndEncode, workerEncodeImage, workerEncodePng16, workerEncodeTiff, workerEncodeLinearDng, isWorkerAvailable, isExportInputLostError, isAbortError, createExportWorkerBridge, createExportWorkerPool, terminateWorker as terminateExportWorker, exportWorkerPendingCount, isExportWorkerAlive, exportWorkerResidentBytes } from '../workers/workerBridge.js';
-    import {
-      markLiveMutableBuffer,
-      markOwnedPlanes,
-      planeBuffersOf,
-      releaseOwnedPlanes,
-      setLiveReferenceProbe,
-      sharesPlaneBuffers
-    } from '../runtime/planeRelease.js';
+    import { workerApplyAdjustments, workerApplyAdjustments16, workerGainMap16, workerAdjust16AndEncode, workerEncodeImage, workerEncodePng16, workerEncodeTiff, workerEncodeLinearDng, isWorkerAvailable, isExportInputLostError, isAbortError, createExportWorkerBridge, terminateWorker as terminateExportWorker, exportWorkerPendingCount, isExportWorkerAlive, exportWorkerResidentBytes } from '../workers/workerBridge.js';
+    import { markLiveMutableBuffer, markOwnedPlanes, planeBuffersOf, releaseOwnedPlanes, setLiveReferenceProbe } from '../runtime/planeRelease.js';
     import { registerEvictablePlane, evictPlane } from './evictablePlanes.js';
     import { resolvePlatform, applyPlatformClasses } from './platform.js';
 
@@ -4293,211 +4287,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       }, 15_000);
     }
 
-    function disableWebGLByError(err) {
-      const message = err && err.message ? err.message : String(err);
-      if (!webglState.disabledByError) {
-        console.error('WebGL render failed. Falling back to CPU preview:', message, err);
-      }
-      webglState.disabledByError = true;
-      webglState.lastError = message;
-      updateCanvasVisibility();
-    }
-
-    function compileShader(gl, type, source) {
-      const shader = gl.createShader(type);
-      gl.shaderSource(shader, source);
-      gl.compileShader(shader);
-      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-        const info = gl.getShaderInfoLog(shader) || 'Unknown shader compile error';
-        gl.deleteShader(shader);
-        throw new Error(info);
-      }
-      return shader;
-    }
-
-    function createProgram(gl, vsSource, fsSource) {
-      const vs = compileShader(gl, gl.VERTEX_SHADER, vsSource);
-      const fs = compileShader(gl, gl.FRAGMENT_SHADER, fsSource);
-      const program = gl.createProgram();
-      gl.attachShader(program, vs);
-      gl.attachShader(program, fs);
-      gl.linkProgram(program);
-      gl.deleteShader(vs);
-      gl.deleteShader(fs);
-      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-        const info = gl.getProgramInfoLog(program) || 'Unknown program link error';
-        gl.deleteProgram(program);
-        throw new Error(info);
-      }
-      return program;
-    }
-
-    // Everything a lost or restored context leaves behind: nothing. The next render
-    // creates the renderer again; a GPU frame on screen settles into its exact frame.
-    function resetWebGLState() {
-      webglState.gl = null;
-      webglState.webgl2 = false;
-      webglState.renderer2 = null;
-      webglState.modesReady = false;
-      webglState.borderUnderlay = null;
-      glBorder.photo = null;
-      webglState.program = null;
-      webglState.quadBuffer = null;
-      webglState.sourceTex = null;
-      webglState.curveTex = null;
-      webglState.sourceSize = { w: 0, h: 0 };
-      webglState.maxTextureSize = 0;
-      webglState.curveDirty = true;
-      webglState.sourceDirty = true;
-      webglState.lastError = null;
-      resetGpuPreview();
-      resetDisplayModes();
-    }
-
-    function attachWebGLContextHandlers() {
-      if (webglState.handlersAttached) return;
-      glCanvas.addEventListener('webglcontextlost', (e) => {
-        e.preventDefault();
-        // Mark renderer as unavailable; fall back to CPU.
-        resetWebGLState();
-        updateCanvasVisibility();
-        schedulePreviewUpdate();
-      }, false);
-
-      glCanvas.addEventListener('webglcontextrestored', () => {
-        // Resources are lost; re-init lazily on next render.
-        resetWebGLState();
-        schedulePreviewUpdate();
-      }, false);
-
-      webglState.handlersAttached = true;
-    }
-
-    function initWebGLRenderer() {
-      // The "WebGL Acceleration" checkbox was plumbed all the way to the engine
-      // and read by nothing. Honour it here and in isWebGLActive: unchecking it
-      // now genuinely falls back to the CPU preview path.
-      if (state.coreUseWebGL === false) return false;
-      if (webglState.disabledByError) return false;
-      if (webglState.gl) return true;
-
-      const attributes = {
-        alpha: false,
-        depth: false,
-        stencil: false,
-        antialias: false,
-        preserveDrawingBuffer: false,
-        premultipliedAlpha: false
-      };
-      // A canvas keeps the first context type it was given, so WebGL2 is asked for
-      // first; WebGL1 remains the fallback where it does not exist.
-      let gl = null;
-      if (GPU_PREVIEW_MODE !== 'webgl1') {
-        try {
-          gl = glCanvas.getContext('webgl2', attributes);
-        } catch {
-          gl = null;
-        }
-      }
-      const webgl2 = Boolean(gl);
-      if (!gl) {
-        try {
-          gl = glCanvas.getContext('webgl', attributes);
-        } catch {
-          gl = null;
-        }
-      }
-
-      if (!gl) {
-        if (!renderEnvironment.rendererKnown) noteWebglRenderer(null);
-        return false;
-      }
-      attachWebGLContextHandlers();
-
-      if (webgl2) {
-        if (gl.isContextLost()) return false;
-        try {
-          webglState.renderer2 = createGpuPreviewRenderer(gl);
-        } catch (err) {
-          // The canvas is a WebGL2 canvas now: the CPU display is the fallback.
-          disableWebGLByError(err);
-          return false;
-        }
-        webglState.gl = gl;
-        webglState.webgl2 = true;
-        webglState.maxTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 0;
-        webglState.curveDirty = true;
-        webglState.sourceDirty = true;
-        webglState.sourceSize = { w: 0, h: 0 };
-        webglState.lastError = null;
-        noteWebglRenderer(gl);
-        return true;
-      }
-
-      try {
-        webglState.program = createProgram(gl, VERTEX_SHADER_100, STEP3_FRAGMENT_SHADER_100);
-      } catch (err) {
-        console.warn('WebGL shader init failed:', err);
-        return false;
-      }
-
-      webglState.gl = gl;
-      webglState.maxTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 0;
-
-      // Full-screen quad
-      webglState.quadBuffer = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, webglState.quadBuffer);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
-        -1, -1,
-         1, -1,
-        -1,  1,
-         1,  1
-      ]), gl.STATIC_DRAW);
-
-      gl.useProgram(webglState.program);
-
-      webglState.locations.aPos = gl.getAttribLocation(webglState.program, 'a_pos');
-      webglState.locations.uImage = gl.getUniformLocation(webglState.program, 'u_image');
-      webglState.locations.uCurve = gl.getUniformLocation(webglState.program, 'u_curve');
-      webglState.locations.uWb = gl.getUniformLocation(webglState.program, 'u_wb');
-      webglState.locations.uVib = gl.getUniformLocation(webglState.program, 'u_vib');
-      webglState.locations.uCmy = gl.getUniformLocation(webglState.program, 'u_cmy');
-
-      // Textures
-      webglState.sourceTex = gl.createTexture();
-      // A new texture has no storage yet: the first upload must allocate it.
-      webglState.sourceSize = { w: 0, h: 0 };
-      gl.bindTexture(gl.TEXTURE_2D, webglState.sourceTex);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-
-      webglState.curveTex = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, webglState.curveTex);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-
-      // Bind samplers
-      gl.uniform1i(webglState.locations.uImage, 0);
-      gl.uniform1i(webglState.locations.uCurve, 1);
-
-      // Unpack state is per context and never changes after this.
-      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-
-      gl.disable(gl.DEPTH_TEST);
-      gl.disable(gl.BLEND);
-
-      webglState.curveDirty = true;
-      webglState.sourceDirty = true;
-      webglState.lastError = null;
-      noteWebglRenderer(gl);
-
-      return true;
-    }
+    const { disableWebGLByError, initWebGLRenderer } = createDisplayContext({
+      webglState, updateCanvasVisibility, glBorder, resetGpuPreview, resetDisplayModes, glCanvas,
+      schedulePreviewUpdate, state, GPU_PREVIEW_MODE, renderEnvironment, noteWebglRenderer
+    });
 
     // Whether the display needs the mode programs: a look, or a rescue with an
     // analysis (#253).
@@ -17089,288 +16882,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       }
     }
 
-    function getCropPointerPosition(clientX, clientY) {
-      const draft = state.cropDraft;
-      const imageData = draft?.rotatedSize;
-      if (!imageData) return null;
-
-      const { scaleX, scaleY } = getCropDisplayScale();
-      const local = screenToWrapperLocal(clientX, clientY);
-      return {
-        x: clampCropValue(local.x * scaleX, 0, imageData.width),
-        y: clampCropValue(local.y * scaleY, 0, imageData.height)
-      };
-    }
-
-    function hitTestCropDraft(position) {
-      const draft = state.cropDraft;
-      const rect = draft?.rect;
-      if (!position || !rect) return 'draw';
-
-      const { scaleX, scaleY } = getCropDisplayScale();
-      const edgeX = CROP_EDGE_TARGET_PX * scaleX;
-      const edgeY = CROP_EDGE_TARGET_PX * scaleY;
-      const handleX = CROP_HIT_TARGET_PX * scaleX;
-      const handleY = CROP_HIT_TARGET_PX * scaleY;
-      const right = rect.left + rect.width;
-      const bottom = rect.top + rect.height;
-      const withinX = position.x >= rect.left - edgeX && position.x <= right + edgeX;
-      const withinY = position.y >= rect.top - edgeY && position.y <= bottom + edgeY;
-      const nearLeft = Math.abs(position.x - rect.left) <= handleX && withinY;
-      const nearRight = Math.abs(position.x - right) <= handleX && withinY;
-      const nearTop = Math.abs(position.y - rect.top) <= handleY && withinX;
-      const nearBottom = Math.abs(position.y - bottom) <= handleY && withinX;
-
-      if (nearLeft && nearTop) return 'nw';
-      if (nearRight && nearTop) return 'ne';
-      if (nearRight && nearBottom) return 'se';
-      if (nearLeft && nearBottom) return 'sw';
-      if (nearTop) return 'n';
-      if (nearRight) return 'e';
-      if (nearBottom) return 's';
-      if (nearLeft) return 'w';
-      if (position.x >= rect.left && position.x <= right && position.y >= rect.top && position.y <= bottom) {
-        return 'move';
-      }
-      return 'draw';
-    }
-
-    function getCropCursor(hit) {
-      switch (hit) {
-        case 'move': return 'move';
-        case 'n':
-        case 's': return 'ns-resize';
-        case 'e':
-        case 'w': return 'ew-resize';
-        case 'ne':
-        case 'sw': return 'nesw-resize';
-        case 'nw':
-        case 'se': return 'nwse-resize';
-        default: return 'crosshair';
-      }
-    }
-
-    function getCropMinSize(imageData) {
-      const { scaleX, scaleY } = getCropDisplayScale();
-      return {
-        width: Math.max(1, Math.min(imageData.width, CROP_MIN_DISPLAY_PX * scaleX)),
-        height: Math.max(1, Math.min(imageData.height, CROP_MIN_DISPLAY_PX * scaleY))
-      };
-    }
-
-    function resizeDraftRect(startRect, mode, position) {
-      const draft = state.cropDraft;
-      const imageData = draft?.rotatedSize;
-      if (!imageData || !startRect) return null;
-
-      const minSize = getCropMinSize(imageData);
-      const lock = getCropRatioLock();
-      const locked = lock && resizeRectWithRatio(startRect, mode, position, lock.ratio, imageData, minSize, { orientation: lock.orientation });
-      if (locked) return locked;
-
-      let left = startRect.left;
-      let top = startRect.top;
-      let right = startRect.left + startRect.width;
-      let bottom = startRect.top + startRect.height;
-
-      if (mode.includes('w')) left = position.x;
-      if (mode.includes('e')) right = position.x;
-      if (mode.includes('n')) top = position.y;
-      if (mode.includes('s')) bottom = position.y;
-
-      if (right - left < minSize.width) {
-        if (mode.includes('w')) left = right - minSize.width;
-        else right = left + minSize.width;
-      }
-      if (bottom - top < minSize.height) {
-        if (mode.includes('n')) top = bottom - minSize.height;
-        else bottom = top + minSize.height;
-      }
-
-      left = clampCropValue(left, 0, imageData.width - minSize.width);
-      top = clampCropValue(top, 0, imageData.height - minSize.height);
-      right = clampCropValue(right, left + minSize.width, imageData.width);
-      bottom = clampCropValue(bottom, top + minSize.height, imageData.height);
-
-      return {
-        left,
-        top,
-        width: right - left,
-        height: bottom - top
-      };
-    }
-
-    function drawDraftRect(start, position) {
-      const draft = state.cropDraft;
-      const imageData = draft?.rotatedSize;
-      if (!imageData || !start || !position) return null;
-
-      const lock = getCropRatioLock();
-      const locked = lock && drawRectWithRatio(start, position, lock.ratio, imageData, getCropMinSize(imageData), { orientation: lock.orientation });
-      if (locked) return locked;
-
-      return sanitizeDraftCropRect({
-        left: Math.min(start.x, position.x),
-        top: Math.min(start.y, position.y),
-        width: Math.abs(position.x - start.x),
-        height: Math.abs(position.y - start.y)
-      }, imageData);
-    }
-
-    function positionStraightenGuideLine(line) {
-      if (!straightenGuideLine || !line) return;
-
-      const { scaleX, scaleY } = getCropDisplayScale();
-      const x1 = line.start.x / scaleX;
-      const y1 = line.start.y / scaleY;
-      const x2 = line.current.x / scaleX;
-      const y2 = line.current.y / scaleY;
-      const dx = x2 - x1;
-      const dy = y2 - y1;
-      const length = Math.hypot(dx, dy);
-      const angle = Math.atan2(dy, dx) * 180 / Math.PI;
-
-      straightenGuideLine.style.display = 'block';
-      straightenGuideLine.style.left = x1 + 'px';
-      straightenGuideLine.style.top = y1 + 'px';
-      straightenGuideLine.style.width = Math.max(1, length) + 'px';
-      straightenGuideLine.style.transform = `rotate(${angle}deg)`;
-    }
-
-    function hideStraightenGuideLine() {
-      if (!straightenGuideLine) return;
-      straightenGuideLine.style.display = 'none';
-    }
-
-    function getNearestAxisCorrection(lineAngle) {
-      const candidates = [0, 90, -90, 180, -180]
-        .map(target => normalizeAngleDegrees(target - lineAngle));
-      const best = candidates.reduce((closest, candidate) => (
-        Math.abs(candidate) < Math.abs(closest) ? candidate : closest
-      ), candidates[0]);
-      return clampCropValue(best, -45, 45);
-    }
-
-    function averageCropAngles(angles) {
-      if (!angles.length) return 0;
-      const base = angles[0];
-      const avgDelta = angles.reduce((sum, angle) => (
-        sum + normalizeAngleDegrees(angle - base)
-      ), 0) / angles.length;
-      return normalizeAngleDegrees(base + avgDelta);
-    }
-
-    function finishStraightenLine(interaction) {
-      const draft = state.cropDraft;
-      if (!draft || !interaction?.start || !interaction?.current) return;
-
-      const { scaleX, scaleY } = getCropDisplayScale();
-      const dx = interaction.current.x - interaction.start.x;
-      const dy = interaction.current.y - interaction.start.y;
-      const displayLength = Math.hypot(dx / scaleX, dy / scaleY);
-      if (displayLength < STRAIGHTEN_LINE_MIN_DISPLAY_PX) return;
-
-      const lineAngle = Math.atan2(dy, dx) * 180 / Math.PI;
-      const correction = getNearestAxisCorrection(lineAngle);
-      const targetAngle = normalizeAngleDegrees((interaction.startAngle || 0) + correction);
-      draft.straightenLineAngles = [...(draft.straightenLineAngles || []), targetAngle].slice(-2);
-      setCropDraftTotalAngle(averageCropAngles(draft.straightenLineAngles), { keepLineSamples: true });
-    }
-
-    function startCropDrag(clientX, clientY, options = {}) {
-      const draft = state.cropDraft;
-      if (!state.cropping || !draft) return;
-
-      const position = getCropPointerPosition(clientX, clientY);
-      if (!position) return;
-      const startStraightenLine = Boolean(options.straightenLine);
-      if (startStraightenLine) {
-        draft.interaction = {
-          mode: 'straighten-line',
-          start: position,
-          current: position,
-          startAngle: getCropDraftTotalAngle()
-        };
-        state.cropStart = position;
-        state.croppingActive = true;
-        positionStraightenGuideLine(draft.interaction);
-        canvasContainer.style.cursor = 'crosshair';
-        return;
-      }
-
-      const mode = hitTestCropDraft(position);
-
-      draft.interaction = {
-        mode,
-        start: position,
-        startRect: draft.rect ? { ...draft.rect } : null
-      };
-
-      if (mode === 'draw') draft.rect = drawDraftRect(position, position);
-
-      state.cropStart = position;
-      state.croppingActive = true;
-      canvasContainer.style.cursor = getCropCursor(mode);
-      updateCropOverlayFromDraft();
-    }
-
-    function updateCropDrag(clientX, clientY) {
-      const draft = state.cropDraft;
-      const imageData = draft?.rotatedSize;
-      const interaction = draft?.interaction;
-      if (!state.cropping || !state.croppingActive || !interaction || !imageData) return;
-
-      const position = getCropPointerPosition(clientX, clientY);
-      if (!position) return;
-
-      if (interaction.mode === 'straighten-line') {
-        interaction.current = position;
-        positionStraightenGuideLine(interaction);
-      } else if (interaction.mode === 'move') {
-        const startRect = interaction.startRect;
-        const dx = position.x - interaction.start.x;
-        const dy = position.y - interaction.start.y;
-        draft.rect = sanitizeDraftCropRect({
-          left: startRect.left + dx,
-          top: startRect.top + dy,
-          width: startRect.width,
-          height: startRect.height
-        }, imageData);
-      } else if (interaction.mode === 'draw') {
-        draft.rect = drawDraftRect(interaction.start, position);
-      } else {
-        draft.rect = resizeDraftRect(interaction.startRect, interaction.mode, position);
-      }
-
-      updateCropOverlayFromDraft();
-    }
-
-    function finishCropDrag() {
-      if (!state.cropping) return;
-      const interaction = state.cropDraft?.interaction;
-      state.croppingActive = false;
-      if (interaction?.mode === 'straighten-line') {
-        finishStraightenLine(interaction);
-        hideStraightenGuideLine();
-      }
-      if (state.cropDraft) state.cropDraft.interaction = null;
-      canvasContainer.style.cursor = 'crosshair';
-      updateCropOverlayFromDraft();
-    }
-
-    function updateCropHoverCursor(clientX, clientY, options = {}) {
-      if (!state.cropping || state.croppingActive) return;
-      if (options.straightenLine) {
-        canvasContainer.style.cursor = 'crosshair';
-        return;
-      }
-      const position = getCropPointerPosition(clientX, clientY);
-      canvasContainer.style.cursor = getCropCursor(hitTestCropDraft(position));
-    }
-
-    function shouldStartStraightenLine(event) {
-      return Boolean(event.metaKey || event.ctrlKey);
-    }
+    const { getCropMinSize, startCropDrag, shouldStartStraightenLine, updateCropDrag,
+      updateCropHoverCursor, finishCropDrag } = createCropHandles({
+      state, getCropDisplayScale, screenToWrapperLocal, clampCropValue, CROP_EDGE_TARGET_PX,
+      CROP_HIT_TARGET_PX, CROP_MIN_DISPLAY_PX, getCropRatioLock, sanitizeDraftCropRect,
+      straightenGuideLine, STRAIGHTEN_LINE_MIN_DISPLAY_PX, setCropDraftTotalAngle,
+      getCropDraftTotalAngle, canvasContainer, updateCropOverlayFromDraft
+    });
 
     canvasContainer.addEventListener('mousedown', (e) => {
       if (state.cropping) {
@@ -18286,13 +17804,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // page moved.
       return markOwnedPlanes(await composeSprocketFrameAsync(imageData, options));
     }
-
-    const { borderNeighbourFrames, BORDER_NEIGHBOUR_EXPORT_MAX, rollNeighboursOf, borderNeighbourEdgesOf,
-      BORDER_NEIGHBOUR_DISPLAY_MAX, noteExportMeasurements } = createNeighbourFrames({
-      frameWantsAutoWhiteBalance, state, cloneSettings, getSettingsForExport, coveredMemoryClaim,
-      createFrameClaim, processFileWithSettings, photoSettingsKey, photoPreviews, getFileListOrder,
-      getCurrentQueueItem, autoEdgeResolution, tileRecipeSettled
-    });
 
     // The open photo's neighbours for the border preview: what is rendered
     // so far (a side still loading is film), and a background render of the
@@ -19486,7 +18997,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       document.getElementById('batchProgressOverlay').style.display = show ? 'flex' : 'none';
     }
 
-    // Process a single file with given settings (streaming - no memory accumulation)
     // Get selected files for batch processing
     function getSelectedFiles() {
       return getFileListOrder()
@@ -19506,605 +19016,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       shotMetadataFor, startsColorCorrected
     });
 
-    // Process a file with its own settings or auto-detect.
-    //
-    // Planes (#250): this function is shared with the thumbnail lane (which
-    // borrows a photo session's base), the contact sheet and the watch folder,
-    // so it never transfers or frees a plane itself. It stamps the planes it
-    // allocates as export-owned and, when the caller passes
-    // `options.ownedPlanes` (an array), pushes them there for the caller to
-    // release after its last use. `stage: 'processed'` stops before the
-    // adjustment stage and returns `{ processed, settings }`.
-    // Dust removal on a converted frame. `scaleFrom`, the short side of the
-    // full-resolution working frame, scales the particle size to a
-    // preview-size frame (never below three pixels).
-    async function removeFrameDust(processed, { dustRemoval, settings = state, scaleFrom = 0, isCurrent = () => true, dustWorker = null, own = plane => plane, trace = null, requireAi = false, onMask = null, savedMask = null, filterMask = null }) {
-      const strength = Number.isFinite(dustRemoval.strength) ? dustRemoval.strength : state.dustRemoval.strength;
-      let maxParticleSize = Number.isFinite(dustRemoval.maxParticleSize)
-        ? dustRemoval.maxParticleSize
-        : state.dustRemoval.maxParticleSize;
-      const processedShortSide = Math.min(processed.width, processed.height);
-      if (scaleFrom && processedShortSide > 0 && processedShortSide < scaleFrom) {
-        maxParticleSize = Math.max(3, Math.round(maxParticleSize * processedShortSide / scaleFrom));
-      }
-      // A batch job's snapshot carries its AI flag (#241); others read the live one.
-      const ai = typeof dustRemoval.ai === 'boolean' ? dustRemoval.ai : state.dustRemoval.ai;
-      // Dust is bright on a negative's frame and dark on a positive's.
-      const polarity = settings?.filmType === 'positive' ? 'dark' : 'bright';
-      let { mask, particleCount } = savedMask && savedMask.width === processed.width && savedMask.height === processed.height
-        ? savedMask : await detectDustOffMainThread(processed, { strength, maxParticleSize, polarity }, null, isCurrent, dustWorker);
-      if (filterMask) {
-        mask = filterMask(mask, processed, settings);
-        particleCount = mask.some(Boolean) ? 1 : 0;
-      }
-      onMask?.(mask, processed);
-      let result = processed;
-      // Batch lanes and thumbnails reuse the open photo's tiles but never
-      // evict them (lookups only).
-      if (particleCount > 0) result = own(await withAiRepairTurn(() => inpaintForCommit(processed, mask, isCurrent, dustWorker, { memoInsert: false, ai, ...(requireAi && ai ? { requireAi } : {}) })), processed);
-      trace?.mark('dustRemoval', {
-        pixels: getImageDataPixelCount(result)
-      });
-      return result;
-    }
-
-    // The editor and batch export must agree. Neutral Axis and expired-film
-    // rescue already balance the negative. Another grey point on the
-    // positive would reintroduce a cast. Preserve user-owned WB too.
-    function frameWantsAutoWhiteBalance(settings) {
-      return settings.coreColorModel !== 'neutral-axis'
-        && !settings.wbUserOverride
-        && !settings.wbSemanticApplied
-        && usesSilverCoreConversion(settings)
-        && sanitizePresetType(settings.filmType || 'color') === 'color'
-        && !settings.grayPointSampled
-        && !settings.expiredEnabled;
-    }
-
-    // Bakes the frame's automatic gray point into `settings`. `base` is read
-    // for its size only (the analysis region).
-    function applyFrameAutoWhiteBalance(processed, settings, base, trace = null) {
-      const roi = resolveAnalysisRegion(settings, base);
-      const estimate = settings.autoFrameMeta?.analysisNeedsReview ? { confidence: 'low' }
-        : settings.semanticMap ? estimateAutoWhiteBalance(processed, { anchors: settings.semanticMap })
-        : processed.__analysisPreview ? estimateAutoWhiteBalance(processed.__analysisPreview)
-        : estimateAutoWhiteBalance(processed, analysisRegionSample(processed, roi));
-      if (estimate.confidence !== 'low') {
-        settings.wbR = estimate.wbR;
-        settings.wbG = estimate.wbG;
-        settings.wbB = estimate.wbB;
-      } else if (settings.wbAutoConfidence && settings.wbAutoConfidence !== 'low') {
-        settings.wbR = settings.wbG = settings.wbB = 1;
-        settings.wbSemanticApplied = false;
-      }
-      settings.wbAutoConfidence = estimate.confidence;
-      trace?.mark('autoWhiteBalance', { confidence: estimate.confidence });
-    }
-
-    // A viewed photo's automatic gains pass through its two-decimal sliders.
-    // Replacing a provisional recipe off-state must settle to that same WB.
-    function normalizeViewedWhiteBalance(settings) {
-      for (const key of ['wbR', 'wbG', 'wbB']) settings[key] = normalizeSliderValue(settings[key], 0.5, 2, 0.01, 2);
-    }
-
-    // The expired-film measurement of a frame nobody opened, from its own
-    // positive. `base` is read for its size only (the analysis region).
-    async function applyFrameExpiredAnalysis(processed, settings, base, trace = null, item = null) {
-      const analysis = await measureExpiredAnalysisForExport(processed, settings, base);
-      if (analysis) applyExpiredAnalysisDefaults(settings, analysis, { item });
-      trace?.mark('expiredRescue', { analysed: Boolean(analysis), spatial: Boolean(analysis?.spatial) });
-    }
-
-    function adoptFrameExpiredAnalysis(item, settings, options) {
-      if (!item?.settings || !settings.expiredAnalysis || options.updateItemSettings === false) return;
-      // Contact sheets and reduced previews cannot install a measurement for
-      // later full-resolution exports.
-      if (options.tileMaxDimension || options.previewMaxDimension || options.halfSizeDecode) return;
-      if (!state.fileQueue.includes(item)) return;
-      const current = cloneSettings(item.settings);
-      const measured = cloneSettings(settings);
-      // A copy/retype may have left a saved recipe awaiting measurement.
-      // Adopt only this frame's corresponding result; a newer recipe wins.
-      if (current.expiredAnalysis || !copiedFrameAnalysisMatches(current, measured)) return;
-      applyExpiredAnalysisDefaults(current, measured.expiredAnalysis);
-      item.settings = cloneSettings(current);
-    }
-
-    // The small 16-bit analysis reference a tile is converted with away from
-    // its base (#247): roll samples and retained tile sources carry it.
-    function tileAnalysisReference(settings, base) {
-      const area = settings.autoFrameMeta?.imageArea || settings.autoFrameMeta?.analysisArea;
-      return area ? sampleAnalysisArea(base, area, TILE_ANALYSIS_REFERENCE_PIXELS) : null;
-    }
-
-    // One renderer for every preview-size tile (#247 2a): the lane's renders,
-    // tiles from roll samples and re-renders from a retained tile source.
-    // `working` is the geometry-applied frame at tile scale. Stages that read
-    // the base read only its size (`baseSize`), or the analysis reference
-    // (`analysisImageData`) the conversion's levels come from, so no
-    // full-resolution plane is needed. It bakes the automatic gray point and
-    // the expired-film measurement into `settings` as the export stages do,
-    // and never writes item.settings.
-    async function renderPreviewFromWorkingImage(working, settings, ctx) {
-      const {
-        baseSize, analysisImageData = null, maxSize, fullWorkingShortSide = Math.min(working.width, working.height),
-        preview = true, lensMapping = null, convert = convertFrameOffMainThread, sourceRole = 'derived',
-        isCurrent = () => true, dustRemoval = state.dustRemoval, dustWorker = null, automaticWhiteBalance = false, viewedWhiteBalance = false,
-        own = plane => plane, trace = null
-      } = ctx;
-      let processed = own(await convert({
-        imageData: working,
-        settings: buildRouterSettings(settings, baseSize),
-        options: { preview, forceFullProcess: true, analysisImageData },
-        sourceRole
-      }), working);
-      assertRepairCurrent(isCurrent);
-      trace?.mark('convert', {
-        pixels: getImageDataPixelCount(processed)
-      });
-      let heavyRepair = false;
-      if (dustRemoval && dustRemoval.enabled && processed) {
-        processed = await removeFrameDust(processed, { dustRemoval, settings, scaleFrom: fullWorkingShortSide, isCurrent, dustWorker, own, trace,
-          onMask: mask => { heavyRepair = largeRepair(mask); } });
-      }
-      if (settings.repairStrokes?.length) {
-        const brushSource = processed;
-        processed = own(await withAiRepairTurn(() => inpaintManualBrush(brushSource, settings, baseSize, lensMapping, isCurrent, { memoInsert: false })), brushSource);
-      }
-      if (automaticWhiteBalance && processed && frameWantsAutoWhiteBalance(settings)) {
-        applyFrameAutoWhiteBalance(processed, settings, baseSize, trace);
-        if (viewedWhiteBalance) normalizeViewedWhiteBalance(settings);
-      }
-      if (settings.expiredEnabled && !settings.expiredAnalysis && processed) {
-        await applyFrameExpiredAnalysis(processed, settings, baseSize, trace, ctx.item);
-      }
-      assertRepairCurrent(isCurrent);
-      const adjusted = createAdjustedPhotoPreview(processed, buildAdjustmentSettings(settings), { maxSize });
-      if (heavyRepair) adjusted.largeRepair = true;
-      trace?.mark('adjustments', {
-        pixels: getImageDataPixelCount(adjusted)
-      });
-      return adjusted;
-    }
-
-    async function processFileWithSettings(file, savedSettings, options = {}) {
-      const isCurrent = options.isCurrent || (() => true);
-      const previewMax = Math.max(0, Number(options.previewMaxDimension) || 0);
-      // Contact-sheet cells (#247 part 3): geometry and lens correction as for
-      // an export, then conversion and 8-bit adjustments at the cell's size.
-      const tileMax = previewMax ? 0 : Math.max(0, Number(options.tileMaxDimension) || 0);
-      // Batch jobs run without the blocking "Detecting frame" overlay and its
-      // frame wait: they must keep going in a hidden window (#241). Detection
-      // inputs, thresholds and geometry are the same either way.
-      const silent = options.silent ?? Boolean(previewMax);
-      const ownedPlanes = Array.isArray(options.ownedPlanes) ? options.ownedPlanes : null;
-      // `releaseEarly` (batch export, #256 Part 1.1): the planes this call
-      // made before the conversion are released as soon as it resolves.
-      const earlyPlanes = options.releaseEarly ? [] : null;
-      // A plane this call allocated: stamped, and exposed to the caller.
-      const own = (plane, input = null) => {
-        if (!plane || plane === input) return plane;
-        if (input) {
-          const inputBuffers = planeBuffersOf(input);
-          if (planeBuffersOf(plane).some((buffer) => inputBuffers.includes(buffer))) return plane;
-        }
-        markOwnedPlanes(plane);
-        ownedPlanes?.push(plane);
-        earlyPlanes?.push(plane);
-        return plane;
-      };
-      const trace = createPerfTrace('processFileWithSettings', {
-        file: file?.name || '',
-        bytes: file?.size || 0
-      });
-      // Load the image. A light-table tile of a frame with a recipe may take a
-      // half-size decode (#247 1b); `baseSize` is then the full size its
-      // recipe's crop, strokes and analysis area refer to.
-      const queuedItem = state.fileQueue.find(item => item.file === file) || null;
-      const pendingFrame = queuedItem?.pendingFrameEdit || null;
-      const baselineSettings = pendingFrame ? pendingFrame.baseline : savedSettings;
-      const halfSize = Boolean(!pendingFrame && options.halfSizeDecode && savedSettings && previewMax && !options.sourceImageData
-        && tileRecipeSettled(savedSettings) && !lensCorrectionActive(savedSettings));
-      // The caller's memory claim (#258): a lane's covers the decode, a
-      // frame job's is held until it drops the frame.
-      const claim = options.memoryClaim ? { claim: options.memoryClaim } : {};
-      // A base decoded ahead for this call (`sourceOwned`, #256 decode-ahead)
-      // belongs to it like one it decodes itself. Any other base passed in (a
-      // lane's shared decode, a session) is only read.
-      let baseOwned = !options.sourceImageData || Boolean(options.sourceOwned);
-      let imageData = options.sourceImageData || own(await loadFileToImageData(file, { filmStats: !savedSettings, halfSize, ...claim }));
-      if (options.sourceImageData && options.sourceOwned) {
-        own(imageData);
-        // Handed over: without the caller's handle, releasing the base below
-        // leaves it unreachable.
-        options.sourceImageData = null;
-      }
-      // Shared/session bases bypass the loader, but their tile geometry must
-      // still use an earlier full decode rather than a stale or absent tag.
-      if (previewMax && isRawLikeFileName(file.name.toLowerCase())) {
-        reconcileHalfSizeImage(file, imageData);
-        if (imageData.__halfSizeUncertain) {
-          imageData = own(await loadFileToImageData(file, { filmStats: !savedSettings, ...claim }));
-          baseOwned = true;
-        }
-      }
-      let baseSize = previewMax && imageData.__fullSize ? imageData.__fullSize : imageData;
-      assertRepairCurrent(isCurrent);
-      options.onDecoded?.(imageData);
-      // The base exists: a batch lets the next frame start decoding (#256).
-      options.onBaseReady?.();
-      trace.mark('load', {
-        pixels: getImageDataPixelCount(imageData)
-      });
-
-      // Use saved settings or create default with auto-detect.
-      // Geometry is per-file and must never leak in from whichever frame
-      // happens to be on screen: sanitizeSettings substitutes the fallback
-      // whenever cropRegion / autoFrameMeta are null, which is exactly what a
-      // never-cropped file carries, so the live crop would be stamped onto
-      // every other frame in the roll.
-      const studioColors = state.fileQueue.find(item => item.file === file)?.studioColors;
-      // A photo left inside a two-stage window (#255) computes its automatic
-      // fields as a fresh file, its user's geometry before the detections and
-      // the other edits on top.
-      const pendingItem = !savedSettings || pendingFrame ? queuedItem : null;
-      const userGeometry = pendingFrame ? null : pendingGeometryEdits(pendingItem);
-      let initialSettings = baselineSettings || mergeStudioColors(createDefaultSettings(imageData, queuedItem), studioColors || {});
-      if (userGeometry) initialSettings = { ...initialSettings, ...userGeometry };
-      // Background lanes (#243) pause before each main-thread-heavy step
-      // while the foreground is busy (`beforeHeavyStep`, capped), and bring
-      // their own frame analyzers so they never queue on the foreground's.
-      const analyzers = options.analyzers || null;
-      const detectFrame = !userGeometry && !initialSettings.autoFrameMeta && !initialSettings.cropRegion
-        && !expiredImportKeepsFullFrame(initialSettings) && state.autoFrame.enabled;
-      const readEdge = !initialSettings.filmEdge?.checked;
-      if (detectFrame || readEdge) {
-        if (options.beforeHeavyStep) { await options.beforeHeavyStep('autoFrame'); assertRepairCurrent(isCurrent); }
-        // Frame and film edge in one worker request (#251). A decode this
-        // call made itself, which nothing else has seen, goes there without
-        // a copy and comes back as a new ImageData over the same buffer. A
-        // base passed in (a lane's shared decode, #243) is copied.
-        const owned = baseOwned && !options.onDecoded;
-        const analysed = await runImportDetections(imageData, {
-          frame: detectFrame, filmEdge: readEdge, owned, silent,
-          frameFilmType: autoFrameDetectionFilmType(imageData, state.fileQueue.find(item => item.file === file), initialSettings),
-          reload: owned ? () => loadFileToImageData(file, { filmStats: !savedSettings, halfSize, ...claim }) : null,
-          ...(analyzers ? { analyzer: analyzers } : {})
-        });
-        if (!analysed.image) throw analysed.detection?.error || new Error('The frame could not be decoded again');
-        if (analysed.image !== imageData) {
-          const stamped = ownedPlanes ? ownedPlanes.indexOf(imageData) : -1;
-          if (stamped >= 0) ownedPlanes.splice(stamped, 1);
-          imageData = own(analysed.image);
-          baseSize = previewMax && imageData.__fullSize ? imageData.__fullSize : imageData;
-        }
-        assertRepairCurrent(isCurrent);
-        if (detectFrame) {
-          initialSettings = await analyzeStudioImportFrame(imageData, initialSettings, { allowCrop: !baselineSettings, detection: analysed.detection });
-        }
-        if (readEdge) {
-          const edge = await mergeImportFilmEdge(imageData, initialSettings, analysed.read, { applyDefaults: !baselineSettings && state.importFilmTypeAuto });
-          if (edge) initialSettings = edge.settings;
-        }
-      }
-      if (!baselineSettings) {
-        // A batch keeps a one-lane batch's order of learned defaults (#256):
-        // the records are read once every earlier frame that learns from its
-        // export has been written.
-        if (options.learningBarrier) await options.learningBarrier();
-        const queued = state.fileQueue.find(item => item.file === file);
-        initialSettings = await learnedImportSettings(settleImportFilmType(queued, initialSettings), queued);
-      }
-      initialSettings = pendingFrame ? await resolvePendingFrameEdits(pendingItem, initialSettings, imageData, { isCurrent })
-        : withPendingEdits(pendingItem, initialSettings);
-      assertRepairCurrent(isCurrent);
-      const settings = sanitizeSettings(initialSettings, { fallbackSettings: perPhotoSettingsFallback() });
-      if (options.enableDust) settings.dustRemoval.enabled = true;
-      options.configureRecipe?.(settings);
-      if (options.stage === 'settings') { trace.end({ settingsOnly: true }); return { settings }; }
-      // Dust removal by the file's own recipe (its switch and sensitivity);
-      // the job, or the editor, gives the AI switch. A recipe from before the
-      // switch was per photo does not name it: the job's or the editor's
-      // dust removal applies to it whole, as it did then.
-      const jobDustRemoval = options.dustRemoval || state.dustRemoval;
-      const fileDustRemoval = options.enableDust || (initialSettings && Object.hasOwn(initialSettings, 'dustRemoval') && initialSettings.dustRemoval)
-        ? { ai: jobDustRemoval?.ai, ...settings.dustRemoval } : jobDustRemoval;
-
-      // Geometry chain (base -> rotation -> mirror -> crop). One pass that
-      // only resamples the cropped window: rotating a whole 24 MP scan to keep
-      // a 5 MP frame of it was the largest main-thread block per file.
-      const geometry = {
-        rotationAngle: Number.isFinite(settings.rotationAngle) ? settings.rotationAngle : 0,
-        mirrored: Boolean(settings.mirrored),
-        cropRegion: settings.cropRegion || null
-      };
-      // A light-table tile without active lens correction never builds the
-      // full-resolution frame (#247 part 1): the post-geometry size is known
-      // from the base size, and the working image is taken at the step the
-      // preview downsample would have applied to that frame. A render without
-      // a recipe prepares one, with the gray point and the expired rescue
-      // measured on its tile, and exports reuse them: where the reduced image
-      // is not exactly the chain's (an 8-bit source at a non-right angle), it
-      // takes the full chain and the downsample, as 1703835 did (#229 review,
-      // R1-081).
-      const tileGeometry = Boolean(previewMax) && !options.stage && !lensCorrectionActive(settings);
-      const reducedGeometry = tileGeometry && (Boolean(savedSettings)
-        || reducedGeometryExact(imageData, geometry, { fullWidth: baseSize.width, fullHeight: baseSize.height }));
-      let workingData;
-      let fullWorkingShortSide;
-      if (reducedGeometry) {
-        const frame = reducedTileGeometry(baseSize, geometry, previewMax, { sanitizeCrop: sanitizeCropRegionForImage });
-        workingData = own(renderReducedGeometry(imageData, geometry, {
-          step: frame.step, fullWidth: baseSize.width, fullHeight: baseSize.height
-        }), imageData);
-        fullWorkingShortSide = Math.min(frame.width, frame.height);
-      } else {
-        if (options.beforeHeavyStep) { await options.beforeHeavyStep('geometry'); assertRepairCurrent(isCurrent); }
-        // In the geometry pool: batch lanes, the contact sheet and the thumbnail
-        // lane no longer queue on the main thread for this step (#244). The
-        // auto-frame worker sends no rotated frame back (#251), so this is the
-        // file's one rotation. A batch frame without lens correction reads
-        // only the 16-bit plane of it (the conversion; #256 Part 1.4).
-        const planes = options.releaseEarly && !previewMax && !tileMax && options.stage !== 'source'
-          && !lensCorrectionActive(settings) ? '16' : null;
-        workingData = own(await renderGeometryChain(imageData, geometry, { isCurrent, maxInFlight: options.geometryBands, planes }), imageData);
-        workingData = own(await applyLensCorrectionWithSettings(workingData, settings, { updateUi: false, file, isCurrent, geometryBands: options.geometryBands }), workingData);
-        assertRepairCurrent(isCurrent);
-        fullWorkingShortSide = Math.min(workingData.width, workingData.height);
-      }
-      // Lensfun's repair mapping is expressed in native working pixels.
-      // Downsampling drops that map; reusing it unscaled would also misplace
-      // strokes. Keep this combination native until repair, then shrink only
-      // the final adjusted thumbnail. Other previews retain the small path.
-      const nativeMappedRepair = Boolean(workingData.__lensMapping && settings.repairStrokes?.length);
-      const reducedPreview = Boolean(previewMax && !nativeMappedRepair);
-      if (reducedPreview && !reducedGeometry) workingData = downsampleImageDataForMaxDim(workingData, previewMax);
-      // A contact-sheet cell converts at its own size, under the same
-      // exception (#247 part 3).
-      const reducedTile = Boolean(tileMax && !nativeMappedRepair);
-      if (reducedTile) workingData = own(downsampleImageDataForMaxDim(workingData, tileMax), workingData);
-      trace.mark('transform', {
-        pixels: getImageDataPixelCount(workingData)
-      });
-      // The linear DNG wants the geometry-applied negative, not the conversion.
-      if (options.stage === 'source') {
-        // A provisional photo was already viewed. Even a first DNG export
-        // settles its automatic WB before the pending recipe is committed.
-        if (pendingFrame && frameWantsAutoWhiteBalance(settings)) {
-          const reference = getColorAnalysisSample(settings, imageData);
-          if (reference) {
-            const positive = own(await convertFrameOffMainThread({
-              imageData: reference, settings: buildRouterSettings(settings, imageData),
-              options: { scratch: true, forceFullProcess: true, analysisImageData: reference }
-            }), reference);
-            assertRepairCurrent(isCurrent);
-            applyFrameAutoWhiteBalance(positive, settings, imageData, trace);
-            normalizeViewedWhiteBalance(settings);
-          }
-        }
-        trace.end({ outputPixels: getImageDataPixelCount(workingData) });
-        if (!savedSettings || pendingFrame) {
-          const item = state.fileQueue.find((entry) => entry.file === file);
-          if (item && options.updateItemSettings !== false) {
-            item.settings = cloneSettings(settings);
-            delete item.pendingFrameEdit;
-            if (pendingFrame) { delete item.pendingEdits; delete item.automaticSettings; }
-          }
-        }
-        return { source: workingData, settings };
-      }
-
-      // Convert negative/positive via unified conversion router (in a worker
-      // when available — keeps batch export from freezing the page).
-      // Every batch file is a new source, so it needs its own histogram
-      // analysis. Without forceFullProcess the adapter reuses the cached
-      // engine whenever the dimensions match and rebuilds the LUTs from the
-      // PREVIOUS frame's black/white points, so a thin negative in a roll of
-      // same-size scans is levelled against its neighbour.
-      // A batch export brings its own pooled workers (options.convert).
-      const convert = typeof options.convert === 'function' ? options.convert : convertFrameOffMainThread;
-      // `sourceRole` states what happens to the working plane afterwards
-      // (#250): 'base' is read again below (analysis region, brush mapping,
-      // expired rescue); 'derived' (a geometry or lens output) is not, only
-      // its dimensions and `__lensMapping` are. A batch export's convert may
-      // lend the one and hand over the other; every other convert ignores it.
-      const sourceRole = workingData !== imageData && !sharesPlaneBuffers(workingData, imageData) ? 'derived' : 'base';
-
-      // Every preview-size render goes through the one tile renderer (#247
-      // 2a). A tile's working image (reduced, or the full chain downsampled)
-      // is also what a later recipe change re-renders the tile from
-      // (`onTileSource`, 2d).
-      if (previewMax) {
-        const tileSource = tileGeometry && typeof options.onTileSource === 'function' ? {
-          working: workingData, baseSize, geometryKey: tileGeometryKey(settings, baseSize),
-          reference: tileAnalysisReference(settings, imageData)
-        } : null;
-        const adjusted = await renderPreviewFromWorkingImage(workingData, settings, {
-          item: queuedItem, baseSize,
-          analysisImageData: getColorAnalysisSample(settings, imageData),
-          maxSize: previewMax,
-          fullWorkingShortSide,
-          preview: reducedPreview,
-          lensMapping: workingData.__lensMapping || null,
-          convert,
-          sourceRole,
-          isCurrent,
-          dustRemoval: fileDustRemoval,
-          dustWorker: options.dustWorker,
-          // A border neighbour brings the gains its export measured (`measuredWhiteBalance`).
-          automaticWhiteBalance: !options.measuredWhiteBalance
-            && (!savedSettings || Boolean(pendingFrame) || Boolean(state.fileQueue.find(item => item.file === file)?.automaticSettings)),
-          viewedWhiteBalance: Boolean(pendingFrame),
-          own,
-          trace
-        });
-        trace.end({
-          outputPixels: getImageDataPixelCount(adjusted)
-        });
-        assertRepairCurrent(isCurrent);
-        if (tileSource) options.onTileSource(tileSource);
-        options.onPreparedSettings?.(settings);
-        if ((!savedSettings || pendingFrame) && options.updateItemSettings !== false) {
-          const item = state.fileQueue.find(item => item.file === file);
-          if (item) {
-            item.settings = cloneSettings(settings); delete item.pendingFrameEdit;
-            if (pendingFrame) { delete item.pendingEdits; delete item.automaticSettings; }
-          }
-        }
-        return adjusted;
-      }
-
-      const conversion = {
-        settings: buildRouterSettings(settings, imageData),
-        options: { preview: reducedPreview, forceFullProcess: true, analysisImageData: getColorAnalysisSample(settings, imageData) }
-      };
-      // `bandResident` (batch export, #256 Part 5): a frame whose steps after
-      // the conversion read no pixels (no dust or repair, no expired
-      // measurement, an auto white balance from the analysis preview or
-      // none) may keep its converted bands in the band pool; the caller then
-      // runs Step 3 there. Any convert may ignore it.
-      const dustEnabled = !tileMax && Boolean(fileDustRemoval?.enabled);
-      const automaticWb = Boolean(!savedSettings || pendingFrame || state.fileQueue.find(item => item.file === file)?.automaticSettings)
-        && frameWantsAutoWhiteBalance(settings);
-      // Focus recovery reads the whole repaired frame on the page's GPU.
-      const focusStrength = !tileMax && !previewMax ? Number(settings.focusRecovery) || 0 : 0;
-      const resident = Boolean(options.bandResident) && !dustEnabled && !settings.repairStrokes?.length && !(focusStrength > 0)
-        && !(settings.expiredEnabled && !settings.expiredAnalysis)
-        && (!automaticWb || Boolean(settings.autoFrameMeta?.analysisNeedsReview)
-          || (!settings.semanticMap && Boolean(conversion.options.analysisImageData)));
-      let converted;
-      try {
-        converted = await convert({ imageData: workingData, ...conversion, sourceRole, ...(resident ? { resident: true } : {}) });
-      } catch (err) {
-        // The lane (or band pool) lost the geometry or lens output it was
-        // handed (#250, #256). The decoded base is still here (#256 Part
-        // 1.2): rebuild the working plane from it with the same chain and
-        // convert that the way a failed lane falls back, instead of decoding
-        // the file again. A lost base is the caller's to re-render.
-        if (sourceRole !== 'derived' || reducedGeometry || reducedPreview || reducedTile || !isConversionInputLost(err)) throw err;
-        console.warn(`The conversion lost the working plane of ${file?.name || 'a frame'}; rebuilding it from the decoded base:`, err?.message || err);
-        let rebuilt = own(await renderGeometryChain(imageData, geometry, {
-          isCurrent, maxInFlight: options.geometryBands,
-          planes: options.releaseEarly && !lensCorrectionActive(settings) ? '16' : null
-        }), imageData);
-        rebuilt = own(await applyLensCorrectionWithSettings(rebuilt, settings, { updateUi: false, file, isCurrent, geometryBands: options.geometryBands }), rebuilt);
-        assertRepairCurrent(isCurrent);
-        workingData = rebuilt;
-        rebuilt = null;
-        const fallback = typeof options.convertFallback === 'function' ? options.convertFallback : convertFrameWithRouter;
-        converted = await fallback({ imageData: workingData, ...conversion });
-      }
-      const beforeConversion = earlyPlanes ? earlyPlanes.splice(0) : null;
-      let processed = own(converted, workingData);
-      converted = null;
-      assertRepairCurrent(isCurrent);
-      trace.mark('convert', {
-        pixels: getImageDataPixelCount(processed)
-      });
-      if (earlyPlanes) {
-        // Converted: from here on the base and the working plane are read for
-        // their size (and the lens mapping) only (#256 Part 1.1). Release the
-        // ones this call owns now instead of after the encode, so the next
-        // frame's decode fits beside this frame's later stages. A base that
-        // was passed in without `sourceOwned` is never among them.
-        const lensMapping = workingData.__lensMapping || null;
-        const early = beforeConversion.filter((plane) => !sharesPlaneBuffers(plane, processed));
-        imageData = { width: imageData.width, height: imageData.height };
-        baseSize = imageData;
-        workingData = { width: workingData.width, height: workingData.height, __lensMapping: lensMapping };
-        // A suspended async frame keeps its registers, loop variables
-        // included: walk the list in a callback and empty it afterwards.
-        if (ownedPlanes) {
-          early.forEach((plane) => {
-            const at = ownedPlanes.indexOf(plane);
-            if (at >= 0) ownedPlanes.splice(at, 1);
-          });
-        }
-        releaseOwnedPlanes(...early);
-        early.length = 0;
-        beforeConversion.length = 0;
-      }
-
-      // Apply dust removal if enabled (full resolution for export). A contact
-      // sheet leaves it out (a flagged proof-sheet approximation, #247).
-      const dustRemoval = fileDustRemoval;
-      if (!tileMax && dustRemoval && dustRemoval.enabled && processed) {
-        processed = await removeFrameDust(processed, { dustRemoval, settings, savedMask: options.savedMask, filterMask: options.filterMask, onMask: options.onMask, isCurrent, dustWorker: options.dustWorker, own, trace, requireAi: true });
-      }
-
-      if (settings.repairStrokes?.length) {
-        const brushSource = processed;
-        processed = own(await withAiRepairTurn(() => inpaintManualBrush(brushSource, settings, imageData, workingData.__lensMapping, isCurrent, { memoInsert: false })), brushSource);
-      }
-
-      // Never-viewed batch files carry default settings — give them the same
-      // automatic gray point a viewed file would get, baked into the settings
-      // BEFORE the adjustment stage (which may run in the export worker).
-      // Saved settings are always respected as-is: they already hold manual,
-      // auto, or roll-applied gains.
-      if ((!savedSettings || pendingFrame || state.fileQueue.find(item => item.file === file)?.automaticSettings)
-        && processed && frameWantsAutoWhiteBalance(settings)) {
-        applyFrameAutoWhiteBalance(processed, settings, imageData, trace);
-        if (pendingFrame) normalizeViewedWhiteBalance(settings);
-      }
-
-      // Expired-film rescue: a frame the user never opened carries no
-      // measurement yet, so take it from this frame's own positive (with the
-      // OpenCV fog map when OpenCV is available).
-      if (settings.expiredEnabled && !settings.expiredAnalysis && processed) {
-        await applyFrameExpiredAnalysis(processed, settings, imageData, trace, queuedItem);
-        assertRepairCurrent(isCurrent);
-        adoptFrameExpiredAnalysis(queuedItem, settings, options);
-      }
-
-      // Focus recovery: after the repairs and the measurements (they read the
-      // frame as converted), before Step 3. Full-size frames only: a reduced
-      // tile or preview has no blur left to undo.
-      if (focusStrength > 0 && processed) {
-        const recovered = await focusStage.recoverFrame(processed, focusStrength, { isCurrent });
-        assertRepairCurrent(isCurrent);
-        if (recovered !== processed) processed = own(recovered, processed);
-        trace.mark('focusRecovery', { pixels: getImageDataPixelCount(processed) });
-      }
-
-      // A batch export adjusts, composes and encodes the frame itself (#250),
-      // so it can hand its planes to the worker without a copy.
-      if (options.stage === 'processed') {
-        assertRepairCurrent(isCurrent);
-        trace.end({ outputPixels: getImageDataPixelCount(processed) });
-        options.onPreparedSettings?.(settings);
-        if ((!savedSettings || pendingFrame) && options.updateItemSettings !== false) {
-          const item = state.fileQueue.find(item => item.file === file);
-          if (item) {
-            item.settings = cloneSettings(settings); delete item.pendingFrameEdit;
-            if (pendingFrame) { delete item.pendingEdits; delete item.automaticSettings; }
-          }
-        }
-        return { processed, settings };
-      }
-
-      // Apply adjustments (at 16 bits when the export asks for it). A contact
-      // sheet's reduced cell stays under 1 MP, so it runs here at full quality.
-      assertRepairCurrent(isCurrent);
-      const adjusted = await applyAdjustmentsWithSettings(processed, settings, { bitDepth: options.bitDepth === 16 ? 16 : 8, bridge: options.bridge });
-      ownedPlanes?.push(adjusted);
-      trace.mark('adjustments', {
-        pixels: getImageDataPixelCount(adjusted)
-      });
-      trace.end({
-        outputPixels: getImageDataPixelCount(adjusted)
-      });
-      assertRepairCurrent(isCurrent);
-      options.onPreparedSettings?.(settings);
-      if ((!savedSettings || pendingFrame) && options.updateItemSettings !== false) {
-        const item = state.fileQueue.find(item => item.file === file);
-        if (item) {
-          item.settings = cloneSettings(settings); delete item.pendingFrameEdit;
-          if (pendingFrame) { delete item.pendingEdits; delete item.automaticSettings; }
-        }
-      }
-      return adjusted;
-    }
 
     function showBrowserZipStreamSummary({ zipFileName, successCount, failCount, total }) {
       const key = failCount > 0 ? 'zipStreamingPartial' : 'zipStreamingSaved';
@@ -20131,632 +19042,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // pools, and hands the encoded results to the sink in the original order
     // (ZIP entries, folder writes and downloads keep the roll's sequence).
 
-    // `nc_batch_lanes_v1` is a 1-4 lane ceiling for support/benchmarks; cores,
-    // device memory and the largest decoded frame may require fewer lanes.
-    async function planBatchLaneBudget(files) {
-      const pinned = Number.parseInt(safeStorageGet('nc_batch_lanes_v1') || '', 10);
-      // Read a bounded header at a time so a long roll cannot flood IO either.
-      let pixelsPerFile = 0;
-      for (const file of files) pixelsPerFile = Math.max(pixelsPerFile, await pixelsForMemory(file));
-      // Planned in bytes against the machine's RAM when known (#258); the
-      // budget's reservations admit fewer lanes when the plan is optimistic.
-      const lanes = planBatchParallelism({
-        hardwareConcurrency: navigator.hardwareConcurrency,
-        deviceMemory: navigator.deviceMemory,
-        ramBytes: memoryRuntime.ramBytes,
-        pixelsPerFile,
-        fileCount: files.length,
-        maxParallel: Number.isInteger(pinned) && pinned >= 1 && pinned <= 4 ? pinned : 4
-      });
-      return { lanes, pixelsPerFile };
-    }
-
-    async function planBatchLanes(files) {
-      return (await planBatchLaneBudget(files)).lanes;
-    }
-
-    // The machine's RAM (#252 part 1), as the memory budget resolves it
-    // (#258): `nc_memory_ram_gib_v1` (benchmarks and the two-lane parity
-    // run), else the desktop app's get_memory_info (every WebView), else
-    // navigator.deviceMemory (Chrome 147+ reports up to 32 GB); NaN when
-    // unknown.
-    async function machineRamBytes() {
-      await desktopMemoryInfoReady;
-      return memoryRuntime.ramBytes > 0 ? memoryRuntime.ramBytes : NaN;
-    }
-
-    // Roll analysis lanes (#252 part 1): `framesInFlight` lanes sharing
-    // `decodeSlots` decoders. Without a known RAM above 8 GiB it is exactly
-    // the export planner's lanes for these files; above, the analysis
-    // footprint within a quarter of the RAM, never below those lanes, which
-    // count the RAM too (#258) where the analysis plan's own floor does not:
-    // if the analysis plan would run fewer frames or decoders, those lanes
-    // run, each with a decoder of its own (#229 review R2-013). They also run
-    // where the roll-frame worker cannot (no OffscreenCanvas in workers, as
-    // in Catalina's WebKit): every frame is then decoded and measured on the
-    // page, which the analysis footprint does not describe (R2-014). A
-    // header-less RAW takes the size of a decoded file of the same import and
-    // extension (`siblings`), not the unknown-size worst case.
-    async function planRollAnalysisLanes(files, siblings = files) {
-      const ramBytes = await machineRamBytes();
-      // Today's lanes, each with a decoder of its own: the slots do not
-      // limit them.
-      const lanes = await planBatchLanes(files);
-      const today = { decodeSlots: lanes, framesInFlight: lanes, slotBytes: Infinity };
-      if (!(ramBytes > ROLL_ANALYSIS_MIN_RAM_BYTES) || !rollFrameWorkerUsable()) return today;
-      const pinned = Number.parseInt(safeStorageGet('nc_batch_lanes_v1') || '', 10);
-      const plan = planRollAnalysis({
-        pixels: await importPixelsForRoll(files, { siblings }),
-        ramBytes,
-        hardwareConcurrency: navigator.hardwareConcurrency,
-        deviceMemory: navigator.deviceMemory,
-        fileCount: files.length,
-        maxParallel: Number.isInteger(pinned) && pinned >= 1 && pinned <= 4 ? pinned : 4
-      });
-      if (plan.decodeSlots < lanes || plan.framesInFlight < lanes) return today;
-      // A frame larger than planned waits at its decode checkpoint.
-      return { ...plan, slotBytes: plan.decodeSlots * plan.decodeBytes };
-    }
-
-    // The roll-frame worker path needs workers with OffscreenCanvas (the
-    // detector's preview), as the auto-frame worker does.
-    function rollFrameWorkerUsable() {
-      return typeof Worker === 'function' && typeof OffscreenCanvas === 'function';
-    }
-
-    // #252 part 6, a quality trade-off, off by default: roll analysis decodes
-    // RAWs at half size (LibRaw halfSize, 2.0 s instead of 5.1 s at 60 MP).
-    // It changes the automatic film base (up to 23 levels in the reviewers'
-    // check) and the 900 px sample grid, and through the roll median, the
-    // outliers and channelData the exported pixels. Hidden setting, for the
-    // recorded 151-frame comparison the issue requires before it may ship:
-    // localStorage nc_roll_analysis_half_v1 = 'on'.
-    function rollAnalysisHalfSize() {
-      return safeStorageGet('nc_roll_analysis_half_v1') === 'on';
-    }
-
-    // A crop the detector found on a half-size decode, on the full frame
-    // rotated by `angle` (x2, kept inside that frame).
-    function scaleHalfSizeCrop(cropRegion, fullSize, angle) {
-      const frame = Math.abs(angle) >= 0.001 ? rotatedDimensions(fullSize.width, fullSize.height, angle) : fullSize;
-      const left = Math.min(frame.width - 1, Math.max(0, Math.round(cropRegion.left * 2)));
-      const top = Math.min(frame.height - 1, Math.max(0, Math.round(cropRegion.top * 2)));
-      return {
-        left, top,
-        width: Math.max(1, Math.min(frame.width - left, Math.round(cropRegion.width * 2))),
-        height: Math.max(1, Math.min(frame.height - top, Math.round(cropRegion.height * 2)))
-      };
-    }
-
-    // Files LibRaw decodes (TIFF scans use the LibTIFF worker).
-    function rollFrameDecodable(file) {
-      const name = String(file?.name || '').toLowerCase();
-      return isRawLikeFileName(name) && !/\.tiff?$/.test(name);
-    }
-
-    // The workers of one automatic roll analysis (#252): created once per
-    // roll, re-planned per attempt, disposed when the roll ends. While they
-    // live, the shared auto-frame worker keeps its OpenCV realm through idle
-    // periods, so a cold switch to a frame the roll has not reached finds it
-    // warm.
-    function createRollAnalysisWorkers(plan, { warm = false } = {}) {
-      const frames = createRollFramePool({ size: plan.framesInFlight });
-      const slots = createDecodeSlots({ slots: plan.decodeSlots, budgetBytes: plan.slotBytes });
-      // A roll of LibRaw files on a host with the roll-frame worker; a roll
-      // of scans, or any roll without that worker, never uses it.
-      const workerFrames = warm && rollFrameWorkerUsable();
-      // Frames measured on the page: every frame of a roll of scans or of a
-      // host without the roll-frame worker, one lane's analyzer each as
-      // before #252; only the odd fallback of a RAW roll otherwise (one
-      // analyzer then keeps the OpenCV realms at the frames in flight plus
-      // the foreground's).
-      const analyzers = createAutoFrameWorkerPool({ size: workerFrames ? 1 : plan.framesInFlight });
-      const releaseIdleHold = analyzeFrameInWorker.holdIdle();
-      let disposed = false;
-      // A lane claim covers an acquired worker. Its idle realm stays alive
-      // between frames and during import retries, when no claim covers it.
-      workerResidents.set(frames, {
-        residentBytes: () => frames.idleResidentBytes + analyzers.idleResidentBytes,
-        idle: () => false,
-        release: () => {}
-      });
-      // Such a roll starts its workers (and OpenCV) ahead of the first frame.
-      if (workerFrames) frames.warm(plan.framesInFlight);
-      return {
-        frames, slots, analyzers,
-        configure(next) {
-          frames.resize(next.framesInFlight);
-          slots.configure({ slots: next.decodeSlots, budgetBytes: next.slotBytes });
-        },
-        dispose() {
-          if (disposed) return;
-          disposed = true;
-          workerResidents.delete(frames);
-          frames.dispose();
-          analyzers.dispose();
-          releaseIdleHold();
-        }
-      };
-    }
-
-    function planBatchExportLanes(jobs) {
-      return planBatchLaneBudget(jobs.map(job => job.file));
-    }
-
-    // Workers one batch shares and releases when it ends: `lanes` conversion
-    // workers kept alive across frames (no per-file restart), as many export
-    // workers for the adjustment/encode stages, and for a 16-bit PNG batch of
-    // one or two lanes the PNG16 band pool. One lane is an export pool of one
-    // too, so its worker ends with the batch instead of living on in the
-    // module-level bridge (#250).
-    //
-    // `convertHandoff` also hands the frame's 16-bit source to the lane
-    // (#250): the base is lent and comes back, a geometry/lens output is
-    // given up. Both release the lane's cached planes after each frame. A
-    // source lost with its lane is never converted on the main thread: the
-    // frame is rendered again from decode.
-    //
-    // A one-lane batch of frames over 4 MP (every frame from 45 MP up) also
-    // gets the conversion band pool (#256 Part 5): its frames convert in row
-    // bands on the cores the lane leaves idle, and so does their Step 3 (the
-    // export bridge is wrapped). A geometry output is released once it has
-    // been sliced; the base stays until the conversion resolves. A frame
-    // whose later steps need no pixels keeps its converted bands in the pool
-    // (`resident`), and its Step 3 runs there. If the pool fails, the lane's
-    // single worker converts the frame (`convertFallback`), with the same
-    // pixels, and later frames skip the pool.
-    function createBatchExportWorkers(lanes, { pixelsPerFile = 0, exportInfo = null, mode = 'default', decodesInFlight = () => 0 } = {}) {
-      const dust = createDustWorkerClient();
-      // The lanes share the geometry pool; each keeps few enough bands in
-      // flight that their transient copies stay within the band budget.
-      const geometryBands = planGeometryBandsInFlight({
-        lanes, pixelsPerFile, poolSize: geometryPool.size, deviceMemory: navigator.deviceMemory
-      });
-      const pool = !conversionWorkerBroken && usesSilverCoreConversion(state)
-        ? createConversionWorkerPool({ size: lanes })
-        : null;
-      const bridge = createExportWorkerPool({ size: lanes });
-      const png16Pool = exportInfo && exportInfo.format === 'png' && exportInfo.bitDepth === 16
-        ? createOperationPng16Pool(lanes)
-        : null;
-      const convertWith = (handoff) => async (request) => {
-        const laneRequest = { ...request, releaseAfter: true };
-        if (handoff) laneRequest.handoff = request.sourceRole === 'derived' ? 'consume' : 'lend';
-        try {
-          return await pool(laneRequest);
-        } catch (err) {
-          if (isConversionInputLost(err)) throw err;
-          // Same policy as convertFrameOffMainThread: the frame still exports.
-          console.warn('Batch conversion worker failed, converting on the main thread:', err?.message || err);
-          return convertFrameWithRouter(request);
-        }
-      };
-      const bandPoolSize = planBandPoolSize(navigator.hardwareConcurrency);
-      const bandPool = pool && mode !== 'serial' && lanes === 1 && bandPoolSize >= 2 && pixelsPerFile >= BAND_POOL_MIN_PIXELS
-        && typeof Worker === 'function'
-        ? createConversionBandPool({ size: bandPoolSize })
-        : null;
-      // Bands per frame (#256): cores − 2 − decodes in flight, 2 while the
-      // user gives input to the desktop editor.
-      const bandCount = () => planBandCount({
-        hardwareConcurrency: navigator.hardwareConcurrency,
-        activeDecodes: decodesInFlight(),
-        inputRecently: isTauriRuntime() && backgroundGate.inputRecently(),
-        poolSize: bandPool ? bandPool.size : 1
-      });
-      const convertInBands = bandPool ? async (request) => {
-        const pixels = request.imageData ? request.imageData.width * request.imageData.height : 0;
-        if (bandPool.available && pixels >= BAND_POOL_MIN_PIXELS && bandsSupported(request)) {
-          try {
-            return await bandPool.convert(request, {
-              bands: bandCount(),
-              releaseSource: request.sourceRole === 'derived',
-              keepResident: Boolean(request.resident)
-            });
-          } catch (err) {
-            // A released geometry output: processFileWithSettings rebuilds it
-            // from the base and converts it with `convertFallback`.
-            if (isConversionInputLost(err)) throw err;
-            console.warn('Band conversion failed, converting in the lane:', err?.message || err);
-          }
-        }
-        return convertWith(true)(request);
-      } : null;
-      return {
-        convert: pool ? convertWith(false) : null,
-        convertHandoff: convertInBands || (pool ? convertWith(true) : null),
-        // After a lost working plane was rebuilt from the base (#256 Part 1.2).
-        convertFallback: pool ? (request) => {
-          batchPipelineDiagnostics.rebuilds += 1;
-          return convertWith(false)(request);
-        } : null,
-        bridge: bandPool
-          ? createBandedExportBridge(bridge, bandPool, { bands: bandCount, stats: batchPipelineDiagnostics.bandBridge, minPixels: BAND_POOL_MIN_PIXELS })
-          : bridge,
-        bandPool,
-        png16Pool,
-        dust,
-        geometryBands,
-        dispose() {
-          dust.dispose();
-          if (pool) pool.dispose();
-          bridge.dispose();
-          if (png16Pool) png16Pool.dispose();
-          if (bandPool) {
-            batchPipelineDiagnostics.bands = { ...bandPool.stats, size: bandPool.size, shared: bandPool.shared };
-            bandPool.dispose();
-          }
-        }
-      };
-    }
-
-    // One frame: the per-file pipeline plus the sprocket border and encoder.
-    //
-    // Planes (#250): every plane of the frame belongs to this call, so each
-    // stage hands its input to the worker without a copy (`transferPlanes`):
-    // the source to the conversion lane, the processed frame to the adjust
-    // stage, the adjusted frame and the gain map's plane to the encoder, and a
-    // 16-bit TIFF/PNG goes through one fused request. Whatever is left is
-    // released once the file is encoded. If a worker dies holding a plane, the
-    // frame is rendered once more, from decode, with copies.
-    //
-    // Stages (#256): a base decoded ahead (`context.prepared`) is handed over
-    // once, so a second render decodes the file again; `onBaseReady` lets the
-    // next frame's decode start once this one has its base; the learning
-    // barrier keeps the learned defaults in a one-lane batch's order. The
-    // base and the working plane are released as soon as the frame is
-    // converted (`releaseEarly`), and an 8-bit output drops the unadjusted
-    // 16-bit plane before the adjustment stage.
-    async function renderBatchExportFile(job, position, context, { transferPlanes = true } = {}) {
-      // `options`: the job's export options, fixed when it started (#241); a
-      // caller without them gets the live controls.
-      const { exportInfo, workers, options = null } = context;
-      const dustRemoval = options?.dustRemoval || null;
-      const jpegQuality = options?.jpegQuality ?? state.jpegQuality;
-      const { file, settings } = job;
-      const stages = {
-        onBaseReady: context.onBaseReady || null,
-        learningBarrier: context.learningBarrier || null
-      };
-      // The base decoded ahead goes into the options object only, which
-      // processFileWithSettings empties once it owns the base: no local of
-      // this suspended frame keeps it alive after its early release.
-      const handOver = (options) => {
-        if (context.prepared) {
-          options.sourceImageData = context.prepared;
-          options.sourceOwned = true;
-          context.prepared = null;
-        }
-        return options;
-      };
-      if (exportInfo.format === 'dng') {
-        // The source's planes belong to this frame (#250): the lane's export
-        // worker takes the negative's plane without a copy (#293), and what
-        // is left is released once the file is encoded.
-        const ownedPlanes = [];
-        try {
-          const { source, settings: usedSettings } = await processFileWithSettings(file, settings, handOver({
-            stage: 'source', convert: workers.convert, geometryBands: workers.geometryBands, silent: true,
-            memoryClaim: coveredMemoryClaim(), ownedPlanes, ...stages
-          }));
-          return await renderLinearDngBlobForBatch(source, usedSettings, position, { bridge: workers.bridge, transferPlane: transferPlanes });
-        } catch (err) {
-          if (transferPlanes && isExportInputLostError(err)) {
-            console.warn(`A plane of ${file.name} was lost with its worker; rendering the frame again:`, err?.message || err);
-            releaseOwnedPlanes(...ownedPlanes.splice(0));
-            return await renderBatchExportFile(job, position, context, { transferPlanes: false });
-          }
-          throw err;
-        } finally {
-          releaseOwnedPlanes(...ownedPlanes);
-        }
-      }
-      const sprocket = options?.sprocket ?? state.exportSprocketHolesEnabled;
-      const metadata = exportMetadataFor(settings, position);
-      const ownedPlanes = [];
-      try {
-        // A border with the neighbouring frames renders them first, small,
-        // inside this lane's reservation and before this frame's planes exist.
-        const neighbours = sprocket && (options?.sprocketEdge || state.sprocketEdge).neighbourFrames
-          ? { item: job.item, neighbours: await borderNeighbourFrames(job.item, BORDER_NEIGHBOUR_EXPORT_MAX, { convert: workers.convert, covered: true, dustRemoval }) }
-          : {};
-        // Formats whose Step 3 and encode can run from resident bands (#256):
-        // every one but a JPEG with its gain map, which reads the unadjusted
-        // plane.
-        const residentFormat = exportInfo.format === 'tiff' || exportInfo.format === 'png'
-          || (exportInfo.format === 'jpeg' && (sprocket || safeStorageGet('nc_hdr_gain_map_v1') === 'off'));
-        const { processed, settings: used } = await processFileWithSettings(file, settings, handOver({
-          stage: 'processed',
-          silent: true,
-          // The lane's reservation covers the decode (runBatchExport).
-          memoryClaim: coveredMemoryClaim(),
-          dustRemoval,
-          dustWorker: workers.dust,
-          savedMask: job.savedMask,
-          convert: (transferPlanes && workers.convertHandoff) || workers.convert,
-          convertFallback: workers.convertFallback || null,
-          geometryBands: workers.geometryBands,
-          ownedPlanes,
-          releaseEarly: true,
-          bandResident: transferPlanes && Boolean(workers.bandPool) && residentFormat,
-          ...stages
-        }));
-        const adjustmentSettings = buildAdjustmentSettings(used);
-        // This frame's own measurements, for the photos beside it.
-        if (neighbours.neighbours) noteExportMeasurements(job.item, used);
-        const wants16 = exportInfo.bitDepth === 16;
-        if (processed.__bands) {
-          return await encodeResidentFrame(processed, adjustmentSettings, { exportInfo, workers, metadata, sprocket, settings, position, ownedPlanes, options, jpegQuality, neighbours });
-        }
-
-        // 16-bit TIFF/PNG without the sprocket frame: adjust and encode in one
-        // worker request; the adjusted plane never comes to this thread. A
-        // PNG16 band pool (#257) encodes in parallel instead: the adjusted
-        // plane comes back by transfer and the pool takes its bands.
-        if (wants16 && !sprocket && (exportInfo.format === 'tiff' || !workers.png16Pool)) {
-          const blob = await encodeFused16(processed, adjustmentSettings, exportInfo, { bridge: workers.bridge, metadata, transferPlane: transferPlanes });
-          if (blob) return blob;
-        }
-
-        // The sprocket frame drops the map, so only a plain JPEG asks for one.
-        const gainMap = exportInfo.format === 'jpeg'
-          && safeStorageGet('nc_hdr_gain_map_v1') !== 'off'
-          && !sprocket
-          && Boolean(processed.__image16);
-        // An 8-bit output reads no 16-bit pixel from here on: the 8-bit
-        // adjustment works on `processed.data`, and 8-bit encoders ignore the
-        // plane (#256 Part 1.3; the expired measurement has run by now).
-        // Drop it before the adjustment and encode instead of after them.
-        if (!wants16 && !gainMap && processed.__image16
-          && (exportInfo.format === 'png' || exportInfo.format === 'tiff' || exportInfo.format === 'jpeg')) {
-          const plane = processed.__image16;
-          processed.__image16 = null;
-          releaseOwnedPlanes(plane);
-          batchPipelineDiagnostics.droppedPlanes16 += 1;
-        }
-        // The adjust stage may take its input unless the gain map still needs
-        // the unadjusted plane (the 8-bit pass only takes `processed.data`).
-        const adjusted = await applyPreparedAdjustmentsWithWorkers(processed, adjustmentSettings, {
-          bitDepth: wants16 ? 16 : 8,
-          bridge: workers.bridge,
-          planeOnly: wants16 && !sprocket,
-          transferPlane: transferPlanes
-        });
-        ownedPlanes.push(adjusted);
-        if (gainMap) {
-          // The map reads the unadjusted plane. An identity recipe shares that
-          // plane with `adjusted`: drop the alias, so the transfer list never
-          // names a buffer twice and the frame never encodes a detached view.
-          if (adjusted.__image16 === processed.__image16) adjusted.__image16 = null;
-          adjusted.__gainMapSource = { processed, adjustmentSettings, transferPlane: transferPlanes };
-        }
-        const outputImageData = await applySprocketFrameForExport(adjusted, exportInfo, settings, position, options, neighbours);
-        if (outputImageData !== adjusted) ownedPlanes.push(outputImageData);
-        return await imageDataToBlob(
-          outputImageData,
-          exportInfo.format,
-          jpegQuality,
-          exportInfo.bitDepth,
-          null,
-          metadata,
-          { bridge: workers.bridge, png16Pool: workers.png16Pool, transferPlane: transferPlanes, colorSpace: exportInfo.colorSpace }
-        );
-      } catch (err) {
-        // A worker died holding one of this frame's planes. Render the frame
-        // once more with copied planes so the file does not depend on the
-        // failure. That render decodes the file again: the failed attempt's
-        // planes (its base, when the conversion lost a geometry output) are
-        // released first instead of staying under it until it ends.
-        if (transferPlanes && (isExportInputLostError(err) || isConversionInputLost(err))) {
-          console.warn(`A plane of ${file.name} was lost with its worker; rendering the frame again:`, err?.message || err);
-          releaseOwnedPlanes(...ownedPlanes.splice(0));
-          return await renderBatchExportFile(job, position, context, { transferPlanes: false });
-        }
-        throw err;
-      } finally {
-        // Encoders own their inputs by now (canvas toBlob snapshots at the call).
-        releaseOwnedPlanes(...ownedPlanes);
-      }
-    }
-
-    // `nc_batch_pipeline_v1` (support and benchmarks, no UI): 'serial' runs
-    // a batch as before #256 (a lane held until its own write, no
-    // decode-ahead, no conversion band pool): the parity oracle for the
-    // default on the same build. 'substages' also starts the next frame's
-    // decoder while the previous one is in its post-decode pass (#256 Part 4,
-    // off until the #230 harness shows the decode stage still bounds a batch).
-    function batchPipelineMode() {
-      const mode = safeStorageGet('nc_batch_pipeline_v1');
-      return mode === 'serial' || mode === 'substages' ? mode : 'default';
-    }
-
-    // What the batch stages did, for the acceptance runs and the smoke test
-    // (window.__ncBatchPipeline). `residentFrames` (frames whose Step 3 ran
-    // on their resident bands), `bands` (the band pool's counters) and
-    // `last` are the last batch's; the other counters add up.
-    const batchPipelineDiagnostics = {
-      batches: 0, lastMode: null, lastLanes: 0, droppedPlanes16: 0, rebuilds: 0, residentFrames: 0,
-      bandBridge: {}, bands: null, singleExport: null, lastZip: null,
-      decodeAhead: { admitted: 0, refused: { ceiling: 0, 'low-memory': 0, engine: 0, hidden: 0, foreground: 0, format: 0 }, lastEstimate: 0 },
-      last: null
-    };
-    if (typeof window !== 'undefined') window.__ncBatchPipeline = { diagnostics: batchPipelineDiagnostics };
-
-    // Decode-ahead for a batch export (#256 Part 3): while a lane processes
-    // frame N, frame N+1 is decoded (one decoder at a time, one frame ahead;
-    // two sub-stages in 'substages' mode), admitted by estimated bytes. RAW
-    // and PNG decodes run off this thread; other formats decode in their lane
-    // as before. The prepared base is the same decode the lane would make.
-    //
-    // The ceiling is the memory budget's (#258), and the estimate counts its
-    // ledger and its outstanding reservations other than the batch's own
-    // lanes (`ownReservedBytes`; their frames and payloads are counted
-    // apart). The offer is provisional: after the idle wait and file read,
-    // the loader gate waits for foreground ownership and synchronously takes
-    // a non-waiting reservation. A prepare never queues for lane-held bytes:
-    // a refused dispatch returns no base and its lane decodes the file. It
-    // refuses every frame on WebKit engines until the #230 harness has
-    // measured a lane, and while a foreground reservation (a photo being
-    // opened, ensureBase) is out. A decoded frame waiting for its lane is
-    // counted by the ledger (heldJobFrames) until a lane takes it or the
-    // batch drops it.
-    function batchDecodeAhead(mode, { pixelsPerFile, compressing = false, convertsInBands = () => false, ownReservedBytes = () => 0, reservationCredit = () => 0 }) {
-      if (mode === 'serial') return null;
-      const decodesOffThread = (file) => isRawLikeFileName(String(file?.name || '').toLowerCase()) || isPngFile(file);
-      const subStages = mode === 'substages';
-      let running = 0;
-      const pixels = new Map();
-      const pixelsOf = async (file) => {
-        if (!pixels.has(file)) pixels.set(file, await imagePixelsForBatch(file));
-        return pixels.get(file);
-      };
-      return {
-        // Decodes in flight, which the band pool leaves a core each (#256).
-        running: () => running,
-        prepareDepth: subStages ? 2 : 1,
-        admitPrepare: async ({ job, prepared, unwrittenBytes, processing }) => {
-          if (!decodesOffThread(job.file)) {
-            batchPipelineDiagnostics.decodeAhead.refused.format += 1;
-            return false;
-          }
-          // A frame that is ready waits for its lane in the ledger.
-          const decodingPixels = [];
-          for (const entry of prepared) if (entry.stage !== 'ready') decodingPixels.push(await pixelsOf(entry.job.file));
-          const hidden = hiddenJobs.status();
-          // Read at each admission: the desktop's engine arrives after boot,
-          // and the budget's holders change during a batch.
-          const plan = planDecodeAhead({
-            candidatePixels: await pixelsOf(job.file),
-            decodingPixels,
-            processingPixels: Array.from({ length: processing }, () => pixelsPerFile),
-            processingInBands: convertsInBands(),
-            compressing,
-            unwrittenBytes,
-            residentBytes: hiddenResidentBytes(),
-            reservedBytes: Math.max(0, memoryBudget.reserved - ownReservedBytes()),
-            foregroundOutstanding: memoryBudget.foregroundOutstanding,
-            deviceMemory: navigator.deviceMemory,
-            engine: memoryRuntime.engine,
-            hiddenLimited: hidden.safeMode || (hidden.hidden && hidden.limited),
-            ceilingBytes: memoryBudget.budget
-          });
-          batchPipelineDiagnostics.decodeAhead.lastEstimate = plan.bytes;
-          if (plan.admit) batchPipelineDiagnostics.decodeAhead.admitted += 1;
-          else batchPipelineDiagnostics.decodeAhead.refused[plan.reason] += 1;
-          return plan.admit;
-        },
-        prepare: async (job, { signal, stage }) => {
-          // Editing goes first on the desktop, where the editor stays live
-          // during a batch: wait for input quiet and for a photo switch or a
-          // foreground decode or conversion to end, at most 2 s. The batch's
-          // own export lock never holds it (foregroundOnly).
-          if (isTauriRuntime()) await backgroundGate.idle({ signal, maxWaitMs: BACKGROUND_STEP_WAIT_CAP_MS, foregroundOnly: true });
-          const headerPixels = await pixelsOf(job.file);
-          const controller = new AbortController();
-          const abort = () => controller.abort(signal.reason);
-          if (signal.aborted) abort();
-          else signal.addEventListener('abort', abort, { once: true });
-          let handle = null;
-          let refused = false;
-          const claim = {
-            fixed: false,
-            async atDecode({ kind = 'raw', width = 0, height = 0, estimatedBytes = null } = {}) {
-              // This runs after the actual loader's read/open/metadata waits,
-              // including every fallback dispatch. Foreground never depends
-              // on the lane's reservation, so waiting for it cannot deadlock.
-              while (memoryBudget.foregroundOutstanding) await memoryBudget.whenForegroundIdle({ signal: controller.signal });
-              if (controller.signal.aborted) throw controller.signal.reason;
-              const pixels = width * height || headerPixels;
-              const bytes = decodeReservationBytes({ pixels, decodeBytes: estimatedBytes, kind });
-              handle?.release();
-              handle = null;
-              const hidden = hiddenJobs.status();
-              const plan = planDecodeAhead({
-                candidatePixels: pixels, deviceMemory: navigator.deviceMemory, engine: memoryRuntime.engine,
-                hiddenLimited: hidden.safeMode || (hidden.hidden && hidden.limited), ceilingBytes: memoryBudget.budget
-              });
-              if (plan.admit) handle = memoryBudget.tryReserve(bytes, {
-                priority: 'user', label: `export prepare ${job.file.name}`, signal: controller.signal,
-                creditBytes: reservationCredit()
-              });
-              if (!handle) {
-                refused = true;
-                batchPipelineDiagnostics.decodeAhead.refused[plan.admit ? 'ceiling' : plan.reason] += 1;
-                controller.abort(new DOMException('Decode-ahead admission changed', 'AbortError'));
-                throw controller.signal.reason;
-              }
-            }
-          };
-          running += 1;
-          try {
-            const base = markOwnedPlanes(await loadFileToImageData(job.file, {
-              filmStats: !job.settings, signal: controller.signal, claim, ...(subStages ? { onStage: stage } : {})
-            }));
-            heldJobFrames.add(base);
-            return base;
-          } catch (error) {
-            if (refused && !signal.aborted) return null;
-            throw error;
-          } finally {
-            signal.removeEventListener('abort', abort);
-            // A startup failure can settle a worker while its gate still
-            // waits. Withdraw every late gate before releasing the claim.
-            controller.abort();
-            // The base is now in the ledger, or the decoder has failed. A
-            // ready prepare holds no reservation its consuming lane needs.
-            handle?.release();
-            running -= 1;
-          }
-        },
-        // A lane takes the frame (its reservation covers it from then on).
-        take: (base) => {
-          if (heldJobFrames.delete(base)) memoryBudget.poke();
-        },
-        // A frame decoded ahead of a cancelled batch is never processed.
-        disposePrepared: (base) => {
-          if (!base) return;
-          if (heldJobFrames.delete(base)) memoryBudget.poke();
-          releaseOwnedPlanes(base);
-        }
-      };
-    }
-
-    // Frames whose export records what the user changed (learnFromExport).
-    function mayLearnFromExport(item) {
-      return Boolean(item && !item.savedSettings && !state.rollReference.applyLock && item.touchedKeys?.size);
-    }
-
-    // Step 3 and the encode of a batch frame whose converted bands stayed in
-    // the band pool (#256 Part 5): the adjustment runs there on the bands,
-    // with the frame's size and each band's start row, and only the adjusted
-    // planes come back; the processed frame is never assembled here. The same
-    // planes, sprocket frame and encoder as the other path, so the same bytes.
-    // The bands are released whatever happens; if a band worker died, the
-    // frame is rendered again (INPUT_LOST).
-    async function encodeResidentFrame(frame, adjustmentSettings, { exportInfo, workers, metadata, sprocket, settings, position, ownedPlanes, options = null, jpegQuality = state.jpegQuality, neighbours = {} }) {
-      const { width, height } = frame;
-      const bands = frame.__bands;
-      batchPipelineDiagnostics.residentFrames += 1;
-      try {
-        let adjusted;
-        if (exportInfo.bitDepth === 16) {
-          const { data16, data8 } = await bands.adjust(adjustmentSettings, { bits16: true, mirror8: sprocket });
-          const plane = { width, height, data: markOwnedPlanes(data16) };
-          adjusted = sprocket ? new ImageData(markOwnedPlanes(data8), width, height) : { width, height };
-          adjusted.__image16 = plane;
-        } else {
-          const { data8 } = await bands.adjust(adjustmentSettings, { bits8: true });
-          adjusted = new ImageData(markOwnedPlanes(data8), width, height);
-        }
-        ownedPlanes.push(adjusted);
-        const output = await applySprocketFrameForExport(adjusted, exportInfo, settings, position, options, neighbours);
-        if (output !== adjusted) ownedPlanes.push(output);
-        return await imageDataToBlob(output, exportInfo.format, jpegQuality, exportInfo.bitDepth, null, metadata,
-          { bridge: workers.bridge, png16Pool: workers.png16Pool, transferPlane: true, colorSpace: exportInfo.colorSpace });
-      } finally {
-        bands.release();
-      }
-    }
+    const { planBatchExportLanes, planRollAnalysisLanes, createRollAnalysisWorkers, rollFrameDecodable,
+      rollAnalysisHalfSize, scaleHalfSizeCrop, rollFrameWorkerUsable } = createBatchPlanning({
+      safeStorageGet, pixelsForMemory, memoryRuntime, desktopMemoryInfoReady, workerResidents
+    });
 
     // Runs `jobs` through the pipeline, keeps the file-list statuses current
     // and releases the workers afterwards. `sink` writes one encoded frame and
@@ -25938,329 +24227,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     });
     syncFocusRecoveryUI();
 
-    // ── Dynamic range compression (pipeline/dynamicRange.js, app/dynamicRangeHint.js) ──
-    // Six tone settings of the conversion (Amount 0 is off), applied by the
-    // adapter on the negative before the curves. The photo's sample is made
-    // here from its full-resolution frame and sent with every conversion of
-    // the open photo, so the preview, the detail layer and the exports apply
-    // one map; a full-resolution conversion without it makes the same sample.
-    let drcCompareHeld = false;
-    // The exposure stage of conversions that run on the page (the worker's
-    // fallback) on a WebGL2 context of their own; the workers make theirs.
-    setDrcExposerFactory(() => createDrcExposer());
-    // The GPU preview's maps, solved in a worker (dynamicRangeHint.js).
-    const drcMaps = createDrcMapService({
-      createWorker: () => new Worker(new URL('../workers/drcMapWorker.js', import.meta.url), { type: 'module' }),
-      onReady: () => { if (Number(state.drcAmount) > 0) gpuPreviewScheduler.redraw(); }
+    const { withDrcSample, gpuDrcInputs, scheduleDrcHintEstimate, scheduleDrcWarm } = mountRangeControls({
+      state, gpuPreviewScheduler, gpuPreview, scheduleCoreReprocess, syncSliderFromState,
+      usesSilverCoreConversion, conversionSourceSize, setupSlider, pushUndo, markCurrentFileDirty,
+      captureSnapshot, convertFromCurrentSource, getLocalizedText, gpuApplyUsable, buildRouterSettings,
+      conversionRevision: () => coreReprocessToken, showBeforeAfterReference, renderHistogram,
+      beforeAfterCanvas, updatePreview, applyAdjustmentsWithSettings, gpuObjectId, isWebGLActive
     });
-    // What the preview shader needs to draw the compression of these settings,
-    // or false while the sample or the map is being made.
-    function gpuDrcInputs(settings, mode, params, analysis) {
-      if (gpuPreview.drcSelfTest && !gpuPreview.drcSelfTest.ok) return false;
-      const sample = drcSampler.sampleFor(drcSampleFrame());
-      if (!sample) return false;
-      const prep = drcPrepFor(settings, mode, params, analysis?.data?.positiveAnalysis || null);
-      const map = drcMaps.mapFor(sample, prep, settings, { inverted: mode !== 'positive', picture: drcPictureOf(params) });
-      if (!map) return false;
-      const method = drcMethodParams(settings);
-      return { map, method, inverted: mode !== 'positive', protect: !isMonochromeFilm(settings) ? method.protect : 0 };
-    }
-    // The estimate of the open photo's last automatic conversion: { frame, estimate }.
-    let drcLastEstimate = null;
-    // The pause after a photo's automatic conversion before its hint is measured.
-    const DRC_HINT_DELAY_MS = 1200;
-    // Photos the hint was offered for in this session (it is not offered twice).
-    const drcHintOffered = new WeakSet();
-    const drcSampler = createDrcSampler({
-      onReady: (frame) => {
-        if (frame !== drcSampleFrame()) return;
-        if (drcEnabled(state) && state.currentStep >= 3) scheduleCoreReprocess({ full: false, commit: true });
-        else warmDrcPreview();
-      }
-    });
-
-    function drcSampleFrame() {
-      return state.conversionSourceImageData || null;
-    }
-
-    // The open photo's router settings with its compression sample.
-    function withDrcSample(router) {
-      if (!drcEnabled(router)) return router;
-      const sample = drcSampler.sampleFor(drcSampleFrame());
-      return sample ? { ...router, drcSample: sample } : router;
-    }
-
-    // The group's state from the settings: the five fine controls are greyed
-    // while Amount is 0. Runs whenever a slider of the group is synced from
-    // state (a restored photo, Undo, a reset).
-    function syncDynamicRangeGroup() {
-      const on = drcEnabled(state);
-      const fine = document.getElementById('drcFineControls');
-      if (fine) fine.disabled = !on;
-      document.getElementById('drcGroup')?.setAttribute('data-drc-off', on ? 'false' : 'true');
-      document.querySelectorAll('[data-drc-reset]').forEach((button) => {
-        const key = button.dataset.drcReset;
-        button.disabled = Number(state[key]) === DRC_DEFAULTS[key];
-      });
-      const compare = document.getElementById('drcCompareBtn');
-      if (compare) compare.disabled = !on;
-    }
-
-    function noteDrcUsed() {
-      if (drcEnabled(state) && !state.drcHintDismissed) state.drcHintDismissed = true;
-    }
-
-    function syncDynamicRangeUI() {
-      for (const key of DRC_KEYS) syncSliderFromState(key);
-      syncDynamicRangeGroup();
-    }
-
-    function drcSettingChanged({ commit = false, sliders = false } = {}) {
-      if (sliders) syncDynamicRangeUI();
-      else syncDynamicRangeGroup();
-      if (!usesSilverCoreConversion(state) || !conversionSourceSize() || state.currentStep < 3) return;
-      scheduleCoreReprocess({ full: false, commit });
-    }
-
-    for (const key of DRC_KEYS) {
-      setupSlider(key, key, {
-        onSync: () => syncDynamicRangeGroup(),
-        onInput: () => drcSettingChanged(),
-        onCommit: () => {
-          noteDrcUsed();
-          drcSettingChanged({ commit: true });
-        }
-      });
-    }
-    document.querySelectorAll('[data-drc-reset]').forEach((button) => {
-      button.addEventListener('click', () => {
-        const key = button.dataset.drcReset;
-        if (!DRC_KEYS.includes(key) || Number(state[key]) === DRC_DEFAULTS[key]) return;
-        pushUndo(key);
-        state[key] = DRC_DEFAULTS[key];
-        markCurrentFileDirty();
-        drcSettingChanged({ commit: true, sliders: true });
-      });
-    });
-
-    // An estimate of the open photo at Amount 0, measured with its curves.
-    async function measureDrcEstimate({ fresh = false, detail = false } = {}) {
-      const frame = drcSampleFrame();
-      if (!fresh && drcLastEstimate && drcLastEstimate.frame === frame) return drcLastEstimate.estimate;
-      if (!usesSilverCoreConversion(state) || (!frame && !state.conversionPreviewImageData)) return null;
-      const settings = { ...captureSnapshot('conversion').settings, ...DRC_DEFAULTS };
-      const converted = await convertFromCurrentSource(settings, {
-        preview: Boolean(state.conversionPreviewImageData), includeAnalysisPreview: false, drcEstimate: detail ? 'candidates' : true
-      });
-      const estimate = converted?.__drcEstimate || null;
-      if (converted) releaseOwnedPlanes(converted, converted.__wbSample, converted.__analysisPreview);
-      if (estimate && frame === drcSampleFrame()) drcLastEstimate = { frame, estimate };
-      return estimate;
-    }
-
-    // Auto (the panel's button and the hint's Apply): the six controls from
-    // the photo's measured range.
-    async function applyDrcAuto(file = state.loadedFile) {
-      const estimate = await measureDrcEstimate();
-      if (file !== state.loadedFile) return;
-      const values = drcAutoSettings(estimate);
-      if (!values) {
-        if (estimate) showToast(getLocalizedText('drcAutoNone', "This photo's brightness range already fits: Auto left dynamic range compression off"));
-        return;
-      }
-      pushUndo('drcAuto');
-      Object.assign(state, values);
-      state.drcHintDismissed = true;
-      markCurrentFileDirty();
-      drcSettingChanged({ commit: true, sliders: true });
-      showToast(getLocalizedText('drcAutoDone', "Dynamic range compression set from this photo's brightness range"));
-    }
-    document.getElementById('drcAutoBtn')?.addEventListener('click', () => void applyDrcAuto());
-
-    // The hint: offered once per photo when its estimate says the compression
-    // brings back enough; Apply sets Auto, "Not now" keeps it away for good.
-    // The hint's estimate for the open photo, measured once the page is idle
-    // after its automatic conversion (a separate conversion of the display
-    // level with its curves, about 0.2 s in the worker), so opening a photo
-    // never waits for it.
-    let drcHintTimer = 0;
-    function scheduleDrcHintEstimate() {
-      clearTimeout(drcHintTimer);
-      const file = state.loadedFile;
-      const wanted = () => file && file === state.loadedFile && !(state.drcAmount > 0) && !state.drcHintDismissed && !file.__ncDrcEstimated
-        && usesSilverCoreConversion(state);
-      if (!wanted()) return;
-      let tries = 0;
-      const later = () => {
-        drcHintTimer = setTimeout(() => {
-          if (typeof requestIdleCallback === 'function') requestIdleCallback(() => void run(), { timeout: 3000 });
-          else void run();
-        }, DRC_HINT_DELAY_MS);
-      };
-      const run = async () => {
-        if (!wanted()) return;
-        // Busy (a conversion, an export): later, a few times.
-        if (document.body.dataset.studioBusy || !state.processedImageData) { if (++tries < 20) later(); return; }
-        file.__ncDrcEstimated = true;
-        const estimate = await measureDrcEstimate().catch(() => null);
-        if (estimate && file === state.loadedFile) noteDrcEstimate(estimate);
-      };
-      later();
-    }
-
-    // The first switch-on draws at once: when the page is idle after a photo
-    // opens, its sample is made and the map at the default settings is solved
-    // (in the map worker), so the GPU preview has the photo's map to stand in
-    // while the one for the chosen Amount is solved.
-    let drcWarmTimer = 0;
-    function scheduleDrcWarm(tries = 0) {
-      clearTimeout(drcWarmTimer);
-      drcWarmTimer = setTimeout(() => {
-        const run = () => {
-          // The GPU preview's analysis comes with its first draw: later, a few times.
-          if (!warmDrcPreview() && tries < 10 && !drcEnabled(state)) scheduleDrcWarm(tries + 1);
-        };
-        if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 3000 });
-        else run();
-      }, DRC_HINT_DELAY_MS);
-    }
-    function warmDrcPreview() {
-      if (drcEnabled(state)) return true;
-      if (document.body.dataset.studioBusy || !gpuPreview.analysis || !gpuApplyUsable()) return false;
-      const settings = buildRouterSettings({ ...state, ...DRC_DEFAULTS, drcAmount: 50 });
-      const mode = resolveConversionMode(settings);
-      if (mode === 'positive' && settings.positiveEngine === 'legacy') return true;
-      const params = trySilverCoreParams(mode, settings);
-      // Starts the sample (and, once it is ready, the map: see the sampler's onReady).
-      if (params) gpuDrcInputs(settings, mode, params, gpuPreview.analysis);
-      return true;
-    }
-
-    function noteDrcEstimate(estimate) {
-      const frame = drcSampleFrame();
-      drcLastEstimate = { frame, estimate };
-      const file = state.loadedFile;
-      // Not estimated again for this photo in this session (a reopen, a
-      // stored session's hit): the hint is offered once anyway.
-      if (file) file.__ncDrcEstimated = true;
-      if (!drcHintWanted(state, estimate) || (file && drcHintOffered.has(file))) return;
-      if (file) drcHintOffered.add(file);
-      const gain = drcHintGain(estimate);
-      const message = gain === 'bright'
-        ? getLocalizedText('drcHintBright', "Detail in this photo's bright areas (sky, windows, lights) is washed out. Dynamic range compression can bring it back.")
-        : gain === 'dark'
-          ? getLocalizedText('drcHintDark', "Detail in this photo's dark areas is lost in shadow. Dynamic range compression can bring it out.")
-          : getLocalizedText('drcHintMessage', "Detail in this photo's bright and dark areas is not showing. Dynamic range compression can bring it back.");
-      const toast = showToast(message, 0, {
-        action: { id: 'drcHintApply', label: getLocalizedText('drcHintApply', 'Apply'), onClick: () => void applyDrcAuto(file) },
-        secondaryAction: {
-          id: 'drcHintDismiss',
-          label: getLocalizedText('drcHintDismiss', 'Not now'),
-          onClick: () => {
-            if (file !== state.loadedFile || state.drcHintDismissed) return;
-            state.drcHintDismissed = true;
-            markCurrentFileDirty();
-          }
-        }
-      });
-      if (toast?.element) toast.element.dataset.drcHint = 'true';
-    }
-
-    // "Hold to see before": the photo converted without the compression, with
-    // its Step 3, shown over it until released.
-    {
-      const compareBtn = document.getElementById('drcCompareBtn');
-      let reference = null; // { key, image }
-      let pending = 0;
-      const referenceKey = () => [drcSampleFrame() ? 1 : 0, coreReprocessToken, state.conversionPreviewImageData ? 1 : 0].join('|');
-      const show = (image) => {
-        if (drcCompareHeld && image && showBeforeAfterReference(image)) renderHistogram(image);
-      };
-      const holdCompare = async (held) => {
-        if (!compareBtn || drcCompareHeld === held) return;
-        drcCompareHeld = held;
-        compareBtn.classList.toggle('active', held);
-        compareBtn.setAttribute('aria-pressed', held ? 'true' : 'false');
-        if (!held) {
-          if (!state.beforeAfterActive && beforeAfterCanvas) beforeAfterCanvas.style.display = 'none';
-          if (state.processedImageData) updatePreview({ histogram: true });
-          return;
-        }
-        const key = referenceKey();
-        if (reference && reference.key === key) { show(reference.image); return; }
-        const mine = ++pending;
-        try {
-          const settings = { ...captureSnapshot('conversion').settings, drcAmount: 0 };
-          const converted = await convertFromCurrentSource(settings, { preview: Boolean(state.conversionPreviewImageData), interactive: true, includeAnalysisPreview: false });
-          if (!converted || mine !== pending) return;
-          const adjusted = await applyAdjustmentsWithSettings(converted, state);
-          if (adjusted !== converted) releaseOwnedPlanes(converted);
-          if (mine !== pending) return;
-          delete adjusted.__image16;
-          reference = { key, image: adjusted };
-          show(adjusted);
-        } catch (error) {
-          console.warn('Dynamic range comparison failed:', error);
-        }
-      };
-      compareBtn?.addEventListener('pointerdown', (event) => {
-        event.preventDefault();
-        void holdCompare(true);
-      });
-      for (const type of ['pointerup', 'pointercancel', 'pointerleave', 'blur']) compareBtn?.addEventListener(type, () => void holdCompare(false));
-      compareBtn?.addEventListener('keydown', (event) => {
-        if (event.key !== ' ' && event.key !== 'Enter') return;
-        event.preventDefault();
-        void holdCompare(true);
-      });
-      compareBtn?.addEventListener('keyup', () => void holdCompare(false));
-    }
-    syncDynamicRangeUI();
-    // For the smoke (scripts/dynamic-range-smoke.mjs) and support.
-    if (typeof window !== 'undefined') {
-      window.__ncDynamicRange = {
-        settings: () => ({ ...Object.fromEntries(DRC_KEYS.map(key => [key, state[key]])), drcHintDismissed: state.drcHintDismissed }),
-        estimate: () => (drcLastEstimate ? { benefit: drcLastEstimate.estimate.benefit, reduction: drcLastEstimate.estimate.reduction, ends: drcLastEstimate.estimate.ends,
-          suggested: drcLastEstimate.estimate.suggested ? { ...drcLastEstimate.estimate.suggested } : null } : null),
-        sampleReady: () => drcSampler.has(drcSampleFrame()),
-        // Where compressed conversions ran (the workers' WebGL2 stage or the reference).
-        paths: () => drcPathStats(),
-        // The settings the hint's estimate converts with (support, the smoke).
-        conversionSettings: () => JSON.parse(JSON.stringify({ ...captureSnapshot('conversion').settings, ...DRC_DEFAULTS })),
-        // The estimate again, with every candidate Auto weighed (support).
-        measure: () => measureDrcEstimate({ fresh: true, detail: true }),
-        // The GPU preview's own check of the compression's shader stage.
-        previewSelfTest: () => (gpuPreview.drcSelfTest ? { ok: gpuPreview.drcSelfTest.ok, maxDiff: gpuPreview.drcSelfTest.maxDiff,
-          cases: (gpuPreview.drcSelfTest.cases || []).map(c => ({ name: c.name, maxDiff: c.maxDiff, identical: c.identical })), error: gpuPreview.drcSelfTest.error } : null),
-        // The full-resolution GPU stage against the reference, in this page's context.
-        gpuParity: (options) => drcGpuParity(options),
-        compareHeld: () => drcCompareHeld,
-        // Which converted frame is on screen (cheap, for polling).
-        frameId: () => gpuObjectId(state.processedImageData),
-        // The GPU preview's last frame: its id, what drew it, and whether it drew the compression (and with which map).
-        gpuFrame: () => ({ id: gpuObjectId(gpuPreview.lastFrame), draw: gpuPreview.lastDraw || null, status: gpuPreview.status, webgl: isWebGLActive(),
-          drc: Boolean(gpuPreview.lastFrame?.drc), mapKey: gpuPreview.lastFrame?.drc?.map?.key || null }),
-        // Luminance percentiles (0..1) and a digest of the converted frame on screen.
-        frame: () => {
-          const frame = state.processedImageData;
-          if (!frame) return null;
-          const plane = frame.__image16?.data instanceof Uint16Array ? frame.__image16.data : null;
-          const data = plane || frame.data;
-          const max = plane ? 65535 : 255;
-          const n = frame.width * frame.height;
-          const values = [];
-          let digest = 2166136261;
-          for (let p = 0; p < n; p += 7) {
-            const i = p * 4;
-            values.push((0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]) / max);
-            digest = Math.imul(digest ^ (data[i] + data[i + 1] * 3 + data[i + 2] * 7), 16777619) >>> 0;
-          }
-          values.sort((a, b) => a - b);
-          const q = (x) => values[Math.min(values.length - 1, Math.floor(x * values.length))];
-          return { width: frame.width, height: frame.height, preview: Boolean(state.processedImageDataIsPreview), p02: q(0.02), p50: q(0.5), p98: q(0.98), digest };
-        }
-      };
-    }
 
     function analyzeExpiredAgain() {
       if (!state.processedImageData) return;
@@ -27071,17 +25044,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       trace.end({ bytes: result.blob.size, blobMs: result.blobMs, worker: result.worker });
       return result.blob;
     }
-
-    mountContactSheetExport({
-      state, photoSessions, getCurrentQueueItem, canReuseLoadedRollSource, runHiddenJobItem,
-      createFrameClaim, processFileWithSettings, getLocalizedText, updateBatchOverlayProgress,
-      getSettingsForExport, getSprocketFrameComposeOptions, imageDataToBlob, isDesktopBatchExportLocked,
-      settlePendingCropDetection, ensureFullDecode, getSelectedFiles, getExportInfo,
-      getLanguage: () => currentLang, persistCurrentFileSettings, createTileConverter, saveBlob,
-      handleSaveResult, getInterpolatedText, appAlert,
-      onJobChange: delta => { activeLongJobs += delta; },
-      clearProgress: () => { batchOverlayProgress = null; }
-    });
 
     // ===========================================
     // Analog metadata panel (roll + frame)
@@ -28152,249 +26114,94 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     });
     queueMicrotask(mountHotFolderUI);
 
+    const { settleImportFilmType, importFilmTypeLocked, importFilmTypeRoll, deferImportFilmTypeToast,
+      createImportFilmTypeRoll, scheduleImportFilmTypeUpdate, finalizeImportFilmType } = createImportFilmTypes({
+      state,
+      queue: {
+        getRollRevision: () => automaticRollRevision, getCurrentQueueItem, automaticRollItemKey,
+        getLoadGeneration: () => loadGeneration, isCurrentLoad, studioBackgroundReady
+      },
+      learning: { importUserEdited, snapLearned, learnedRecords },
+      photo: {
+        persistCurrentFileSettings, conversionKey, applyImportMetaToState, restoreSettings, pushUndo,
+        scheduleProjectRecovery
+      },
+      preview: {
+        usesSilverCoreConversion, processNegative, scheduleSilverSourceRefresh, schedulePreviewUpdate,
+        updateStudioThumbnail
+      },
+      ui: {
+        getInterpolatedText, getLocalizedText, getLanguage: () => currentLang, updateFileListUI,
+        updateRollAnalysisUI
+      }
+    });
 
-    // Roll-level film type (#231). One record per import transaction of at
-    // least three frames (with automatic roll import on) keeps each frame's
-    // own verdict in import order; decideRollFilmType turns B&W majorities
-    // into segments. Retypes stay automatic (filmTypeSource 'auto'), never
-    // touch manual, overridden, saved or edited frames, and change only
-    // film-type fields, so roll-analysis samples remain valid.
-    const importFilmTypeRolls = new Map();
-    function importFilmTypeRoll(item) {
-      return item?.importId ? importFilmTypeRolls.get(item.importId) || null : null;
-    }
-    function importFilmTypeActive(record) {
-      return Boolean(record && !record.corrected && record.revision === automaticRollRevision && importFilmTypeRolls.get(record.id) === record);
-    }
-    function createImportFilmTypeRoll(items) {
-      const importId = items[0]?.importId;
-      if (!importId || !state.importFilmTypeAuto) return null;
-      for (const [id, record] of importFilmTypeRolls) {
-        if (!record.items.some(item => state.fileQueue.includes(item))) importFilmTypeRolls.delete(id);
+    // Compose shared development before its batch, contact sheet and
+    // neighbour consumers. All read the same captured per-photo settings.
+    const { frameWantsAutoWhiteBalance, processFileWithSettings, renderPreviewFromWorkingImage } = createFrameDevelopment({
+      state, createPerfTrace, getImageDataPixelCount,
+      recipe: {
+        createDefaultSettings, cloneSettings, sanitizeSettings, perPhotoSettingsFallback,
+        normalizeSliderValue, withPendingEdits, tileRecipeSettled
+      },
+      source: {
+        loadFileToImageData, reconcileHalfSizeImage, runImportDetections, autoFrameDetectionFilmType,
+        analyzeStudioImportFrame, mergeImportFilmEdge, learnedImportSettings, settleImportFilmType
+      },
+      geometry: {
+        pendingGeometryEdits, resolvePendingFrameEdits, sanitizeCropRegionForImage, renderGeometryChain,
+        lensCorrectionActive, applyLensCorrectionWithSettings
+      },
+      analysis: {
+        analysisRegionSample, getColorAnalysisSample, measureExpiredAnalysisForExport,
+        applyExpiredAnalysisDefaults, expiredImportKeepsFullFrame, copiedFrameAnalysisMatches
+      },
+      conversion: {
+        usesSilverCoreConversion, buildRouterSettings, convertFrameOffMainThread, buildAdjustmentSettings,
+        applyAdjustmentsWithSettings, focusStage
+      },
+      repair: {
+        detectDustOffMainThread, withAiRepairTurn, assertRepairCurrent, inpaintForCommit,
+        inpaintManualBrush
       }
-      let record = importFilmTypeRolls.get(importId);
-      if (!record) {
-        record = { id: importId, items: [], verdicts: new Map(), typed: new Map(), revision: automaticRollRevision, final: false,
-          corrected: false, toastShown: false, deferredToast: null, timer: null, flipping: false, rechecks: 0, rekeys: new Set() };
-        importFilmTypeRolls.set(importId, record);
-      }
-      record.revision = automaticRollRevision;
-      record.final = false;
-      for (const item of items) {
-        if (item.importId !== importId || record.items.includes(item)) continue;
-        record.items.push(item);
-        // Watch-folder frames are prepared before their batch is known.
-        const own = ownFilmTypeVerdict(item.settings);
-        if (own) record.verdicts.set(item, own);
-      }
-      return record;
-    }
-    function liveImportSettings(item) {
-      return item && item === getCurrentQueueItem() && state.originalImageData ? state : item?.settings || null;
-    }
-    function importFilmTypeLocked(item, { userEdited = item.userEdited } = {}) {
-      const settings = liveImportSettings(item);
-      return Boolean(item.savedSettings || userEdited || sanitizeFilmTypeOverride(item.filmTypeOverride)
-        || (settings && settings.filmTypeSource !== 'auto'));
-    }
-    // `voter` ({ item, userEdited }): the frame whose recipe is being settled
-    // is locked as that recipe decides (settleImportFilmType), not by edits
-    // made since (#255: a two-stage window's).
-    function refreshImportFilmTypeDecision(record, voter = null) {
-      const { typed } = decideRollFilmType(record.items.map(item => {
-        const own = state.fileQueue.includes(item) ? record.verdicts.get(item) || null : null;
-        const locked = importFilmTypeLocked(item, voter?.item === item ? { userEdited: voter.userEdited } : undefined);
-        return rollDecisionFrame(item.id, own, { locked, live: liveImportSettings(item) });
-      }));
-      const next = new Map();
-      for (const item of record.items) {
-        const entry = typed.get(item.id);
-        if (entry) next.set(item, { filmType: entry.filmType, confidence: entry.confidence, reason: entry.reason });
-      }
-      record.typed = mergeRollDecision(record.typed, next, { final: record.final });
-    }
-    function importFilmTypeTarget(record, item) {
-      if (!state.fileQueue.includes(item) || importFilmTypeLocked(item)) return null;
-      return rollFilmTypeTarget({ own: record.verdicts.get(item), live: liveImportSettings(item), typed: record.typed.get(item), final: record.final });
-    }
-    // Records a fresh recipe's own verdict, after DX and edge text, and
-    // returns it with the import's decision applied. Frames that get settings
-    // outside pass 1 (batch export, batch auto-frame, the thumbnail lane) take
-    // the same decision.
-    // `record: false` (a two-stage import's stand-in, #255) applies the
-    // decision as it stands without voting: the full decode's verdict votes.
-    function settleImportFilmType(item, settings, { record: vote = true, userEdited = importUserEdited(item) } = {}) {
-      const record = importFilmTypeRoll(item);
-      if (!record || !settings || !record.items.includes(item)) return settings;
-      const own = ownFilmTypeVerdict(settings);
-      if (!vote) {
-        const target = !record.corrected && own && !own.manual && !importFilmTypeLocked(item, { userEdited }) ? record.typed.get(item) : null;
-        return target ? applyAutomaticFilmType(settings, target) : settings;
-      }
-      if (own) record.verdicts.set(item, own);
-      if (record.corrected) return settings;
-      refreshImportFilmTypeDecision(record, { item, userEdited });
-      if (importFilmTypeActive(record)) scheduleImportFilmTypeUpdate(record);
-      const target = own && !own.manual && !importFilmTypeLocked(item, { userEdited }) ? record.typed.get(item) : null;
-      return target ? applyAutomaticFilmType(settings, target) : settings;
-    }
-    function scheduleImportFilmTypeUpdate(record, delay = 0) {
-      if (!importFilmTypeActive(record) || record.timer !== null) return;
-      record.timer = setTimeout(() => {
-        record.timer = null;
-        if (!importFilmTypeActive(record)) return;
-        refreshImportFilmTypeDecision(record);
-        applyImportFilmTypeDecision(record);
-      }, delay);
-    }
-    function relearnImportSettings(settings, item) {
-      if (!item.automaticDefaults || item.savedSettings || item.userEdited || state.rollReference.applyLock) return settings;
-      return snapLearned(applyLearnedDefaults(settings, learnedRecords.get(learnedDefaultsKey(settings, state.rollMetadata))));
-    }
-    // Applied the way a film-type change is: automatic WB and analysis of the
-    // old type are reset, and learned defaults follow the new type's key.
-    function retypeImportItem(record, item, target) {
-      const before = automaticRollItemKey(item);
-      const base = applyAutomaticFilmType(withoutLearnedDefaults(item.settings, item.automaticDefaults), target);
-      if (item.automaticDefaults) item.automaticDefaults = applyAutomaticFilmType(item.automaticDefaults, target);
-      item.settings = relearnImportSettings(base, item);
-      for (const rekey of record.rekeys) rekey(item, before);
-    }
-    function applyImportFilmTypeDecision(record) {
-      let changed = false, loading = false;
-      for (const item of record.items) {
-        const target = importFilmTypeTarget(record, item);
-        if (!target) continue;
-        if (item === getCurrentQueueItem()) { void flipImportPhoto(record); continue; }
-        // A photo still being opened adopts the decision once it is current.
-        if (item === state.fileQueue[state.currentFileIndex] || item === state.photoSwitchTarget) { loading = true; continue; }
-        retypeImportItem(record, item, target);
-        changed = true;
-      }
-      if (changed) { record.rechecks = 0; updateFileListUI(); scheduleProjectRecovery(); }
-      if (loading && record.rechecks++ < 120) scheduleImportFilmTypeUpdate(record, 500);
-    }
-    // The open photo follows the decision only while untouched, from its
-    // loaded base: no decode and no undo entry. A newer load, a roll revision
-    // or an edit wins. A decision that arrives while another flip holds the
-    // photo is applied again once that flip is done (#229 review R1-016).
-    async function flipImportPhoto(record, { wait = false, isValid = () => true } = {}) {
-      if (record.flipping) { scheduleImportFilmTypeUpdate(record, 250); return false; }
-      const item = getCurrentQueueItem();
-      const generation = loadGeneration;
-      const current = () => isValid() && importFilmTypeActive(record) && isCurrentLoad(generation)
-        && item === getCurrentQueueItem() && Boolean(importFilmTypeTarget(record, item));
-      record.flipping = true;
-      try {
-        while (current() && (!studioBackgroundReady({ exact: true }) || state.cropping)) {
-          if (!wait) { scheduleImportFilmTypeUpdate(record, 250); return false; }
-          await new Promise(resolve => setTimeout(resolve, 250));
-        }
-        if (!current()) return false;
-        const persisted = persistCurrentFileSettings({ silent: true, force: true });
-        const target = importFilmTypeTarget(record, item);
-        if (!target || !item.settings) return false;
-        const shown = persisted ? conversionKey(item.settings) : null;
-        retypeImportItem(record, item, target);
-        if (shown !== null && conversionKey(item.settings) === shown) {
-          // A confirmation (bw/low -> bw/medium) changes only what the
-          // detection describes: the photo converts to the same pixels, so
-          // only its status follows, as in prepareStudioPhoto's meta-only
-          // settle (#229 review R1-015). Its tile takes the new recipe's key.
-          applyImportMetaToState(item.settings);
-          updateStudioThumbnail();
-          updateFileListUI();
-          return true;
-        }
-        restoreSettings(item.settings, { refreshDisplay: false });
-        updateFileListUI();
-        await processNegative({ quiet: true });
-        return true;
-      } finally { record.flipping = false; }
-    }
-    // Pass 1 has read every frame: the decision becomes authoritative and is
-    // applied before roll grouping, so the shared analysis runs once in the
-    // settled mode from the samples pass 1 kept.
-    async function finalizeImportFilmType(record, isValid) {
-      if (!importFilmTypeActive(record)) return;
-      record.final = true;
-      refreshImportFilmTypeDecision(record);
-      applyImportFilmTypeDecision(record);
-      const current = getCurrentQueueItem();
-      if (current && record.items.includes(current) && importFilmTypeTarget(record, current)
-        && !await flipImportPhoto(record, { wait: true, isValid }) && isValid() && importFilmTypeActive(record)) {
-        // The photo was left while its flip waited (crop mode, then a
-        // switch): it is retyped now as a background frame, before grouping,
-        // so it joins its roll (#229 review R1-016).
-        applyImportFilmTypeDecision(record);
-      }
-      if (isValid() && importFilmTypeActive(record)) showImportFilmTypeToast(record);
-    }
-    // In a roll import the roll's toast replaces the per-frame monochrome
-    // prompt; it is shown later only when no B&W segment formed.
-    function deferImportFilmTypeToast(item, settings) {
-      const record = importFilmTypeRoll(item);
-      if (!importFilmTypeActive(record) || record.final || !record.items.includes(item) || settings.filmTypeReason !== 'monochrome') return false;
-      record.deferredToast = item;
-      return true;
-    }
-    function showImportFilmTypeToast(record) {
-      const typed = [...record.typed.keys()].filter(item => state.fileQueue.includes(item) && !importFilmTypeLocked(item));
-      if (!record.toastShown && typed.length) {
-        record.toastShown = true;
-        record.deferredToast = null;
-        showToast(getInterpolatedText('filmTypeRollMonochromeToast', { count: String(typed.length) }, `${typed.length} photos treated as B&W negatives.`), 12000, {
-          action: { id: 'rollPositives', label: getLocalizedText('filmTypeRollPositives', 'These are positives'), onClick: () => applyImportPositives(record) }
-        });
-        return;
-      }
-      const deferred = record.deferredToast;
-      record.deferredToast = null;
-      if (deferred && deferred === getCurrentQueueItem() && state.filmTypeSource === 'auto'
-        && state.filmTypeConfidence === 'low' && state.filmTypeReason === 'monochrome') {
-        showToast(i18n[currentLang].filmTypeMonochrome, 6500);
-      }
-    }
-    // "These are positives": the existing roll override, on exactly the frames
-    // the decision typed, as one undo step. A colour roll in the same import
-    // is left alone: the import's other group analyses go on (only the
-    // typed frames' recipes change, and their own group is regrouped
-    // without them), and an open photo that is not one of the frames is not
-    // counted as edited (#229 review R1-014).
-    function applyImportPositives(record) {
-      if (record.corrected) return;
-      if (!state.originalImageData || !studioBackgroundReady({ exact: true }) || state.cropping) {
-        if (state.fileQueue.some(item => record.items.includes(item))) setTimeout(() => applyImportPositives(record), 250);
-        return;
-      }
-      persistCurrentFileSettings({ silent: true, force: true });
-      const targets = record.items.filter(item => state.fileQueue.includes(item) && !sanitizeFilmTypeOverride(item.filmTypeOverride)
-        && (item.settings ? item.settings.filmTypeSource === 'auto' && item.settings.filmTypeReason === ROLL_MONOCHROME.reason : record.typed.has(item)));
-      if (!targets.length) return;
-      const current = getCurrentQueueItem();
-      pushUndo('rollFilmType', { manualEdit: Boolean(current && targets.includes(current)) });
-      record.corrected = true;
-      clearTimeout(record.timer); record.timer = null;
-      // The toast's frames are the ones the roll found monochrome: B&W positives.
-      const choice = { filmType: 'positive', positiveMode: state.positiveMode, positiveMonochrome: true };
-      const analysed = targets.some(item => item.settings?.rollFrame?.rollId && item.settings.rollFrame.rollId === state.rollAnalysis.id);
-      for (const item of targets) {
-        item.filmTypeOverride = { ...choice };
-        if (item.settings) item.settings = applyFilmTypeOverride(item.settings, choice);
-        item.thumbnailKey = null; item.thumbnailAttempted = false;
-        item.status = 'pending'; item.isDirty = false;
-      }
-      if (analysed) state.rollAnalysis = { equalize: Boolean(state.rollAnalysis.equalize) };
-      if (current && targets.includes(current)) {
-        restoreSettings(current.settings, { refreshDisplay: state.currentStep < 3 });
-        invalidateSilverCoreCache();
-        if (usesSilverCoreConversion(state)) scheduleSilverSourceRefresh({ immediate: true });
-        else schedulePreviewUpdate();
-      }
-      updateFileListUI(); updateRollAnalysisUI();
-      scheduleProjectRecovery();
-      showToast(getInterpolatedText('filmTypeAppliedRoll', { count: String(targets.length) }, `Film type applied to ${targets.length} photos`));
-    }
+    });
+
+    const { borderNeighbourFrames, BORDER_NEIGHBOUR_EXPORT_MAX, rollNeighboursOf, borderNeighbourEdgesOf,
+      BORDER_NEIGHBOUR_DISPLAY_MAX, noteExportMeasurements } = createNeighbourFrames({
+      frameWantsAutoWhiteBalance, state, cloneSettings, getSettingsForExport, coveredMemoryClaim,
+      createFrameClaim, processFileWithSettings, photoSettingsKey, photoPreviews, getFileListOrder,
+      getCurrentQueueItem, autoEdgeResolution, tileRecipeSettled
+    });
+
+    const { batchPipelineMode, batchPipelineDiagnostics, batchDecodeAhead, createBatchExportWorkers,
+      mayLearnFromExport, renderBatchExportFile } = createBatchRenderer({
+      state, isTauriRuntime, safeStorageGet,
+      memory: {
+        memoryBudget, memoryRuntime, decodeReservationBytes, coveredMemoryClaim, heldJobFrames,
+        hiddenResidentBytes
+      },
+      scheduling: {
+        backgroundGate, hiddenJobs, geometryPool, createOperationPng16Pool, conversionUnavailable: () =>
+        conversionWorkerBroken
+      },
+      development: {
+        loadFileToImageData, processFileWithSettings, usesSilverCoreConversion, buildAdjustmentSettings,
+        applyPreparedAdjustmentsWithWorkers, noteExportMeasurements
+      },
+      border: { borderNeighbourFrames, BORDER_NEIGHBOUR_EXPORT_MAX, applySprocketFrameForExport },
+      output: { exportMetadataFor, renderLinearDngBlobForBatch, encodeFused16, imageDataToBlob }
+    });
+
+    mountContactSheetExport({
+      state, photoSessions, getCurrentQueueItem, canReuseLoadedRollSource, runHiddenJobItem,
+      createFrameClaim, processFileWithSettings, getLocalizedText, updateBatchOverlayProgress,
+      getSettingsForExport, getSprocketFrameComposeOptions, imageDataToBlob, isDesktopBatchExportLocked,
+      settlePendingCropDetection, ensureFullDecode, getSelectedFiles, getExportInfo,
+      getLanguage: () => currentLang, persistCurrentFileSettings, createTileConverter, saveBlob,
+      handleSaveResult, getInterpolatedText, appAlert,
+      onJobChange: delta => { activeLongJobs += delta; },
+      clearProgress: () => { batchOverlayProgress = null; }
+    });
 
     const AUTO_ROLL_KEY = 'nc_auto_roll_import_v1';
     function automaticRollItemKey(item) {
