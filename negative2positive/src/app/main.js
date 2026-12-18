@@ -13200,11 +13200,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         // A decode again reserves like stage 2 (#258).
         const reload = () => loadFileToImageData(record.file, { signal, priority: 'foreground', label: `full-resolution ${record.fileName}`, sharedPlanes: true });
         const analysed = await runImportDetections(image, {
-          frame: start.detectFrame, filmEdge: start.readEdge, owned: true, reload, silent: true,
+          frame: start.detectFrame, filmEdge: start.readEdge, owned: true, borrowRawMirror: true, reload, silent: true,
           autoFrame: start.autoFrame, filmType: snapshot.filmType, frameFilmType: autoFrameDetectionFilmType(image, item, snapshot), signal
         });
         if (!analysed.image) throw analysed.detection?.error || new Error('The full decode was lost');
         image = analysed.image;
+        if (record.abort.signal.aborted) throw record.abort.signal.reason;
+        record.decodedImage = image;
         const framed = start.detectFrame
           ? await analyzeStudioImportFrame(image, snapshot, {
             allowCrop: start.fresh, silent: true, autoFrame: start.autoFrame, filmType: snapshot.filmType, signal, detection: analysed.detection
@@ -14596,7 +14598,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // a failed worker kept its planes. Resolves { image, detection, read }
     // (see runImportAnalyses).
     async function runImportDetections(source, {
-      frame = true, filmEdge = false, owned = false, reload = null, analyzer = analyzeFrameInWorker,
+      frame = true, filmEdge = false, owned = false, borrowRawMirror = false, reload = null, analyzer = analyzeFrameInWorker,
       silent = false, autoFrame = state.autoFrame, filmType = state.filmType, frameFilmType = null, signal = null
     } = {}) {
       const run = () => runImportAnalyses(source, {
@@ -14605,7 +14607,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       }, {
         frameWorkerSupported: typeof Worker === 'function' && typeof OffscreenCanvas === 'function',
         edgeWorkerSupported: typeof Worker === 'function',
-        analyzeImport: (image, options) => analyzer.analyzeImport(image, options),
+        analyzeImport: (image, options) => analyzer.analyzeImport(image, { ...options, borrowRawMirror }),
         ensureOpenCvReady,
         analyzeOnMainThread: analyzeFrameOnMainThread,
         readOnMainThread: image => readFilmEdge(image, {}),

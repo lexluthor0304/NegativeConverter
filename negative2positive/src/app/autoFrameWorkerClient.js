@@ -1,23 +1,27 @@
 import { answerOpenCvWorker } from '../runtime/opencvRuntime.js';
-import { isSharedPlane, hasDerivedEightBit, guardSharedPlanes } from '../runtime/crossOriginIsolation.js';
+import { isSharedPlane, hasDerivedEightBit, guardSharedPlanes, markDerivedEightBit, deriveEightBit } from '../runtime/crossOriginIsolation.js';
 import { ROLL_OPENCV_REALM_BYTES } from './batchExportScheduler.js';
 
 const abortError = () => new DOMException('Auto-frame request was superseded', 'AbortError');
 
 // The planes of one request (#264). A shared 16-bit plane goes as it is: no
 // copy and no transfer, and a frame whose 8-bit plane is that plane >>> 8
-// sends no 8-bit bytes at all (`derive8`: the worker derives them). Otherwise
-// the 8-bit plane (and a plain 16-bit one, when asked for) goes as before.
-function framePlanes(image, { with16 = false, owned = false } = {}) {
+// normally sends no 8-bit bytes. A still-private, full RAW decode can
+// instead lend its existing 8-bit buffer for the duration of this request.
+// The editor never lends a live, cached or undoable frame.
+function framePlanes(image, { with16 = false, owned = false, borrowRawMirror = false } = {}) {
   const data16 = image.__image16?.data;
   const shared16 = isSharedPlane(data16) ? data16 : null;
-  const derive8 = Boolean(shared16) && hasDerivedEightBit(image);
+  const derived = Boolean(shared16) && hasDerivedEightBit(image);
+  const borrowed = derived && owned && borrowRawMirror && image.data.buffer instanceof ArrayBuffer
+    && image.data.byteLength === shared16.length && image.data.buffer.byteLength === shared16.length;
+  const derive8 = derived && !borrowed;
   const rgba = derive8 ? undefined : (owned ? image.data : image.data.slice());
   const image16 = shared16 || (with16 && data16 ? (owned ? data16 : data16.slice()) : undefined);
   const transfers = [];
   if (rgba) transfers.push(rgba.buffer);
   if (image16 && !shared16) transfers.push(image16.buffer);
-  return { rgba, image16, derive8, shared16, transfers };
+  return { rgba, image16, derive8, shared16, transfers, borrowed };
 }
 
 function isDetached(buffer) {
@@ -79,7 +83,7 @@ export function createAutoFrameWorkerClient({
   let idleHolds = 0;
   let abortReleases = 0;
   // The OpenCV heap the worker last reported (#258's ledger); 0 without one.
-  let heapBytes = 0;
+  let heapBytes = 0, mirrorBytes = 0;
   let helperSet = null; // { workers, timer }
   let helperStarts = 0;
   const pending = new Map();
@@ -125,9 +129,8 @@ export function createAutoFrameWorkerClient({
   // its request: a posted one settles at once and its late reply is ignored.
   // A worker that owes nobody else is terminated (#243): it holds the
   // request's full-frame copies (about 724 MB at 60 MP) until it would have
-  // finished. The next request starts a fresh one; the caller may warm it up
-  // while the next photo decodes. (No caller aborts an owned analyzeImport,
-  // whose transferred planes would go with the worker.)
+  // finished. The next request starts a fresh one. A superseded stage-two
+  // decode has no further reader of its borrowed mirror.
   const post = (message, transfers, { signal = null } = {}) => new Promise((resolve, reject) => {
     if (signal?.aborted) { reject(abortError()); return; }
     try {
@@ -232,29 +235,43 @@ export function createAutoFrameWorkerClient({
    * read's own time in the worker (timing only, #273), else null. Only an
    * abort rejects.
    */
-  request.analyzeImport = async (image, { frame = null, filmEdge = null, owned = false, signal = null } = {}) => {
+  request.analyzeImport = async (image, { frame = null, filmEdge = null, owned = false, borrowRawMirror = false, signal = null } = {}) => {
     const has16 = Boolean(image.__image16?.data);
     const outcome = { image, imageLost: false, frame: null, frameError: null, filmEdge: null, filmEdgeError: null, filmEdgeMs: null };
     const send = async (withImage16, askFrame, askEdge) => {
       if (signal?.aborted) throw abortError();
       const current = outcome.image;
       // A shared 16-bit plane (#264) goes with every request, without a copy
-      // or a transfer, so the worker can rotate at full resolution at once;
-      // nothing else is moved, and the frame stays the caller's.
-      const { rgba, image16, derive8, shared16, transfers } = framePlanes(current, { with16: withImage16, owned });
+      // or a transfer, so the worker can rotate at full resolution at once.
+      const { rgba, image16, derive8, shared16, transfers, borrowed } =
+        framePlanes(current, { with16: withImage16, owned, borrowRawMirror });
       const moved = owned && transfers.length > 0;
       const guard = guardSharedPlanes('auto-frame analyze-import', [shared16]);
+      // The ledger can no longer count a detached ImageData plane.
+      const loan = borrowed ? rgba.byteLength : 0;
+      mirrorBytes += loan;
       try {
         const reply = await post({
           type: 'analyze-import', width: current.width, height: current.height, rgba, image16, derive8,
           frame: askFrame, filmEdge: askEdge, image16Omitted: has16 && !image16, returnPlanes: moved
         }, transfers, { signal });
+        if (borrowed && (!(reply.rgba instanceof Uint8ClampedArray) || reply.rgba.byteLength !== loan)) {
+          throw new Error('The auto-frame worker did not return the RAW mirror');
+        }
         if (moved) outcome.image = rebuildTransferredImage(current, rgba ? reply.rgba : current.data, shared16 ? null : (reply.image16 || null));
+        if (borrowed) markDerivedEightBit(outcome.image);
         return reply;
       } catch (error) {
-        if (moved && ((rgba && isDetached(rgba.buffer)) || (image16 && !shared16 && isDetached(image16.buffer)))) outcome.imageLost = true;
+        if (borrowed && isDetached(rgba.buffer) && error?.name !== 'AbortError') {
+          // A worker failure cannot lose sensor pixels. Recover only the
+          // disposable mirror before the ordinary on-page fallback.
+          outcome.image = markDerivedEightBit(rebuildTransferredImage(current, deriveEightBit(shared16)));
+        } else if (moved && ((rgba && isDetached(rgba.buffer)) || (image16 && !shared16 && isDetached(image16.buffer)))) {
+          outcome.imageLost = true;
+        }
         throw error;
       } finally {
+        mirrorBytes -= loan;
         guard.verify();
       }
     };
@@ -357,7 +374,7 @@ export function createAutoFrameWorkerClient({
   // The memory ledger's worker resident (#258): the OpenCV heap while a
   // worker lives, whether it has work, and a release for the idle check
   // (the next request starts a fresh worker).
-  Object.defineProperty(request, 'residentBytes', { get: () => (worker ? heapBytes : 0) });
+  Object.defineProperty(request, 'residentBytes', { get: () => (worker ? heapBytes : 0) + mirrorBytes });
   Object.defineProperty(request, 'busy', { get: () => pending.size > 0 });
   Object.defineProperty(request, 'held', { get: () => idleHolds > 0 });
   // A roll analysis's hold (#252) keeps it through the idle check too.
