@@ -3,8 +3,9 @@
 // photo switch, the filmstrip stays navigable during the detection tail, and a
 // default import creates neither the MI-GAN repair worker nor (for a roll of
 // three or more) a semantic worker. Opening the Repair tab loads MI-GAN.
-// The colour photo of scenario 1 runs the semantic pass, which reads the same
-// model store: the store check looks for MI-GAN's model in particular (R1-039).
+// Neutral Axis needs no second white balance. Reopen the same frame in
+// rescue mode to verify the semantic model reads the shared store without
+// loading MI-GAN (R1-039).
 // During the detection tail the toolbar, the brushes on the photo and the
 // history keys edit nothing, Export stays disabled, and the photo settles on
 // the recipe it gets without them (R1-034).
@@ -13,7 +14,7 @@ import { join } from 'node:path';
 const ready = `document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy`;
 
 // Installed before the app's own scripts on every navigation of this scenario.
-const PROBE = `(() => {
+const PROBE = String.raw`(() => {
   if (window.__firstPhotoProbe) return;
   const probe = window.__firstPhotoProbe = { workers: [], databases: [], modelReads: [], overlay: [], detecting: [], maxOpacity: 0,
     hold: false, held: [] };
@@ -113,14 +114,12 @@ export async function runFirstPhotoSmoke({ send, evaluate, waitFor, wait, fail, 
     };
 
     // 1. One colour photo: convert first, detect in the background, no MI-GAN.
-    // Its semantic colour pass reads the shared model store (#262), so the
-    // store is checked for MI-GAN's model key, not for the database.
+    // The default Neutral Axis path should not run either model.
     await evaluate(probeReset);
     await importFiles([colourPhoto]);
     await waitFor('first photo settled', `${ready} && !!document.getElementById('studioFilename').textContent`, 150_000);
     const filmType = await evaluate(`window.__ncTwoStage.status().settings?.filmType`);
     if (filmType !== 'color') fail('the colour photo was not typed colour: ' + filmType);
-    await waitFor('the colour photo\'s semantic pass', `window.__firstPhotoProbe.workers.some(url => /semanticWorker/.test(url)) && !window.__ncTwoStage.status().semanticPending`, 60_000);
     await wait(1000);
     let probe = await read();
     const reads = probe.modelReads.map(entry => `${entry.via}:${entry.key.split('/').pop()}`);
@@ -131,8 +130,30 @@ export async function runFirstPhotoSmoke({ send, evaluate, waitFor, wait, fail, 
     if (shown > 1) fail('a first import shows the overlay at most once: ' + JSON.stringify(probe.overlay));
     if (probe.workers.some(url => /aiInpaintWorker/.test(url))) fail('a default import must not start the MI-GAN worker');
     if (probe.modelReads.some(entry => MIGAN.test(entry.key))) fail('a default import must not read the MI-GAN model: ' + JSON.stringify(reads));
-    // The colour path ran: the semantic model came from the same store.
-    if (!probe.modelReads.some(entry => SEMANTIC.test(entry.key))) fail('the colour import did not read the semantic model, so the store check saw no colour import: ' + JSON.stringify(reads));
+    if (await evaluate(`document.getElementById('coreColorModelStep2').value`) !== 'neutral-axis') fail('unexpected default model');
+    if (probe.workers.some(url => /semanticWorker/.test(url)) || probe.modelReads.some(entry => SEMANTIC.test(entry.key))) {
+      fail('Neutral Axis should not run semantic white balance: ' + JSON.stringify(reads));
+    }
+    console.log('ok: first colour photo uses Neutral Axis with no semantic or repair model');
+
+    // A separate fresh import exercises the semantic pass and its shared
+    // model store (#262). Open rescue through the normal picker control.
+    await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en` });
+    await waitFor('rescue boot', `!!window.__firstPhotoProbe && !!document.getElementById('uploadExpiredBtn') && !document.body.classList.contains('studio-ready')`);
+    await installDialogAutoAccept();
+    await wait(300);
+    await evaluate(`${probeReset}; (() => {
+      const label = document.getElementById('uploadExpiredBtn');
+      label.addEventListener('click', event => event.preventDefault(), { once: true });
+      label.click();
+    })()`);
+    await importFiles([colourPhoto]);
+    await waitFor('rescue semantic pass', `${ready} && window.__firstPhotoProbe.workers.some(url => /semanticWorker/.test(url)) && !window.__ncTwoStage.status().semanticPending`, 90_000);
+    probe = await read();
+    if (!probe.modelReads.some(entry => SEMANTIC.test(entry.key))) fail('rescue missed the semantic model: ' + JSON.stringify(probe.modelReads));
+    if (probe.workers.some(url => /aiInpaintWorker/.test(url)) || probe.modelReads.some(entry => MIGAN.test(entry.key))) {
+      fail('semantic colour loaded the MI-GAN model: ' + JSON.stringify(probe.modelReads));
+    }
     const idle = await evaluate(`document.getElementById('dustAiStatus').textContent`);
     if (!/No model loaded/.test(idle)) fail('MI-GAN loaded without intent: ' + idle);
     if (await evaluate(`[...document.querySelectorAll('.toast-message')].some(t => /AI repair model loaded/.test(t.textContent))`)) fail('an implicit model load must not toast');
@@ -145,7 +166,7 @@ export async function runFirstPhotoSmoke({ send, evaluate, waitFor, wait, fail, 
     // The probe sees a MI-GAN read when there is one, so the check above holds.
     if (!probe.modelReads.some(entry => MIGAN.test(entry.key))) fail('the probe missed the MI-GAN model read of the Repair tab: ' + JSON.stringify(probe.modelReads));
     if (await evaluate(`[...document.querySelectorAll('.toast-message')].some(t => /AI repair model loaded/.test(t.textContent))`)) fail('an implicit model load must not toast');
-    console.log('ok: a colour photo converts before detection ends, no detection overlay, its semantic pass reads the model store but not MI-GAN, which loads on the Repair tab only');
+    console.log('ok: rescue uses the semantic model. The Repair tab loads MI-GAN on demand only');
 
     // 2. The strip is clicked as soon as the first photo's provisional
     // positive shows (normally inside its detection tail). The unanalysed
