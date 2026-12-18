@@ -28,7 +28,7 @@
 
 [`architecture.test.mjs`](../negative2positive/src/architecture.test.mjs) 用 Vite 解析导入、再导出和字面量动态导入，检查 184 个影像模块和 154 个编辑器与 UI 模块的依赖方向及静态循环。影像层不能导入编辑器，业务模块也不能通过导入应用入口间接启动 Studio。测试用的历史实现与运行代码分开。跨线程的 URL 和运行时计算的模块路径还需要构建和浏览器测试覆盖。
 
-`main.js` 从 35,570 行减到 27,128 行。编辑器状态、默认调整、配方校验、相机扫描、全尺寸 RAW 调度、批处理计划与渲染、单帧显影、显示上下文、裁切手柄和滑块等已拆出。主文件仍管理当前照片的激活与切换、历史、工具间同步及一部分 UI 事件。后续拆分优先让同一模块拥有整个操作及其取消逻辑，避免在各个模块之间传递大批可变引用。
+`main.js` 从 35,570 行减到 27,127 行。编辑器状态、默认调整、配方校验、相机扫描、全尺寸 RAW 调度、批处理计划与渲染、单帧显影、显示上下文、裁切手柄和滑块等已拆出。主文件仍管理当前照片的激活与切换、历史、工具间同步及一部分 UI 事件。后续拆分优先让同一模块拥有整个操作及其取消逻辑，避免在各个模块之间传递大批可变引用。
 
 ## 彩负去色罩
 
@@ -73,6 +73,26 @@
 
 要比较 Negative Lab Pro、FilmLab、Grain2Pixel，需要另行提供它们对同一批原片的输出。建议按整卷隔离新样本，统一裁切、分辨率和输出色彩空间，记录各软件版本及手调时间，再分别评价灰阶、肤色、细节和偏好。本轮没有取得这些软件的实测排名。
 
+### 与 RawTherapee 做同底片盲测
+
+本机另有 RawTherapee 5.13。用[随附的 Film Negative 预设](https://github.com/RawTherapee/RawTherapee/blob/5.13/rtdata/profiles/Film%20Negative.pp3)在上述 4 张原片上增加一组跨软件对照。普通安装、构建和转换都不需要 RawTherapee。它的[负片工具指南](https://rawpedia.pixls.us/film_negative/)还介绍了中性点取样与手动白平衡。本轮比较双方未手调的结果，不能推断两款软件经人工校准后的画质。
+
+1. 用同一份 LibRaw 输出 16 位 sRGB，长边缩至不超过 2100 像素，四边各去掉该边长度的六分之一（向下取整），写出带 sRGB ICC 的 16 位 PNG。保留中央区域的目的是排除片框。四张使用同一规则。
+2. 从同一份 PNG 读取像素。Negative Converter 选定彩负、中性轴、自动片基、分析内缩 10%。RawTherapee 从空白的本地设置目录启动，以 [CLI](https://rawpedia.pixls.us/command-line_options/) 应用一个预设，不加载原片旁的配方。
+3. 核对输入像素、转换后配置中的负片开关、输出尺寸、16 位样本和 ICC。检查绿通道输入与输出的协方差为负以发现反相未生效的问题。此检查不代表色准。样片的筛选和参数不会依据这一数值排名。
+4. 加上 `--rawtherapee` 后有 16 组，打开 `/blind/?set=software` 可只看 4 组跨软件对比。逐张打乱 A、B，投票后揭晓。导出记录包括来源版本、共同输入、成片和预设的 SHA-256。
+
+建议先用原样对照看整体效果，再用 `/blind/?set=matched` 独立评估颜色。第二轮默认选「颜色自然」，不重复计入 16 组总表。两轮使用同一组成片，文件指纹完全相同。
+
+[亮度对齐](../negative2positive/blind/luminance.js)在 ICC 转换后计算线性 sRGB 相对亮度 `0.2126 R + 0.7152 G + 0.0722 B`，记录 16 位中位数。只将较亮一张预览的三个线性通道等比调暗到较低的中位数，保留原始文件和各自的反差曲线。不同区域的亮度仍可能不同。只在揭晓后显示调整量（EV）。JSON 中的 `medianY` 和 `previewGain`、CSV 中的 `median_y16` 和 `preview_gain` 可复算显示条件。
+
+```sh
+NC_RT_FILM_PROFILE='/Applications/RawTherapee.app/Contents/Resources/share/profiles/Film Negative.pp3' \
+npm run blind:set -- /path/to/reference /path/to/play-raw --studio --rawtherapee
+```
+
+默认调用 PATH 中的 `rawtherapee-cli`，也可设置 `NC_RT_CLI` 为可执行文件的绝对路径。本机预设 SHA-256 为 `0abdb3cac60cd4445eea46b2b2dbd14fc55c37e8a5ac8256f1452021d50384d2`。程序只处理样片清单中的四个已校验文件。
+
 ## RAW 导入、片边和内存
 
 [两阶段导入](two-stage-raw-import.md)默认考虑至少 4,000 万像素的 CFA 马赛克 RAW。先核对内存预算、解码器占用和相机类型，预算不足时降低并发或只做精确解码。未知格式仍有文件大小判断。LinearRaw 已去马赛克，直接走完整解码。
@@ -89,12 +109,12 @@ Apple M5 Pro，24 GiB 内存，Chrome 159，DPR 2。参考提交 `fa27e053` 已�
 
 | 样本 | 首张正像 ms | 可交互 ms | 全尺寸 ms | 峰值 MiB |
 |---|---:|---:|---:|---:|
-| [Sony ILCE-7RM4](https://raw.pixls.us/getfile.php/3480/nice/Sony%20-%20ILCE-7RM4%20-%2014bit%2014bit%20compressed%20%283:2%29.ARW)，61 MP | 2674 → 1278 | 3609 → 2133 | 3609 → 3568 | 2944 → 2463 |
-| [Leica M10-R](https://raw.pixls.us/getfile.php/7853/nice/Leica%20-%20M10-R%20-%2016bit%20compressed%20%283:2%29.DNG)，41 MP | 2483 → 1338 | 3723 → 2560 | 3723 → 3679 | 2136 → 1778 |
-| [Sigma fp L](https://raw.pixls.us/getfile.php/6949/nice/Sigma%20-%20fp%20L%20-%2014bit%20%283:2%29.DNG)，60.5 MP | 4171 → 1854 | 6343 → 2447 | 6343 → 5553 | 2430 → 2491 |
-| 合成 CFA DNG，60 MP | 2750 → 1546 | 3492 → 1918 | 3492 → 3110 | 3553 → 2992 |
+| [Sony ILCE-7RM4](https://raw.pixls.us/getfile.php/3480/nice/Sony%20-%20ILCE-7RM4%20-%2014bit%2014bit%20compressed%20%283:2%29.ARW)，61 MP | 2508 → 1175 | 3386 → 1914 | 3386 → 3323 | 2964 → 2461 |
+| [Leica M10-R](https://raw.pixls.us/getfile.php/7853/nice/Leica%20-%20M10-R%20-%2016bit%20compressed%20%283:2%29.DNG)，41 MP | 2522 → 1319 | 3632 → 2688 | 3632 → 3847 | 2134 → 1775 |
+| [Sigma fp L](https://raw.pixls.us/getfile.php/6949/nice/Sigma%20-%20fp%20L%20-%2014bit%20%283:2%29.DNG)，60.5 MP | 4256 → 1727 | 6348 → 2293 | 6348 → 5301 | 2586 → 2487 |
+| 合成 CFA DNG，60 MP | 2834 → 1517 | 3562 → 1908 | 3562 → 3150 | 3370 → 2992 |
 
-三张相机 RAW 来自 [raw.pixls.us 的 CC0 样本库](https://raw.pixls.us/)，按公开清单核对 SHA-256，各交替三轮，测试提交 `263367f6`。这些是普通场景，用于测量性能，不能评价去色罩效果。首张正像提前 46.1% 至 55.5%。Sigma 的片边阶段从 860.4 ms 降至 74.7 ms，但渲染进程峰值增加约 61 MiB。合成图交替五轮。设备负载、镜头参数、压缩方式、存储与并发策略都影响实际表现。
+三张相机 RAW 来自 [raw.pixls.us 的 CC0 样本库](https://raw.pixls.us/)，按公开清单核对 SHA-256。它们是普通场景，用于测量性能，不能评价去色罩效果。各样本交替五轮，测试提交 `24a7d5e4`。三台相机的首张正像用时下降 47.7% 至 59.4%。Sigma 的片边阶段从 836.3 ms 降至 70.2 ms。Leica 的全尺寸就绪中位数增加 215 ms（5.9%）。先前另一轮三次测量中，这个指标略快了 44 ms，Sigma 峰值则多了 61 MiB。完整解码耗时和内存峰值没有稳定的全机型改善。设备负载、镜头参数、压缩方式、存储与并发策略都影响实际表现。
 
 ```sh
 npm run bench:interactive -- --compare fa27e053 HEAD --scenarios s1 \
@@ -103,7 +123,7 @@ npm run bench:interactive -- --compare fa27e053 HEAD --scenarios s1 \
 NC_PERF_RAW_DIR=/path/to/samples \
 NC_PERF_RAW_FILES='["cc0-3480.arw","cc0-7853.dng","cc0-6949.dng"]' \
 npm run bench:interactive -- --compare fa27e053 HEAD --fixtures real \
-  --scenarios s1 --film-type color --dpr 2 --reps 3 --no-profile
+  --scenarios s1 --film-type color --dpr 2 --reps 5 --no-profile
 ```
 
 [基准说明](performance-benchmark.md)列出内存保护、报告和计时定义。`npm run test:promotion` 对同一合成 DNG 走单阶段、共享和非共享两阶段，在三种浏览器中确认 16 位 PNG 解码像素相同。真实相机文件还覆盖预览期间导出、裁切、失败、切换、整卷和复用解码。复现要求将 `TWO_STAGE_PARITY_FILES` 设为本地样片路径列表，在 macOS 上用冒号分隔，再运行 `node scripts/smoke-test.mjs --two-stage-only`。
@@ -152,6 +172,8 @@ node scripts/compare-ort.mjs
 
 ## 构建产物和依赖复核
 
+- [版本标识](../scripts/studio-build-id.mjs)取自 Vite 产物的相对路径和内容，写入首页。启动时间只用于开发服务器。仅修改编解码器会更新诊断标识，未变的主脚本可以继续复用。标识涵盖平台适配前的网页，Cloudflare 统计脚本和 Worker 自身的版本要另外核对。隔离目录使用 Node 24 重新安装和构建，与工作树逐项比对，普通网站 162 个文件和 Cloudflare Worker 目录 167 个文件在各自版本内均相同。
+- 性能测试将源码映射写到临时目录，曾把本机路径带入映射。现通过 [Rolldown 的路径转换](https://rolldown.rs/reference/Interface.OutputOptions#sourcemappathtransform)保留项目内路径。75 个映射文件通过路径检查，抽查主程序里的版本标识能回溯到正确源码行。普通发布构建未启用源码映射。
 - 保留浏览器端解码。更新 PNG16 导出的 [zlib-rs](https://github.com/trifectatechfoundation/zlib-rs/releases/tag/v0.6.10) 至 0.6.10，并同步 png-rs 的依赖锁和许可。普通与 SIMD 模块输出相同。两条路径均有 pako 后备。网页和桌面不需要在线安装解码库。
 - PNG、ICC、TIFF、Lensfun 和 OpenCV 的重建脚本或说明增加路径映射。OpenCV SIMD 保留原来的 5.0.0 提交和构建选项。清理生成的构建报告中的机器名和用户目录。对照旧成品，新加入的 [Vite 构建检查](../scripts/portable-assets.mjs)在旧站点发现 6 个带本机信息的文件，新站点未发现同类路径。校验覆盖 JavaScript、源映射、WASM 和文本文件。
 - 根目录、Cloudflare 和离线 MCP 包分别执行 `npm audit`。2026-12-18 检查时均未报告已知漏洞。对桌面应用、PNG 解码、PNG 压缩和 ICC 的四份锁文件执行 [RustSec](https://rustsec.org/) 的 `cargo audit`，没有命中已知漏洞。这只覆盖工具识别的依赖与已有公告。

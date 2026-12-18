@@ -130,7 +130,8 @@ device. Only an explicit feedback submission can send a chosen attachment.
 
 For side-by-side comparisons, run `npm run blind:set` and open `/blind/`
 on the local development server. The evaluation tool and generated images
-are excluded from the public build.
+are excluded from the public build. The optional [RawTherapee comparison](docs/imaging-pipeline-v2.md#与-rawtherapee-做同底片盲测)
+adds a shared 16-bit input and separate votes for original and brightness-matched previews.
 
 ### Legacy Vercel deployment
 
