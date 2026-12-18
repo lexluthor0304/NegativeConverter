@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile, mkdir } from 'node:fs/promises';
-import { chromium } from 'playwright-core';
+import { launchStudioBrowser } from './studio-browser.mjs';
 import { createServer } from 'vite';
 import { scanTiff } from '../negative2positive/test-fixtures/tiffScan.mjs';
 import { wedge } from '../negative2positive/test-fixtures/densityWedge.mjs';
@@ -19,7 +19,7 @@ let browser;
 try {
   await server.listen();
   const origin = new URL(server.resolvedUrls.local[0]).origin;
-  browser = await chromium.launch(process.env.CHROME_BIN ? { executablePath: process.env.CHROME_BIN } : { channel: 'chrome' });
+  browser = await launchStudioBrowser();
   const page = await browser.newPage({ viewport: { width: 1336, height: 860 } });
   page.setDefaultTimeout(10_000);
   const errors = [];

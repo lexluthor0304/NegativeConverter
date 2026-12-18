@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { chromium } from 'playwright-core';
+import { launchStudioBrowser } from './studio-browser.mjs';
 import { createServer } from 'vite';
 import { verifiedFilmSamples } from './blind-film-samples.mjs';
 
@@ -84,7 +84,7 @@ export async function studioProof({ checkout, name, directory, dest, verify }) {
   try {
     await server.listen();
     const origin = new URL(server.resolvedUrls.local[0]).origin;
-    browser = await chromium.launch(process.env.CHROME_BIN ? { executablePath: process.env.CHROME_BIN } : { channel: 'chrome' });
+    browser = await launchStudioBrowser();
     const probe = await browser.newPage();
     await probe.setContent('<input type="file">');
     for await (const { input, id, credit } of verifiedFilmSamples(directory)) {

@@ -1,6 +1,6 @@
 // Local adversarial comparison. No test pixels or results leave this browser.
 // Includes uploads, chunking, mapping and restoring the CPU data structure.
-import { chromium } from 'playwright-core';
+import { launchStudioBrowser } from './studio-browser.mjs';
 import { createServer } from 'vite';
 
 const server = await createServer({
@@ -12,7 +12,7 @@ let browser;
 try {
   await server.listen();
   const origin = new URL(server.resolvedUrls.local[0]).origin;
-  browser = await chromium.launch(process.env.CHROME_BIN ? { executablePath: process.env.CHROME_BIN } : { channel: 'chrome' });
+  browser = await launchStudioBrowser();
   const page = await browser.newPage();
   page.on('console', entry => console.log(entry.text()));
   await page.route('**/*', route => {

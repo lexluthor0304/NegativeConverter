@@ -2,7 +2,7 @@
 // files with the decoders, rather than trusting the control labels.
 import assert from 'node:assert/strict';
 import { readFile, mkdir } from 'node:fs/promises';
-import { chromium } from 'playwright-core';
+import { launchStudioBrowser } from './studio-browser.mjs';
 import { createServer } from 'vite';
 import { wedge } from '../negative2positive/test-fixtures/densityWedge.mjs';
 import { scanTiff } from '../negative2positive/test-fixtures/tiffScan.mjs';
@@ -26,7 +26,7 @@ let browser;
 try {
   await session.listen();
   const origin = new URL(session.resolvedUrls.local[0]).origin;
-  browser = await chromium.launch(process.env.CHROME_BIN ? { executablePath: process.env.CHROME_BIN } : { channel: 'chrome' });
+  browser = await launchStudioBrowser();
   const page = await browser.newPage({ acceptDownloads: true, viewport: { width: 1360, height: 860 } });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
