@@ -255,3 +255,6 @@ pub fn desktop_usage_milestone(state: State<'_, DesktopUsage>, milestone: Milest
         );
     }
 }
+
+#[cfg(test)]
+mod tests;

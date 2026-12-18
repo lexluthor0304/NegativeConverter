@@ -15,7 +15,11 @@ const indexHtml = readFileSync(join(appDir, '..', '..', 'index.html'), 'utf8');
 // The Studio chrome adds markup of its own when it mounts (the menu's notices
 // link, the Advanced toggle); setLanguage translates it with the same attributes.
 const studioJs = readFileSync(join(appDir, 'studioWorkspace.js'), 'utf8');
-const markupSources = { 'index.html': indexHtml, 'studioWorkspace.js': studioJs };
+const markupSources = {
+  'index.html': indexHtml,
+  'studioWorkspace.js': studioJs,
+  'desktopUsagePanel.js': readFileSync(join(appDir, 'desktopUsagePanel.js'), 'utf8'),
+};
 
 const languages = Object.keys(i18n);
 assert.deepEqual(languages.sort(), ['en', 'ja', 'zh'], 'expected exactly the zh/en/ja dictionaries');

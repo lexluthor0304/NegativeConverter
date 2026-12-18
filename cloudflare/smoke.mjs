@@ -33,6 +33,22 @@ try {
     assert.equal(response.headers.get('location'), origin + path + '?lang=test');
   }
   assert.equal((await get('/missing')).status, 404);
+  if (!remote) {
+    // Local bindings only. Even an opt-in test must not add a production visit.
+    const path = '/api/desktop-usage';
+    const event = { v: 1, event: 'start', os: 'macos', channel: 'standalone', version: '1.0.0' };
+    const post = (value, headers = {}) => get(path, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(value)
+    });
+    assert.equal((await get(path)).status, 405);
+    const accepted = await post(event);
+    assert.equal(accepted.status, 204);
+    assert.equal(accepted.headers.get('cache-control'), 'no-store');
+    assert.equal(accepted.headers.get('access-control-allow-origin'), null);
+    assert.equal((await post({ ...event, filename: 'unused' })).status, 400);
+    assert.equal((await post(event, { Origin: 'https://negative-converter.tokugai.com' })).status, 400);
+    console.log('Desktop usage: local opt-in event accepted, browser and extra data rejected');
+  }
   for (const path of ['/api/feedback', '/api/feedback/']) {
     const res = await get(path, { method: 'OPTIONS', headers: { origin: 'tauri://localhost' } });
     assert.equal(res.status, 204);
