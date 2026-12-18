@@ -11,7 +11,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 # No C allocator on wasm32-unknown-unknown: zlib-rs allocates through Rust's.
-zlib-rs = { version = "=0.6.8", default-features = false, features = ["rust-allocator"] }
+zlib-rs = { version = "=0.6.10", default-features = false, features = ["rust-allocator"] }
 
 [profile.release]
 opt-level = 3
