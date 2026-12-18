@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFile, mkdir } from 'node:fs/promises';
 import { launchStudioBrowser } from './studio-browser.mjs';
+import { checkPresetSwitch } from './preset-switch-smoke.mjs';
 import { createServer } from 'vite';
 import { wedge } from '../negative2positive/test-fixtures/densityWedge.mjs';
 import { scanTiff } from '../negative2positive/test-fixtures/tiffScan.mjs';
@@ -123,6 +124,8 @@ try {
     return rect.left >= 0 && rect.right <= innerWidth && el.scrollWidth <= el.clientWidth;
   }), 'the phone menu fits and has no horizontal overflow');
   if (process.env.NC_COLOR_SCREENSHOTS) await page.screenshot({ path: 'output/playwright/export-mobile.png' });
+  assert.deepEqual(errors, []);
+  await checkPresetSwitch(page, origin, scan);
   assert.deepEqual(errors, []);
   console.log('Studio colour smoke passed');
 } finally {

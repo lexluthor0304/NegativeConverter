@@ -326,10 +326,10 @@ const draws = f => f.log.filter(entry => entry.startsWith('gpu:'));
 {
   // Picking a preset gives its failed profile another try at once.
   const f = gpuSettleFixture();
-  f.context.applyFilmPresetSettingsToState = async (presetId) => {
-    f.state.coreFilmPreset = presetId;
-    f.state.coreEnhancedProfile = 'frontier';
-  };
+  Object.assign(f.context, {
+    selectFilmPreset: (id, commit) => commit({ coreFilmPreset: id, coreEnhancedProfile: 'frontier' }),
+    pushUndo() {}, markCurrentFileDirty() {}, syncAllSelectsFromState() {}, syncSliderFromState() {}
+  });
   vm.runInContext(mainFunction('handleFilmPresetChange'), f.context);
   f.context.gpuPreview.profile.failed.set('frontier', 0);
   f.clock.now = 1;
@@ -381,7 +381,7 @@ function discreteFixture(functions, extra = '') {
   f.state.expiredEnabled = false;
   Object.assign(f.context, discreteStubs, {
     loadGeneration: 1, isCurrentLoad: () => true, processNegativeInFlight: null,
-    applyFilmPresetSettingsToState: async (presetId) => { f.state.coreFilmPreset = presetId; },
+    selectFilmPreset: (id, commit) => commit({ coreFilmPreset: id }), syncAllSelectsFromState: noop,
   });
   vm.runInContext([...functions, 'remeasureExpiredAfterRetype'].map(mainFunction).join('\n') + '\n' + extra, f.context);
   return f;
