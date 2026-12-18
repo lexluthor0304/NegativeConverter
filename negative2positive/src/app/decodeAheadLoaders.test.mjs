@@ -10,7 +10,7 @@ import { encodePng16Blob, encodeTiffBlob } from '../codecs/imageEncoders.js';
 import { loadPngFile } from '../codecs/pngFileLoader.js';
 import { decodeTiffBuffer } from '../codecs/tiffFileLoader.js';
 
-const main = studioSource('batchRenderer');
+const main = studioSource('batchRenderer', 'shotMetadata');
 function fn(name) {
   const start = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(main)?.index;
   assert.notEqual(start, undefined, name);

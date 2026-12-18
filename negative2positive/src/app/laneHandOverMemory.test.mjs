@@ -1,3 +1,4 @@
+import { studioSource } from './controllerTestSource.mjs';
 // A background lane's hand-over and the memory budget's eviction (#243,
 // #258; #229 review R2-038): main.js's lanes (backgroundLanesHarness.mjs),
 // rememberPhotoBase, the real memory ledger, relieveMemoryPressure and the
@@ -9,12 +10,11 @@
 // so as the "photo just left" it stayed forever) while the 1-back session
 // stays.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createLaneFixture, functionSource, flush } from './backgroundLanesHarness.mjs';
 import { createRetainedLedger, relievePressure } from './memoryBudget.js';
 
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('historyMemory');
 function generatorSource(name) {
   const match = new RegExp(`^    function\\* ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists in main.js`);

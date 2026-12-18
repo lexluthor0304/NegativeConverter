@@ -23,7 +23,7 @@ const { sampleAnalysisArea } = await import('../analysis/analysisRegion.js');
 const { convertColorWithSilverCore, convertBwWithSilverCore } = await import('../pipeline/silverAdapter.js');
 const { reducedTileGeometry, renderReducedGeometry, tileGeometryKey } = await import('../analysis/reducedGeometry.js');
 
-const source = studioSource('frameDevelopment');
+const source = studioSource('frameDevelopment', 'lensProcessing');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists`);

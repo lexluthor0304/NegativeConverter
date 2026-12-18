@@ -1,10 +1,10 @@
+import { studioSource } from './controllerTestSource.mjs';
 // Display-resolution photo sessions (#249) on the real main.js functions:
 // Tier A (the conversion source without the base), Tier B (display planes
 // only), demotion on eviction, the spill, ensureBase/ensureSource and the
 // rule that a display proxy never becomes a base, a plane or a source.
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { readFileSync } from 'node:fs';
 
 // ImageData in both constructor forms (the harness's stand-in has only one).
 globalThis.ImageData = class ImageData {
@@ -1693,7 +1693,7 @@ for (const mismatch of ['size', 'depth', 'route']) {
     saveBlob: async () => { written++; return { saved: true }; }
   });
   vm.runInContext(functionSource('exportSingle'), c);
-  const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+  const source = studioSource('lensProcessing');
   const marker = "    document.getElementById('exportSingleBtn').addEventListener('click', async () => {";
   const start = source.indexOf(marker), end = source.indexOf('\n    });', start);
   assert.ok(start >= 0 && end > start, 'the real Export button handler exists');

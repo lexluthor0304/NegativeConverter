@@ -1,3 +1,4 @@
+import { studioSource } from './controllerTestSource.mjs';
 import { EXPIRED_RESCUE_KEYS } from '../pipeline/expiredRescue.js';
 // Test-only harness for undo and redo of dust states (#259, #281): main.js's
 // real history (captureSnapshot, restoreSnapshot with its cold restore,
@@ -12,7 +13,6 @@ import { EXPIRED_RESCUE_KEYS } from '../pipeline/expiredRescue.js';
 // by the app.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import vm from 'node:vm';
 import { routeCoreConversion, restoredFrameFlags, repairsNeedSettling } from './fullResolutionRouting.js';
@@ -35,7 +35,7 @@ const UPNG = require('upng-js');
 const opencv = require('@techstark/opencv-js');
 globalThis.cv = typeof opencv.then === 'function' ? await opencv : opencv;
 
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('historyMemory');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `runtime function exists: ${name}`);
@@ -261,6 +261,11 @@ export function fixture({ width = 160, height = 120, specks = 8, ai = false, bud
     inpaintManualBrush: async (image) => image,
     dustMaskInfo: () => null, forgetDustMaskInfo() {}, followDustMaskInWorker: () => Promise.resolve(),
   };
+  Object.assign(target, {
+    getRestoredDust: () => target.restoredDust,
+    getColdRestoredDust: () => target.coldRestoredDust,
+    getLoadGeneration: () => target.loadGeneration
+  });
   const context = vm.createContext(new Proxy(target, {
     has: () => true,
     get(t, key) {

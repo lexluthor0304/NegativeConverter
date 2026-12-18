@@ -26,7 +26,7 @@ const lensMaps = await import('../pipeline/lensMaps.js');
 const { createGeometryPool } = await import('../render/geometryPool.js');
 const { lensfunNodeClient, lensfunPackageVersion, versionAtLeast } = await import('./lensfunNodeClient.mjs');
 
-const source = studioSource('lensControls', 'recipeValues', 'settingsValidation', 'importDefaults');
+const source = studioSource('lensControls', 'recipeValues', 'settingsValidation', 'importDefaults', 'shotMetadata', 'lensProcessing');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists`);
@@ -231,6 +231,29 @@ const shotFile = (name, metadata) => ({ name, metadata });
   assert.ok(!c.lensSignatureOf(a).includes('2741040'));
 }
 
+// Only the byte counts matter here. Simulate very dense remap grids
+// without allocating hundreds of MiB in the test runner.
+{
+  const { c } = editor();
+  const MiB = 1024 * 1024;
+  c.lensHandleFor = () => 1;
+  c.lensMapRequest = (_, width, height) => ({ key: width, request: { byteLength: height } });
+  c.lensMapBuffers = entry => [entry];
+  c.buildLensMaps = (_, request) => request;
+  const maps = (key, bytes, remember = true) => c.lensCorrectionMaps({ client }, {}, key, bytes, { remember });
+  const keys = () => [...c.lensMapCache.keys()];
+  const first = maps(1, 64 * MiB);
+  maps(2, 64 * MiB);
+  assert.equal(maps(1, 64 * MiB, false), first, 'a proxy can reuse a cached set');
+  maps(3, 1, false);
+  assert.equal(maps(4, 128 * MiB + 1).byteLength, 128 * MiB + 1, 'an oversize map still renders');
+  assert.deepEqual(keys(), [1, 2], 'a fill or an oversize map leaves the cache alone');
+  maps(3, 1);
+  assert.deepEqual(keys(), [2, 3], 'the oldest entry goes first at the byte limit');
+  for (let i = 4; i <= 14; i++) maps(i, 1);
+  assert.deepEqual(keys(), Array.from({ length: 12 }, (_, i) => i + 3), 'at most twelve retained sets');
+}
+
 // ---- A saved recipe reopens with the same correction; an old one without
 // the lens's name, or with a name this build lacks, asks for the profile
 // again and the frame converts uncorrected ----
@@ -255,6 +278,37 @@ const shotFile = (name, metadata) => ({ name, metadata });
   const saved = JSON.parse(JSON.stringify({ lensCorrection: chose.c.sanitizeLensCorrection(chose.c.state.lensCorrection, null) }));
   const input = frame();
   const original = await chose.c.applyLensCorrectionWithSettings(input, chose.c.state, { updateUi: true });
+
+  // Switch photos while the lens runtime or the remap worker is pending.
+  for (const stage of ['init', 'remap']) for (const fail of [false, true]) {
+    const { c, statuses, warnings } = editor();
+    const pending = Promise.withResolvers();
+    const entered = Promise.withResolvers();
+    const hold = () => { entered.resolve(); return pending.promise; };
+    if (stage === 'init') c.ensureLensfunClient = hold;
+    else {
+      c.lensCorrectionMaps = () => ({});
+      c.geometryPool.renderLensRemap = hold;
+    }
+    let current = true;
+    const result = c.applyLensCorrectionWithSettings(input, saved, { updateUi: true, isCurrent: () => current });
+    await entered.promise;
+    current = false;
+    const count = statuses.length;
+    Object.assign(c.state.lensCorrection, { statusKey: 'next', lastError: 'next frame' });
+    const corrected = frame();
+    if (fail) pending.reject(new Error('previous frame'));
+    else pending.resolve(stage === 'init' ? { client, source: 'local', searchFlags: 2 } : corrected);
+    assert.equal(await result, null, stage + ' stale result');
+    assert.equal(c.state.lensCorrection.statusKey, 'next');
+    assert.equal(c.state.lensCorrection.lastError, 'next frame');
+    assert.equal(c.lensCorrectedSources.has(corrected), false);
+    assert.equal(statuses.length, count);
+    assert.equal(warnings.length, 0);
+    assert.equal(c.lensMapCache.size, 0);
+    assert.equal(await c.applyLensCorrectionWithSettings(input, saved, { updateUi: true, isCurrent: () => false }), null);
+    assert.equal(statuses.length, count);
+  }
 
   // Reopened: after a restart (another module of the same build), and in a
   // build whose handles differ.

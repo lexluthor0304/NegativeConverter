@@ -1,3 +1,4 @@
+import { studioSource } from './controllerTestSource.mjs';
 // The background photo lanes and the open photo in a hidden macOS window
 // (#241, #243; #229 review R1-053, R1-059, R1-136, R1-061): main.js's lane
 // functions (backgroundLanesHarness.mjs) with the real hidden-job gate under
@@ -16,7 +17,6 @@
 // - A switch holds a lane's decode from its first task: a lane step that ends
 //   while the switch paints cannot drop the decode it adopts (R1-061).
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createLaneFixture, functionSource, deferred, flush } from './backgroundLanesHarness.mjs';
 import { createHiddenJobGate, HIDDEN_GRACE_MS } from './hiddenJobGate.js';
@@ -25,7 +25,7 @@ import { createDustHistoryArchive } from './dustHistoryArchive.js';
 import { archiveDatabaseFixture } from './dustHistoryArchiveHarness.mjs';
 import { applyStrokePatch } from './dustStrokeHistory.js';
 
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('historyMemory');
 // A generator of main.js (functionSource reads plain and async functions).
 function generatorSource(name) {
   const match = new RegExp(`^    function\\* ${name}\\(`, 'm').exec(source);

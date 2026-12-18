@@ -19,7 +19,7 @@ class TestImageData {
   constructor(data, width, height) { Object.assign(this, { data, width, height }); }
 }
 globalThis.ImageData = TestImageData;
-const source = studioSource('frameDevelopment');
+const source = studioSource('frameDevelopment', 'lensProcessing');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists`);

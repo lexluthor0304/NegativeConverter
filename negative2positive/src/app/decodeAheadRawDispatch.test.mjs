@@ -18,7 +18,7 @@ import { markDerivedEightBit } from '../runtime/crossOriginIsolation.js';
 const baseline = process.env.NC229_ADMISSION_BASELINE;
 const read = name => baseline
   ? execFileSync('git', ['show', `${baseline}:negative2positive/src/app/${name}`], { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 })
-  : name === 'main.js' ? studioSource('batchRenderer') : readFileSync(new URL('../codecs/' + name, import.meta.url), 'utf8');
+  : name === 'main.js' ? studioSource('batchRenderer', 'shotMetadata') : readFileSync(new URL('../codecs/' + name, import.meta.url), 'utf8');
 const main = read('main.js');
 const rawSource = read('rawFileLoader.js').replace(/^import .*\n/gm, '')
   .replace(/^export \{[^\n]*\n/gm, '').replace(/\bexport (?=(async )?function)/g, '');

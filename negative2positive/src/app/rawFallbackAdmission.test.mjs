@@ -14,7 +14,7 @@ globalThis.ImageData ||= class ImageData {
   constructor(data, width, height) { this.data = data; this.width = width; this.height = height; }
 };
 
-const main = studioSource('batchRenderer');
+const main = studioSource('batchRenderer', 'shotMetadata');
 const rawSource = readFileSync(new URL('../codecs/rawFileLoader.js', import.meta.url), 'utf8')
   .replace(/^import .*\n/gm, '').replace(/^export \{[^\n]*\n/gm, '').replace(/\bexport (?=(async )?function)/g, '');
 function fn(name) {

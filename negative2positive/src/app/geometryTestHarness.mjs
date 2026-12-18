@@ -33,7 +33,7 @@ const { compactDustSteps, runSteps } = await import('./dustColdState.js');
 
 export { geometry, imageDataOps, backingBuffers, createPhotoSessionCache };
 
-const source = studioSource('labMatchControls', 'recipeControls', 'recipeValues', 'settingsValidation', 'importDefaults', 'importFilmTypes', 'frameDevelopment', 'whiteBalanceSession');
+const source = studioSource('labMatchControls', 'recipeControls', 'recipeValues', 'settingsValidation', 'importDefaults', 'importFilmTypes', 'frameDevelopment', 'whiteBalanceSession', 'shotMetadata', 'lensProcessing', 'historyMemory');
 export function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `runtime function exists: ${name}`);
@@ -291,6 +291,11 @@ export function createHarness(base, { historyBudget = 768 * 1024 * 1024, session
     exactFrames: new WeakMap(), exactDisplays: new WeakMap(), liveComposites: new WeakMap(), convertedPixelsRevision: 0,
     displayFilterOf: displayPreviewModule.displayFilterOf, displayResampleMode: displayPreviewModule.displayResampleMode,
   };
+  Object.assign(target, {
+    getRestoredDust: () => target.restoredDust,
+    getColdRestoredDust: () => target.coldRestoredDust,
+    getLoadGeneration: () => target.loadGeneration
+  });
   const context = vm.createContext(new Proxy(target, {
     has: () => true,
     get(t, key) {

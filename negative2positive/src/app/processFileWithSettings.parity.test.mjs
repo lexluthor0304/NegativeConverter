@@ -28,7 +28,7 @@ const { ROLL_MONOCHROME } = await import('./rollFilmType.js');
 const { knownImageDimensions, resolveHalfDecodeFullSize } = await import('../codecs/imageDimensions.js');
 const { isRawLikeFileName } = await import('../codecs/imageFileLoaders.js');
 
-const source = studioSource('learningControls', 'recipeValues', 'settingsValidation', 'importDefaults', 'frameDevelopment', 'importFilmTypes', 'editorBindings');
+const source = studioSource('learningControls', 'recipeValues', 'settingsValidation', 'importDefaults', 'frameDevelopment', 'importFilmTypes', 'editorBindings', 'lensProcessing');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists`);
