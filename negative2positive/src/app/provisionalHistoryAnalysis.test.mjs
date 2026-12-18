@@ -17,11 +17,11 @@ import { createConversionWorkerClient } from './conversionWorkerClient.js';
 
 // Real history capture, source installation, restore, undo/redo, geometry,
 // Silver conversion, automatic WB and 8/16 adjustment samples. Detection is a leaf.
-const source = process.env.NC229_CALLER_SOURCE ? readFileSync(process.env.NC229_CALLER_SOURCE, 'utf8') : studioSource('frameDevelopment');
+const source = process.env.NC229_CALLER_SOURCE ? readFileSync(process.env.NC229_CALLER_SOURCE, 'utf8') : studioSource('frameDevelopment', 'whiteBalanceSession');
 const fn = name => {
   const pattern = new RegExp(`^    (?:async )?function ${name}\\(`, 'm');
   // A frozen earlier caller never invokes the new provenance helpers.
-  const body = pattern.test(source) ? source : studioSource('frameDevelopment');
+  const body = pattern.test(source) ? source : studioSource('frameDevelopment', 'whiteBalanceSession');
   const start = pattern.exec(body)?.index;
   assert.notEqual(start, undefined, name);
   return body.slice(start, body.indexOf('\n    }', start) + 6);

@@ -1,3 +1,4 @@
+import { createFilmPresetSelection } from './filmPresetSelection.js';
 import { studioSource } from './controllerTestSource.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -28,7 +29,7 @@ import { analyzeExpiredFilm, defaultExpiredRescueParams, sanitizeExpiredAnalysis
 // Real production writers, recipe codec, batch processor, conversion, rescue
 // and 8/16 adjustment kernels. UI and spatial-worker availability are leaves.
 // The identical assertions run against an immutable main.js at the pinned base.
-const source = process.env.NC229_CALLER_SOURCE ? readFileSync(process.env.NC229_CALLER_SOURCE, 'utf8') : studioSource('filmEdgeControls', 'recipeControls', 'learningControls', 'recipeValues', 'settingsValidation', 'importDefaults', 'frameDevelopment', 'importFilmTypes');
+const source = process.env.NC229_CALLER_SOURCE ? readFileSync(process.env.NC229_CALLER_SOURCE, 'utf8') : studioSource('filmEdgeControls', 'recipeControls', 'learningControls', 'recipeValues', 'settingsValidation', 'importDefaults', 'frameDevelopment', 'importFilmTypes', 'whiteBalanceSession');
 const fn = name => {
   const start = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source)?.index;
   assert.notEqual(start, undefined, name);
@@ -70,6 +71,10 @@ assert.ok(typeStart > 0 && typeEnd > typeStart && modeEnd > modeStart);
 
 async function fixture({ type = 'positive', mode = 'correct', manual = false, roll = null } = {}) {
   const h = createHarness(base), { context: c, target, state } = h;
+  target.selectFilmPreset = createFilmPresetSelection({
+    frameGeneration: () => target.loadGeneration, editRevision: () => target.manualEditRevision,
+    restoreSelection() {}, onFailure: () => assert.fail('missing preset')
+  });
   Object.assign(state, EXPIRED_RESCUE_DEFAULTS, { filmType: type, positiveMode: mode, currentStep: 3,
     filmTypeSource: 'auto', expiredEnabled: true, expiredSession: true, semanticMap: structuredClone(map),
     filmBase: { r: 228, g: 194, b: 144, method: 'manual' }, filmBaseSet: true, coreBorderBuffer: 0,

@@ -33,7 +33,7 @@ const { compactDustSteps, runSteps } = await import('./dustColdState.js');
 
 export { geometry, imageDataOps, backingBuffers, createPhotoSessionCache };
 
-const source = studioSource('labMatchControls', 'recipeControls', 'recipeValues', 'settingsValidation', 'importDefaults', 'importFilmTypes', 'frameDevelopment');
+const source = studioSource('labMatchControls', 'recipeControls', 'recipeValues', 'settingsValidation', 'importDefaults', 'importFilmTypes', 'frameDevelopment', 'whiteBalanceSession');
 export function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `runtime function exists: ${name}`);
@@ -186,6 +186,7 @@ export function createHarness(base, { historyBudget = 768 * 1024 * 1024, session
     undoStack: [], redoStack: [], MAX_UNDO: 30, HISTORY_MEMORY_BUDGET_BYTES: historyBudget,
     processNegativeInFlight: null, coreReprocessTimer: null, coreReprocessToken: 0, coreReprocessGeneration: 0,
     studioAutoFrameRunning: false, singleExportActive: false, pendingPhotoReactivation: null, studioThumbnailUpdateFrame: 0, expiredAnalysisKey: null,
+    getCropDetection: () => target.cropDetection, geometryRevision: () => target.geometryToken,
     cropDetection: null, cropDetectionStats: { started: 0, hits: 0, misses: 0, stale: 0, reconversions: 0, conversions: 0 },
     lensMapCache: new Map(), canvas: { style: {} }, glCanvas: { style: {} },
     dustDetectionTimer: null, pendingBrushRepairs: 0, dustDrawing: false, fullUpdateTimer: null, fullResolutionRenderTimer: null,

@@ -7,7 +7,7 @@ import { createImportDefaults } from '../src/app/importDefaults.js';
 import { createSettingsValidation } from '../src/app/settingsValidation.js';
 import { sanitizeNumeric, clampBetween } from '../src/app/recipeValues.js';
 
-const source = studioSource('frameDevelopment');
+const source = studioSource('frameDevelopment', 'whiteBalanceSession');
 export function functionSource(name) {
   const start = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source)?.index;
   assert.notEqual(start, undefined, `${name} exists in main.js`);

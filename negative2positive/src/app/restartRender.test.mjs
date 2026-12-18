@@ -17,7 +17,7 @@ import { INERT_FOCUS_STAGE } from './focusStage.js';
 // Exercise the actual browser lifecycle functions without loading a DOM,
 // OpenCV, or ONNX. Only their UI and expensive conversion dependencies are
 // replaced; deferred conversion replies make the failing ordering repeatable.
-const source = studioSource('learningControls', 'settingsValidation', 'importDefaults', 'displayContext', 'rangeControls', 'importFilmTypes');
+const source = studioSource('learningControls', 'settingsValidation', 'importDefaults', 'displayContext', 'rangeControls', 'importFilmTypes', 'whiteBalanceSession');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `runtime function exists: ${name}`);

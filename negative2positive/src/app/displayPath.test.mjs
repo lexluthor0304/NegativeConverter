@@ -1,14 +1,14 @@
+import { studioSource } from './controllerTestSource.mjs';
 // #242 in main.js itself: the real display and export functions, extracted
 // with vm as restartRender.test.mjs does, against counting stand-ins.
 // node negative2positive/src/app/displayPath.test.mjs
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { displaySessionStubs, DISPLAY_SESSION_HELPERS } from './displaySessionHarness.mjs';
 import { createCpuPreviewRenderer } from './cpuPreviewRenderer.js';
 import { INERT_FOCUS_STAGE } from './focusStage.js';
 
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('whiteBalanceSession');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `runtime function exists: ${name}`);
