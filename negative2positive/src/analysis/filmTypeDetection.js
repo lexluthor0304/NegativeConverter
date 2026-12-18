@@ -1,3 +1,4 @@
+import { hasPerforations, measuredWindow } from './filmWindow.js';
 import { selectKth } from './orderStatistics.js';
 
 // One set of sampled pixels as struct-of-arrays. On an 8/16-bit plane the
@@ -230,6 +231,17 @@ export function detectFilmType(image, { fallback = 'positive', filmEdge = null, 
   const rebate = paleRebate(sides, inner, all);
   const bareFilm = rebate ? bareFilmOf(source, maximum, rebate) : null;
   if (bareFilm) return { filmType: 'color', confidence: 'medium', reason: 'paleRebate', bareFilm };
+  // Bright sprocket holes and a dark mount can overturn a whole-frame
+  // mask test. A warm subject on its own is not evidence of a negative.
+  if (centre.length >= 64) {
+    if (centre.fraction('maskRed') > 0.60 && orangeFraction > 0.25 && hasPerforations(source, maximum)) {
+      return { filmType: 'color', confidence: 'medium', reason: 'orangeUnderLight' };
+    }
+    const green = centre.quantile('g', 0.5);
+    if (centre.quantile('r', 0.5) > 1.15 * green && centre.quantile('b', 0.5) > 1.1 * green && measuredWindow(source, maximum)?.magenta) {
+      return { filmType: 'color', confidence: 'low', reason: 'magentaMask' };
+    }
+  }
   if (orangeFraction > .35 || persistence === 'ambiguous') return { filmType: fallback, confidence: 'low', reason: 'warmScene' };
   // Nearly monochrome: a dense frame of a camera-scanned B&W roll whose
   // grain spreads the samples past the tight tolerance above, while its tint

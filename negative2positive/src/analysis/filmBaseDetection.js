@@ -1,3 +1,4 @@
+import { measuredWindow } from './filmWindow.js';
 import { estimateUnframedBase } from '../silvercore/analysis/unframedBase.js';
 import { selectKth, minFrom } from './orderStatistics.js';
 import { detectFilmType } from './filmTypeDetection.js';
@@ -353,6 +354,15 @@ export function autoDetectFilmBase(imageData, borderBufferPct = 10, { detection 
     return makeFilmBaseResult(r16, g16, b16, UINT16_MAX, { method: 'auto', precision: source.precision, confidence: 0.9 });
   }
 
+  if (verdict.filmType === 'color' && verdict.reason !== 'orangeRebate') {
+    const frame = measuredWindow(source, source.max);
+    if (frame) {
+      const base = makeFilmBaseResult(frame.r16, frame.g16, frame.b16, UINT16_MAX, {
+        method: 'auto', precision: source.precision, confidence: 0.6, samples: frame.samples
+      });
+      return { ...base, windowInset: frame.inset };
+    }
+  }
   const minSide = Math.max(1, Math.min(source.width, source.height));
   const bufferPct = normalizeBorderBufferPct(borderBufferPct);
   const hasBorderHint = bufferPct > 0.5;
@@ -419,6 +429,9 @@ export function sanitizeFilmBaseForSettings(input, fallback = null) {
   }
 
   if (typeof source.clipped === 'boolean') result.clipped = source.clipped;
+  if (source.method === 'auto' && Number.isInteger(source.windowInset) && source.windowInset > 0 && source.windowInset <= 24) {
+    result.windowInset = source.windowInset;
+  }
   if (source.method) result.method = String(source.method).slice(0, 32);
 
   return result;

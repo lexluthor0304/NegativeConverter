@@ -384,6 +384,18 @@ export function trySilverCoreParams(mode, settings = {}) {
   return resolveSilverCoreParams(mode, settings, filmPresets);
 }
 
+// The measured holder aperture is symmetric, so rotating or mirroring the
+// original does not move its centre. A crop or explicit analysis takes priority.
+function meteringRegion(settings, model) {
+  if (settings.analysisRegion) return { ...settings.analysisRegion };
+  const inset = settings.filmBase?.windowInset;
+  if (model !== 'neutral-axis' || settings.filmBase?.method !== 'auto' || settings.cropRegion ||
+      settings.autoFrameMeta?.imageArea || settings.borderBuffer === 0 ||
+      !Number.isInteger(inset) || inset <= 0 || inset > 24) return null;
+  const margin = inset / 100;
+  return { left: margin, top: margin, width: 1 - 2 * margin, height: 1 - 2 * margin };
+}
+
 // The synchronous body of buildSilverCoreParams, with the film-preset table given.
 export function resolveSilverCoreParams(mode, settings = {}, filmPresets = null) {
   if (namesFilmPreset(settings) && !filmPresets) throw new Error('Film presets are not loaded');
@@ -409,7 +421,7 @@ export function resolveSilverCoreParams(mode, settings = {}, filmPresets = null)
     monochrome,
     preSaturation: Math.round(sanitizeNumber(merged.preSaturation, 100, 0, 200)),
     borderBuffer: Math.round(sanitizeNumber(merged.borderBuffer, 10, 0, 30)),
-    analysisRegion: merged.analysisRegion ? { ...merged.analysisRegion } : null,
+    analysisRegion: meteringRegion(merged, resolvedColorModel),
     // Roll analysis: shared channelData that replaces this frame's histogram.
     analysisOverride: normalizeAnalysisOverride(merged.analysisOverride),
     brightness: sanitizeNumber(merged.brightness, 0, -100, 100),
