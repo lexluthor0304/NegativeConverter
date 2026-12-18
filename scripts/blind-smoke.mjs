@@ -6,6 +6,10 @@ import { createServer } from 'vite';
 import { scanTiff } from '../negative2positive/test-fixtures/tiffScan.mjs';
 import { wedge } from '../negative2positive/test-fixtures/densityWedge.mjs';
 import { SRGB_PROFILE } from '../negative2positive/src/silvercore/color/profiles.js';
+import * as pako from 'pako';
+import { encodePng16Blob } from '../negative2positive/src/codecs/imageEncoders.js';
+import { attachMetadataToBlob } from '../negative2positive/src/app/exportMetadata.js';
+import { medianY16 } from '../negative2positive/blind/luminance.js';
 
 const { width, height, data } = wedge('green', 'toe', { width: 720, height: 480 });
 const tif = scanTiff(data, width, height, { tile: 64, channels: 4, alpha: 2, planar: true, compression: 8, profile: SRGB_PROFILE });
@@ -196,8 +200,53 @@ try {
   const external = JSON.parse(await read('json'));
   assert.equal(external.frames[0].candidates.find(c => c.name === 'Profile').profileSha256, profileSha256);
   assert.ok((await read('csv')).includes(profileSha256));
+  await page.goto(origin + '/blind/?set=matched');
+  await page.locator('#picker').waitFor();
+  assert.ok(await page.locator('#matched').isHidden());
+  assert.match(await page.locator('#importError').innerText(), /没有这组样片/);
+  const pair = [];
+  for (const [name, value] of [['Bright', 65535], ['Dark', 32768]]) {
+    const samples = new Uint16Array(120 * 90 * 4).fill(value);
+    for (let i = 3; i < samples.length; i += 4) samples[i] = 65535;
+    const blob = await attachMetadataToBlob(encodePng16Blob(samples, 120, 90, pako), 'png', null);
+    const bytes = Buffer.from(await blob.arrayBuffer());
+    const digest = createHash('sha256').update(bytes).digest('hex');
+    const png = digest.slice(0, 20) + '.png';
+    await page.route('**/' + png, r => r.fulfill({ contentType: 'image/png', body: bytes }));
+    pair.push({ name, file: png, sha256: digest, medianY: medianY16(samples) });
+  }
+  demo.splice(0, demo.length, { type: 'software', id: 'pair', entries: pair });
+  const centers = async () => {
+    const handle = await page.waitForFunction(() => {
+      const pixels = [...document.querySelectorAll('canvas')].map(canvas =>
+        canvas.getContext('2d').getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1).data);
+      return pixels.length === 2 && pixels.every(p => p[3] === 255) && pixels.map(p => p[0]).sort((a, b) => a - b);
+    });
+    return handle.jsonValue();
+  };
+  await page.reload();
+  assert.deepEqual(await centers(), [128, 128]);
+  assert.equal(await page.locator('#reason').inputValue(), '颜色自然');
+  assert.match(await page.locator('#message').innerText(), /亮度中位数/);
+  assert.doesNotMatch(await page.locator('body').innerText(), /Bright|Dark| EV/);
+  await page.setViewportSize({ width: 320, height: 640 });
+  assert.deepEqual(await outside(), { x: 0, y: 0 });
+  await shot('matched-mobile');
+  await page.setViewportSize({ width: 1336, height: 860 });
+  await score(0);
+  const aligned = JSON.parse(await read('json'));
+  assert.ok(aligned.summary.every(row => row.type === 'matched'));
+  const gain = pair[1].medianY / pair[0].medianY;
+  assert.equal(aligned.frames[0].candidates.find(c => c.name === 'Bright').previewGain, gain);
+  assert.ok((await read('csv')).includes(String(gain)));
+  await page.locator('#review').click();
+  await page.locator('figcaption').getByText(/Bright .* EV/).waitFor();
+  await page.locator('#open').click();
+  await page.locator('#software').click();
+  await page.locator('#origin').getByText('跨软件对照').waitFor();
+  assert.deepEqual(await centers(), [128, 255]);
   assert.deepEqual(errors, []);
-  console.log('Blind viewer: local TIFF, synchronized gestures, masked names, CSV/JSON, framing, controls, reveal, mobile and decode failure passed');
+  console.log('Blind viewer: local TIFF, synchronized gestures, masked names, CSV/JSON, framing, linear matched preview, reveal, mobile and decode failure passed');
 } finally {
   await browser?.close();
   await server.close();
