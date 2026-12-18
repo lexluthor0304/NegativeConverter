@@ -1,3 +1,4 @@
+import { studioSource } from './controllerTestSource.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -47,7 +48,7 @@ for (const file of files) {
 // 3. The real conversionKey over the real settings builders. Helpers that only
 // validate a value (sanitizers, curve LUT builders) pass it through; unequal
 // inputs stay unequal and equal inputs equal, which is all the key needs.
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('recipeValues', 'settingsValidation');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists`);

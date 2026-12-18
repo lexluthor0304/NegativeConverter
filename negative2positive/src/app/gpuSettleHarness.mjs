@@ -12,7 +12,7 @@ import { routeCoreConversion, keepsFullPlaneOnDowngrade } from './fullResolution
 import { createGpuPreviewScheduler, GPU_INPUT_RETRY_MS } from './gpuPreviewScheduler.js';
 import { displaySessionStubs, DISPLAY_SESSION_HELPERS } from './displaySessionHarness.mjs';
 
-export const mainSource = studioSource('correctionConsole', 'printControls', 'filmEdgeControls', 'recipeControls');
+export const mainSource = studioSource('correctionConsole', 'printControls', 'filmEdgeControls', 'recipeControls', 'recipeValues', 'settingsValidation');
 
 export function mainFunction(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(mainSource);

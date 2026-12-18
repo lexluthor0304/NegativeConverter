@@ -1,5 +1,6 @@
 import { studioSource } from './controllerTestSource.mjs';
 import { DEFAULT_COLOR_MODEL } from './colorModel.js';
+import { DEFAULT_ADJUSTMENTS } from './defaultAdjustments.js';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { createCoreReprocessGates } from './coreReprocessDispatcher.js';
@@ -16,7 +17,7 @@ import { INERT_FOCUS_STAGE } from './focusStage.js';
 // Exercise the actual browser lifecycle functions without loading a DOM,
 // OpenCV, or ONNX. Only their UI and expensive conversion dependencies are
 // replaced; deferred conversion replies make the failing ordering repeatable.
-const source = studioSource('learningControls');
+const source = studioSource('learningControls', 'settingsValidation', 'importDefaults');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `runtime function exists: ${name}`);
@@ -42,7 +43,7 @@ function fixture({ repairs = true, locked = false, large = false } = {}) {
   const applied = [];
   const clearedTimers = [];
   const noop = () => {};
-  const context = vm.createContext({ DEFAULT_COLOR_MODEL, focusStage: INERT_FOCUS_STAGE,
+  const context = vm.createContext({ DEFAULT_COLOR_MODEL, DEFAULT_ADJUSTMENTS, focusStage: INERT_FOCUS_STAGE,
     // #249: no photo here takes a display form.
     ...displaySessionStubs(),
     // #254 stand-ins: the live dodge frame note, the dust tint, the overlays.

@@ -28,7 +28,7 @@ import { analyzeExpiredFilm, defaultExpiredRescueParams, sanitizeExpiredAnalysis
 // Real production writers, recipe codec, batch processor, conversion, rescue
 // and 8/16 adjustment kernels. UI and spatial-worker availability are leaves.
 // The identical assertions run against an immutable main.js at the pinned base.
-const source = process.env.NC229_CALLER_SOURCE ? readFileSync(process.env.NC229_CALLER_SOURCE, 'utf8') : studioSource('filmEdgeControls', 'recipeControls', 'learningControls');
+const source = process.env.NC229_CALLER_SOURCE ? readFileSync(process.env.NC229_CALLER_SOURCE, 'utf8') : studioSource('filmEdgeControls', 'recipeControls', 'learningControls', 'recipeValues', 'settingsValidation', 'importDefaults');
 const fn = name => {
   const start = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source)?.index;
   assert.notEqual(start, undefined, name);

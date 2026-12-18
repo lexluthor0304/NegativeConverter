@@ -11,7 +11,7 @@ import { DEFAULT_SPROCKET_EDGE_MARKINGS, normalizeSprocketEdgeMarkings } from '.
 import { isMonochromePositive } from './filmTypeOverride.js';
 import * as styles from '../analysis/edgeMarkingStyles.js';
 
-const source = studioSource('contactSheetExport');
+const source = studioSource('contactSheetExport', 'studioState');
 const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
 const i18n = readFileSync(new URL('./i18n.js', import.meta.url), 'utf8');
 function functionSource(name) {

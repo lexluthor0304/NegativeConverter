@@ -1,5 +1,6 @@
 import { studioSource } from './controllerTestSource.mjs';
 import { DEFAULT_COLOR_MODEL } from './colorModel.js';
+import { DEFAULT_ADJUSTMENTS } from './defaultAdjustments.js';
 import { MEMORY_FUNCTIONS, memoryGlobals } from './memoryHarness.mjs';
 import * as FILM_TYPE_HELPERS from './filmTypeOverride.js';
 import assert from 'node:assert/strict';
@@ -41,7 +42,7 @@ import { applyFlatFieldToImage16, declinedFlatFieldId } from '../pipeline/flatFi
 
 // Test the actual orchestration functions, not a second scheduler. Deferred
 // decoders/analysis replies make navigation and recipe races deterministic.
-const source = studioSource('filmEdgeControls', 'learningControls');
+const source = studioSource('filmEdgeControls', 'learningControls', 'recipeValues', 'settingsValidation', 'importDefaults');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists`);
@@ -101,7 +102,7 @@ function fixture({ count = 4, prepared = false, realRoll = false, verdicts = nul
   const analyzerPools = { created: 0, disposed: 0 }, rollPools = [], idleHolds = [];
   let timerId = 0;
   const noop = () => {};
-  const context = vm.createContext({ DEFAULT_COLOR_MODEL,
+  const context = vm.createContext({ DEFAULT_COLOR_MODEL, DEFAULT_ADJUSTMENTS,
     ...FILM_TYPE_HELPERS,
     ...memoryGlobals(), workerResidents: new Map(),
     // #249: no photo here takes a display form.

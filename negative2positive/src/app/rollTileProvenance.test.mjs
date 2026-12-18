@@ -1,3 +1,4 @@
+import { studioSource } from './controllerTestSource.mjs';
 import { largeRepair } from './conversionReview.js';
 // Tile provenance across an automatic roll import (#229 review: R1-029,
 // R1-033, R1-036), on the real main.js functions:
@@ -11,7 +12,6 @@ import { largeRepair } from './conversionReview.js';
 // Run with: node negative2positive/src/app/rollTileProvenance.test.mjs
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
 globalThis.ImageData ||= class ImageData {
@@ -29,7 +29,7 @@ const { canPublishThumbnail } = await import('./thumbnailRank.js');
 const { exactSettingsKey } = await import('./settingsKey.js');
 const { convertColorWithSilverCore } = await import('../pipeline/silverAdapter.js');
 
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('recipeValues', 'settingsValidation');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists in main.js`);

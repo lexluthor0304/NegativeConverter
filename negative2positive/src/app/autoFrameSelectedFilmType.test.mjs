@@ -1,7 +1,9 @@
+import { studioSource } from './controllerTestSource.mjs';
 // Auto Frame Selected uses the same defaults/film-type gate as import, even
 // when an unset B&W frame's light-source cast fails the preview chroma gate.
 import assert from 'node:assert/strict';
 import { DEFAULT_COLOR_MODEL } from './colorModel.js';
+import { DEFAULT_ADJUSTMENTS } from './defaultAdjustments.js';
 import { refineGate } from './scanQuality.js';
 import * as FILM_TYPE_HELPERS from './filmTypeOverride.js';
 import { readFileSync } from 'node:fs';
@@ -30,7 +32,8 @@ globalThis.cv = await createRequire(import.meta.url)('@techstark/opencv-js');
 globalThis.ImageData = class ImageData {
   constructor(data, width, height) { this.data = data; this.width = width; this.height = height; }
 };
-const source = readFileSync(process.env.NC229_ROLL_SIZING_MAIN || new URL('./main.js', import.meta.url), 'utf8');
+const source = process.env.NC229_ROLL_SIZING_MAIN ? readFileSync(process.env.NC229_ROLL_SIZING_MAIN, 'utf8')
+  : studioSource('recipeValues', 'settingsValidation', 'importDefaults');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   if (!match && name === 'autoFrameDetectionFilmType') return functionSource('autoFrameSelectedFilmType')
@@ -81,7 +84,7 @@ const state = { currentStep: 1, fileQueue: [item], importFilmTypeAuto: true, fil
 const defaults = [], requests = [];
 let releases = 0;
 const context = vm.createContext({
-  DEFAULT_COLOR_MODEL, refineGate, ...FILM_TYPE_HELPERS,
+  DEFAULT_COLOR_MODEL, DEFAULT_ADJUSTMENTS, refineGate, ...FILM_TYPE_HELPERS,
   state, console, Worker: function Worker() {}, OffscreenCanvas: function OffscreenCanvas() {},
   Uint8Array, Uint8ClampedArray, Uint16Array, Date,
   sanitizeFilmTypeOverride, cachedAutoDetectFilmBase, cachedDetectFilmType, detectedImportSettings, carryFilmStats, ROLL_MONOCHROME,

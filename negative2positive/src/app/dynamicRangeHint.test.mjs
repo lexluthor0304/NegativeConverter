@@ -1,3 +1,4 @@
+import { studioSource } from './controllerTestSource.mjs';
 // Standalone Node test for the editor's side of dynamic range compression -
 // run with: node negative2positive/src/app/dynamicRangeHint.test.mjs
 //
@@ -7,7 +8,6 @@
 // used, and the page's sliced sample equals the adapter's own.
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 
 const { encodeRecipe, decodeRecipe, RECIPE_KEYS } = await import('./recipes.js');
 const { pickStudioColors, STUDIO_COLOR_KEYS } = await import('./studioSettings.js');
@@ -58,7 +58,7 @@ const DRC = { drcAmount: 45, drcDetail: 30, drcShadows: 70, drcHighlights: 55, d
 {
   // main.js lists them where the editor snapshots, sanitises, restores and
   // resets its state, so Undo, saved projects and Reset all carry them.
-  const main = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+  const main = studioSource('settingsValidation');
   const snapshotKeys = main.slice(main.indexOf('const SNAPSHOT_SCALAR_KEYS = ['), main.indexOf('];', main.indexOf('const SNAPSHOT_SCALAR_KEYS = [')));
   for (const key of [...drc.DRC_KEYS, 'drcHintDismissed']) {
     assert.ok(snapshotKeys.includes(`'${key}'`), `undo snapshots ${key}`);

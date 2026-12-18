@@ -11,7 +11,7 @@ import { displaySessionStubs, DISPLAY_SESSION_HELPERS } from './displaySessionHa
 
 // Execute the actual lifecycle control flow. Only DOM/decoder/AI dependencies
 // are stubbed; deferred worker replies expose intermediate ownership states.
-const source = studioSource('correctionConsole');
+const source = studioSource('correctionConsole', 'recipeValues', 'settingsValidation');
 function functionSource(name) {
   const start = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source)?.index;
   assert.notEqual(start, undefined, `${name} exists in main.js`);

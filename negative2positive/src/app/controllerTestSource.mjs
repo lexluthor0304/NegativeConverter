@@ -7,7 +7,8 @@ export function studioSource(...controllers) {
   const main = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
   const parts = controllers.map(name => {
     if (!main.includes("from './" + name + ".js'")) throw new Error('Missing Studio controller ' + name);
-    return readFileSync(new URL('./' + name + '.js', import.meta.url), 'utf8').replace(/^(?=.)/gm, '  ');
+    const indent = name === 'recipeValues' ? '    ' : '  ';
+    return readFileSync(new URL('./' + name + '.js', import.meta.url), 'utf8').replace(/^(?=.)/gm, indent);
   });
   return [main, ...parts].join('\n');
 }

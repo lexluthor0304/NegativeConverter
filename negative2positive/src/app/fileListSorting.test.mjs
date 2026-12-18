@@ -6,7 +6,7 @@ import { displaySessionStubs, DISPLAY_SESSION_HELPERS } from './displaySessionHa
 
 // Run actual application handlers: sorted presentation must not renumber queue
 // ownership, schedule a photo activation, or associate edits with another File.
-const source = studioSource('contactSheetExport');
+const source = studioSource('contactSheetExport', 'studioState');
 function functionSource(name) {
   const start = new RegExp(`^    function ${name}\\(`, 'm').exec(source)?.index;
   assert.notEqual(start, undefined, name);

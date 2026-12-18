@@ -26,7 +26,7 @@ const lensMaps = await import('../pipeline/lensMaps.js');
 const { createGeometryPool } = await import('../render/geometryPool.js');
 const { lensfunNodeClient, lensfunPackageVersion, versionAtLeast } = await import('./lensfunNodeClient.mjs');
 
-const source = studioSource('lensControls');
+const source = studioSource('lensControls', 'recipeValues', 'settingsValidation', 'importDefaults');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists`);

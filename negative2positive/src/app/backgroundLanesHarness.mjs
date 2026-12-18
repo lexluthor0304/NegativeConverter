@@ -19,7 +19,7 @@ import { MEMORY_FUNCTIONS, memoryGlobals } from './memoryHarness.mjs';
 import { displaySessionStubs, DISPLAY_SESSION_HELPERS } from './displaySessionHarness.mjs';
 import { knownImageDimensions } from '../codecs/imageDimensions.js';
 
-const source = studioSource('cameraScanning');
+const source = studioSource('cameraScanning', 'recipeValues', 'settingsValidation');
 export function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists in main.js`);

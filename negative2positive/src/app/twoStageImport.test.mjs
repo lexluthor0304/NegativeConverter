@@ -1,6 +1,7 @@
 import { studioSource } from './controllerTestSource.mjs';
 import { firstEditableRaw } from './interactiveRaw.js';
 import { DEFAULT_COLOR_MODEL } from './colorModel.js';
+import { DEFAULT_ADJUSTMENTS } from './defaultAdjustments.js';
 // Two-stage RAW imports (#255) with the real main.js functions in a vm
 // context (loadFile, the full-decode record, the barrier, the settle, the
 // crop-unit boundary of restoreSettings / extractCurrentSettings and the
@@ -66,7 +67,7 @@ import { createSemanticAnalyzer } from './semanticModel.js';
 import { sanitizeSemanticMap } from './semanticAnchors.js';
 import { declinedFlatFieldId } from '../pipeline/flatField.js';
 
-const source = studioSource('learningControls');
+const source = studioSource('learningControls', 'recipeValues', 'settingsValidation', 'importDefaults');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists`);
@@ -107,7 +108,7 @@ function fixture({ search = '?twoStageMinMp=40&twoStageMode=sequential', settled
     rotationAngle: 0, mirrored: false, cropRegion: null, currentStep: 1, importFilmTypeAuto: true, coreExposure: 0,
     rollReference: { applyLock: false }, rollMetadata: {}
   };
-  const target = { DEFAULT_COLOR_MODEL,
+  const target = { DEFAULT_COLOR_MODEL, DEFAULT_ADJUSTMENTS,
     // The memory budget (#258), real; the fakes below win over its helpers.
     ...memoryGlobals(),
     getPerfNow: () => performance.now(),

@@ -1,5 +1,6 @@
 import { studioSource } from './controllerTestSource.mjs';
 import { DEFAULT_COLOR_MODEL } from './colorModel.js';
+import { DEFAULT_ADJUSTMENTS } from './defaultAdjustments.js';
 import { EXPIRED_RESCUE_KEYS } from '../pipeline/expiredRescue.js';
 // Test-only harness for the geometry chain state of main.js (#244): runs the
 // real functions in a vm with the real geometry core and pool. UI helpers
@@ -32,7 +33,7 @@ const { compactDustSteps, runSteps } = await import('./dustColdState.js');
 
 export { geometry, imageDataOps, backingBuffers, createPhotoSessionCache };
 
-const source = studioSource('labMatchControls', 'recipeControls');
+const source = studioSource('labMatchControls', 'recipeControls', 'recipeValues', 'settingsValidation', 'importDefaults');
 export function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `runtime function exists: ${name}`);
@@ -150,7 +151,7 @@ export function createHarness(base, { historyBudget = 768 * 1024 * 1024, session
     repairStrokes: [], filmBase: { r: 1, g: 2, b: 3 }, frameMetadata: {}, exposure: 0, wbR: 1, wbG: 1, wbB: 1
   };
   const pool = createGeometryPool(workers ? { workerFactory: workers, workersSupported: true, size: 2 } : { workersSupported: false, size: 2 });
-  const target = { DEFAULT_COLOR_MODEL,
+  const target = { DEFAULT_COLOR_MODEL, DEFAULT_ADJUSTMENTS,
     focusStage: INERT_FOCUS_STAGE,   // focus recovery is off in this harness
     state, geometryPool: pool, yieldToEventLoop,
     normalizeAngleDegrees: geometry.normalizeAngleDegrees,
