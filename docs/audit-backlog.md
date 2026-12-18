@@ -542,7 +542,7 @@ proof does not establish the unmeasured performance targets.
 
 - **low/build** — Remove the wry patch once wry or Tauri expose WebKitGTK's memory-pressure settings (#282)  
   `src-tauri/Cargo.toml` (`[patch.crates-io] wry`), `src-tauri/src/memory_info.rs:apply_linux_memory_pressure_settings`  
-  The Linux build applies WebKitGTK's `memory-limit` (half of RAM) through a fork of wry 0.55.1 (branch `nc/0.55.1-memory-pressure` of lexluthor0304/wry: the `MemoryPressureSettings` API of the withdrawn upstream PR tauri-apps/wry#1884 plus a process-wide `set_default_memory_pressure_settings` that `WebContext::new` applies). Every platform compiles wry from that git pin, and whenever Tauri bumps its wry requirement the branch must be re-based on the new `wry-vX.Y.Z` tag (keeping the crate version) and the `rev` updated, or the patch silently stops matching and the Linux compile fails on the missing function.  
+  The Linux build sets the WebKitGTK memory limit to half of RAM through a [local wry 0.58.2 patch](../src-tauri/vendor/wry/NEGATIVE-CONVERTER.md). Every platform compiles the same source. A second copy could give the setter and the constructor different static state. `scripts/check-pinned-versions.mjs` checks this after a Tauri update.
   _Suggested fix:_ When a wry release exposes `WebContextExtUnix::new_with_memory_pressure_settings` or a process-wide default, and Tauri exposes it (a runtime attribute or builder setter) or depends on that wry: drop the patch section, the Linux `tauri-runtime-wry` dependency and the fork branch, and call the released API from `apply_linux_memory_pressure_settings`; `docs/memory-budget.md` "Linux" describes the current arrangement.
 
 ## Public pages
