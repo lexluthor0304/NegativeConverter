@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { uiFontsPlugin } from '../scripts/build-ui-fonts.mjs';
 import { portableAssetsPlugin } from '../scripts/portable-assets.mjs';
+import { studioBuildIdPlugin } from '../scripts/studio-build-id.mjs';
 import { displayProxyBuildHashes } from '../scripts/display-proxy-hashes.mjs';
 import { opencvAssetsPlugin } from '../scripts/opencv-assets.mjs';
 import { CROSS_ORIGIN_ISOLATION_HEADERS, isolatedOutputNames } from '../scripts/cross-origin-isolation.mjs';
@@ -34,15 +35,10 @@ function localLibRawPlugin(dist) {
   };
 }
 
-// Stamped into the bundle so the debug badge and the diagnostics dump identify
-// the build that is actually running, instead of a string edited by hand.
-const buildId = new Date().toISOString().replace(/[:.]/g, '-');
-
 export default defineConfig({
   root: __dirname,
   base: './',
   define: {
-    __BUILD_ID__: JSON.stringify(buildId),
     // Stored display proxies (#249) miss when the decoder or the code that
     // shapes their pixels changes.
     __NC_DISPLAY_PROXY_HASHES__: JSON.stringify(displayProxyBuildHashes(__dirname)),
@@ -52,7 +48,7 @@ export default defineConfig({
   // OpenCV as one compiled-once wasm file plus a small glue (#252 part 5),
   // for the page and for the worker bundles that import it.
   plugins: [
-    uiFontsPlugin(), opencvAssetsPlugin(), p0FixturesPlugin(), portableAssetsPlugin(),
+    uiFontsPlugin(), opencvAssetsPlugin(), p0FixturesPlugin(), portableAssetsPlugin(), studioBuildIdPlugin(),
     ...(localLibRawDist ? [localLibRawPlugin(localLibRawDist)] : []),
   ],
   server: {

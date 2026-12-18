@@ -295,10 +295,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     }
 
 
-    // Vite substitutes this at build time; the hard-coded string it replaced had
-    // been stale for months and was shown in the debug badge and the diagnostics
-    // dump as if it identified the running build.
-    const BUILD_ID = (typeof __BUILD_ID__ === 'string' && __BUILD_ID__) || 'dev';
+    // The page identifies the full Studio build, including the public codecs.
+    // The script can stay cached when only a sidecar changes.
+    const BUILD_ID = document.querySelector('meta[name="nc-build-id"]')?.content || 'dev';
     // The page's realm instantiates the session's compiled OpenCV module
     // through the glue's hook (#252 part 5), as the OpenCV workers do; the
     // glue is the chosen variant's (SIMD or scalar, #292).
