@@ -2,7 +2,7 @@
 // node negative2positive/src/codecs/rawColour.test.mjs
 import assert from 'node:assert/strict';
 import {
-  starvedShare, settleRawColour, rawColourOf, pinRawColour, forgetRawColours, setRawColourPeers, probeRawColour,
+  starvedShare, settleRawColour, rawColourOf, rawColourRecord, pinRawColour, forgetRawColours, setRawColourPeers, probeRawColour,
   RAW_COLOUR_CAMERA, RAW_COLOUR_SRGB, RAW_COLOUR_SCANNER, STARVED_SHARE_MIN
 } from './rawColour.js';
 import { librawDecodeSettings } from './rawFileLoader.js';
@@ -135,6 +135,33 @@ const probe = async (f) => { probes++; return shares.has(f.name) ? shares.get(f.
   assert.equal(await settleRawColour(camera, { peers: [file], probe: () => 1 }), RAW_COLOUR_CAMERA);
   assert.equal(rawColourOf(file), RAW_COLOUR_SCANNER);
   forgetRawColours();
+}
+
+// A roll vote can precede an individual DNG header, even across a project
+// save. Real recipes (including old sRGB projects) still have priority.
+for (const order of ['unseen', 'camera-first', 'scanner-first']) {
+  forgetRawColours();
+  const scan = file('scan.DNG'), camera = file('orange.nef'), dense = file('thin.dng');
+  const options = { peers: [camera, dense, scan], probe: f => f === scan ? null : .8 };
+  const inspect = () => settleRawColour(scan, { ...options, scannerNegative: true });
+  if (order === 'scanner-first') assert.equal(await inspect(), RAW_COLOUR_SCANNER);
+  if (order !== 'unseen') assert.equal(await settleRawColour(camera, options), RAW_COLOUR_CAMERA);
+  const save = f => buildRollProject({ files: [{ name: f.name, size: f.size, ...rawColourRecord(f) }] }).files[0];
+  const record = save(scan);
+  assert.equal(record.rawColourPending, order === 'scanner-first' ? undefined : true);
+  assert.equal(save(camera).rawColourPending, undefined);
+  assert.equal(await inspect(), RAW_COLOUR_SCANNER);
+  assert.equal(save(scan).rawColourPending, undefined);
+  assert.equal(await settleRawColour(dense, options), RAW_COLOUR_CAMERA);
+  assert.equal(save(dense).rawColourPending, undefined);
+  forgetRawColours();
+  pinRawColour(scan, record.rawColour, record.rawColourPending);
+  assert.equal(await inspect(), RAW_COLOUR_SCANNER);
+  assert.equal(save(scan).rawColour, RAW_COLOUR_SCANNER);
+  pinRawColour(scan, RAW_COLOUR_CAMERA);
+  assert.equal(await inspect(), RAW_COLOUR_CAMERA);
+  pinRawColour(scan);
+  assert.equal(await inspect(), RAW_COLOUR_SRGB);
 }
 
 console.log('rawColour.test.mjs passed');
