@@ -26,9 +26,16 @@
 | `workers` | 线程边界、消息协议和资源释放 |
 | `app` | 编辑器状态、配方迁移、导入、相机、裁切、批处理和界面交互 |
 
-[`architecture.test.mjs`](../negative2positive/src/architecture.test.mjs) 用 Vite 解析导入、再导出和字面量动态导入，检查 184 个影像模块和 154 个编辑器与 UI 模块的依赖方向及静态循环。影像层不能导入编辑器，业务模块也不能通过导入应用入口间接启动 Studio。测试用的历史实现与运行代码分开。跨线程的 URL 和运行时计算的模块路径还需要构建和浏览器测试覆盖。
+[`architecture.test.mjs`](../negative2positive/src/architecture.test.mjs) 用 Vite 解析导入、再导出和字面量动态导入，检查 185 个影像模块和 168 个编辑器与 UI 模块的依赖方向及静态循环。影像层不能导入编辑器，业务模块也不能通过导入应用入口间接启动 Studio。测试用的历史实现与运行代码分开。跨线程的 URL 和运行时计算的模块路径还需要构建和浏览器测试覆盖。
 
-`main.js` 从 35,570 行减到 27,127 行。编辑器状态、默认调整、配方校验、相机扫描、全尺寸 RAW 调度、批处理计划与渲染、单帧显影、显示上下文、裁切手柄和滑块等已拆出。主文件仍管理当前照片的激活与切换、历史、工具间同步及一部分 UI 事件。后续拆分优先让同一模块拥有整个操作及其取消逻辑，避免在各个模块之间传递大批可变引用。
+`main.js` 从 35,570 行减到 24,995 行。编辑器状态、配方校验、相机扫描、片边检测、全尺寸 RAW 调度、批处理、单帧显影、显示上下文、裁切手柄和滑块等已有独立模块。主文件仍负责切换照片、协调历史和工具，以及部分界面事件。
+
+### 切图与异步操作
+
+- [胶片预设](../negative2positive/src/app/filmPresetSelection.js)在加载完成后核对照片、编辑版本和最近一次选择，再一次性写入参数。浏览器测试在切图期间暂停预设加载，检查下一张的饱和度、阴影和撤销记录。再次明确选择预设仍然生效。
+- [自动白平衡](../negative2positive/src/app/whiteBalanceSession.js)在全尺寸图上重放先前测量时，沿用当时的裁切和镜头参数。新灰点、中性轴或更新的分析输入可以取消尚未写入的结果。回归用例包括在 24 mm 和 105 mm 设置之间切换，以及切换前后保持相同裁切。
+- [镜头校正](../negative2positive/src/app/lensProcessing.js)在异步加载和重映射后检查照片是否仍有效。切换后，旧任务的成功或失败都不能改写新照片的状态。最多缓存 12 组映射，总计不超过 128 MiB。超过上限的单组映射只供当前处理使用。这个上限不包括编辑器为笔刷定位保留的映射或[历史缓冲](../negative2positive/src/app/historyMemory.js)。
+- [GPU 预览](../negative2positive/src/app/gpuPreviewInputs.js)只采用最近请求的查找表，旧表返回或失败都不会挤掉新选择。同一执行环境内的并发请求共用一次下载与预计算。五份 32³ RGB 表都检查长度，失败后可以重试。
 
 ## 彩负去色罩
 
@@ -63,13 +70,13 @@
 
 自动片种识别从 2/4 提升到 4/4，其中一张仍提示低置信度。片窗缩略图改用固定小数点双线性采样。第一次没有候选且四边橙色遮框证据充分时才重试面积平均，避免覆盖已有裁切。详见[裁切回归记录](auto-frame-regression.md)。
 
-`node scripts/studio-export-proof.mjs /path/to/play-raw` 通过浏览器导入、显影和下载 JPEG，比较画面中心 80% 的预览与导出 RGB 分位数。这里测的是预览一致性。四张都用于开发，缺少参考正片和色卡。第二张的岩石阴影还有些偏蓝。第一张保留原图，部分画面边缘仍有片框，精确取景需要人工复核。
+`node scripts/studio-export-proof.mjs /path/to/play-raw` 通过浏览器导入、显影和下载 JPEG，比较画面中心 80% 的预览与导出 RGB 分位数。四张图在三个浏览器内共 12 次导出，尺寸逐张相同。第 10、25、50、75、90 百分位与预览的最大差值，Chrome 为 4，WebKit 为 5，Firefox 为 8，单位为 8 位通道码值。这里测的是预览一致性。四张都用于开发，缺少参考正片和色卡。第二张的岩石阴影还有些偏蓝。第一张保留原图，部分画面边缘仍有片框，精确取景需要人工复核。
 
 `npm run blind:set -- /path/to/reference /path/to/play-raw --studio` 生成 12 组本地对比。样片文件名与归属见[样片清单](../scripts/blind-film-samples.mjs)。支持 2 至 4 个来源、逐组随机排序、同步放大、平局、跳过、笔记及 JSON 和 CSV 导出。
 
 - 4 组走 Studio 完整流程，记录同一原片的旋转、镜像、裁切位置和导出尺寸。山景人像在旧版保留 4386 × 2920，新版裁到 3370 × 2220。该组按各自比例显示全图，仅比较自动取景，单独计分。
 - 5 组在相同输入上比较去色罩和反相，另有 3 组合成图。两版在 `store-negative.jpg` 上生成完全相同的文件。所有候选文件逐字节相同的组会保留投票记录，在揭晓后标出，排除在偏好统计之外。自选照片也有这项检查。文件编码或元数据不同但看起来一样的图片仍由评审判断。
-- Chrome、WebKit 和 Firefox 各走完 12 组，核对 24 项文件哈希、揭晓前的来源隐藏和导出的记录。自动测试逐组选择跳过，没有模拟个人偏好。
+- Chrome、WebKit 和 Firefox 分别验证 12 组基础对照，以及加入下文的跨软件对照后的全部 16 组，后者共核对 32 项文件哈希。揭晓前隐藏来源，揭晓后可导出结果。自动测试逐组选择跳过，没有模拟个人偏好。
 
 要比较 Negative Lab Pro、FilmLab、Grain2Pixel，需要另行提供它们对同一批原片的输出。建议按整卷隔离新样本，统一裁切、分辨率和输出色彩空间，记录各软件版本及手调时间，再分别评价灰阶、肤色、细节和偏好。本轮没有取得这些软件的实测排名。
 
@@ -82,7 +89,9 @@
 3. 核对输入像素、转换后配置中的负片开关、输出尺寸、16 位样本和 ICC。检查绿通道输入与输出的协方差为负以发现反相未生效的问题。此检查不代表色准。样片的筛选和参数不会依据这一数值排名。
 4. 加上 `--rawtherapee` 后有 16 组，打开 `/blind/?set=software` 可只看 4 组跨软件对比。逐张打乱 A、B，投票后揭晓。导出记录包括来源版本、共同输入、成片和预设的 SHA-256。
 
-建议先用原样对照看整体效果，再用 `/blind/?set=matched` 独立评估颜色。第二轮默认选「颜色自然」，不重复计入 16 组总表。两轮使用同一组成片，文件指纹完全相同。
+四张共同输入的输出对中，按线性亮度中位数之比取以 2 为底的对数，绝对差分别为 2.13、2.03、1.19、3.59 挡（按上表顺序）。两套默认设置的明暗差别足以影响颜色判断。没有标准曝光参考，无法据此判定哪套更准确。
+
+建议先用原样对照看整体效果，再用 `/blind/?set=matched` 独立评估颜色。第二轮默认选「颜色自然」，不重复计入 16 组总表。两轮使用同一组成片，文件指纹完全相同。三个浏览器都能从带有中文、日文和空格的两个子目录中按文件名配成四对，检测到明显不同的长宽比时禁止投偏好票。
 
 [亮度对齐](../negative2positive/blind/luminance.js)在 ICC 转换后计算线性 sRGB 相对亮度 `0.2126 R + 0.7152 G + 0.0722 B`，记录 16 位中位数。只将较亮一张预览的三个线性通道等比调暗到较低的中位数，保留原始文件和各自的反差曲线。不同区域的亮度仍可能不同。只在揭晓后显示调整量（EV）。JSON 中的 `medianY` 和 `previewGain`、CSV 中的 `median_y16` 和 `preview_gain` 可复算显示条件。
 
@@ -100,6 +109,7 @@ npm run blind:set -- /path/to/reference /path/to/play-raw --studio --rawtherapee
 - 第一阶段用 16 位传感器数据生成可编辑正像。半尺寸仍大于 800 万像素时，在打包前再合并 2 × 2。保留真实尺寸和变换关系。若全尺寸先完成，取消预览。超时或预览失败不阻止全尺寸完成。
 - 第二阶段读取完整传感器和片边信息。导出等待精确解码。手动设置优先，跨照片切换会清除上一张相机的 EXIF。动态范围建议只针对最终图。共享 16 位原图时，允许尚未显示的 8 位副本转移至检测线程再归还，异常时可以重新生成。活跃编辑帧继续保留自己的缓冲。
 - [全尺寸控制器](../negative2positive/src/app/fullResolution.js)让同时等待的导出、整卷分析和修图操作共用一次重试。若再次失败，这批请求一起返回错误。用户后续操作仍可重试。切换照片后即使解码器还在退出，等待中的操作也会停止。
+- 在 macOS 上复测 Playwright WebKit 27.2 时，使用多线程 LibRaw 的 7 轮中有 5 轮页面进程退出，日志停在 JavaScriptCore 的 WASM 编译线程。相同 DNG 的单线程对照 7 轮都通过。修复后连续 8 轮检查实际请求的模块，三种路径共 24 次 PNG16 导出的解码像素哈希一致。[运行时](../negative2positive/src/codecs/librawRuntime.js)对报告 `Version/27.2` 的 WebKit 选用单线程 LibRaw，保留共享图像缓冲和两阶段预览。其他引擎沿用原先的线程策略。此项针对一次可复现的兼容问题，尚未确定上游根因。浏览器判断也纳入了显示预览缓存的指纹，以便改变策略时刷新旧缓存。全尺寸解码可能变慢，以下 Chrome 数据不能外推到 Safari。
 - 片边分析用 766 桶的整数直方图保留原有分位数。对二值字模用错位像素数推算相关系数上界，只有全部位置都达不到 0.90 才跳过。实际识别仍要求 0.94。对 6,000 行随机文字与噪声逐一核对，保留了所有可能匹配。OpenCV 标量和 SIMD 两个版本各核对 48 组，识别结果、年份、帧号和分数与穷举一致。
 - 对 Apple DNG 优先检查 CFA 或 LinearRaw 子图，避免把内嵌 JPEG 当作原图。用 [raw.pixls.us](https://raw.pixls.us/) 的 iPhone 6s Plus、XS 和 12 Pro 文件（915、3372、4264）复测。前两张从 852 × 640 的 8 位预览恢复到 4032 × 3024 的 16 位解码，第三张在 3024 × 4032 保留 16 位。三张解码数据的 SHA-256 各自匹配直接调用 LibRaw 的结果。这里的 16 位指解码缓冲的位深。
 
@@ -109,24 +119,35 @@ Apple M5 Pro，24 GiB 内存，Chrome 159，DPR 2。参考提交 `fa27e053` 已�
 
 | 样本 | 首张正像 ms | 可交互 ms | 全尺寸 ms | 峰值 MiB |
 |---|---:|---:|---:|---:|
-| [Sony ILCE-7RM4](https://raw.pixls.us/getfile.php/3480/nice/Sony%20-%20ILCE-7RM4%20-%2014bit%2014bit%20compressed%20%283:2%29.ARW)，61 MP | 2508 → 1175 | 3386 → 1914 | 3386 → 3323 | 2964 → 2461 |
-| [Leica M10-R](https://raw.pixls.us/getfile.php/7853/nice/Leica%20-%20M10-R%20-%2016bit%20compressed%20%283:2%29.DNG)，41 MP | 2522 → 1319 | 3632 → 2688 | 3632 → 3847 | 2134 → 1775 |
-| [Sigma fp L](https://raw.pixls.us/getfile.php/6949/nice/Sigma%20-%20fp%20L%20-%2014bit%20%283:2%29.DNG)，60.5 MP | 4256 → 1727 | 6348 → 2293 | 6348 → 5301 | 2586 → 2487 |
-| 合成 CFA DNG，60 MP | 2834 → 1517 | 3562 → 1908 | 3562 → 3150 | 3370 → 2992 |
+| [Sony ILCE-7RM4](https://raw.pixls.us/getfile.php/3480/nice/Sony%20-%20ILCE-7RM4%20-%2014bit%2014bit%20compressed%20%283:2%29.ARW)，61 MP | 2918 → 1444 | 3883 → 2450 | 3883 → 4070 | 2938 → 2434 |
+| [Leica M10-R](https://raw.pixls.us/getfile.php/7853/nice/Leica%20-%20M10-R%20-%2016bit%20compressed%20%283:2%29.DNG)，41 MP | 2736 → 1382 | 3960 → 2771 | 3960 → 4051 | 2124 → 1768 |
+| [Sigma fp L](https://raw.pixls.us/getfile.php/6949/nice/Sigma%20-%20fp%20L%20-%2014bit%20%283:2%29.DNG)，60.5 MP | 4221 → 1882 | 6384 → 2503 | 6384 → 5982 | 2494 → 2467 |
+| 合成 CFA DNG，60 MP | 2882 → 1575 | 3639 → 1973 | 3639 → 3218 | 3529 → 2991 |
 
-三张相机 RAW 来自 [raw.pixls.us 的 CC0 样本库](https://raw.pixls.us/)，按公开清单核对 SHA-256。它们是普通场景，用于测量性能，不能评价去色罩效果。各样本交替五轮，测试提交 `24a7d5e4`。三台相机的首张正像用时下降 47.7% 至 59.4%。Sigma 的片边阶段从 836.3 ms 降至 70.2 ms。Leica 的全尺寸就绪中位数增加 215 ms（5.9%）。先前另一轮三次测量中，这个指标略快了 44 ms，Sigma 峰值则多了 61 MiB。完整解码耗时和内存峰值没有稳定的全机型改善。设备负载、镜头参数、压缩方式、存储与并发策略都影响实际表现。
+三张相机 RAW 来自 [raw.pixls.us 的 CC0 样本库](https://raw.pixls.us/)，按公开清单核对 SHA-256。它们是普通场景，用于测量性能，不能评价去色罩效果。每份文件在参考版和 `34fb3af8` 间交替测试五轮。新版三台相机共 15 次首张正像在 1.23 至 1.95 秒之间，按机型计算的中位数下降 49.5% 至 55.4%。三台相机的可交互时间分别缩短 36.9%、30.0% 和 60.8%。Sigma 的片边阶段从 888.5 ms 降至 73.8 ms。
+
+Sony 和 Leica 的全尺寸原图分别晚了 187 ms 和 91 ms，Sigma 提前 403 ms。较早的 `24a7d5e4` 五轮测量中，首张正像时间下降 47.7% 至 59.4%，Sony 全尺寸就绪提前 63 ms，Leica 晚了 215 ms。另一次三轮测量中，Sigma 峰值增加了 61 MiB。完整解码耗时和内存峰值没有稳定的全机型改善。设备负载、镜头参数、压缩方式、存储与并发策略都影响实际表现。
 
 ```sh
-npm run bench:interactive -- --compare fa27e053 HEAD --scenarios s1 \
+npm run bench:interactive -- --compare fa27e053 34fb3af8 --scenarios s1 \
   --fixture synthetic-60mp-cfa.dng --film-type color --dpr 2 --reps 5 --no-profile
 
 NC_PERF_RAW_DIR=/path/to/samples \
 NC_PERF_RAW_FILES='["cc0-3480.arw","cc0-7853.dng","cc0-6949.dng"]' \
-npm run bench:interactive -- --compare fa27e053 HEAD --fixtures real \
+npm run bench:interactive -- --compare fa27e053 34fb3af8 --fixtures real \
   --scenarios s1 --film-type color --dpr 2 --reps 5 --no-profile
 ```
 
-[基准说明](performance-benchmark.md)列出内存保护、报告和计时定义。`npm run test:promotion` 对同一合成 DNG 走单阶段、共享和非共享两阶段，在三种浏览器中确认 16 位 PNG 解码像素相同。真实相机文件还覆盖预览期间导出、裁切、失败、切换、整卷和复用解码。复现要求将 `TWO_STAGE_PARITY_FILES` 设为本地样片路径列表，在 macOS 上用冒号分隔，再运行 `node scripts/smoke-test.mjs --two-stage-only`。
+[基准说明](performance-benchmark.md)列出内存保护、报告和计时定义。`npm run test:promotion` 对同一合成 DNG 走单阶段、共享和非共享两阶段，在三种浏览器中确认 16 位 PNG 解码像素相同。
+
+在 `34fb3af8` 的 Chrome 测试中，三张相机 RAW 各通过七个场景，覆盖预览交接、预览期间导出、裁切、解码失败后重试、切图、整卷分析和复用预读。预览时点击导出，8 位和 16 位 PNG、16 位 TIFF、JPEG、DNG 五种结果都与单阶段完整解码匹配。复测时使用样片的绝对路径。
+
+```sh
+SAMPLES=/path/to/samples
+TWO_STAGE_SCENES=settle,during,crop,failure,leave,roll,adopt \
+TWO_STAGE_PARITY_FILES="$SAMPLES/cc0-3480.arw:$SAMPLES/cc0-7853.dng:$SAMPLES/cc0-6949.dng" \
+node scripts/smoke-test.mjs --two-stage-only
+```
 
 ### SilverFast 扫描底片
 
@@ -159,9 +180,11 @@ npm run bench:interactive -- --compare fa27e053 HEAD --fixtures real \
 
 ## 加速与模型
 
+- [显示缩放](../negative2positive/src/app/displayScale.js)监听分辨率媒体查询和 [Screen.change](https://developer.mozilla.org/en-US/docs/Web/API/Screen/change_event)。在窗口大小不变的情况下切换像素密度时，浏览器可能只发送其中一个事件。聚焦和操作开始时也会核对缩放比例，无须轮询。Chrome 模拟切换后连续做三轮拖动，36 次输入均触发 GPU 绘制，尚未在两台实体显示器之间验证。
 - [WebGPU](../negative2positive/src/pipeline/axisAccelerator.js)只接管通过设备验证的中性轴直方图与统计。首张由 CPU 处理，后台使用生成的数据核对整数计数。预热后中位耗时至少降低 10% 才启用。小图、资源不足、设备丢失或计算繁忙时继续用 CPU。原来的 WASM 解码和推理路径保留。
 - `npm run bench:gpu` 比较 8 种输入、5 种线程路径及整卷统计。Apple Metal 上约 808 万像素的中性样本，含拷入及读回，Chrome 从 76.9 ms 到 13.8 ms，WebKit 从 80 ms 到 15 ms。该数值只适用于分析步骤。Firefox 在测试机上没有可用适配器，使用 `--expect-cpu` 验证回退。直方图、曲线和 16 位转换输出都与 CPU 对照一致。
 - [ONNX Runtime Web](https://onnxruntime.ai/docs/tutorials/web/deploy.html) 1.19.2 → 1.31.1。按需载入推理模块和模型，先检查可用适配器，GPU 建立会话失败时切回 WASM。结束后释放张量和会话。在 Cloudflare 本地预览中验证了 Chrome 的 WebGPU 和 WebKit、Firefox 的 WASM。对照旧版单线程 WASM 时，MI-GAN 的 786,432 个输出值和 EfficientViT 的 614,400 个分类分数全部相同。这只适用于确定性测试样本与指定运行环境。
+- 在又一次演练中，WebKit 27.2 已完成 RAW 导入，随后在 AI 修复启动时出现相同的 WASM 编译线程异常。[版本判断](../negative2positive/src/runtime/browserEngine.js)也用于推理线程数。调整后 WebKit 连续五轮完成 Cloudflare 构建的统计、RAW、语义分析、修复和释放检查。修复模型在 WebKit 使用 1 个线程，在 Chrome 和 Firefox 各使用 4 个线程。
 
 ```sh
 npm install --prefix build/ort-trial --ignore-scripts onnxruntime-web@1.19.2
@@ -172,11 +195,22 @@ node scripts/compare-ort.mjs
 
 ## 构建产物和依赖复核
 
-- [版本标识](../scripts/studio-build-id.mjs)取自 Vite 产物的相对路径和内容，写入首页。启动时间只用于开发服务器。仅修改编解码器会更新诊断标识，未变的主脚本可以继续复用。标识涵盖平台适配前的网页，Cloudflare 统计脚本和 Worker 自身的版本要另外核对。隔离目录使用 Node 24 重新安装和构建，与工作树逐项比对，普通网站 162 个文件和 Cloudflare Worker 目录 167 个文件在各自版本内均相同。
+| 环节 | 本轮选择 | 核对方式 |
+|---|---|---|
+| 彩负与扫描件 | TIFF 解码换用 LibTIFF，ICC 变换引入 moxcms 0.9.3 | 原生 TIFF 样本、16 位往返和浏览器导出 |
+| RAW 与镜头 | 继续使用仓库内的 LibRaw `1.6.0-deterministic.45b40c0`、Lensfun `0.1.4` | 解码一致性、预览交接、镜头配方迁移和几何校正 |
+| 推理 | ONNX Runtime Web 1.19.2 → 1.31.1 | 旧版输出、模型分片重组、推理与会话释放 |
+| 网站和桌面构建 | Cloudflare Vite 插件 2.1.1 → 2.2.0，Tauri CLI 2.12.3 → 2.13.1 | 空目录安装、两种网页产物、Worker 预检和桌面打包资源 |
+| 字体与配方分享 | 更新三个 Fontsource 包、fontverter 和 subset-font，qrcode-generator 1.4.4 → 2.0.4 | 多语言字形与二维码按需加载 |
+| 自动化 | playwright-core 1.66.0 → 1.66.1，MCP SDK 1.32.2 → 1.32.3 | 三种浏览器、离线 16 位输入、批量中断恢复 |
+
+依赖版本对比使用 `2b0932eb` 和 `34fb3af8`。PNG 的 pako 3.0.3 备用路径和 libheif-js 1.23.7 保留。原有的 UTIF 与 UPNG 用于测试对照。
+
+- [版本标识](../scripts/studio-build-id.mjs)取自 Vite 产物的相对路径和内容，写入首页。启动时间只用于开发服务器。仅修改编解码器会更新诊断标识，未变的主脚本可以继续复用。标识涵盖平台适配前的网页，Cloudflare 统计脚本和 Worker 自身的版本要另外核对。隔离目录使用 Node 24 重新安装和构建，与工作树逐项比对，普通网站 163 个文件和 Cloudflare Worker 目录 168 个文件在各自版本内均相同。
 - 性能测试将源码映射写到临时目录，曾把本机路径带入映射。现通过 [Rolldown 的路径转换](https://rolldown.rs/reference/Interface.OutputOptions#sourcemappathtransform)保留项目内路径。75 个映射文件通过路径检查，抽查主程序里的版本标识能回溯到正确源码行。普通发布构建未启用源码映射。
 - 保留浏览器端解码。更新 PNG16 导出的 [zlib-rs](https://github.com/trifectatechfoundation/zlib-rs/releases/tag/v0.6.10) 至 0.6.10，并同步 png-rs 的依赖锁和许可。普通与 SIMD 模块输出相同。两条路径均有 pako 后备。网页和桌面不需要在线安装解码库。
 - PNG、ICC、TIFF、Lensfun 和 OpenCV 的重建脚本或说明增加路径映射。OpenCV SIMD 保留原来的 5.0.0 提交和构建选项。清理生成的构建报告中的机器名和用户目录。对照旧成品，新加入的 [Vite 构建检查](../scripts/portable-assets.mjs)在旧站点发现 6 个带本机信息的文件，新站点未发现同类路径。校验覆盖 JavaScript、源映射、WASM 和文本文件。
-- 根目录、Cloudflare 和离线 MCP 包分别执行 `npm audit`。2026-12-18 检查时均未报告已知漏洞。对桌面应用、PNG 解码、PNG 压缩和 ICC 的四份锁文件执行 [RustSec](https://rustsec.org/) 的 `cargo audit`，没有命中已知漏洞。这只覆盖工具识别的依赖与已有公告。
+- 根目录、Cloudflare 和离线 MCP 包分别执行 `npm outdated --prefer-online` 和 `npm audit`。2026-12-18 的最后一次检查中，三个目录均未列出过期的直接依赖或已知漏洞。本地打包的 LibRaw 和 Lensfun 需要单独维护。对桌面应用、PNG 解码、PNG 压缩和 ICC 的四份锁文件执行 [RustSec](https://rustsec.org/) 的 `cargo audit`，没有命中已知漏洞。这只覆盖工具识别的依赖与已有公告。
 - 桌面锁文件列出三个停止维护的独立包，见 [RUSTSEC-2026-0370](https://rustsec.org/advisories/RUSTSEC-2026-0370.html)、[0371](https://rustsec.org/advisories/RUSTSEC-2026-0371.html)、[0372](https://rustsec.org/advisories/RUSTSEC-2026-0372.html)。它们由 `tauri-plugin-opener` 的 BSD 与 Linux 分支间接引用。此项目仅在移动端引入该插件。逐项检查 macOS、iOS 设备与模拟器、Android、Linux ARM64 与 x86-64、Windows x86-64 的 `cargo tree --locked --target …`，七份目标依赖树均没有这些包。保留告警，不添加忽略规则。依赖树检查不能替代实机测试。
 
 ## Cloudflare、流量来源与反馈
@@ -184,13 +218,19 @@ node scripts/compare-ort.mjs
 域名保持 `https://negative-converter.tokugai.com`。Cloudflare 托管静态站点、模型与反馈 API，照片解码、转换和推理在设备上执行。反馈表单只会在用户主动提交时发送填写的内容和选择的附件。
 
 - [构建说明](../cloudflare/README.md)包括本地 Worker、构建前处理与回退方式。受 [Workers 单文件大小上限](https://developers.cloudflare.com/workers/platform/limits/)约束，MI-GAN 和 ORT WebGPU 的 WASM 拆成小文件，按带指纹的原路径流式返回。测试逐字节核对模型和运行库，确认隔离头、缓存、API 预检和本地推理。
+- 本地版移除了向旧托管端转发反馈的过渡代码。`/api/feedback` 和 `/api/feedback/` 都由 Worker 处理。没有配置凭据时，接口会在读取附件前返回 503。用 `cf workers secrets list` 只读确认了生产 Worker 的 `FEEDBACK_GITHUB_TOKEN` 绑定名称。凭据的实际权限和有效期无法从名称判断。测试在本地模拟 GitHub 写入，没有发送反馈或创建真实议题。
 - [Web Analytics 代码](../cloudflare/analytics.html)随 Cloudflare 构建加入全部 16 个 HTML 页面。仅在正式域名启动，检测到区域自动插入时避免重复加载。开发服务器、预览、桌面和本地盲测不主动上报。正式构建不加载 Vercel Analytics。
-- 使用真实的公开统计脚本副本在三个浏览器内回放，拦截所有统计上报。每种浏览器核对 19 次页面载入，包括直接访问、外部引荐和模拟自动注入。完整 Studio 导入 16 位 PNG 也只记录一次浏览。可读的统计载荷中未见文件名或图片内容。浏览器可能隐去引荐来源，WebKit 也未向测试提供所有离页上报的请求体。
-- 这些测试没有生成线上访问记录。2026-12-18 用 `cf rum site-info list` 只读核对了站点域名、公开令牌和完整脚本，三项与代码一致，`auto_install` 为关闭状态。统计仪表盘需在实际发布后再验证。核验真实来源时，可从另一站点经普通链接进入，再对照无引荐的直接访问。不要在链接中放置文件名或私密信息。
+- 使用真实的公开统计脚本副本在三个浏览器内回放，拦截所有统计上报。每种浏览器核对 19 次页面载入，包括直接访问、外部引荐和模拟自动注入。另外分别用全新浏览器上下文打开完整 Studio，导入 16 位 PNG 和合成 CFA DNG，每次从页面打开到离开各记录一次浏览。核对浏览器实际加载的 LibRaw 模块，确认 WebKit 27.2 使用单线程版本。可读的统计载荷中未见文件名或图片内容。浏览器可能隐去引荐来源，WebKit 也未向测试提供所有离页上报的请求体。
+- 这些测试没有生成线上访问记录。2026-12-18 用 `cf rum site-info list` 只读核对了站点域名、公开令牌和完整脚本，三项与代码一致，`auto_install` 为关闭状态。保留手动埋点时无需再开启自动注入。
+- 发布后，在 Cloudflare Web Analytics 选择该站点和时间段，用 [Referer](https://developers.cloudflare.com/web-analytics/data-metrics/dimensions/) 查看外部来源域名。可从另一站点经普通链接进入，再对照无引荐的直接访问。来源为空也可能是浏览器或来源站点隐去了信息，无法据此断定访问者手动输入了地址。不要在链接中放置文件名或私密信息。实际仪表盘数据仍待上线后核对。
 
 ## 本地复测
 
-以下命令在仓库根目录执行。完整浏览器回归按六份运行。每次单独运行无需并发。
+2026-12-18 在 `34fb3af8` 验证了 Studio。随后两次提交只调整了 Cloudflare 反馈接口与对应测试。在 `aa4fad76` 上，`TEST_JOBS=3 npm test` 的 448 个测试文件全部通过。包含统计脚本的 Worker 在本地完成 `cf deploy --prebuilt --dry-run`。没有把构建产物上传到 Cloudflare。
+
+在一次并发回归中，调整窗口大小后首次按下对比键的处理耗时为 17.16 ms，超过 [16 ms 的限制](../scripts/compare-preview-smoke.mjs)。画面在 21.52 ms 内显示，退出正常。维持原有门槛，单独复测三次得到 7.73、4.52、0.97 ms，重跑第三组时为 1.29 ms。首次超时的原因尚未确定。
+
+六组浏览器回归共 58 项，重跑第三组后全部通过。以下命令在仓库根目录执行。六组可以顺序运行。`scripts/smoke-test.mjs` 会自行启动 Vite。如果需要同时保留开发服务器，另用一个干净的 Git 工作树运行这些测试。
 
 ```sh
 npm ci
@@ -204,6 +244,10 @@ npm run test:blind
 npm run bench:gpu
 npm run test:hsl-sweep
 node scripts/agent-smoke.mjs
+npm ci --prefix scripts/agent-mcp
+node scripts/agent-mcp/smoke.mjs
+node scripts/agent-strip-smoke.mjs
+node scripts/agent-resume-smoke.mjs
 for i in 1 2 3 4 5 6
 do
   SMOKE_SHARD="$i/6" node scripts/smoke-test.mjs || exit 1

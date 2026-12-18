@@ -38,12 +38,21 @@ script from this build, with `auto_install` disabled. Only the matching
 site's public token belongs in this HTML.
 Local previews, desktop builds and CLI conversions do not load this module.
 
+After deployment, select the production site and a time range in Web Analytics.
+Use the [Referer dimension](https://developers.cloudflare.com/web-analytics/data-metrics/dimensions/)
+to see external referring hosts. Compare a normal link from a separate
+site with a direct visit. An empty value can also reflect the referring
+site’s policy or browser privacy controls. Keep automatic injection off
+while this build supplies the script.
+
 The local smoke intercepts every request in a simulated production context.
 With `NC_TEST_BEACON_FILE=/path/to/beacon.min.js npm test` the smoke replays a
 local copy of the public beacon and checks the site token and referring origin
 in intercepted reports. This covers all 16 HTML pages, a direct visit, an
-explicit referral, an automatically injected script and an isolated Studio
-session with a PNG import. A real navigation can withhold the referrer.
+explicit referral, an automatically injected script and separate Studio
+sessions importing a 16-bit PNG and a synthetic CFA DNG. The DNG check
+also verifies that the packaged LibRaw module loads through the Worker.
+A real navigation can withhold the referrer.
 The test checks the browser-provided value, one load per navigation, and
 that readable Studio payloads contain neither the file name nor image URLs.
 No test views go to Cloudflare. The default smoke uses
@@ -65,12 +74,12 @@ against the deployed assets from the same build use
   and stream the two halves at the original fingerprinted URL. Smoke tests
   check the hashes of both models and the WebAssembly runtimes against the source files. No R2 bucket is required.
 * Both feedback paths accept OPTIONS and POST without a redirect. Set
-  FEEDBACK_GITHUB_TOKEN as a Worker secret to enable direct submission
-  to the intended repository. Until the secret is configured, only production POST requests
-  pass through to the existing Vercel origin. Other hosts return 503.
-  Use a dedicated Worker credential. The Vercel credential failed a repository
-  check on 2026-12-18. Seeing the Worker secret name confirms the binding
-  only. See [feedback scopes](../negative2positive/api/feedback.mjs). Keep local-origin access disabled in production. Throttling
+  FEEDBACK_GITHUB_TOKEN as a dedicated Worker secret to enable submission
+  to the intended repository. With no binding, POST returns 503 before
+  parsing the message or forwarding any attachment. This applies to the
+  production host too. The CLI listed the binding on 2026-12-18. This
+  confirms its presence only. See [feedback scopes](../negative2positive/api/feedback.mjs).
+  Keep local-origin access disabled in production. Throttling
   remains per isolate and is best effort. Tests mock all GitHub writes.
 * The fetch trigger covers only negative-converter.tokugai.com/*.
   Running cf deploy from this directory targets production.
@@ -100,6 +109,9 @@ A missing, stalled, denied or software adapter selects the 14,848,852-byte
 CPU binary. The WebGPU bundle uses the 28,747,738-byte Asyncify binary,
 served through the same split-file mechanism as MI-GAN. Prefer the CPU
 path on WebKit. If GPU session creation fails, try WASM in that realm.
+WebKit 27.2 uses one WASM thread for inference and single-threaded LibRaw
+after observed content process exits during WASM compilation. Shared photo
+buffers and the two-stage RAW preview remain available.
 Keep the onnxruntime-web package, its JS modules and its binaries together.
 
 Run `node scripts/compare-ort.mjs` from the repo root after installing the
