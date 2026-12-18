@@ -1,5 +1,6 @@
 import { bindings, defineConfig, triggers } from 'cf/config';
 import * as entrypoint from './worker.js' with { type: 'cf-worker' };
+import { guidePaths } from './guide-ads.js';
 
 export default defineConfig({
   worker: {
@@ -11,7 +12,10 @@ export default defineConfig({
     ],
     compatibilityDate: '2026-10-01',
     compatibilityFlags: ['nodejs_compat'],
-    assets: { htmlHandling: 'none', runWorkerFirst: ['/index.html', '/ja/index.html', '/zh/index.html'] },
+    assets: {
+      htmlHandling: 'none',
+      runWorkerFirst: ['/index.html', '/ja/index.html', '/zh/index.html', ...guidePaths],
+    },
     env: {
       ASSETS: bindings.assets(),
       DESKTOP_USAGE: bindings.analyticsEngineDataset({ name: 'nc_desktop_usage' }),

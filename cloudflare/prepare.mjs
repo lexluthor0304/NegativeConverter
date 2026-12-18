@@ -1,14 +1,24 @@
 // Keep the regular Vercel and desktop outputs untouched.
 import { execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import { MAX_ASSET_BYTES, splitAssetType } from './large-assets.js';
+import { guidePaths } from './guide-ads.js';
 
 const site = resolve('build/site');
 execFileSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--config',
   'negative2positive/vite.config.js', '--outDir', site, '--emptyOutDir'], {
   cwd: '..', stdio: 'inherit', env: { ...process.env, VITE_NC_CLOUDFLARE: '1' },
 });
+
+// Only the production Worker inserts this module into eligible guides.
+copyFileSync(new URL('./guide-display.js', import.meta.url), site + '/guide-display.js');
+for (const path of guidePaths) {
+  const html = readFileSync(site + path, 'utf8');
+  if (html.match(/<footer\b/g)?.length !== 1 || !/<main\b/.test(html)) {
+    throw new Error('Unexpected guide structure: ' + path);
+  }
+}
 
 const rules = JSON.parse(readFileSync('../vercel.json')).headers;
 writeFileSync(site + '/_headers', rules.map(({ source, headers }) =>

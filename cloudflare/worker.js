@@ -1,5 +1,6 @@
 import { splitAssetType } from './large-assets.js';
 import { desktopUsage } from './desktop-usage.js';
+import { guidePaths, serveGuide } from './guide-ads.js';
 import { handleFeedback } from '../negative2positive/api/_lib/feedback-service.mjs';
 import { MAX_REQUEST_BYTES } from '../negative2positive/api/_lib/feedback-core.mjs';
 
@@ -75,6 +76,7 @@ export default {
     }
     if (/^\/api\/feedback\/?$/.test(path)) return feedback(request, env);
     if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 405 });
+    if (guidePaths.includes(path)) return serveGuide(request, env);
     const type = splitAssetType(path);
     if (type) return streamAsset(request, env, url, type);
     if (path === '/zh' || path === '/ja') {

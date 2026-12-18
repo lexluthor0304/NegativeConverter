@@ -308,6 +308,23 @@
       color: var(--text-muted);
     }
 
+    .guide-choice {
+      font-size: 13px;
+      line-height: 1.6;
+    }
+    .guide-choice label {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 44px;
+      cursor: pointer;
+    }
+    .guide-choice input {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+    }
+
     .content {
       display: none;
     }
@@ -377,7 +394,7 @@
         <h2>我们的承诺</h2>
         <ul>
           <li>不会把你选择的照片文件上传到服务器。</li>
-          <li>不需要登录，不会建立用户画像，不做广告追踪。</li>
+          <li>转换照片不需要登录。编辑器和桌面版不展示广告，也不做广告追踪。</li>
           <li>不会把你的照片用于训练、营销或任何其他用途。</li>
         </ul>
       </section>
@@ -408,6 +425,17 @@
           <li>应用仅向 Cloudflare 发送事件类型、系统类型、应用版本和发行渠道。不含照片、文件名、路径、相机信息或用户与设备标识。离线时不排队补发。</li>
           <li>Cloudflare 会接收 IP 地址以处理请求和限流。独立的 Analytics Engine 数据集不保存 IP，记录在三个月后过期。由于没有用户标识，我们无法按人找回或删除此前的记录。</li>
         </ul>
+      </section>
+
+      <section class="card" id="guide-ads-zh">
+        <h2>指南页的 Google 广告</h2>
+        <p>部分网页版指南末尾可能显示一条 Google AdSense 广告。我们要求 Google 关闭个性化投放。加载广告时，Google 及其合作伙伴可能接收 IP 地址、页面网址和浏览器信息，也可能使用 Cookie 或类似技术来限制展示次数、防止欺诈和汇总统计。我们不会向广告服务发送你的照片。</p>
+        <p><a href="https://policies.google.com/technologies/partner-sites?hl=zh-CN" rel="noreferrer">Google 如何使用这些信息</a> · <a href="https://myadcenter.google.com/" rel="noreferrer">Google 广告设置</a></p>
+        <div class="guide-choice" hidden>
+          <label><input type="checkbox">在此浏览器中隐藏指南页广告</label>
+          <span class="muted">选择仅保存在此浏览器，下次打开指南时生效。</span>
+          <span role="alert" hidden>浏览器无法保存选择。无法读取偏好时，指南不会请求广告。</span>
+        </div>
       </section>
 
       <section class="card" id="verify-zh">
@@ -472,7 +500,7 @@
         <h2>Our promise</h2>
         <ul>
           <li>We do not upload the photos you choose to any server.</li>
-          <li>No login required. No profiling. No ad tracking.</li>
+          <li>Converting photos requires no account. The editor and desktop app have no ads or ad tracking.</li>
           <li>We do not use your photos for training, marketing, or any other purpose.</li>
         </ul>
       </section>
@@ -511,6 +539,17 @@
           <li>The app sends Cloudflare only the event type, operating system family, app version and distribution channel. No photos, filenames, paths, camera details, user IDs or device IDs are included. Offline events are never queued.</li>
           <li>Cloudflare receives the IP address to process and rate-limit requests. The separate Analytics Engine dataset excludes IP addresses and records expire after three months. Without individual identifiers we cannot retrieve or delete past records by user.</li>
         </ul>
+      </section>
+
+      <section class="card" id="guide-ads-en">
+        <h2>Google ads on guides</h2>
+        <p>Some web guides may show one Google AdSense ad at the end. We ask Google to disable personalization. When an ad loads, Google and its partners may receive your IP address, the page URL and browser information. They may use cookies or similar technologies to limit how often you see an ad, prevent fraud and measure results in aggregate. We never send your photos to ad services.</p>
+        <p><a href="https://policies.google.com/technologies/partner-sites" rel="noreferrer">How Google uses this information</a> · <a href="https://myadcenter.google.com/" rel="noreferrer">Google ad settings</a></p>
+        <div class="guide-choice" hidden>
+          <label><input type="checkbox">Hide ads on guides in this browser</label>
+          <span class="muted">Your choice stays in this browser and takes effect the next time you open a guide.</span>
+          <span role="alert" hidden>This browser could not save your choice. Guides skip ads when they cannot read preferences.</span>
+        </div>
       </section>
 
       <section class="card" id="verify-en">
@@ -575,7 +614,7 @@
         <h2>お約束</h2>
         <ul>
           <li>選択した写真ファイルをサーバーへアップロードしません。</li>
-          <li>ログイン不要。ユーザー追跡や広告トラッキングは行いません。</li>
+          <li>写真の変換にログインは不要です。編集画面とデスクトップ版では広告の表示や広告目的の追跡を行いません。</li>
           <li>写真を学習・マーケティングなど他の目的に利用しません。</li>
         </ul>
       </section>
@@ -606,6 +645,17 @@
           <li>Cloudflare に送るのは操作の種類、OS の種類、アプリのバージョン、配布経路だけです。写真、ファイル名、パス、カメラ情報、ユーザー ID、端末 ID は含みません。オフライン時の操作を後から送ることもありません。</li>
           <li>Cloudflare は通信の処理と回数制限のために IP アドレスを受け取ります。専用の Analytics Engine データセットに IP アドレスは保存しません。記録は 3 か月後に消去されます。個人を識別する情報を持たないため、過去の記録を利用者ごとに検索・削除することはできません。</li>
         </ul>
+      </section>
+
+      <section class="card" id="guide-ads-ja">
+        <h2>ガイドページの Google 広告</h2>
+        <p>ウェブ版の一部のガイドでは、ページの末尾に Google AdSense の広告が 1 件表示される場合があります。広告のパーソナライズを無効にするよう Google に指定しています。広告の読み込み時に、Google とそのパートナーが IP アドレス、ページの URL、ブラウザ情報を受け取る場合があります。表示頻度の制限、不正防止、広告効果の集計に Cookie などを使用する場合もあります。写真を広告サービスに送信することはありません。</p>
+        <p><a href="https://policies.google.com/technologies/partner-sites?hl=ja" rel="noreferrer">Google による情報の利用について</a> · <a href="https://myadcenter.google.com/" rel="noreferrer">Google 広告の設定</a></p>
+        <div class="guide-choice" hidden>
+          <label><input type="checkbox">このブラウザではガイドの広告を表示しない</label>
+          <span class="muted">設定はこのブラウザにのみ保存され、次にガイドを開いたときから反映されます。</span>
+          <span role="alert" hidden>設定を保存できませんでした。設定を読み取れない場合、ガイドは広告をリクエストしません。</span>
+        </div>
       </section>
 
       <section class="card" id="verify-ja">
@@ -721,6 +771,37 @@
     }
 
     setLanguage(detectLang());
+
+    if (location.origin === 'https://negative-converter.tokugai.com' && !window.__TAURI__) {
+      const key = 'nc_hide_guide_ads_v1';
+      const choices = document.querySelectorAll('.guide-choice');
+      function syncPreference(failed = false) {
+        let hide = true;
+        let unavailable = false;
+        try { hide = localStorage.getItem(key) === '1'; } catch { unavailable = true; }
+        for (const choice of choices) {
+          const input = choice.querySelector('input');
+          input.checked = hide;
+          input.disabled = unavailable;
+          choice.hidden = false;
+          choice.querySelector('[role=alert]').hidden = !failed && !unavailable;
+        }
+      }
+      for (const choice of choices) {
+        choice.querySelector('input').addEventListener('change', event => {
+          try {
+            if (event.target.checked) localStorage.setItem(key, '1');
+            else localStorage.removeItem(key);
+            syncPreference();
+          } catch { syncPreference(true); }
+        });
+      }
+      window.addEventListener('storage', event => {
+        if (event.key === key || event.key === null) syncPreference();
+      });
+      window.addEventListener('pageshow', () => syncPreference());
+      syncPreference();
+    }
   </script>
 </body>
 
