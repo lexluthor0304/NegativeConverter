@@ -411,7 +411,12 @@ def main() -> int:
 
     installer_paths: list[Path] = []
     for suffix in INSTALLER_SUFFIXES:
-        installer_paths.extend(source_dir.rglob(f"*{suffix}"))
+        # Older GitHub releases also contain the linuxdeploy tools used
+        # to build the AppImage. Never offer those as Linux installers.
+        installer_paths.extend(
+            path for path in source_dir.rglob(f"*{suffix}")
+            if not path.name.lower().startswith("linuxdeploy")
+        )
     installer_paths = sorted({p for p in installer_paths if p.is_file()}, key=lambda p: p.name.lower())
 
     if not installer_paths:
