@@ -192,7 +192,8 @@ export function createRollFramePool({
         const data = result?.data;
         const postOptions = {
           suppressSensorDefects: loaderOptions.suppressSensorDefects, filmStats: loaderOptions.filmStats || null,
-          ...(loaderOptions.cameraColour === true ? { cameraColour: true } : {})
+          ...(loaderOptions.cameraColour === true ? { cameraColour: true } : {}),
+          ...(loaderOptions.scannerChroma === true ? { scannerChroma: true } : {})
         };
         // A warm-up can fail after this adapter acquired its worker. Retry
         // in a fresh realm, never with that realm's rejected OpenCV factory.

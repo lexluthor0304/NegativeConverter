@@ -133,7 +133,7 @@ export function buildRollProject({ files = [], flatFields = [], colorCorrection 
       filmTypeOverride: entry.filmTypeOverride || null,
       // Optional: the colour the file's RAW decode keeps (rawColour.js). A
       // file without it is decoded to sRGB, as every file was before.
-      ...(entry.rawColour === 'camera' ? { rawColour: 'camera' } : {}),
+      ...(entry.rawColour === 'camera' || entry.rawColour === 'scanner' ? { rawColour: entry.rawColour } : {}),
       // Optional: a picture cut from a scan of the roll (scanCellPlanes.js),
       // which is cut again from that scan when the project is opened.
       ...(scanCellRecord(entry.scanCell) ? { scanCell: scanCellRecord(entry.scanCell) } : {}),

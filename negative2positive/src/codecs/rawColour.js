@@ -30,6 +30,9 @@ import { isRawLikeFileName } from './importFormats.js';
 
 export const RAW_COLOUR_CAMERA = 'camera';
 export const RAW_COLOUR_SRGB = 'srgb';
+// The scanner still decodes to sRGB. Record its blue-layer treatment as a
+// distinct decode mode so a saved classic sRGB project stays byte-stable.
+export const RAW_COLOUR_SCANNER = 'scanner';
 
 // A preview pixel is lit from this level (8-bit) in its brightest channel:
 // the holder and the frame's surround say nothing.
@@ -71,7 +74,7 @@ export function rawColourOf(file) {
 /** Decides `file` without looking at it: a project's record, a test. */
 export function pinRawColour(file, mode) {
   if (!file) return;
-  modes.set(rawColourKey(file), mode === RAW_COLOUR_CAMERA ? RAW_COLOUR_CAMERA : RAW_COLOUR_SRGB);
+  modes.set(rawColourKey(file), mode === RAW_COLOUR_CAMERA || mode === RAW_COLOUR_SCANNER ? mode : RAW_COLOUR_SRGB);
 }
 
 /** The files a photo is decided with: the roll in the queue. */
@@ -138,11 +141,15 @@ export async function probeRawColour(file, { locate = locateEmbeddedPreviews, de
  * photos of its roll that are not decided yet are decided with it when the
  * roll shows a clipped base.
  */
-export function settleRawColour(file, { probe = probeRawColour, peers = null } = {}) {
+export function settleRawColour(file, { probe = probeRawColour, peers = null, scannerNegative = false } = {}) {
   const known = rawColourOf(file);
   if (known) return Promise.resolve(known);
   if (!file || !decodedByLibRaw(file.name)) return Promise.resolve(RAW_COLOUR_SRGB);
   const key = rawColourKey(file);
+  if (scannerNegative) {
+    modes.set(key, RAW_COLOUR_SCANNER);
+    return Promise.resolve(RAW_COLOUR_SCANNER);
+  }
   if (settling.has(key)) return settling.get(key);
   const run = (async () => {
     const roll = (peers || peersOf() || []).filter((peer) => peer && peer !== file && decodedByLibRaw(peer.name) && rawColourKey(peer) !== key);
@@ -151,6 +158,7 @@ export function settleRawColour(file, { probe = probeRawColour, peers = null } =
     for (let i = 0; i < Math.min(PEER_SAMPLES, roll.length); i++) sample.push(roll[Math.floor((i + 0.5) * roll.length / Math.min(PEER_SAMPLES, roll.length))]);
     const votes = await Promise.all([file, ...new Set(sample)].map(async (member) => {
       const decided = rawColourOf(member);
+      if (decided === RAW_COLOUR_SCANNER) return null;
       if (decided) return decided === RAW_COLOUR_CAMERA ? 1 : 0;
       const share = await probe(member);
       return share === null ? null : share >= STARVED_SHARE_MIN ? 1 : 0;

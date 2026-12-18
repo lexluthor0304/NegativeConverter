@@ -101,7 +101,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { sampleExpiredSpatialInputSliced, measureExpiredSpatialMapsFromSample, expiredAnalysisFromMaps } from '../analysis/expiredRescueOpenCv.js';
     import { createOpenCvTaskRunner, cropDetectionMessage, expiredSpatialMessage } from '../analysis/openCvAnalysisTasks.js';
     import { readFilmEdge } from '../analysis/filmEdgeReader.js';
-    import { rawColourOf, pinRawColour, setRawColourPeers, rawColourDecodes, RAW_COLOUR_CAMERA, RAW_COLOUR_SRGB } from '../codecs/rawColour.js';
+    import { rawColourOf, pinRawColour, setRawColourPeers, rawColourDecodes } from '../codecs/rawColour.js';
     import { groupAutomaticRollFrames, aggregateRollAnalysis, measureNegativeMean, sanitizeRollFrameForSettings, rollFrameLayers } from './rollAnalysis.js';
     import { buildLayerCurves, describeLayerCurves } from '../pipeline/layerCurves.js';
     import { sanitizeLocalExposureForSettings, sanitizeLocalExposureStrokes, sanitizeStrokePoint, workingPointToBase, basePointToWorking, strokeBrush, MAX_STROKE_POINTS } from '../pipeline/localExposure.js';
@@ -25167,7 +25167,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         studioColors: item.studioColors || null,
         filmTypeOverride: sanitizeFilmTypeOverride(item.filmTypeOverride),
         // The colour its RAW decode keeps (rawColour.js); absent: sRGB.
-        ...(rawColourOf(item.file) === RAW_COLOUR_CAMERA ? { rawColour: RAW_COLOUR_CAMERA } : {}),
+        rawColour: rawColourOf(item.file),
         // A picture cut from a scan (splitSelectedScans): where it came from.
         ...(item.scanCell ? { scanCell: item.scanCell } : {}),
         selected: item.selected !== false,
@@ -25384,7 +25384,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         item.filmTypeOverride = sanitizeFilmTypeOverride(entry.filmTypeOverride);
         // The decode its recipe was measured on: a project saved before
         // camera colour, or without it, keeps the sRGB decode.
-        pinRawColour(file, entry.rawColour === RAW_COLOUR_CAMERA ? RAW_COLOUR_CAMERA : RAW_COLOUR_SRGB);
+        pinRawColour(file, entry.rawColour);
         item.settings = sanitizeProjectSettings(entry.settings);
         item.studioColors = entry.studioColors && typeof entry.studioColors === 'object' ? structuredClone(entry.studioColors) : null;
         item.selected = entry.selected !== false;

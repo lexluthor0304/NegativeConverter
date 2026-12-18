@@ -1,7 +1,8 @@
 import { assertCanvasSize, imageTooLargeError, looksLikeBlankReadback } from './canvasLimits.js';
 export * from './canvasLimits.js';
 import { allocPlane16, sharedPlanesAvailable, markDerivedEightBit } from '../runtime/crossOriginIsolation.js';
-import { settleRawColour, noteRawDecode, RAW_COLOUR_CAMERA } from './rawColour.js';
+import { isSilverFastNegativeDng } from './silverFastDng.js';
+import { settleRawColour, noteRawDecode, RAW_COLOUR_CAMERA, RAW_COLOUR_SCANNER } from './rawColour.js';
 
 // The lists live in importFormats.js (#268, #321); kept here for importers.
 export { RAW_LIKE_EXTENSIONS, isRawLikeFileName } from './importFormats.js';
@@ -75,22 +76,29 @@ export function isPngFile(file) {
 
 // The colour the file is decoded into (rawColour.js), decided from its
 // embedded preview before its first decode and the same for every later one.
-async function withRawColour(options) {
+async function withRawColour(options, buffer, fileName) {
   const file = options?.sourceBlob;
   const decided = !file || typeof file.name !== 'string' || options.cameraColour !== undefined;
-  const camera = decided ? options?.cameraColour === true : await settleRawColour(file) === RAW_COLOUR_CAMERA;
+  const dng = /\.dng$/i.test(fileName);
+  const scannerNegative = dng && isSilverFastNegativeDng(buffer);
+  const mode = decided ? null : await settleRawColour(file, { scannerNegative });
+  const camera = decided ? options?.cameraColour === true : mode === RAW_COLOUR_CAMERA;
   noteRawDecode(camera);
+  if (dng) return {
+    ...options, scannerNegative, cameraColour: camera,
+    scannerChroma: scannerNegative && (decided ? options?.scannerChroma !== false : mode === RAW_COLOUR_SCANNER)
+  };
   return camera && !decided ? { ...options, cameraColour: true } : options;
 }
 
 export async function loadRawImageData(buffer, fileName, options) {
   const { loadRawFile } = await import('./rawFileLoader.js');
-  return loadRawFile(buffer, fileName, await withRawColour(options));
+  return loadRawFile(buffer, fileName, await withRawColour(options, buffer, fileName));
 }
 
 export async function loadRawImageDataPreview(buffer, fileName, options) {
   const { loadRawFile } = await import('./rawFileLoader.js');
-  return loadRawFile(buffer, fileName, { ...(await withRawColour(options)), preview: true });
+  return loadRawFile(buffer, fileName, { ...(await withRawColour(options, buffer, fileName)), preview: true });
 }
 
 function throwIfAborted(signal) {

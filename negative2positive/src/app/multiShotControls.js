@@ -1,7 +1,7 @@
 import { yieldTaskForJob } from '../runtime/yieldToPaint.js';
 import { detectFilmType } from '../analysis/filmTypeDetection.js';
 import { showToast } from '../ui/toast.js';
-import { pinRawColour, RAW_COLOUR_CAMERA, RAW_COLOUR_SRGB } from '../codecs/rawColour.js';
+import { pinRawColour } from '../codecs/rawColour.js';
 import { scanCellName } from '../analysis/scanCellPlanes.js';
 import { cellCurvesRecord } from '../analysis/scanCellDevelop.js';
 import { createScanClient } from './scanJobClient.js';
@@ -89,7 +89,7 @@ export function createMultiShotControls({
       try {
         const record = project.files.find(entry => !entry.scanCell && (entry.hash ? entry.hash === hashes.get(parent.file)
           : entry.name === parent.file.name && entry.size === parent.file.size));
-        pinRawColour(parent.file, record?.rawColour === RAW_COLOUR_CAMERA ? RAW_COLOUR_CAMERA : RAW_COLOUR_SRGB);
+        pinRawColour(parent.file, record?.rawColour);
         if (client) await client.run({ op: 'source', image: scanSource(await loadFileToImageData(parent.file, { rawChroma: true })) });
         for (const cell of cells) {
           const file = await scanCellFile(client, cell, parent.file);

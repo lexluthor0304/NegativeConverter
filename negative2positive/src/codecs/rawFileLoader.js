@@ -398,7 +398,8 @@ export async function loadRawFile(buffer, fileName, options = {}) {
   // out now, because LibRaw detaches `buffer` on open().
   const previewSource = createEmbeddedPreviewSource(buffer, options.sourceBlob || null);
 
-  const scannerNegative = normalizedFileName.endsWith('.dng') && isSilverFastNegativeDng(buffer);
+  const scannerNegative = normalizedFileName.endsWith('.dng') &&
+    (options.scannerNegative ?? isSilverFastNegativeDng(buffer));
   const filmStatsRequest = options.filmStats && typeof options.filmStats === 'object'
     ? { borderBufferPct: options.filmStats.borderBufferPct, ...(scannerNegative ? { scannerNegative } : {}) }
     : null;
@@ -602,6 +603,8 @@ export async function loadRawFile(buffer, fileName, options = {}) {
         // A caller that reads densities off the plane (scanCellDevelop.js)
         // takes it as the sensor gave it and quiets the channels itself.
         ...(options.cameraColour === true && options.rawChroma !== true ? { cameraColour: true } : {}),
+        ...(scannerNegative && options.scannerChroma !== false && !options.cameraColour && !options.rawChroma
+          ? { scannerChroma: true } : {}),
         filmStats: filmStatsRequest,
         // The editor's decodes (#264): the RGBA16 plane in shared memory
         // where the page is cross-origin isolated. Only they carry the flag:

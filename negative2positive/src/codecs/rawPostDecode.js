@@ -7,7 +7,7 @@
 //   2. packRGBToImage16          RGBA16 plane; the RGB16 source is released
 //   3. looksLikeBayerSnow        garbled output stops here, before any repair
 //   4. suppressSensorDefects     unless the caller passed false
-//   4b. quietStarvedChroma       camera-colour decodes only (rawColour.js)
+//   4b. quietStarvedChroma or quietScannerBlue, according to the recorded decode mode
 //   5. toRGBA8                   the >>> 8 mirror
 //   6. film statistics           only when requested (photo without settings)
 // Nothing here imports libraw-wasm or touches the DOM.
@@ -15,6 +15,7 @@ import { rawResultToRgb16 } from './rawResultToRgb16.js';
 import { packRGBToImage16, toRGBA8 } from '../silvercore/util/image16.js';
 import { looksLikeBayerSnow } from '../silvercore/util/garbledCheck.js';
 import { suppressSensorDefects } from '../silvercore/util/sensorDefects.js';
+import { quietScannerBlue } from '../silvercore/util/scannerBlue.js';
 import { quietStarvedChroma } from '../silvercore/util/starvedChroma.js';
 import { detectFilmType } from '../analysis/filmTypeDetection.js';
 import { autoDetectFilmBase, normalizeBorderBufferPct } from '../analysis/filmBaseDetection.js';
@@ -113,6 +114,7 @@ export function finishRawPostDecode(image16, options = {}, { from = 'packed', de
     // Camera colour: the starved red and blue records follow green (in place;
     // everything it allocates is allocated before the first sample changes).
     if (options.cameraColour === true) quietStarvedChroma(image16);
+    else if (options.scannerChroma === true) quietScannerBlue(image16);
     if (progress) { progress.stage = 'repaired'; progress.defects = defects; }
   }
   const rgba8 = toRGBA8(image16).data;
@@ -131,7 +133,7 @@ export function finishRawPostDecode(image16, options = {}, { from = 'packed', de
 }
 
 /**
- * All steps. `options`: `{ suppressSensorDefects?: boolean, cameraColour?: boolean,
+ * All steps. `options`: `{ suppressSensorDefects?: boolean, cameraColour?: boolean, scannerChroma?: boolean,
  * filmStats?: { borderBufferPct } | null, sharedPlanes?: boolean }`.
  */
 export function runRawPostDecode(result, options = {}, progress = null) {
