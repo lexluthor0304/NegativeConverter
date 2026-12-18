@@ -1,3 +1,10 @@
+import { createEditorBindings } from './editorBindings.js';
+import { mountSamplingGuide } from './samplingGuide.js';
+import { createExportProgress } from './exportProgress.js';
+import { createHistoryLabels } from './historyLabels.js';
+import { createSprocketControls } from './sprocketControls.js';
+import { createFrameDetection } from './frameDetection.js';
+import { createDetectionControls } from './detectionControls.js';
 import { createFrameDevelopment } from './frameDevelopment.js';
 import { createBatchPlanning } from './batchPlanning.js';
 import { createBatchRenderer } from './batchRenderer.js';
@@ -37,12 +44,10 @@ import { mountLabMatchControls } from './labMatchControls.js';
 import { mountCameraScanning } from './cameraScanning.js';
 import { DEFAULT_COLOR_MODEL } from './colorModel.js';
 import { DEFAULT_ADJUSTMENTS } from './defaultAdjustments.js';
-import { refineGate } from './scanQuality.js';
 import { mountScanStation } from './scanStation.js';
 import { batchMask } from './batchMask.js';
 import { measureTile, largeRepair, refreshQuality } from './conversionReview.js';
 import { rollCandidates, memberCorrection, readMatch, sameMembers } from './rollMembership.js';
-import { numericEdit } from './numericEdit.js';
 import { applyFilmTypeOverride, applyInterpretationPatch, filmInterpretationChanged, filmTypeChoiceOf, filmTypeFieldsOfChoice, isMonochromeFilm, isMonochromePositive, sanitizeFilmTypeOverride, withoutFilmTypeAnalysis, dropExpiredMeasurement } from './filmTypeOverride.js';
 import { ROLL_MONOCHROME } from './rollFilmType.js';
 import { createPhotoSessionCache, backingBuffers } from './photoSessionCache.js';
@@ -81,14 +86,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { normalizeAngleDegrees, applyRotationToImageData, mirrorImageDataHorizontal, applyGeometryChainToImageData, rotatedDimensions, sanitizeCropRect, planGeometry, renderGeometry, geometryCounters } from '../pipeline/imageGeometry.js';
     import { createGeometryPool, yieldToEventLoop } from '../render/geometryPool.js';
     import { analyzeFrameInWorker, createAutoFrameWorkerPool, warmUpAutoFrameWorker, runAnalysisInWorker } from './autoFrameWorkerClient.js';
-    import { detectFrameWithFallback, runImportAnalyses } from './autoFrameExecution.js';
     import { importConversionKey } from './importDetection.js';
     import { createAnalysisSampleStore } from '../render/analysisSampleStore.js';
     import { reducedTileGeometry, tileGeometryKey } from '../analysis/reducedGeometry.js';
     import { createThumbnailSourceCache } from '../analysis/thumbnailSources.js';
     import { createRollSampleCache } from './rollSampleCache.js';
     import { mountStudioWorkspace } from './studioWorkspace.js';
-    import { AUTO_FRAME_FORMAT_RATIOS, AUTO_FRAME_DEFAULT_120_FORMATS, canAutoApplyImportFrame } from '../analysis/autoFrameFormats.js';
+    import { AUTO_FRAME_FORMAT_RATIOS, canAutoApplyImportFrame } from '../analysis/autoFrameFormats.js';
     import { DEFAULT_CROP_RATIO_CHOICE, findCropRatioPreset, parseCropRatioChoice, serializeCropRatioChoice, fitRectToRatio, preferredCropOrientation, flipOrientation } from './cropRatio.js';
     import { imageAreaFromDetection, imageAreaFromRect, resolveAnalysisRegion, analysisPixelBounds, imageAreaFromWorkingRect, sampleAnalysisArea } from '../analysis/analysisRegion.js';
     import { buildCropDetectionInput, detectCropAreaInRegion, workingPointsToBase, isSameAnalysisFrame, cropWithinArea } from '../analysis/cropColorAnalysis.js';
@@ -101,7 +105,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     } from '../pipeline/expiredRescue.js';
     import { sampleExpiredSpatialInputSliced, measureExpiredSpatialMapsFromSample, expiredAnalysisFromMaps } from '../analysis/expiredRescueOpenCv.js';
     import { createOpenCvTaskRunner, cropDetectionMessage, expiredSpatialMessage } from '../analysis/openCvAnalysisTasks.js';
-    import { readFilmEdge } from '../analysis/filmEdgeReader.js';
     import { rawColourRecord, pinRawColour, setRawColourPeers, rawColourDecodes } from '../codecs/rawColour.js';
     import { groupAutomaticRollFrames, aggregateRollAnalysis, measureNegativeMean, sanitizeRollFrameForSettings, rollFrameLayers } from './rollAnalysis.js';
     import { buildLayerCurves, describeLayerCurves } from '../pipeline/layerCurves.js';
@@ -174,19 +177,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       cropImageDataRegion
     } from '../runtime/imageDataOps.js';
     import { DEFAULT_SPROCKET_EDGE_MARKINGS, composeSprocketFrame, composeSprocketFrameAsync, composeSprocketFrameBackground, areSprocketFrameFontsReady, ensureSprocketFrameFonts, getSprocketFrameMetrics, getSprocketFrameLayout, normalizeSprocketEdgeMarkings } from './sprocketFrame.js';
-    import {
-      EDGE_STYLE_AUTO,
-      EDGE_STYLE_CUSTOM,
-      EDGE_STYLE_COLORS,
-      EDGE_STYLE_LABEL_KEYS,
-      applyEdgeMarkingStyle,
-      edgeFilmFor,
-      edgeFilmValue,
-      edgeMarkingStyle,
-      edgeStyleDx,
-      parseEdgeFilmValue,
-      resolveAutoEdgeStyle
-    } from '../analysis/edgeMarkingStyles.js';
     import { renderFileList, setFileListRowDirty } from './fileListView.js';
     import { normalizeFileListSort, orderedFileIndices, selectionRangeIndices } from './fileListOrder.js';
     import { createSprocketFrameCache } from './sprocketFrameCache.js';
@@ -197,7 +187,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       createExactGeometry, windowEdits, overlayWindowEdits,
       geometryEdits, hasWindowEdits, analysisAreaEdited, confirmedImageArea
     } from './provisionalPhoto.js';
-    import { buildRollAnalysisSample as buildRollAnalysisSampleOf, buildRollSample as buildRollSampleOf, rollSampleSettings } from '../analysis/rollSample.js';
+    import { buildRollSample as buildRollSampleOf, rollSampleSettings } from '../analysis/rollSample.js';
     import {
       createDustWorkerClient, detectDustInWorker, inpaintDustInWorker, strokeDustInWorker, followDustMaskInWorker,
       pinDustWorker, unpinDustWorker, disposeDustWorker, dustWorker, dustMaskInfo, forgetDustMaskInfo
@@ -209,7 +199,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { buildLensMaps, lensHandleFor, lensMapBuffers, lensMapRequest, lensMapsMovePixels, lensProfileKey } from '../pipeline/lensMaps.js';
     import { createOpenCvLoader } from './opencvLoader.js';
     import { sampleFilmBase as sampleFilmBaseRobust } from '../analysis/filmBaseDetection.js';
-    import { cachedAutoDetectFilmBase, cachedDetectFilmType, carryFilmStats, primeFilmStats } from '../analysis/filmStatsCache.js';
+    import { cachedAutoDetectFilmBase, cachedDetectFilmType, primeFilmStats } from '../analysis/filmStatsCache.js';
     import { estimateAutoWhiteBalance } from '../silvercore/analysis/autoWhiteBalance.js';
     import {
       isRawLikeFileName,
@@ -221,7 +211,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     } from '../codecs/imageFileLoaders.js';
     import { IMAGE_IMPORT_ACCEPT } from '../codecs/importFormats.js';
     import { Histogram } from '../silvercore/ui/Histogram.js';
-    import { loadFilmPresets } from '../silvercore/engine/filmPresetsLoader.js';
     import { detectDust, updateDustStrength, inpaintMasked } from '../silvercore/engine/DustRemoval.js';
     import { applyDustStroke } from '../silvercore/engine/DustBrush.js';
     import { getLoadingOverlay } from '../ui/LoadingOverlay.js';
@@ -315,38 +304,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         : runAnalysisInWorker(type, payload, transfers),
       ensureOpenCvReady
     });
-    const AUTO_FRAME_MAX_SIDE = 1600;
-    const AUTO_FRAME_SCORE_WEIGHTS = {
-      area: 0.18,
-      rectangularity: 0.20,
-      orthogonality: 0.14,
-      parallelism: 0.10,
-      edgeSupport: 0.18,
-      centerPrior: 0.08,
-      aspect: 0.12
-    };
-    const SPROCKET_EDGE_CONTROL_IDS = Object.freeze({
-      style: 'sprocketStyleSelect',
-      textEnabled: 'sprocketTextEnabledInput',
-      frameNumberEnabled: 'sprocketFrameNumberEnabledInput',
-      dxEnabled: 'sprocketDxEnabledInput',
-      halfFrameMarksEnabled: 'sprocketHalfFrameMarksEnabledInput',
-      overexposedSprockets: 'sprocketOverexposureEnabledInput',
-      neighbourFrames: 'sprocketNeighbourFramesInput',
-      natural: 'sprocketNaturalInput',
-      text: 'sprocketTextInput',
-      frameNumber: 'sprocketFrameNumberInput',
-      frameNumberHole: 'sprocketFrameNumberHoleInput',
-      firstHoleOffsetMm: 'sprocketFirstHoleOffsetInput',
-      dx1: 'sprocketDx1Input',
-      dx2: 'sprocketDx2Input',
-      overexposureStrength: 'sprocketOverexposureStrengthInput',
-      fontStyle: 'sprocketFontStyleSelect',
-      fontFamily: 'sprocketFontFamilyInput',
-      holeColor: 'sprocketHoleColorInput',
-      letteringColor: 'sprocketLetteringColorInput',
-      overexposureColor: 'sprocketGlowColorInput'
-    });
     const lensMapCache = new Map();
     // The lens (lensSignatureOf) a source was corrected with, when lens
     // correction did correct it, and the lens each display level carries
@@ -413,14 +370,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     let expiredAnalysisKey = null;
     let singleExportActive = false;
     let pendingPhotoReactivation = null;
-    const desktopBatchExportState = {
-      active: false,
-      current: 0,
-      total: 0,
-      percent: 0,
-      fileName: '',
-      targetDirectory: ''
-    };
     // The open photo while it is parked in a hidden window (#241 part 2e).
     let parkedPhoto = null;
     let parkingPhoto = false;
@@ -644,205 +593,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
 	        // ignore
 	      }
 	    }
-
-    function safeSessionStorageGet(key) {
-      try {
-        return sessionStorage.getItem(key);
-      } catch (err) {
-        return null;
-      }
-    }
-
-    function safeSessionStorageSet(key, value) {
-      try {
-        sessionStorage.setItem(key, value);
-      } catch (err) {
-        // ignore
-      }
-    }
-
-
-
-    function setSectionCollapsed(section, collapsed) {
-      const header = document.querySelector(`.section-header[data-section="${section}"]`);
-      const toggle = header ? header.querySelector('.section-toggle') : null;
-      const content = document.getElementById(section + 'SectionContent')
-        || document.getElementById(section + 'Section');
-      if (toggle) toggle.classList.toggle('collapsed', Boolean(collapsed));
-      if (content) content.classList.toggle('collapsed', Boolean(collapsed));
-    }
-
-
-
-    function isGrayPointGuideAvailable() {
-      if (!stateReady) return false;
-      return state.currentStep >= 3
-        && usesSilverCoreConversion(state)
-        && !isMonochromeFilm(state);
-    }
-
-
-
-
-    async function applyFilmPresetSettingsToState(presetId) {
-      const nextPresetId = String(presetId || 'none');
-      state.coreFilmPreset = nextPresetId;
-      if (nextPresetId === 'none') {
-        syncAllSelectsFromState();
-        return false;
-      }
-
-      const filmPresets = await loadFilmPresets();
-      const preset = filmPresets[nextPresetId];
-      if (!preset || !preset.settings) {
-        syncAllSelectsFromState();
-        return false;
-      }
-
-      const s = preset.settings;
-      if (s.enhancedProfile) {
-        state.coreEnhancedProfile = s.enhancedProfile;
-      }
-      if (s.saturation !== undefined) {
-        state.coreSaturation = s.saturation;
-      }
-      if (s.glow !== undefined) {
-        state.coreGlow = s.glow;
-      }
-      if (s.fade !== undefined) {
-        state.coreFade = s.fade;
-      }
-      if (s.shadows !== undefined) {
-        state.coreShadows = s.shadows;
-      }
-      if (s.highlights !== undefined) {
-        state.coreHighlights = s.highlights;
-      }
-      if (s.blacks !== undefined) {
-        state.coreBlacks = s.blacks;
-      }
-      if (s.whites !== undefined) {
-        state.coreWhites = s.whites;
-      }
-
-      syncAllSelectsFromState();
-      [
-        'coreSaturation',
-        'coreGlow',
-        'coreFade',
-        'coreShadows',
-        'coreHighlights',
-        'coreBlacks',
-        'coreWhites'
-      ].forEach(syncSliderFromState);
-      return true;
-    }
-
-    function updateGrayPointGuideUI() {
-      if (!stateReady) return;
-
-      const show = isGrayPointGuideAvailable();
-      const isActive = state.samplingMode === 'whiteBalance';
-      const headerBtn = document.getElementById('headerGrayPointBtn');
-      const sampleBtn = document.getElementById('sampleWBBtn');
-      const guideSection = document.getElementById('grayPointGuideSection');
-      const guideCard = document.getElementById('grayPointGuideCard');
-      const guideTitle = document.getElementById('grayPointGuideTitle');
-      const guideBody = document.getElementById('grayPointGuideBody');
-      const guideHint = document.getElementById('grayPointGuideHint');
-
-      if (headerBtn) {
-        headerBtn.style.display = show ? 'inline-flex' : 'none';
-        headerBtn.disabled = !state.processedImageData;
-        headerBtn.classList.toggle('active', isActive);
-        headerBtn.classList.toggle('done', !isActive && Boolean(state.grayPointSampled));
-        const labelKey = isActive
-          ? 'grayPointHeaderSampling'
-          : (state.grayPointSampled ? 'grayPointHeaderResample' : 'sampleWB');
-        headerBtn.textContent = getLocalizedText(labelKey, getLocalizedText('sampleWB', 'Sample Gray Point'));
-      }
-
-      if (sampleBtn) {
-        sampleBtn.style.display = show ? 'inline-flex' : 'none';
-        sampleBtn.classList.toggle('active', isActive);
-      }
-
-      if (guideSection) {
-        guideSection.style.display = show ? 'block' : 'none';
-      }
-      if (!show) return;
-
-      // Three resting states: auto WB applied (calm, info tone), manual sample
-      // done, or the default nudge toward clicking a gray point. The active
-      // sampling state overrides all of them.
-      const autoApplied = !state.grayPointSampled && ['high', 'medium'].includes(state.wbAutoConfidence);
-      if (guideCard) {
-        guideCard.classList.toggle('is-active', isActive);
-        guideCard.classList.toggle('is-auto', !isActive && autoApplied);
-      }
-      const stateKey = (suffix, fallbackKey) => {
-        if (isActive) return `grayPointGuideActive${suffix}`;
-        if (autoApplied) return `grayPointGuideAuto${suffix}`;
-        return fallbackKey;
-      };
-      if (guideTitle) {
-        guideTitle.textContent = getLocalizedText(
-          stateKey('Title', 'grayPointGuideTitle'),
-          'Find a neutral gray point'
-        );
-      }
-      if (guideBody) {
-        guideBody.textContent = getLocalizedText(
-          stateKey('Body', 'grayPointGuideBody'),
-          'Sample a neutral gray area to refine white balance.'
-        );
-      }
-      if (guideHint) {
-        guideHint.textContent = getLocalizedText(
-          stateKey('Hint', 'grayPointGuideHint'),
-          'Click the image directly after starting gray-point sampling.'
-        );
-      }
-    }
-
-    function updateSamplingModeUI() {
-      if (!stateReady) return;
-      const sampleBaseBtn = document.getElementById('sampleBaseBtn');
-      if (sampleBaseBtn) {
-        sampleBaseBtn.classList.toggle('active', state.samplingMode === 'filmBase');
-      }
-
-      const cursor = state.samplingMode ? 'crosshair' : '';
-      const canvasEl = document.getElementById('canvas');
-      const glCanvasEl = document.getElementById('glCanvas');
-      if (canvasEl) canvasEl.style.cursor = cursor;
-      if (glCanvasEl) glCanvasEl.style.cursor = cursor;
-      if (!state.samplingMode) {
-        hideLoupe();
-      }
-      updateGrayPointGuideUI();
-      studioWorkspace?.sync();
-    }
-
-    function resetFrontierGuideImageState() {
-      state.frontierGuideAutoAppliedForImage = false;
-      state.frontierGuideStep2ChoiceTouched = false;
-    }
-
-    function startWhiteBalanceSampling() {
-      if (!state.processedImageData) return;
-      exitBeforeAfter();
-      state.samplingMode = 'whiteBalance';
-      updateSamplingModeUI();
-      updateBeforeAfterButtonState();
-    }
-
-
-
-    document.getElementById('headerGrayPointBtn')?.addEventListener('click', () => {
-      startWhiteBalanceSampling();
-    });
-
 
     const { closeFeedbackPopup } = mountFeedbackDialog({
       isTauriRuntime, getLocalizedText, getLanguage: () => currentLang, isTauriMobile, platformInfo
@@ -1132,11 +882,22 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       getEffectiveFilmType } = createSettingsValidation({
       state
     });
+    const { syncAllSelectsFromState, syncSliderFromState, setupSlider, setupSelect, setupCheckbox,
+      syncAllSlidersFromState, syncAllCheckboxesFromState, sliderBindingMap, normalizeSliderValue } = createEditorBindings({
+      schedulePreviewUpdate, state, markCurrentFileDirty, scheduleFullUpdate, captureSnapshot,
+      noteManualEdit, commitUndoSnapshot, pushUndo
+    });
     const { updateConsoleReadouts, nudgeConsoleChannel, resetConsoleChannels } = mountCorrectionConsole({
       state, syncSliderFromState, markCurrentFileDirty, schedulePreviewUpdate, scheduleCoreReprocess,
       scheduleFullUpdate, pushUndo
     });
     stateReady = true;
+    const { updateGrayPointGuideUI, resetFrontierGuideImageState, updateSamplingModeUI,
+      startWhiteBalanceSampling, applyFilmPresetSettingsToState } = mountSamplingGuide({
+      state, usesSilverCoreConversion, syncAllSelectsFromState, syncSliderFromState, getLocalizedText,
+      getWorkspace: () => studioWorkspace, exitBeforeAfter, updateBeforeAfterButtonState,
+      hideLoupe: () => hideLoupe()
+    });
     updateGrayPointGuideUI();
 
     // Dust brush bookkeeping (#259). Tags name mask contents for the dust
@@ -1236,136 +997,12 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       return interpolateText(getLocalizedText(key, fallback), replacements);
     }
 
-    function updateDesktopBatchExportUI() {
-      const container = document.getElementById('headerExportProgress');
-      const label = document.getElementById('headerExportProgressLabel');
-      const file = document.getElementById('headerExportProgressFile');
-      const fill = document.getElementById('headerExportProgressFill');
-      if (!container || !label || !file || !fill) return;
-
-      const show = isTauriRuntime() && desktopBatchExportState.active;
-      container.classList.toggle('visible', show);
-      container.setAttribute('aria-hidden', show ? 'false' : 'true');
-
-      if (!show) {
-        fill.style.width = '0%';
-        file.textContent = '';
-        label.textContent = getInterpolatedText(
-          'desktopBatchExportProgress',
-          { current: 0, total: 0 },
-          'Exporting 0 / 0'
-        );
-        return;
-      }
-
-      label.textContent = hiddenJobs.paused ? hiddenJobPausedText() : getInterpolatedText(
-        'desktopBatchExportProgress',
-        {
-          current: desktopBatchExportState.current,
-          total: desktopBatchExportState.total
-        },
-        `Exporting ${desktopBatchExportState.current} / ${desktopBatchExportState.total}`
-      );
-      file.textContent = desktopBatchExportState.fileName || summarizePathForUi(desktopBatchExportState.targetDirectory);
-      fill.style.width = `${Math.max(0, Math.min(100, desktopBatchExportState.percent || 0))}%`;
-    }
-
-    function setDesktopBatchExportState(patch = {}) {
-      const wasActive = desktopBatchExportState.active;
-      Object.assign(desktopBatchExportState, patch);
-      updateDesktopBatchExportUI();
-      if (wasActive !== desktopBatchExportState.active) {
-        updateDesktopBatchExportControlLock();
-      }
-      if (stateReady && typeof updateExportButtons === 'function' && wasActive !== desktopBatchExportState.active) {
-        updateExportButtons();
-      }
-    }
-
-    function resetDesktopBatchExportState() {
-      setDesktopBatchExportState({
-        active: false,
-        current: 0,
-        total: 0,
-        percent: 0,
-        fileName: '',
-        targetDirectory: ''
-      });
-    }
-
-    function setUploadLabelDisabled(label, disabled, inputId) {
-      if (!label) return;
-      label.classList.toggle('is-disabled', Boolean(disabled));
-      label.setAttribute('aria-disabled', disabled ? 'true' : 'false');
-      if (disabled) {
-        label.removeAttribute('for');
-        label.tabIndex = -1;
-        return;
-      }
-      label.setAttribute('for', inputId);
-      label.tabIndex = 0;
-    }
-
-    function isDesktopBatchExportLocked() {
-      return (isTauriRuntime() && desktopBatchExportState.active) || Boolean(state.mobileRecoveryRestoring);
-    }
-
-    function updateDesktopBatchExportControlLock() {
-      const locked = isDesktopBatchExportLocked();
-      [
-        'studioNewSession',
-        'studioRestart',
-        'selectAllBtn',
-        'selectNoneBtn',
-        'addMoreFilesBtn',
-        'addFilesToolbarBtn',
-        'clearFileListBtn',
-        'saveSettingsBtn',
-        'applyToSelectedBtn'
-      ].forEach((id) => {
-        const el = document.getElementById(id);
-        if (el) el.disabled = locked;
-      });
-
-      setUploadLabelDisabled(document.getElementById('uploadBtn'), locked, 'fileInput');
-      if (locked) {
-        setUploadLabelDisabled(document.getElementById('uploadFolderBtn'), true, 'folderInput');
-      } else if (typeof applyFolderPickerAvailability === 'function') {
-        applyFolderPickerAvailability();
-      }
-    }
-
-    function handleSaveResult(result, {
-      cancelledKey,
-      cancelledFallback,
-      savedPathKey,
-      savedPathFallback,
-      savedFileKey,
-      savedFileFallback,
-      browserSuccessKey,
-      browserSuccessFallback,
-      downloadKey,
-      downloadFallback,
-      toastDurationMs = 3500
-    } = {}) {
-      if (!result || !result.saved) {
-        showToast(getLocalizedText(cancelledKey, cancelledFallback), toastDurationMs);
-        return false;
-      }
-
-      if (result.path && savedFileKey) {
-        const name = String(result.path).split(/[\\/]/).pop() || String(result.path);
-        showToast(getInterpolatedText(savedFileKey, { name }, savedFileFallback), toastDurationMs);
-      } else if (result.path && savedPathKey) {
-        void appAlert(getInterpolatedText(savedPathKey, { path: result.path }, savedPathFallback));
-      } else if (result.name && downloadKey) {
-        showToast(getInterpolatedText(downloadKey, { name: result.name }, downloadFallback), toastDurationMs);
-      } else if (browserSuccessKey) {
-        showToast(getLocalizedText(browserSuccessKey, browserSuccessFallback), toastDurationMs);
-      }
-
-      return true;
-    }
+    const { updateDesktopBatchExportUI, isDesktopBatchExportLocked, handleSaveResult,
+      setDesktopBatchExportState, desktopBatchExportState, resetDesktopBatchExportState,
+      updateDesktopBatchExportControlLock } = createExportProgress({
+      isTauriRuntime, getInterpolatedText, hiddenJobs, hiddenJobPausedText, updateExportButtons, state,
+      applyFolderPickerAvailability, getLocalizedText, appAlert
+    });
 
     // ===========================================
     // Undo / Redo System
@@ -1374,100 +1011,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     const redoStack = [];
     const MAX_UNDO = 30;
 
-    const undoLabelMap = {
-      zh: {
-        rotation: '旋转', mirror: '镜像', crop: '裁剪', filmType: '胶片类型',
-        curveEdit: '曲线编辑', curvePointDelete: '删除曲线点', curvePreset: '曲线预设',
-        curveReset: '重置曲线', dustBrushStroke: '除尘笔刷', dustToggle: '除尘开关',
-        filmBase: '色罩基准', whiteBalance: '白平衡', autoDetectBase: '自动检测色罩',
-        filmEdgeApply: '应用片边识别', filmEdgeBase: '片边片基', rollAnalysis: '整卷分析',
-        testStrip: '试条', dodgeBurn: '加减光', enlarger: '放大机', flatField: '平场校正', labMatch: '匹配店扫', coreCyan: '青 / 红', corePaper: '相纸', corePaperToning: '调色', corePaperToningStrength: '调色强度',
-        expiredEnabled: '过期卷矫正开关', expiredReset: '过期卷：恢复自动值', expiredAnalyze: '过期卷：重新分析',
-        expiredLevels: '过期卷：去雾与范围', expiredNeutralize: '过期卷：中和偏色', expiredCrossover: '过期卷：交叉偏色',
-        expiredBrightness: '过期卷：亮度补偿', expiredContrast: '过期卷：对比恢复',
-        expiredUnevenFog: '过期卷：不均匀雾化', expiredLocalContrast: '过期卷：局部对比',
-        coreExposure: '曝光', coreContrast: '对比度', coreHighlights: '高光',
-        coreShadows: '阴影', coreWhites: '白色', coreBlacks: '黑色',
-        coreBrightness: '亮度', coreTemperature: '色温', coreTint: '色调',
-        coreSaturation: '饱和度', coreGlow: '辉光', coreFade: '褪色', focusRecovery: '对焦修复', drcAmount: '动态范围压缩', drcDetail: '细节保留', drcShadows: '暗部恢复', drcHighlights: '高光压缩', drcLocalContrast: '局部反差', drcSaturation: '饱和度保护', drcAuto: '动态范围压缩：自动',
-        coreWbMode: '白平衡模式', coreFilmPreset: '胶片预设',
-        coreColorModel: '色彩模型', coreEnhancedProfile: '增强曲线',
-        coreProfileStrength: '曲线强度', corePreSaturation: '预饱和度',
-        coreBorderBuffer: '边框缓冲', coreBorderBufferBorderValue: '边框阈值',
-        coreCurvePrecision: '曲线精度', coreUseWebGL: 'WebGL渲染',
-        exposure: '曝光微调', contrast: '对比度微调', highlights: '高光微调',
-        shadows: '阴影微调', temperature: '色温微调', tint: '色调微调',
-        vibrance: '自然饱和度', saturation: '饱和度微调',
-        cyan: '青色', magenta: '品红', yellow: '黄色',
-        dustStrength: '除尘灵敏度', dustMaxSize: '最大颗粒尺寸', dustBrushSize: '笔刷大小',
-        consoleReset: '校正台重置',
-      },
-      en: {
-        rotation: 'Rotation', mirror: 'Mirror', crop: 'Crop', filmType: 'Film Type',
-        curveEdit: 'Curve Edit', curvePointDelete: 'Delete Curve Point', curvePreset: 'Curve Preset',
-        curveReset: 'Reset Curves', dustBrushStroke: 'Dust Brush', dustToggle: 'Dust Toggle',
-        filmBase: 'Film Base', whiteBalance: 'White Balance', autoDetectBase: 'Auto Detect Base',
-        filmEdgeApply: 'Apply Detected Film', filmEdgeBase: 'Rebate Film Base', rollAnalysis: 'Roll Analysis',
-        testStrip: 'Test Strip', dodgeBurn: 'Dodge and Burn', enlarger: 'Enlarger', flatField: 'Flat Field', labMatch: 'Match Lab Scan', coreCyan: 'Cyan / Red', corePaper: 'Paper', corePaperToning: 'Toning', corePaperToningStrength: 'Toning Strength',
-        expiredEnabled: 'Expired-film rescue', expiredReset: 'Expired film: automatic values', expiredAnalyze: 'Expired film: analyse again',
-        expiredLevels: 'Expired film: fog and range', expiredNeutralize: 'Expired film: neutralise cast', expiredCrossover: 'Expired film: crossover',
-        expiredBrightness: 'Expired film: brightness', expiredContrast: 'Expired film: contrast',
-        expiredUnevenFog: 'Expired film: uneven fog', expiredLocalContrast: 'Expired film: local contrast',
-        coreExposure: 'Exposure', coreContrast: 'Contrast', coreHighlights: 'Highlights',
-        coreShadows: 'Shadows', coreWhites: 'Whites', coreBlacks: 'Blacks',
-        coreBrightness: 'Brightness', coreTemperature: 'Temperature', coreTint: 'Tint',
-        coreSaturation: 'Saturation', coreGlow: 'Glow', coreFade: 'Fade', focusRecovery: 'Focus recovery', drcAmount: 'Dynamic range compression', drcDetail: 'Detail preservation', drcShadows: 'Shadow recovery', drcHighlights: 'Highlight compression', drcLocalContrast: 'Local contrast', drcSaturation: 'Saturation protection', drcAuto: 'Dynamic range compression: auto',
-        coreWbMode: 'WB Mode', coreFilmPreset: 'Film Preset',
-        coreColorModel: 'Color Model', coreEnhancedProfile: 'Enhanced Profile',
-        coreProfileStrength: 'Profile Strength', corePreSaturation: 'Pre-Saturation',
-        coreBorderBuffer: 'Border Buffer', coreBorderBufferBorderValue: 'Border Threshold',
-        coreCurvePrecision: 'Curve Precision', coreUseWebGL: 'WebGL',
-        exposure: 'Exposure Fine', contrast: 'Contrast Fine', highlights: 'Highlights Fine',
-        shadows: 'Shadows Fine', temperature: 'Temperature Fine', tint: 'Tint Fine',
-        vibrance: 'Vibrance', saturation: 'Saturation Fine',
-        cyan: 'Cyan', magenta: 'Magenta', yellow: 'Yellow',
-        dustStrength: 'Dust Sensitivity', dustMaxSize: 'Max Particle Size', dustBrushSize: 'Brush Size',
-        consoleReset: 'Console Reset',
-      },
-      ja: {
-        rotation: '回転', mirror: 'ミラー', crop: 'トリミング', filmType: 'フィルムタイプ',
-        curveEdit: 'カーブ編集', curvePointDelete: 'カーブポイント削除', curvePreset: 'カーブプリセット',
-        curveReset: 'カーブリセット', dustBrushStroke: '除塵ブラシ', dustToggle: '除塵切替',
-        filmBase: 'フィルムベース', whiteBalance: 'ホワイトバランス', autoDetectBase: '自動検出',
-        filmEdgeApply: 'フィルム縁を適用', filmEdgeBase: '縁のベース', rollAnalysis: 'ロール解析',
-        testStrip: 'テストストリップ', dodgeBurn: '覆い焼き・焼き込み', enlarger: '引き伸ばし機', flatField: 'フラットフィールド', labMatch: 'ラボスキャンに合わせる', coreCyan: 'シアン / 赤', corePaper: '印画紙', corePaperToning: '調色', corePaperToningStrength: '調色の強さ',
-        expiredEnabled: '期限切れ補正の切替', expiredReset: '期限切れ：自動値に戻す', expiredAnalyze: '期限切れ：再解析',
-        expiredLevels: '期限切れ：かぶりと階調範囲', expiredNeutralize: '期限切れ：色かぶりの中和', expiredCrossover: '期限切れ：クロスオーバー',
-        expiredBrightness: '期限切れ：明るさ補正', expiredContrast: '期限切れ：コントラスト',
-        expiredUnevenFog: '期限切れ：かぶりのむら', expiredLocalContrast: '期限切れ：局所コントラスト',
-        coreExposure: '露出', coreContrast: 'コントラスト', coreHighlights: 'ハイライト',
-        coreShadows: 'シャドウ', coreWhites: 'ホワイト', coreBlacks: 'ブラック',
-        coreBrightness: '明るさ', coreTemperature: '色温度', coreTint: '色合い',
-        coreSaturation: '彩度', coreGlow: 'グロー', coreFade: 'フェード', focusRecovery: 'ピント補正', drcAmount: 'ダイナミックレンジ圧縮', drcDetail: 'ディテール保持', drcShadows: 'シャドウ回復', drcHighlights: 'ハイライト圧縮', drcLocalContrast: 'ローカルコントラスト', drcSaturation: '彩度保護', drcAuto: 'ダイナミックレンジ圧縮：自動',
-        coreWbMode: 'WBモード', coreFilmPreset: 'フィルムプリセット',
-        coreColorModel: 'カラーモデル', coreEnhancedProfile: '強化プロファイル',
-        coreProfileStrength: 'プロファイル強度', corePreSaturation: 'プリサチュレーション',
-        coreBorderBuffer: 'ボーダーバッファ', coreBorderBufferBorderValue: 'ボーダー閾値',
-        coreCurvePrecision: 'カーブ精度', coreUseWebGL: 'WebGL',
-        exposure: '露出微調整', contrast: 'コントラスト微調整', highlights: 'ハイライト微調整',
-        shadows: 'シャドウ微調整', temperature: '色温度微調整', tint: '色合い微調整',
-        vibrance: '自然な彩度', saturation: '彩度微調整',
-        cyan: 'シアン', magenta: 'マゼンタ', yellow: 'イエロー',
-        dustStrength: '除塵感度', dustMaxSize: '最大粒子サイズ', dustBrushSize: 'ブラシサイズ',
-        consoleReset: 'コンソールリセット',
-      }
-    };
-
-    function getUndoLabel(label) {
-      if (label === 'expiredRoll') return getLocalizedText('expiredRollMatch', 'Match the roll');
-      if (label === 'rollFilmType') return getLocalizedText('applyFilmTypeToRoll', 'Apply film type to roll');
-      if (studioWorkspace && label === 'colorCorrect') return studioWorkspace.text('colorCorrect');
-      if (studioWorkspace && label === 'rollColorCorrect') return studioWorkspace.text('colorCorrectRoll');
-      if (studioWorkspace && label === 'studioStyle') return studioWorkspace.text('look');
-      if (studioWorkspace && label === 'studioReset') return studioWorkspace.text('reset');
-      const map = undoLabelMap[currentLang] || undoLabelMap.en;
-      return map[label] || label;
-    }
+    const { getUndoLabel } = createHistoryLabels({
+      getLocalizedText, getWorkspace: () => studioWorkspace, getLanguage: () => currentLang
+    });
 
     // Snapshot keys for Category A (lightweight, deep-copied)
     const SNAPSHOT_SCALAR_KEYS = [
@@ -2926,258 +2472,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       beforeAfterBtn.setAttribute('aria-pressed', state.beforeAfterActive ? 'true' : 'false');
     }
 
-    function canPreviewSprocketFrame() {
-      if (state.beforeAfterActive || state.cropping || state.samplingMode) return false;
-      return Boolean(
-        (state.currentStep >= 3 && state.processedImageData)
-        || state.croppedImageData
-        || state.originalImageData
-      );
-    }
-
-    function updateSprocketControlsUI() {
-      const previewEnabled = Boolean(state.sprocketPreviewEnabled);
-      if (sprocketPreviewBtn) {
-        sprocketPreviewBtn.disabled = !canPreviewSprocketFrame();
-        sprocketPreviewBtn.classList.toggle('active', previewEnabled);
-        sprocketPreviewBtn.setAttribute('aria-pressed', previewEnabled ? 'true' : 'false');
-      }
-
-      const exportSprocketBtn = document.getElementById('exportSprocketBtn');
-      if (exportSprocketBtn) {
-        exportSprocketBtn.classList.toggle('active', Boolean(state.exportSprocketHolesEnabled));
-        exportSprocketBtn.setAttribute('aria-pressed', state.exportSprocketHolesEnabled ? 'true' : 'false');
-      }
-
-      const sprocketSettingsSection = document.getElementById('sprocketSettingsSection');
-      if (sprocketSettingsSection) {
-        const hasImage = state.originalImageData || state.croppedImageData || state.processedImageData;
-        sprocketSettingsSection.style.display = hasImage ? 'block' : 'none';
-      }
-      syncSprocketEdgeSettingsUI();
-      studioWorkspace?.sync();
-    }
-
-    // Edge text and frame number default to the roll's stock and this frame's
-    // number while the user has not typed their own values. A batch export
-    // passes the edge markings its job started with (#241).
-    function getSprocketFrameComposeOptions(settings = state, position = state.currentFileIndex, sprocketEdge = state.sprocketEdge) {
-      const edge = { ...sprocketEdge, fontLocale: currentLang };
-      const roll = state.rollMetadata || {};
-      const frame = settings === state || !settings ? state.frameMetadata : settings.frameMetadata;
-      if (edge.style === EDGE_STYLE_AUTO) Object.assign(edge, resolveAutoEdgeMarkings(edge, settings));
-      // Films whose rolls print different codes draw one per roll.
-      edge.rollSeed = [roll.rollName, roll.date].filter(Boolean).join('|');
-      if (roll.stock && (!edge.text || edge.text === DEFAULT_SPROCKET_EDGE_MARKINGS.text)) edge.text = roll.stock.toUpperCase();
-      const number = parseInt(frameNumberFor(frame, position), 10);
-      if (Number.isFinite(number) && edge.frameNumber === DEFAULT_SPROCKET_EDGE_MARKINGS.frameNumber) edge.frameNumber = Math.max(0, Math.min(99, number));
-      // The open photo's border preview shows its neighbours as far as they
-      // are rendered; an export renders its own (applySprocketFrameForExport).
-      if (edge.neighbourFrames && settings === state && state.sprocketPreviewEnabled) return { edgeMarkings: edge, neighbourFrames: displayBorderNeighbourFrames() };
-      return { edgeMarkings: edge };
-    }
-
-    // "Auto": the film this photo was found to be (its film edge, then the
-    // roll's stock), drawn in that brand's style with the film's own edge
-    // text, colour and DX number unless the user changed them. A film of a
-    // brand without a style, or no film at all, draws the border as before.
-    // Each photo of a batch resolves on its own settings.
-    function autoEdgeResolution(settings = state) {
-      const filmEdge = (settings && settings !== state ? settings.filmEdge : state.filmEdge) || null;
-      // A clear code on a dense rebate on a colour negative is a border drawn
-      // on a positive (this app's own, say): the film edge reader does not
-      // apply it, and neither does the style.
-      // On a B&W positive, a clear code on B&W film is its reversal edge print.
-      const reversalRead = filmEdge?.filmKind === 'bw' && isMonochromePositive(settings);
-      const read = filmEdge?.found && !(filmEdge.polarity === 'light' && filmEdge.filmKind !== 'positive' && !reversalRead) ? filmEdge : null;
-      const names = [];
-      if (read?.filmName) names.push(read.filmName);
-      if (state.rollMetadata?.stock) names.push(state.rollMetadata.stock);
-      const resolved = resolveAutoEdgeStyle({ filmNames: names, dxNumber: read ? read.dxNumber : null });
-      // The frame number printed beside this photo on the film, when the
-      // reader saw it (the whole frame's code, not a half-frame "A").
-      const printed = (read?.frames || []).filter((f) => !f.halfFrame).map((f) => f.frameNumber).sort((a, b) => a - b);
-      if (resolved && printed.length) resolved.frameNumber = printed[Math.floor(printed.length / 2)];
-      return resolved;
-    }
-
-    function resolveAutoEdgeMarkings(edge, settings = state) {
-      const resolved = autoEdgeResolution(settings);
-      if (!resolved) return { style: EDGE_STYLE_CUSTOM };
-      const style = edgeMarkingStyle(resolved.style);
-      const textUntouched = !edge.text || edge.text === DEFAULT_SPROCKET_EDGE_MARKINGS.text;
-      const colorUntouched = [DEFAULT_SPROCKET_EDGE_MARKINGS.letteringColor, ...EDGE_STYLE_COLORS].includes(String(edge.letteringColor).toLowerCase());
-      const dxUntouched = edge.dx1 === DEFAULT_SPROCKET_EDGE_MARKINGS.dx1 && edge.dx2 === DEFAULT_SPROCKET_EDGE_MARKINGS.dx2;
-      const next = { style: resolved.style };
-      if (textUntouched) next.text = resolved.text;
-      if (colorUntouched) next.letteringColor = resolved.letteringColor;
-      if (resolved.dx) [next.dx1, next.dx2] = resolved.dx;
-      else if (dxUntouched) [next.dx1, next.dx2] = edgeStyleDx(style, next.text ?? edge.text);
-      if (Number.isInteger(resolved.frameNumber) && edge.frameNumber === DEFAULT_SPROCKET_EDGE_MARKINGS.frameNumber) next.frameNumber = resolved.frameNumber;
-      return next;
-    }
-
-    function edgeStyleLabel(id) {
-      return getLocalizedText(EDGE_STYLE_LABEL_KEYS[id] || 'filmEdgeStyleCustom', id);
-    }
-
-    // The film list with "Auto" naming the film it draws for the current
-    // photo (the style, for a film of that brand the list does not have), and
-    // the text field's suggestions for the chosen style.
-    function syncSprocketStyleUI(settings) {
-      const select = document.getElementById('sprocketStyleSelect');
-      if (select) {
-        const auto = select.querySelector(`option[value="${EDGE_STYLE_AUTO}"]`);
-        if (auto) {
-          const resolved = autoEdgeResolution();
-          const target = resolved ? (edgeFilmFor(resolved.style, resolved.text)?.name || edgeStyleLabel(resolved.style)) : getLocalizedText('filmEdgeStyleAutoNone', 'standard');
-          auto.textContent = `${edgeStyleLabel(EDGE_STYLE_AUTO)} · ${target}`;
-        }
-      }
-      const list = document.getElementById('sprocketTextSuggestions');
-      if (list) {
-        const resolvedId = settings.style === EDGE_STYLE_AUTO ? autoEdgeResolution()?.style : settings.style;
-        const stocks = edgeMarkingStyle(resolvedId)?.stocks || [];
-        if (list.dataset.style !== String(resolvedId)) {
-          list.replaceChildren(...stocks.map((stock) => Object.assign(document.createElement('option'), { value: stock })));
-          list.dataset.style = String(resolvedId);
-        }
-      }
-    }
-
-    // The dropdown shows the film the style and edge text are. With a text
-    // of no stock (typed by hand) it keeps the film it shows while that film
-    // is of the same style, otherwise the style's first film.
-    function syncSprocketFilmSelect(settings) {
-      const select = document.getElementById(SPROCKET_EDGE_CONTROL_IDS.style);
-      if (!select || document.activeElement === select) return;
-      if (!edgeFilmFor(settings.style, settings.text) && parseEdgeFilmValue(select.value).style === settings.style && select.selectedIndex >= 0) return;
-      select.value = edgeFilmValue(settings.style, settings.text);
-    }
-
-    function syncSprocketEdgeSettingsUI() {
-      const settings = createSprocketEdgeSettings(state.sprocketEdge);
-      syncSprocketStyleUI(settings);
-      const setChecked = (key, value) => {
-        const el = document.getElementById(SPROCKET_EDGE_CONTROL_IDS[key]);
-        if (el) el.checked = Boolean(value);
-      };
-      const setValue = (key, value) => {
-        const el = document.getElementById(SPROCKET_EDGE_CONTROL_IDS[key]);
-        if (el && document.activeElement !== el) el.value = value;
-      };
-
-      setChecked('textEnabled', settings.textEnabled);
-      setChecked('frameNumberEnabled', settings.frameNumberEnabled);
-      setChecked('dxEnabled', settings.dxEnabled);
-      setChecked('halfFrameMarksEnabled', settings.halfFrameMarksEnabled);
-      setChecked('overexposedSprockets', settings.overexposedSprockets);
-      setChecked('neighbourFrames', settings.neighbourFrames);
-      setChecked('natural', settings.natural > 0);
-      setValue('text', settings.text);
-      setValue('frameNumber', settings.frameNumber);
-      setValue('frameNumberHole', settings.frameNumberHole);
-      setValue('firstHoleOffsetMm', settings.firstHoleOffsetMm);
-      setValue('dx1', settings.dx1);
-      setValue('dx2', settings.dx2);
-      setValue('overexposureStrength', settings.overexposureStrength);
-      setValue('fontStyle', settings.fontStyle);
-      setValue('fontFamily', settings.fontFamily);
-      setValue('holeColor', settings.holeColor);
-      setValue('letteringColor', settings.letteringColor);
-      setValue('overexposureColor', settings.overexposureColor);
-      syncSprocketFilmSelect(settings);
-    }
-
-    function readSprocketEdgeSettingsFromUI() {
-      const getEl = (key) => document.getElementById(SPROCKET_EDGE_CONTROL_IDS[key]);
-      const getChecked = (key) => Boolean(getEl(key)?.checked);
-      const getValue = (key, fallback = '') => {
-        const el = getEl(key);
-        return el ? el.value : fallback;
-      };
-      return createSprocketEdgeSettings({
-        style: getEl('style') ? parseEdgeFilmValue(getEl('style').value).style : (state.sprocketEdge?.style || EDGE_STYLE_CUSTOM),
-        textEnabled: getChecked('textEnabled'),
-        frameNumberEnabled: getChecked('frameNumberEnabled'),
-        dxEnabled: getChecked('dxEnabled'),
-        halfFrameMarksEnabled: getChecked('halfFrameMarksEnabled'),
-        overexposedSprockets: getChecked('overexposedSprockets'),
-        neighbourFrames: getChecked('neighbourFrames'),
-        natural: getChecked('natural') ? 1 : 0,
-        text: getValue('text', DEFAULT_SPROCKET_EDGE_MARKINGS.text),
-        frameNumber: getValue('frameNumber', DEFAULT_SPROCKET_EDGE_MARKINGS.frameNumber),
-        frameNumberHole: getValue('frameNumberHole', DEFAULT_SPROCKET_EDGE_MARKINGS.frameNumberHole),
-        firstHoleOffsetMm: getValue('firstHoleOffsetMm', DEFAULT_SPROCKET_EDGE_MARKINGS.firstHoleOffsetMm),
-        dx1: getValue('dx1', DEFAULT_SPROCKET_EDGE_MARKINGS.dx1),
-        dx2: getValue('dx2', DEFAULT_SPROCKET_EDGE_MARKINGS.dx2),
-        overexposureStrength: getValue('overexposureStrength', DEFAULT_SPROCKET_EDGE_MARKINGS.overexposureStrength),
-        fontStyle: getValue('fontStyle', DEFAULT_SPROCKET_EDGE_MARKINGS.fontStyle),
-        fontFamily: getValue('fontFamily', DEFAULT_SPROCKET_EDGE_MARKINGS.fontFamily),
-        holeColor: getValue('holeColor', DEFAULT_SPROCKET_EDGE_MARKINGS.holeColor),
-        letteringColor: getValue('letteringColor', DEFAULT_SPROCKET_EDGE_MARKINGS.letteringColor),
-        overexposureColor: getValue('overexposureColor', DEFAULT_SPROCKET_EDGE_MARKINGS.overexposureColor)
-      });
-    }
-
-    function refreshSprocketPreviewAfterSettingsChange() {
-      updateSprocketControlsUI();
-      if (!state.sprocketPreviewEnabled) return;
-
-      if (state.currentStep >= 3 && state.processedImageData) {
-        updatePreview();
-        // Overexposed sprockets on the GL display: the smear follows once (#253).
-        refreshGlBorderSmear();
-        return;
-      }
-
-      const sourceData = state.croppedImageData || state.originalImageData;
-      if (sourceData) {
-        displayNegative(sourceData);
-        renderHistogram(sourceData);
-      }
-    }
-
-    function handleSprocketEdgeSettingsChange(event) {
-      const styleSelect = document.getElementById(SPROCKET_EDGE_CONTROL_IDS.style);
-      if (event?.target && event.target === styleSelect) {
-        // Choosing a film puts its style, edge text, colour, DX number and
-        // switches in the controls; changing one of them afterwards keeps
-        // the style.
-        const current = createSprocketEdgeSettings(state.sprocketEdge);
-        const chosen = parseEdgeFilmValue(styleSelect.value);
-        const next = applyEdgeMarkingStyle(current, chosen.style, chosen.text);
-        if (next.style === EDGE_STYLE_AUTO) {
-          next.text = DEFAULT_SPROCKET_EDGE_MARKINGS.text;
-          next.letteringColor = DEFAULT_SPROCKET_EDGE_MARKINGS.letteringColor;
-          next.dx1 = DEFAULT_SPROCKET_EDGE_MARKINGS.dx1;
-          next.dx2 = DEFAULT_SPROCKET_EDGE_MARKINGS.dx2;
-        }
-        state.sprocketEdge = createSprocketEdgeSettings(next);
-        syncSprocketEdgeSettingsUI();
-      } else {
-        const previous = state.sprocketEdge;
-        state.sprocketEdge = readSprocketEdgeSettingsFromUI();
-        // A stock typed or picked in the text field brings its own DX number
-        // (Delta 100, 400 and 3200 differ) while the DX fields still hold the
-        // previous stock's.
-        const style = edgeMarkingStyle(state.sprocketEdge.style);
-        if (event?.target?.id === SPROCKET_EDGE_CONTROL_IDS.text) syncSprocketFilmSelect(state.sprocketEdge);
-        if (style?.dxByStock && event?.target?.id === SPROCKET_EDGE_CONTROL_IDS.text && previous) {
-          const before = edgeStyleDx(style, previous.text), after = edgeStyleDx(style, state.sprocketEdge.text);
-          if (state.sprocketEdge.dx1 === before[0] && state.sprocketEdge.dx2 === before[1] && (after[0] !== before[0] || after[1] !== before[1])) {
-            state.sprocketEdge = createSprocketEdgeSettings({ ...state.sprocketEdge, dx1: after[0], dx2: after[1] });
-            syncSprocketEdgeSettingsUI();
-          }
-        }
-      }
-      // 枠の設定を触ったら、その結果をすぐ見せる。書き出し指定は変更しない。
-      if (canPreviewSprocketFrame() && !state.sprocketPreviewEnabled) {
-        setSprocketPreviewEnabled(true);
-        return;
-      }
-      refreshSprocketPreviewAfterSettingsChange();
-    }
+    const { refreshSprocketPreviewAfterSettingsChange, updateSprocketControlsUI,
+      getSprocketFrameComposeOptions, syncSprocketEdgeSettingsUI, autoEdgeResolution,
+      bindSprocketControls } = createSprocketControls({
+      state, sprocketPreviewBtn, getWorkspace: () => studioWorkspace, getLanguage: () => currentLang,
+      displayBorderNeighbourFrames, getLocalizedText, createSprocketEdgeSettings, updatePreview,
+      refreshGlBorderSmear, displayNegative, renderHistogram, setSprocketPreviewEnabled
+    });
 
     function setSprocketPreviewEnabled(enabled, options = {}) {
       const nextEnabled = Boolean(enabled);
@@ -13405,9 +12706,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       return true;
     }
 
-
-
-
     function updateFilmModeUI() {
       const filmBaseControls = document.getElementById('filmBaseControls');
       const positiveFilmInfo = document.getElementById('positiveFilmInfo');
@@ -13574,8 +12872,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     const { hideLoupe, handleLoupePointer } = createSamplingLoupe({
       canvasContainer, clampBetween, state, applyAdjustmentsToBuffer
     });
-
-
 
     [canvas, glCanvas].forEach(el => {
       el.addEventListener('pointermove', handleLoupePointer);
@@ -13813,196 +13109,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     });
     setFilmTypeButtons(state.filmType);
 
-    // ===========================================
-    // Slider Controls
-    // ===========================================
-    const sliderBindings = [];
-    const sliderBindingMap = new Map();
-    const selectBindings = [];
-    const checkboxBindings = [];
-
-    function getStepDecimals(step) {
-      const text = String(step);
-      if (text.includes('e-')) {
-        const exp = Number.parseInt(text.split('e-')[1], 10);
-        return Number.isFinite(exp) ? exp : 0;
-      }
-      const dotIndex = text.indexOf('.');
-      return dotIndex >= 0 ? (text.length - dotIndex - 1) : 0;
-    }
-
-    function normalizeSliderValue(value, min, max, step, decimals) {
-      if (!Number.isFinite(value)) return min;
-
-      let nextValue = Math.min(max, Math.max(min, value));
-      if (Number.isFinite(step) && step > 0) {
-        nextValue = min + (Math.round((nextValue - min) / step) * step);
-      }
-      return Number(nextValue.toFixed(decimals));
-    }
-
-    function formatSliderValue(value, decimals) {
-      return decimals > 0 ? value.toFixed(decimals) : String(Math.round(value));
-    }
-
-    function setupSlider(id, stateKey, options = {}) {
-      const slider = document.getElementById(id);
-      const valueInput = document.getElementById(id + 'Value');
-      if (!slider || !valueInput) return;
-
-      const min = Number.parseFloat(slider.min);
-      const max = Number.parseFloat(slider.max);
-      const step = Number.parseFloat(slider.step || '1');
-      const decimals = Number.isInteger(options.decimals) ? options.decimals : getStepDecimals(step);
-      const format = options.format || ((value) => formatSliderValue(value, decimals));
-      const normalize = (rawValue) => normalizeSliderValue(rawValue, min, max, step, decimals);
-      const onInput = typeof options.onInput === 'function' ? options.onInput : null;
-      const onCommit = typeof options.onCommit === 'function' ? options.onCommit : null;
-
-      const syncUI = (value) => {
-        slider.value = String(value);
-        valueInput.value = format(value);
-      };
-
-      // The value the input handler last asked for. A commit (`change`, or
-      // value-box Enter/blur) repeats it; asking again would queue a duplicate
-      // conversion of the frame already shown.
-      const binding = { id, stateKey, slider, valueInput, normalize, format, lastInputValue: null, onSync: typeof options.onSync === 'function' ? options.onSync : null };
-      const handleInput = (value) => {
-        if (onInput) onInput(value);
-        else schedulePreviewUpdate();
-        binding.lastInputValue = value;
-      };
-
-      const applyValue = (rawValue, commitFull = false) => {
-        const value = normalize(rawValue);
-        const unchanged = commitFull && value === binding.lastInputValue && state[stateKey] === value;
-        state[stateKey] = value;
-        syncUI(value);
-        markCurrentFileDirty();
-        if (!unchanged) handleInput(value);
-        if (commitFull) {
-          if (onCommit) onCommit(value);
-          else scheduleFullUpdate();
-        }
-      };
-
-      const edit = numericEdit({
-        read: () => state[stateKey], owner: () => state.loadedFile,
-        capture: () => captureSnapshot(stateKey),
-        commit: snapshot => { noteManualEdit(stateKey); commitUndoSnapshot(snapshot); }
-      });
-      slider.addEventListener('input', () => {
-        const value = normalize(Number.parseFloat(slider.value));
-        edit.begin(value);
-        applyValue(value, false);
-      });
-      slider.addEventListener('change', () => {
-        const value = normalize(Number.parseFloat(slider.value));
-        edit.begin(value);
-        edit.finish(value);
-        applyValue(value, true);
-      });
-      valueInput.addEventListener('input', () => {
-        const parsed = Number.parseFloat(valueInput.value);
-        if (!Number.isFinite(parsed)) return;
-        const value = normalize(parsed);
-        edit.begin(value);
-        state[stateKey] = value;
-        slider.value = String(value);
-        markCurrentFileDirty();
-        handleInput(value);
-      });
-
-      const commitFromInput = () => {
-        const parsed = Number.parseFloat(valueInput.value);
-        const value = Number.isFinite(parsed) ? normalize(parsed) : state[stateKey];
-        edit.begin(value);
-        if (edit.finish(value)) applyValue(value, true);
-        else syncUI(value);
-      };
-
-      valueInput.addEventListener('blur', commitFromInput);
-      valueInput.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter') {
-          event.preventDefault();
-          commitFromInput();
-        }
-      });
-
-      sliderBindings.push(binding);
-      sliderBindingMap.set(id, binding);
-      syncUI(normalize(state[stateKey]));
-    }
-
-    function syncSliderFromState(id) {
-      const binding = sliderBindingMap.get(id);
-      if (!binding) return;
-      const value = binding.normalize(Number.parseFloat(state[binding.stateKey]));
-      state[binding.stateKey] = value;
-      binding.slider.value = String(value);
-      binding.valueInput.value = binding.format(value);
-      // State set from outside the slider was not asked for by its input
-      // handler, so the next commit of this value must not be skipped.
-      binding.lastInputValue = null;
-      if (binding.onSync) binding.onSync(value);
-    }
-
-    function syncAllSlidersFromState() {
-      sliderBindings.forEach(binding => syncSliderFromState(binding.id));
-    }
-
-    function setupSelect(id, stateKey, options = {}) {
-      const select = document.getElementById(id);
-      if (!select) return;
-      const onChange = typeof options.onChange === 'function' ? options.onChange : null;
-
-      if (typeof state[stateKey] === 'string' && select.value !== state[stateKey]) {
-        select.value = state[stateKey];
-      }
-
-      select.addEventListener('change', () => {
-        if (state[stateKey] === select.value) return;
-        pushUndo(stateKey);
-        state[stateKey] = select.value;
-        markCurrentFileDirty();
-        if (onChange) onChange(select.value);
-        else scheduleFullUpdate();
-      });
-
-      selectBindings.push({ id, stateKey, select });
-    }
-
-    function setupCheckbox(id, stateKey, options = {}) {
-      const checkbox = document.getElementById(id);
-      if (!checkbox) return;
-      const onChange = typeof options.onChange === 'function' ? options.onChange : null;
-
-      checkbox.checked = Boolean(state[stateKey]);
-      checkbox.addEventListener('change', () => {
-        pushUndo(stateKey);
-        state[stateKey] = Boolean(checkbox.checked);
-        markCurrentFileDirty();
-        if (onChange) onChange(state[stateKey]);
-        else schedulePreviewUpdate();
-      });
-
-      checkboxBindings.push({ id, stateKey, checkbox });
-    }
-
-    function syncAllSelectsFromState() {
-      selectBindings.forEach(({ select, stateKey }) => {
-        const value = String(state[stateKey] ?? '');
-        if (select.value !== value) select.value = value;
-      });
-    }
-
-    function syncAllCheckboxesFromState() {
-      checkboxBindings.forEach(({ checkbox, stateKey }) => {
-        checkbox.checked = Boolean(state[stateKey]);
-      });
-    }
-
     function updateWBSliders() {
       ['wbR', 'wbG', 'wbB'].forEach(syncSliderFromState);
     }
@@ -14185,180 +13291,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // Rotation
     // ===========================================
 
-    let autoFrameAnalyzerPromise = null;
-
-    function getAutoFrameAnalyzer() {
-      if (!autoFrameAnalyzerPromise) {
-        autoFrameAnalyzerPromise = import('../analysis/autoFrameAnalyzer.js').catch((err) => {
-          autoFrameAnalyzerPromise = null;
-          throw err;
-        });
-      }
-      return autoFrameAnalyzerPromise;
-    }
-
-    function inferConfidenceLevel(confidence) {
-      const high = Number.isFinite(state.autoFrame.highConfidence) ? state.autoFrame.highConfidence : 0.72;
-      const min = Number.isFinite(state.autoFrame.minConfidence) ? state.autoFrame.minConfidence : 0.55;
-      if (confidence >= high) return 'high';
-      if (confidence >= min) return 'medium';
-      return 'low';
-    }
-
-    // Foreground detections on three workers (#252 part 4): the shared
-    // auto-frame worker and two helpers. Off with nc_autoframe_helpers_v1 =
-    // 'off' (support), and on machines with fewer than four cores.
-    function detectionHelpersEnabled() {
-      const cores = Number(navigator.hardwareConcurrency);
-      return safeStorageGet('nc_autoframe_helpers_v1') !== 'off' && !(cores > 0 && cores < 4);
-    }
-
-    // The analyzer options of a detection. `filmType` chooses the density
-    // scoring profile (the import passes its snapshot's, the roll its
-    // decision); `frameFilmType` is the frame's own type, which may send the
-    // line search to the grey plane only (#251, state.autoFrame
-    // .neutralLineSearch). `rotatedOutput: 'none'` asks for the rotated
-    // frame's size only.
-    function autoFrameAnalyzerOptions({ autoFrame = state.autoFrame, filmType = state.filmType, frameFilmType = null, rotatedOutput = 'full' } = {}) {
-      return {
-        settings: {
-          ...autoFrame,
-          filmType
-        },
-        maxSide: AUTO_FRAME_MAX_SIDE,
-        formatRatios: AUTO_FRAME_FORMAT_RATIOS,
-        default120Formats: AUTO_FRAME_DEFAULT_120_FORMATS,
-        scoreWeights: AUTO_FRAME_SCORE_WEIGHTS,
-        rotatedOutput,
-        frameFilmType
-      };
-    }
-
-    // The detector on this thread (no worker, or the worker failed).
-    async function analyzeFrameOnMainThread(source, config) {
-      const { detectFrameAndRotation: analyzeFrameAndRotation } = await getAutoFrameAnalyzer();
-      return analyzeFrameAndRotation(source, {
-        ...config,
-        rotateImageData: (image, angle) => {
-          if (image === source) geometryDiagnostics.mainRotations++;
-          return applyRotationToImageData(image, angle);
-        },
-        sanitizeCropRegion: sanitizeCropRegionForImage
-      });
-    }
-
-    // The blocking "Detecting frame" overlay around `run`, unless `silent`
-    // (background roll analysis must not cover the editor) or another
-    // overlay is already up.
-    async function withDetectionOverlay(silent, run) {
-      const overlay = getLoadingOverlay();
-      const ownsOverlay = !silent && !overlay.isVisible;
-      if (ownsOverlay) {
-        await overlay.show({ title: studioWorkspace.text('detectingFrame'), indeterminate: true });
-        // Paint the overlay while visible; a hidden window never fires rAF.
-        await yieldForJob();
-      }
-      try {
-        return await run();
-      } finally {
-        if (ownsOverlay) overlay.hide();
-      }
-    }
-
-    // The Auto Frame button's detection: both planes go to the worker and
-    // the rotated planes come back (`rotatedImageData`), because the button
-    // installs them as the working frame. `analyzeInWorker` picks a worker
-    // other than the shared one.
-    async function detectFrameAndRotation(imageData, {
-      silent = false, analyzeInWorker = analyzeFrameInWorker,
-      autoFrame = state.autoFrame, filmType = state.filmType, frameFilmType = state.filmType, signal = null
-    } = {}) {
-      if (!imageData) return null;
-      // The shared worker spreads the detection over its helpers (#252).
-      if (analyzeInWorker === analyzeFrameInWorker && detectionHelpersEnabled()) void warmUpAutoFrameWorker({ helpers: true });
-      return withDetectionOverlay(silent, async () => {
-        const options = autoFrameAnalyzerOptions({ autoFrame, filmType, frameFilmType });
-        let mainThread = false;
-        const result = await detectFrameWithFallback(imageData, options, {
-          workerSupported: typeof Worker === 'function' && typeof OffscreenCanvas === 'function',
-          analyzeInWorker: signal ? (image, config) => analyzeInWorker(image, config, 'analyze-frame', { signal }) : analyzeInWorker,
-          ensureOpenCvReady,
-          onWorkerError: err => console.warn('Auto-frame worker unavailable, using fallback:', err),
-          analyzeOnMainThread: (source, config) => {
-            mainThread = true;
-            return analyzeFrameOnMainThread(source, config);
-          }
-        });
-        // The debug count of full-resolution rotations (#244): the worker
-        // returns its rotated frame for every non-zero angle it applies.
-        if (!mainThread && result?.rotatedImageData && result.rotatedImageData.width !== imageData.width) {
-          geometryDiagnostics.workerRotations++;
-        }
-        return result;
-      });
-    }
-
-    // The import analyses of one decoded frame (#251): the frame detection
-    // (sizes only) and the film-edge read in one worker request on one
-    // buffer, each falling back to this thread as it always did. `owned` (a
-    // decode nothing else references: a batch file's or this selected-file
-    // loop's). A roll lane's base can be adopted by the foreground and held
-    // by sessions or the prefetch, so it must use owned: false. owned: true
-    // transfers the 8-bit plane instead of copying it; the result's `image`
-    // is then the frame to use from now on, and `reload` decodes it again if
-    // a failed worker kept its planes. Resolves { image, detection, read }
-    // (see runImportAnalyses).
-    async function runImportDetections(source, {
-      frame = true, filmEdge = false, owned = false, borrowRawMirror = false, reload = null, analyzer = analyzeFrameInWorker,
-      silent = false, autoFrame = state.autoFrame, filmType = state.filmType, frameFilmType = null, signal = null
-    } = {}) {
-      const run = () => runImportAnalyses(source, {
-        frame: frame ? autoFrameAnalyzerOptions({ autoFrame, filmType, frameFilmType, rotatedOutput: 'none' }) : null,
-        filmEdge, owned, signal
-      }, {
-        frameWorkerSupported: typeof Worker === 'function' && typeof OffscreenCanvas === 'function',
-        edgeWorkerSupported: typeof Worker === 'function',
-        analyzeImport: (image, options) => analyzer.analyzeImport(image, { ...options, borrowRawMirror }),
-        ensureOpenCvReady,
-        analyzeOnMainThread: analyzeFrameOnMainThread,
-        readOnMainThread: image => readFilmEdge(image, {}),
-        reload,
-        onWorkerError: err => console.warn('Auto-frame worker unavailable, using fallback:', err),
-        onReadError: err => console.warn('Film edge worker unavailable, reading on the main thread:', err)
-      });
-      let outcome;
-      try {
-        outcome = frame ? await withDetectionOverlay(silent, run) : await run();
-      } finally {
-        // A lone large scan has no next frame to warm for. Return the
-        // temporary 8-bit mirror and OpenCV heaps before rendering its crop.
-        // releaseIdle refuses a pending request or a roll analysis hold.
-        if (source.width * source.height >= 40e6 && analyzer === analyzeFrameInWorker && state.fileQueue.length <= 1) {
-          analyzer.releaseIdle();
-        }
-      }
-      if (frame && autoFrame.onImport && outcome.image && !outcome.detection?.error
-          && (frameFilmType || filmType) === 'color') {
-        const result = refineGate(outcome.image, outcome.detection?.result);
-        if (result) outcome.detection = { result };
-      }
-      // The frame came back over the same bytes: its cached film statistics
-      // stay valid. (A new decode after a lost frame has its own.)
-      if (owned && outcome.image && outcome.image !== source && !outcome.reloaded) carryFilmStats(source, outcome.image);
-      return outcome;
-    }
-
-    function formatAutoFrameDetail(result) {
-      const detailTemplate = i18n[currentLang].autoFramePreviewDetail
-        || 'Rotate {angle}°, crop to {width}x{height}, confidence {confidence}';
-      const base = detailTemplate
-        .replace('{angle}', String(result.angle))
-        .replace('{width}', String(result.cropRegion.width))
-        .replace('{height}', String(result.cropRegion.height))
-        .replace('{confidence}', String(result.confidence.toFixed(2)));
-      const formatPart = result.detectedFormat ? `\nformat: ${result.detectedFormat}` : '';
-      return `${base}${formatPart}`;
-    }
+    const { detectionHelpersEnabled, runImportDetections, inferConfidenceLevel, detectFrameAndRotation,
+      formatAutoFrameDetail, autoFrameAnalyzerOptions } = createFrameDetection({
+      state, safeStorageGet, geometryDiagnostics, sanitizeCropRegionForImage,
+      getWorkspace: () => studioWorkspace, ensureOpenCvReady, getLanguage: () => currentLang
+    });
 
     function autoFrameEffectiveAngle(angle) {
       const base = normalizeAngleDegrees(angle || 0);
@@ -15622,17 +14559,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       });
     }
 
-    Object.values(SPROCKET_EDGE_CONTROL_IDS).forEach((id) => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      const eventName = (
-        el.tagName === 'SELECT'
-        || el.type === 'checkbox'
-        || el.type === 'color'
-      ) ? 'change' : 'input';
-      el.addEventListener(eventName, handleSprocketEdgeSettingsChange);
-    });
-    syncSprocketEdgeSettingsUI();
+    bindSprocketControls();
 
     // Keyboard: SP3000 console keys. c/m/y/d = +1 step, Shift+key = -1,
     // n = reset all four channels. Guarded like the other global shortcuts.
@@ -19994,122 +18921,12 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       studioWorkspace?.sync();
     }
 
-    function normalizeAutoFrame120Options() {
-      const map = state.autoFrame.allowed120Formats || {};
-      const anyEnabled = AUTO_FRAME_DEFAULT_120_FORMATS.some(fmt => map[fmt] !== false);
-      if (!anyEnabled) {
-        map['6x6'] = true;
-      }
-      AUTO_FRAME_DEFAULT_120_FORMATS.forEach(fmt => {
-        if (typeof map[fmt] !== 'boolean') {
-          map[fmt] = true;
-        }
-      });
-      state.autoFrame.allowed120Formats = map;
-    }
-
-    function updateAutoFrameConfigUI() {
-      const enabledInput = document.getElementById('autoFrameEnabledInput');
-      const autoApplyInput = document.getElementById('autoFrameAutoApplyInput');
-      const formatSelect = document.getElementById('autoFrameFormatSelect');
-      const lowSelect = document.getElementById('autoFrameLowConfidenceSelect');
-      const optionsContainer = document.getElementById('autoFrame120Options');
-      if (!enabledInput || !autoApplyInput || !formatSelect || !lowSelect) return;
-
-      normalizeAutoFrame120Options();
-      enabledInput.checked = Boolean(state.autoFrame.enabled);
-      autoApplyInput.checked = Boolean(state.autoFrame.autoApplyHighConfidence);
-      const rotate180Input = document.getElementById('autoFrameRotate180Input');
-      if (rotate180Input) rotate180Input.checked = Boolean(state.autoFrame.rotate180Default);
-      formatSelect.value = state.autoFrame.formatPreference || 'auto';
-      lowSelect.value = state.autoFrame.lowConfidenceBehavior || 'suggest';
-      AUTO_FRAME_DEFAULT_120_FORMATS.forEach(format => {
-        const option = document.getElementById('autoFrame120_' + format.replace(/\D/g, ''));
-        if (option) option.checked = state.autoFrame.allowed120Formats[format] !== false;
-      });
-      if (optionsContainer) {
-        optionsContainer.style.opacity = formatSelect.value === '135' ? '0.55' : '1';
-      }
-    }
-
-    function formatDetectedFormatLabel(formatKey) {
-      if (!formatKey || formatKey === 'unknown') return 'unknown';
-      if (formatKey === '135') return '135';
-      if (String(formatKey).startsWith('120-')) return formatKey.replace('120-', '120 ');
-      return String(formatKey);
-    }
-
-    function formatAppliedModeLabel(mode) {
-      const normalized = mode === 'crop' || mode === 'rotateOnly' ? mode : 'none';
-      if (normalized === 'crop') {
-        return getLocalizedText('autoFrameModeCrop', 'Crop');
-      }
-      if (normalized === 'rotateOnly') {
-        return getLocalizedText('autoFrameModeRotateOnly', 'Rotate only');
-      }
-      return getLocalizedText('autoFrameModeNone', 'None');
-    }
-
-    function updateAutoFrameDiagnosticsUI() {
-      const box = document.getElementById('autoFrameDiagnosticsBox');
-      if (!box) return;
-      const diag = state.autoFrame.lastDiagnostics;
-      if (!diag) {
-        box.style.display = 'none';
-        box.textContent = '';
-        return;
-      }
-      const template = i18n[currentLang].autoFrameDiagnostics
-        || 'Detection: method {method} | format {format} | confidence {confidence}';
-      const appliedMode = diag.appliedMode || (diag.rotateOnly ? 'rotateOnly' : 'none');
-      box.textContent = template
-        .replace('{method}', String(diag.method || 'unknown'))
-        .replace('{format}', formatDetectedFormatLabel(diag.detectedFormat))
-        .replace('{confidence}', Number.isFinite(diag.confidence) ? diag.confidence.toFixed(2) : '0.00')
-        .replace('{mode}', formatAppliedModeLabel(appliedMode));
-      box.style.display = 'block';
-      box.dataset.angle = String(state.rotationAngle || 0);
-    }
-
-    function applyAutoFrameConfigFromUI() {
-      const enabledInput = document.getElementById('autoFrameEnabledInput');
-      const autoApplyInput = document.getElementById('autoFrameAutoApplyInput');
-      const formatSelect = document.getElementById('autoFrameFormatSelect');
-      const lowSelect = document.getElementById('autoFrameLowConfidenceSelect');
-
-      if (enabledInput) state.autoFrame.enabled = Boolean(enabledInput.checked);
-      if (autoApplyInput) state.autoFrame.autoApplyHighConfidence = Boolean(autoApplyInput.checked);
-      const rotate180Input = document.getElementById('autoFrameRotate180Input');
-      if (rotate180Input) state.autoFrame.rotate180Default = Boolean(rotate180Input.checked);
-      if (formatSelect) state.autoFrame.formatPreference = ['135', '120', '135-standard'].includes(formatSelect.value) || Object.hasOwn(AUTO_FRAME_FORMAT_RATIOS, formatSelect.value) ? formatSelect.value : 'auto';
-      if (lowSelect) {
-        const value = lowSelect.value;
-        state.autoFrame.lowConfidenceBehavior = (value === 'rotateOnly' || value === 'ignore') ? value : 'suggest';
-      }
-
-      state.autoFrame.allowed120Formats = Object.fromEntries(AUTO_FRAME_DEFAULT_120_FORMATS.map(format => [
-        format, document.getElementById('autoFrame120_' + format.replace(/\D/g, ''))?.checked !== false
-      ]));
-      normalizeAutoFrame120Options();
-      updateAutoFrameConfigUI();
-      updateAutoFrameButtons();
-      studioWorkspace?.sync();
-    }
-
-    function updateAutoFrameButtons() {
-      const currentBtn = document.getElementById('autoFrameBtn');
-      const selectedBtn = document.getElementById('autoFrameSelectedBtn');
-      if (!currentBtn || !selectedBtn) return;
-
-      const stepReady = !state.cropping && !document.body.dataset.studioBusy && !isDesktopBatchExportLocked();
-      currentBtn.disabled = !state.originalImageData || !state.autoFrame.enabled || !stepReady;
-      const selectedCount = state.fileQueue.filter(f => f.selected).length;
-      selectedBtn.disabled = !state.autoFrame.enabled || selectedCount < 1 || !stepReady;
-      updateAutoFrameConfigUI();
-      updateRollAnalysisUI();
-      updateFlatFieldUI();
-      updateLabMatchUI();
-    }
+    const { updateAutoFrameConfigUI, updateAutoFrameDiagnosticsUI, updateAutoFrameButtons,
+      applyAutoFrameConfigFromUI } = createDetectionControls({
+      state, getLocalizedText, getLanguage: () => currentLang, getWorkspace: () => studioWorkspace,
+      isDesktopBatchExportLocked, updateRollAnalysisUI, updateFlatFieldUI,
+      updateLabMatchUI: () => updateLabMatchUI()
+    });
 
     function showBatchUI(show, reason) {
       setFileListVisible(show, reason || 'showBatchUI');
@@ -22932,14 +21749,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     function formatStops(stops) {
       const value = Number(stops) || 0;
       return `${value > 0 ? '+' : ''}${value.toFixed(1)}`;
-    }
-
-    // Downsampled, geometry-applied negative used for the roll measurements.
-    // Its pixels feed recipes and so exports: they must not change (#247).
-    // The builders live in rollSample.js, shared with the roll-frame worker
-    // that builds the samples of its own decodes (#252).
-    function buildRollAnalysisSample(imageData, settings) {
-      return buildRollAnalysisSampleOf(imageData, settings);
     }
 
     // The curve a decoded frame is encoded with, for measuring light on it
