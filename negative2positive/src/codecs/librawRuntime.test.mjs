@@ -52,6 +52,24 @@ const webkitEnv = { crossOriginIsolated: true, navigator: { hardwareConcurrency:
   assert.deepEqual(Recorder.calls, [[]], 'isolated without SharedArrayBuffer (WKWebView): no threads');
   assert.equal(noSharedMemory.threaded, false);
 
+  // The WebKit 27.2 content process can exit before a threaded worker
+  // posts its first message. Do not start that pool, even for a lane.
+  for (const [agent, expected] of [
+    ['AppleWebKit/605.1.15 Version/27.2 Safari/605.1.15', false],
+    ['AppleWebKit/605.1.15 Version/27.2.1 Mobile/15E148 Safari/604.1', false],
+    ['AppleWebKit/605.1.15 Version/27.1 Safari/605.1.15', true],
+    ['AppleWebKit/605.1.15 Version/27.20 Safari/605.1.15', true],
+    ['AppleWebKit/537.36 Version/27.2 Chrome/159.0 Safari/537.36', true],
+    ['Gecko/20100101 Firefox/162.0', true]
+  ]) for (const background of [false, true]) {
+    Recorder.calls = [];
+    const env = { ...isolatedEnv, navigator: { ...isolatedEnv.navigator, userAgent: agent } };
+    const choice = createLibRaw({ LibRawClass: Threaded, env, background });
+    assert.equal(choice.threaded, expected, agent);
+    assert.deepEqual(Recorder.calls, expected ? [[{ threads: background ? 2 : 8 }]] : [[]], agent);
+    choice.raw.dispose();
+  }
+
   Recorder.calls = [];
   const foreground = createLibRaw({ LibRawClass: Threaded, env: isolatedEnv });
   assert.deepEqual(Recorder.calls, [[{ threads: 8 }]]);

@@ -20,6 +20,11 @@ async function openScan(browser, origin, file, { staged, shared }) {
     acceptDownloads: true, serviceWorkers: 'block' });
   page.setDefaultTimeout(60000);
   const errors = [];
+  const rawModules = new Set();
+  page.on('response', response => {
+    const file = new URL(response.url()).pathname.split('/').pop();
+    if (/^libraw(?:-threaded)?\.wasm$/.test(file)) rawModules.add(file);
+  });
   page.on('pageerror', e => errors.push(e.message));
   await page.context().route('**/*', route => {
     const req = route.request(), url = new URL(req.url());
@@ -67,6 +72,9 @@ async function openScan(browser, origin, file, { staged, shared }) {
       canShare: crossOriginIsolated && typeof SharedArrayBuffer === 'function', handoffs
     }));
     assert.equal(info.swaps, Number(staged));
+    if (browser.browserType().name() === 'webkit' && /^27\.2(?:\.|$)/.test(browser.version())) {
+      assert.deepEqual([...rawModules], ['libraw.wasm'], 'WebKit 27.2 must avoid loading the pthread build');
+    }
     assert.deepEqual(info.state.base, { width: 1600, height: 1066, scale: 1 });
     assert.ok(!info.state.pending && !info.state.provisional);
     if (staged) {
@@ -86,7 +94,7 @@ async function openScan(browser, origin, file, { staged, shared }) {
     assert.ok(image.__image16?.data instanceof Uint16Array);
     const digest = createHash('sha256').update(image.__image16.data).digest('hex');
     assert.deepEqual(errors, []);
-    console.log(staged ? 'promoted' : 'single pass', info.handoffs, image.width, image.height, digest.slice(0, 12));
+    console.log(staged ? 'promoted' : 'single pass', info.handoffs, image.width, image.height, digest.slice(0, 12), [...rawModules]);
     return [image.width, image.height, digest];
   } finally { await page.close(); }
 }
