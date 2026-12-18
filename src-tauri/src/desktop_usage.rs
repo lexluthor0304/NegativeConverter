@@ -209,9 +209,19 @@ impl Drop for Session {
 
 pub struct DesktopUsage(Option<Mutex<Session>>);
 
+// Keep the shared App Store record free of usage collection until its
+// disclosure covers Product Interaction. Do not read a standalone opt-in.
+fn supports_usage() -> bool {
+    !cfg!(any(
+        feature = "mac-app-store",
+        feature = "perf-harness",
+        feature = "p0-fixtures"
+    ))
+}
+
 impl DesktopUsage {
     pub fn new(app: &tauri::AppHandle) -> Self {
-        let storage = if cfg!(any(feature = "perf-harness", feature = "p0-fixtures")) {
+        let storage = if !supports_usage() {
             None
         } else if cfg!(debug_assertions) || tauri::is_dev() {
             Some(Storage::Preview)
