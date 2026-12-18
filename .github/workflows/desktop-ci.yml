@@ -121,6 +121,29 @@ jobs:
         if: matrix.shard == 1
         run: node scripts/agent-smoke.mjs
 
+      - name: Compare single-pass and promoted RAW pixels
+        if: matrix.shard == 2
+        run: npm run test:promotion
+
+      - name: Verify ICC profiles and 16-bit scan exports
+        if: matrix.shard == 3
+        run: npm run test:color
+
+      - name: Check the offline blind viewer
+        if: matrix.shard == 4
+        run: npm run test:blind
+
+      # Local Worker only. The smoke intercepts analytics and GitHub
+      # requests. No zone, production credential or deployment is needed.
+      - name: Check local Cloudflare assets, analytics and inference
+        if: matrix.shard == 5
+        working-directory: cloudflare
+        run: |
+          unset NC_VERIFY_ORIGIN
+          npm ci
+          npm run build
+          npm test
+
   build:
     name: Build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
