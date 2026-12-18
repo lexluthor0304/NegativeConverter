@@ -89,7 +89,7 @@ export function createMultiShotControls({
       try {
         const record = project.files.find(entry => !entry.scanCell && (entry.hash ? entry.hash === hashes.get(parent.file)
           : entry.name === parent.file.name && entry.size === parent.file.size));
-        pinRawColour(parent.file, record?.rawColour);
+        pinRawColour(parent.file, record?.rawColour, record?.rawColourPending);
         if (client) await client.run({ op: 'source', image: scanSource(await loadFileToImageData(parent.file, { rawChroma: true })) });
         for (const cell of cells) {
           const file = await scanCellFile(client, cell, parent.file);

@@ -53,6 +53,9 @@ const PROBE_SIZE = 96;
 const decodedByLibRaw = (name) => isRawLikeFileName(name) && !/\.tiff?$/i.test(String(name || ''));
 
 const modes = new Map();
+// A clipped roll can vote before an individual DNG has been read. Only
+// that provisional choice can yield to the scanner's own header.
+const VOTED_CAMERA = Symbol('camera from peers');
 const settling = new Map();
 let peersOf = () => [];
 
@@ -68,13 +71,25 @@ export function rawColourKey(file) {
 
 /** The decided colour of `file`, or null before it is decided. */
 export function rawColourOf(file) {
-  return modes.get(rawColourKey(file)) || null;
+  const mode = modes.get(rawColourKey(file));
+  return mode === VOTED_CAMERA ? RAW_COLOUR_CAMERA : mode || null;
+}
+
+export function rawColourRecord(file) {
+  const mode = modes.get(rawColourKey(file));
+  const pending = (!mode || mode === VOTED_CAMERA) && /\.dng$/i.test(file?.name);
+  return { rawColour: rawColourOf(file), ...(pending ? { rawColourPending: true } : {}) };
 }
 
 /** Decides `file` without looking at it: a project's record, a test. */
-export function pinRawColour(file, mode) {
+export function pinRawColour(file, mode, pending = false) {
   if (!file) return;
-  modes.set(rawColourKey(file), mode === RAW_COLOUR_CAMERA || mode === RAW_COLOUR_SCANNER ? mode : RAW_COLOUR_SRGB);
+  const key = rawColourKey(file);
+  if (pending === true && /\.dng$/i.test(file.name)) {
+    if (mode == null) { modes.delete(key); return; }
+    if (mode === RAW_COLOUR_CAMERA) { modes.set(key, VOTED_CAMERA); return; }
+  }
+  modes.set(key, mode === RAW_COLOUR_CAMERA || mode === RAW_COLOUR_SCANNER ? mode : RAW_COLOUR_SRGB);
 }
 
 /** The files a photo is decided with: the roll in the queue. */
@@ -142,10 +157,15 @@ export async function probeRawColour(file, { locate = locateEmbeddedPreviews, de
  * roll shows a clipped base.
  */
 export function settleRawColour(file, { probe = probeRawColour, peers = null, scannerNegative = false } = {}) {
-  const known = rawColourOf(file);
+  const key = rawColourKey(file);
+  const known = modes.get(key);
+  if (known === VOTED_CAMERA) {
+    const confirmed = scannerNegative ? RAW_COLOUR_SCANNER : RAW_COLOUR_CAMERA;
+    modes.set(key, confirmed);
+    return Promise.resolve(confirmed);
+  }
   if (known) return Promise.resolve(known);
   if (!file || !decodedByLibRaw(file.name)) return Promise.resolve(RAW_COLOUR_SRGB);
-  const key = rawColourKey(file);
   if (scannerNegative) {
     modes.set(key, RAW_COLOUR_SCANNER);
     return Promise.resolve(RAW_COLOUR_SCANNER);
@@ -165,11 +185,15 @@ export function settleRawColour(file, { probe = probeRawColour, peers = null, sc
     }));
     // Decided meanwhile (a project's record, another photo's vote).
     const now = rawColourOf(file);
-    if (now) return now;
+    if (now) {
+      if (modes.get(key) === VOTED_CAMERA) modes.set(key, RAW_COLOUR_CAMERA);
+      return now;
+    }
     const counted = votes.filter((vote) => vote !== null);
     const clipped = counted.reduce((sum, vote) => sum + vote, 0);
     if (counted.length && clipped / counted.length >= STARVED_ROLL_SHARE && clipped >= Math.min(2, counted.length)) {
-      for (const member of [file, ...roll]) if (!rawColourOf(member)) modes.set(rawColourKey(member), RAW_COLOUR_CAMERA);
+      modes.set(key, RAW_COLOUR_CAMERA);
+      for (const member of roll) if (!rawColourOf(member)) modes.set(rawColourKey(member), VOTED_CAMERA);
       return RAW_COLOUR_CAMERA;
     }
     modes.set(key, RAW_COLOUR_SRGB);
