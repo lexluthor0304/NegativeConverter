@@ -5,7 +5,7 @@
 // - readImageHeaderDimensions follows IFD offsets past the first 256 KiB with
 //   a bounded number of small reads (an IFD0 at the end of the file);
 // - rawDecodePlan: CFA >= 40 MP -> 2 stages whatever the byte size, CFA
-//   below it, LinearRaw, iPhone DNGs and .tif -> 1, an unreadable header
+//   below it, LinearRaw, Apple scans without RAW and .tif -> 1, an unreadable header
 //   keeps the 100 MiB rule, and so does every file while the flag is off.
 // Opt-in: the repo-root RAW fixtures (gitignored) are checked when present.
 import assert from 'node:assert/strict';
@@ -210,11 +210,20 @@ function sizedFile(name, size, head) {
   assert.equal((await rawDecodePlan(fileOf(cameraDng(9536, 6336, PHOTOMETRIC_LINEAR_RAW), 'linear.dng'), { minPixels: MP40 })).stages, 1, 'LinearRaw never');
   assert.deepEqual(await rawDecodePlan(fileOf(m11, 'scan.tif'), { minPixels: MP40 }), { stages: 1 }, '.tif never');
   assert.deepEqual(await rawDecodePlan(fileOf(m11, 'scan.jpg'), { minPixels: MP40 }), { stages: 1 }, 'not a RAW');
-  // iPhone ProRAW: the same "iPhone" text test as rawFileLoader's UTIF route.
+  // A phone can write either CFA, LinearRaw or just a rendered scan.
   const iphone = cameraDng(8064, 6048, PHOTOMETRIC_CFA, { head: new TextEncoder().encode('Apple\0iPhone 15 Pro\0') });
   assert.equal(isIPhoneDngHeader(iphone), true);
   assert.equal(isIPhoneDngHeader(m11), false);
-  assert.deepEqual(await rawDecodePlan(fileOf(iphone, 'IMG_0001.DNG'), { minPixels: MP40 }), { stages: 1 });
+  assert.deepEqual(await rawDecodePlan(fileOf(iphone, 'IMG_0001.DNG'), { minPixels: MP40 }),
+    { stages: 2, width: 8064, height: 6048, photometric: PHOTOMETRIC_CFA });
+  const apple = { head: new TextEncoder().encode('Apple\0iPhone 12 Pro\0') };
+  const linear = cameraDng(8064, 6048, PHOTOMETRIC_LINEAR_RAW, apple);
+  assert.deepEqual(await rawDecodePlan(fileOf(linear, 'IMG_0002.DNG'), { minPixels: MP40 }),
+    { stages: 1, width: 8064, height: 6048, photometric: PHOTOMETRIC_LINEAR_RAW });
+  const appleScan = buildTiff([image(8064, 6048, 2)], apple);
+  for (const minPixels of [MP40, 0]) {
+    assert.deepEqual(await rawDecodePlan(sizedFile('scan.dng', RAW_SIZE_HEAVY + 1, appleScan), { minPixels }), { stages: 1 });
+  }
   // Unreadable header: the compressed-size rule, above and below 100 MiB.
   const garbage = new Uint8Array(4096).fill(7).buffer;
   assert.deepEqual(await rawDecodePlan(sizedFile('x.cr3', RAW_SIZE_HEAVY + 1, garbage), { minPixels: MP40 }), { stages: 2 });

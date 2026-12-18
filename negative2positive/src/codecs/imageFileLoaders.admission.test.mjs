@@ -68,12 +68,22 @@ for (const boundary of ['scan', 'upng']) {
   const denied = Error('DNG scan admission denied'); let created = 0, codec = 0;
   const c = vm.createContext({
     DOMException, console: { info() {}, warn() {}, error() {} },
-    isIPhoneDngHeader: () => true,
+    isIPhoneDngHeader: () => true, parseImageDimensions: () => null, RAW_SIZE_HUGE: 1e8,
+    RAW_OPEN_TIMEOUT_MS: 30000, RAW_DECODE_TIMEOUT_MS: 30000,
     decodeScanInWorker: async (_buffer, _format, { reserveDecode }) => { await reserveDecode({ kind: 'scan' }); return null; },
     decodeTiffBuffer: () => { codec++; }, createRawDecoder: () => { created++; throw Error('unexpected fallback'); }
   });
   vm.runInContext(rawSource, c);
   await assert.rejects(c.loadRawFile(new ArrayBuffer(32), 'scan.dng', { reserveDecode: () => { throw denied; } }), error => error === denied);
   assert.equal(codec, 0); assert.equal(created, 0);
+  // Even a missing or truncated header cannot authorize a scan fallback
+  // when the caller specifically requires sensor data.
+  await assert.rejects(c.loadRawFile(new ArrayBuffer(32), 'scan.dng', { requireSensor: true }), /unexpected fallback/);
+  assert.equal(created, 1);
+  for (const photometric of [32803, 34892]) {
+    c.parseImageDimensions = () => ({ width: 4032, height: 3024, photometric });
+    await assert.rejects(c.loadRawFile(new ArrayBuffer(32), 'phone.dng'), /unexpected fallback/);
+  }
+  assert.equal(codec, 0); assert.equal(created, 3);
 }
 console.log('imageFileLoaders.admission: actual delayed PNG imports, abort propagation, UPNG dispatch and DNG refusal passed');

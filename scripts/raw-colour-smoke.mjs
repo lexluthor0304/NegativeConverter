@@ -9,7 +9,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { writeSyntheticDng } from './perf/fixtures.mjs';
+import { writeSyntheticDng, writeApplePreviewDng } from './perf/fixtures.mjs';
 
 const COUNT = 3;
 const SIZE = { width: 720, height: 480 };
@@ -53,11 +53,45 @@ export async function runRawColourSmoke({ send, evaluate, waitFor, wait, fail, i
   try {
     // The previews: a solid base around a darker picture, encoded by the browser.
     await boot();
-    const jpeg = async (rgb) => Buffer.from(await evaluate(`(async()=>{const c=new OffscreenCanvas(${PREVIEW.width},${PREVIEW.height});const x=c.getContext('2d');
+    const jpeg = async (rgb, size = PREVIEW) => Buffer.from(await evaluate(`(async()=>{const c=new OffscreenCanvas(${size.width},${size.height});const x=c.getContext('2d');
       x.fillStyle='rgb(${rgb.join(',')})';x.fillRect(0,0,c.width,c.height);x.fillStyle='rgb(${rgb.map(v => Math.round(v * 0.6)).join(',')})';x.fillRect(60,40,120,80);
       const b=new Uint8Array(await (await c.convertToBlob({type:'image/jpeg',quality:0.92})).arrayBuffer());let s='';for(const v of b)s+=String.fromCharCode(v);return btoa(s)})()`), 'base64');
     const clippedPreview = new Uint8Array(await jpeg([92, 34, 0]));
     const plainPreview = new Uint8Array(await jpeg([210, 140, 90]));
+    // Apple DNGs may carry a decodable JPEG in IFD0. Prove both routes
+    // open the 16-bit sensor plane, including when the JPEG is full size.
+    const mobile = [PREVIEW, SIZE].map((_, i) => join(dir, `phone-${i}.dng`));
+    const spec = { format: 'dng', kind: 'color', seed: 40, ...SIZE };
+    writeApplePreviewDng(mobile[0], spec, { ...PREVIEW, jpeg: plainPreview });
+    writeApplePreviewDng(mobile[1], spec, { ...SIZE, jpeg: await jpeg([210, 140, 90], SIZE) });
+    await evaluate(`(() => { const input = document.createElement('input'); input.type='file'; input.id='phoneDngTest'; input.multiple=true; document.body.append(input); })()`);
+    await setFiles('#phoneDngTest', mobile);
+    const mobileProof = await evaluate(`(async()=>{
+      const {loadRawFile} = await import('/src/codecs/rawFileLoader.js');
+      const {isIPhoneDngHeader} = await import('/src/codecs/imageDimensions.js');
+      const input = document.querySelector('#phoneDngTest');
+      const proof = [];
+      for (const file of input.files) {
+        const data = await file.arrayBuffer();
+        if (!isIPhoneDngHeader(data)) return [];
+        const scan = await loadRawFile(data.slice(0), 'primary.tif');
+        for (const requireSensor of [false, true]) {
+          const frame = await loadRawFile(data.slice(0), file.name, { requireSensor });
+          const samples = frame.__image16?.data;
+          const hash = samples && await crypto.subtle.digest('SHA-256', samples);
+          proof.push({jpeg:[scan.width, scan.height], width:frame.width, height:frame.height,
+            precise:samples?.some(v=>v%257), hash:hash && [...new Uint8Array(hash)].join('-')});
+        }
+      }
+      input.remove();
+      return proof;
+    })()`);
+    if (mobileProof.length !== 4 || !mobileProof.every(({jpeg, width, height, precise, hash}, i) => {
+      const size = i < 2 ? PREVIEW : SIZE;
+      return jpeg[0] === size.width && jpeg[1] === size.height && width === SIZE.width && height === SIZE.height &&
+        precise && hash && hash === mobileProof[0].hash;
+    })) fail('Apple DNG primary JPEG replaced the RAW data: ' + JSON.stringify(mobileProof));
+    console.log('ok: Apple DNGs with thumbnail and full-size primary JPEG yield identical high-precision sensor decodes');
     const roll = (prefix, preview) => Array.from({ length: COUNT }, (_, i) => {
       const path = join(dir, `${prefix}-${i + 1}.dng`);
       writeSyntheticDng(path, { name: `${prefix}-${i + 1}.dng`, format: 'dng', kind: 'color', seed: 40 + i, ...SIZE }, [{ ...PREVIEW, role: 'preview', jpeg: preview }]);
