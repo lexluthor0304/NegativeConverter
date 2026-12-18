@@ -8,7 +8,8 @@ import {
   planGeometryBands, sliceGeometrySource, renderGeometryRows, wrapGeometryOutput, geometrySourceRect, applyRotationToImageData
 } from '../pipeline/imageGeometry.js';
 import { displayLevelFactor, displayLevelRows, adoptDisplayLevel } from './displayPreview.js';
-import { allocPlane16, hasDerivedEightBit, markDerivedEightBit, isSharedPlane, deriveEightBit, guardSharedPlanes, sharedPlanesAvailable } from '../runtime/crossOriginIsolation.js';
+import { allocPlane16, hasDerivedEightBit, markDerivedEightBit, isSharedPlane, guardSharedPlanes, sharedPlanesAvailable } from '../runtime/crossOriginIsolation.js';
+import { markOwnedPlanes, releaseOwnedPlanes } from '../runtime/planeRelease.js';
 import { applyLensMapRows, lensRowExtents, lensSourceRows, sliceLensMaps, lensMapBuffers } from '../pipeline/lensMaps.js';
 
 // Below this many output pixels a band is not worth a worker round trip.
@@ -268,12 +269,15 @@ async function copyElementsInSlices(view, start, end, isCurrent, yieldTask = yie
 
 // A band's source when the base is shared (#264): full-width rows [y, y +
 // height) of the base, as a view of its shared 16-bit plane (no copy), and
-// the 8-bit rows an index plan reads, derived here (`derive8`) or posted.
+// the 8-bit rows an index plan reads. A derived source needs only the
+// high bytes of the pixels actually rendered, never a copy of the rectangle.
 function bandSource(src) {
   if (!src.shared16) return src;
   const data16 = new Uint16Array(src.shared16.buffer, src.shared16.byteOffset, src.shared16.length);
-  const data8 = src.needs8 ? (src.derive8 ? deriveEightBit(data16) : src.data8) : null;
-  return { x: src.x, y: src.y, width: src.width, height: src.height, data8, data16 };
+  return {
+    x: src.x, y: src.y, width: src.width, height: src.height, data16,
+    derive8: src.needs8 && src.derive8, data8: src.needs8 ? src.data8 : null
+  };
 }
 
 // A band of the lens remap of a whole image (#293): output rows [y0, y1)
@@ -606,6 +610,7 @@ export function createGeometryPool({
     try {
       return await renderBands(source, plan, options, guarded);
     } finally {
+      if (guarded.spent?.length) releaseOwnedPlanes(...guarded.spent);
       guarded.guard?.verify();
     }
   }
@@ -625,7 +630,14 @@ export function createGeometryPool({
     // rows through views and write their 16-bit rows into the output in
     // place; neither 16-bit plane is copied on this thread.
     const sharedBands = !planes16 && isSharedPlane(out16) && isSharedPlane(source.__image16?.data);
-    if (sharedBands) guarded.guard = guardSharedPlanes('geometry bands', [source.__image16.data]);
+    if (sharedBands) {
+      guarded.guard = guardSharedPlanes('geometry bands', [source.__image16.data]);
+      // After assembly a large crop's transferred 8-bit bands duplicate
+      // the output until the next major GC. Release only those private
+      // worker replies, together, through the live-reference guard. Avoid
+      // starting a release worker for small previews.
+      if (out8.byteLength >= PLANE_COPY_SLICE_BYTES) guarded.spent = [];
+    }
     const levelWidth = Math.floor(plan.outWidth / k);
     const levelHeight = Math.floor(plan.outHeight / k);
     // The display level of a shared frame is shared too (#264), assembled
@@ -678,6 +690,10 @@ export function createGeometryPool({
         counters.syncBands++;
       } else {
         place(settled.band, settled.part);
+        if (guarded.spent) {
+          guarded.spent.push(markOwnedPlanes(settled.part.data8));
+          if (settled.part.level16) guarded.spent.push(markOwnedPlanes(settled.part.level16));
+        }
       }
       await yieldTask();
     }

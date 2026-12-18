@@ -362,6 +362,19 @@ function wordView(array) {
   return new Uint32Array(array.buffer, array.byteOffset, array.byteLength >>> 2);
 }
 
+// A shared RAW's 8-bit mirror is exactly the high byte of each sample.
+// Read just the output band, even for a 90° band spanning the whole base.
+function mirrorBand8(out, opaque) {
+  const rgba = out.data8;
+  const words = out.data16;
+  for (let i = 0; i < rgba.length; i += 4) {
+    rgba[i] = words[i] >>> 8;
+    rgba[i + 1] = words[i + 1] >>> 8;
+    rgba[i + 2] = words[i + 2] >>> 8;
+    rgba[i + 3] = opaque ? 255 : words[i + 3] >>> 8;
+  }
+}
+
 // Right angles, mirror and crop are pure index maps. Pixels move as whole
 // words: one per 8-bit pixel, two per 16-bit pixel. Never Float64Array: a
 // 16-bit RGBA pixel with alpha 0xFFFF is a NaN bit pattern that an engine
@@ -375,7 +388,7 @@ function renderIndexRows(plan, src, out, y0, y1) {
   const out8 = wordView(out.data8);
   const in16 = plan.has16 ? wordView(src.data16) : null;
   const out16 = plan.has16 ? wordView(out.data16) : null;
-  if (!in8 || !out8 || (plan.has16 && (!in16 || !out16))) {
+  if ((!in8 && !src.derive8) || !out8 || (plan.has16 && (!in16 || !out16))) {
     renderIndexRowsScalar(plan, src, out, y0, y1);
     return;
   }
@@ -405,7 +418,7 @@ function renderIndexRows(plan, src, out, y0, y1) {
       else if (quarter === 180) { sx = w - 1 - rx; sy = h - 1 - ry; }
       else { sx = rx; sy = ry; }
       const si = (sy - oy) * sw + (sx - ox);
-      out8[di] = opaque ? (in8[si] | OPAQUE_ALPHA_WORD) : in8[si];
+      if (in8) out8[di] = opaque ? (in8[si] | OPAQUE_ALPHA_WORD) : in8[si];
       if (in16) {
         out16[di * 2] = in16[si * 2];
         out16[di * 2 + 1] = in16[si * 2 + 1];
@@ -421,8 +434,9 @@ function renderCopyRows(plan, src, out, y0, y1) {
   for (let y = y0; y < y1; y++) {
     const start = ((plan.window.top + y - src.y) * src.width + (plan.window.left - src.x)) * 4;
     const dst = (y - y0) * rowLength;
-    out.data8.set(src.data8.subarray(start, start + rowLength), dst);
     if (plan.has16) out.data16.set(src.data16.subarray(start, start + rowLength), dst);
+    if (src.derive8) continue;
+    out.data8.set(src.data8.subarray(start, start + rowLength), dst);
     if (!plan.opaque8) continue;
     if (out32) {
       for (let i = dst >>> 2, end = (dst + rowLength) >>> 2; i < end; i++) out32[i] |= OPAQUE_ALPHA_WORD;
@@ -450,7 +464,7 @@ function renderIndexRowsScalar(plan, src, out, y0, y1) {
       const si = ((sy - src.y) * src.width + (sx - src.x)) * 4;
       const di = ((y - y0) * outW + x) * 4;
       for (let c = 0; c < 4; c++) {
-        out.data8[di + c] = src.data8[si + c];
+        if (!src.derive8) out.data8[di + c] = src.data8[si + c];
         if (plan.has16) out.data16[di + c] = src.data16[si + c];
       }
       if (plan.opaque8) out.data8[di + 3] = 255;
@@ -466,7 +480,10 @@ function renderIndexRowsScalar(plan, src, out, y0, y1) {
  */
 export function renderGeometryRows(plan, src, out, y0 = 0, y1 = plan.outHeight) {
   if (plan.kind === 'bilinear') renderBilinearRows(plan, src, out, y0, y1);
-  else renderIndexRows(plan, src, out, y0, y1);
+  else {
+    renderIndexRows(plan, src, out, y0, y1);
+    if (src.derive8) mirrorBand8(out, plan.opaque8);
+  }
 }
 
 // Rows per band when the 16-bit output is rendered into a scratch buffer and
