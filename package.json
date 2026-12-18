@@ -9,7 +9,7 @@
     "@tauri-apps/cli": "^2.13.1",
     "fontverter": "2.1.0",
     "jszip": "3.10.2",
-    "playwright-core": "1.66.0",
+    "playwright-core": "1.66.1",
     "subset-font": "2.10.0",
     "upng-js": "2.1.0",
     "utif": "3.1.0",
