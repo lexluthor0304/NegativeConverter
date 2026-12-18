@@ -3,7 +3,7 @@ globalThis.ImageData = class ImageData {
   constructor(data, width, height) { this.data = data; this.width = width; this.height = height; }
 };
 const { createAutoFrameWorkerClient } = await import('./autoFrameWorkerClient.js');
-const { markDerivedEightBit, configurePlaneGuard, planeGuardReport } = await import('../runtime/crossOriginIsolation.js');
+const { markDerivedEightBit, hasDerivedEightBit, configurePlaneGuard, planeGuardReport } = await import('../runtime/crossOriginIsolation.js');
 const { runImportRequest, requestRgba } = await import('../workers/autoFrameImportTask.js');
 
 // #264 Part A phase 2: a frame whose 16-bit plane is shared goes to the
@@ -86,6 +86,55 @@ function client(reply) {
   assert.notEqual(message.image16.buffer, image.__image16.data.buffer);
   assert.equal(transfers.length, 2);
 }
+// Only the private not-yet-installed full RAW opts into lending its mirror.
+// Use real transfer semantics, including a crash, a damaged and a late reply.
+for (const mode of ['complete', 'crash', 'missing', 'cancel', 'editor']) {
+  const image = frame(), before = image.data.slice(), controller = new AbortController();
+  const owned = mode !== 'editor';
+  image.__fullSize = { width: image.width, height: image.height };
+  let worker, sent;
+  const analyze = createAutoFrameWorkerClient({
+    workerFactory: () => (worker = {
+      postMessage(message, transfers) {
+        assert.equal(transfers.length, owned ? 1 : 0);
+        sent = structuredClone(message, { transfer: transfers });
+      },
+      terminate() {}
+    })
+  });
+  const task = analyze.analyzeImport(image, {
+    frame: {}, filmEdge: {}, signal: controller.signal, owned, borrowRawMirror: true
+  });
+  assert.equal(sent.derive8, !owned);
+  assert.equal(sent.returnPlanes, owned);
+  assert.equal(analyze.residentBytes, owned ? before.byteLength : 0);
+  assert.equal(image.data.byteLength, owned ? 0 : before.byteLength);
+  assert.deepEqual(requestRgba(sent), before);
+  assert.equal(image.__image16.data.length, before.length);
+  if (mode === 'cancel') {
+    controller.abort();
+    await assert.rejects(task, { name: 'AbortError' });
+    assert.equal(analyze.residentBytes, 0);
+    continue;
+  }
+  if (mode === 'crash') worker.onerror();
+  else {
+    const rgba = mode === 'complete' ? sent.rgba : undefined;
+    const reply = { id: sent.id, result: { rgba, frame: { angle: 0, rotatedIsSource: true } } };
+    worker.onmessage({ data: structuredClone(reply, { transfer: rgba ? [rgba.buffer] : [] }) });
+  }
+  const result = await task;
+  assert.equal(Boolean(result.frameError), mode === 'missing' || mode === 'crash');
+  assert.equal(result.imageLost, false);
+  assert.equal(result.image === image, !owned);
+  assert.equal(result.image.__fullSize, image.__fullSize);
+  assert.equal(result.image.__image16, image.__image16);
+  assert.equal(hasDerivedEightBit(result.image), true);
+  assert.deepEqual(result.image.data, before);
+  assert.equal(analyze.residentBytes, 0);
+  analyze.releaseIdle();
+}
+
 assert.equal(planeGuardReport().violations.length, 0);
 assert.ok(planeGuardReport().checks >= 4, 'every request with a shared plane was checked');
 
