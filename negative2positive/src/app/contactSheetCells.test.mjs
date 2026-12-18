@@ -1,3 +1,4 @@
+import { studioSource } from './controllerTestSource.mjs';
 import { largeRepair } from './conversionReview.js';
 // Contact-sheet cells at cell size (#247 part 3, a flagged proof-sheet
 // approximation): with an analysis area and no spatial effects, cell pixels equal
@@ -8,22 +9,21 @@ import { largeRepair } from './conversionReview.js';
 // colour and B&W conversions and the real adjustment stage.
 // Run with: node negative2positive/src/app/contactSheetCells.test.mjs
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
 globalThis.ImageData = class ImageData {
   constructor(data, width, height) { this.data = data; this.width = width; this.height = height; }
 };
-const { downsampleImageDataForMaxDim } = await import('./imageDataOps.js');
-const { applyGeometryChainToImageData, applyRotationToImageData, mirrorImageDataHorizontal, sanitizeCropRect, normalizeAngleDegrees, rotatedDimensions } = await import('./imageGeometry.js');
-const { cropImageDataRegion } = await import('./imageDataOps.js');
-const { applyPreparedAdjustmentsToBuffer } = await import('./adjustmentPipeline.js');
-const { markOwnedPlanes, planeBuffersOf, sharesPlaneBuffers } = await import('./planeRelease.js');
-const { sampleAnalysisArea } = await import('./analysisRegion.js');
+const { downsampleImageDataForMaxDim } = await import('../runtime/imageDataOps.js');
+const { applyGeometryChainToImageData, applyRotationToImageData, mirrorImageDataHorizontal, sanitizeCropRect, normalizeAngleDegrees, rotatedDimensions } = await import('../pipeline/imageGeometry.js');
+const { cropImageDataRegion } = await import('../runtime/imageDataOps.js');
+const { applyPreparedAdjustmentsToBuffer } = await import('../pipeline/adjustmentPipeline.js');
+const { markOwnedPlanes, planeBuffersOf, sharesPlaneBuffers } = await import('../runtime/planeRelease.js');
+const { sampleAnalysisArea } = await import('../analysis/analysisRegion.js');
 const { convertColorWithSilverCore, convertBwWithSilverCore } = await import('../pipeline/silverAdapter.js');
-const { reducedTileGeometry, renderReducedGeometry, tileGeometryKey } = await import('./reducedGeometry.js');
+const { reducedTileGeometry, renderReducedGeometry, tileGeometryKey } = await import('../analysis/reducedGeometry.js');
 
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('frameDevelopment', 'lensProcessing');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists`);

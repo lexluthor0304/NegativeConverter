@@ -1,6 +1,10 @@
+import { studioSource } from './controllerTestSource.mjs';
 // Auto Frame Selected uses the same defaults/film-type gate as import, even
 // when an unset B&W frame's light-source cast fails the preview chroma gate.
 import assert from 'node:assert/strict';
+import { DEFAULT_COLOR_MODEL } from './colorModel.js';
+import { DEFAULT_ADJUSTMENTS } from './defaultAdjustments.js';
+import { refineGate } from './scanQuality.js';
 import * as FILM_TYPE_HELPERS from './filmTypeOverride.js';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -9,26 +13,27 @@ import vm from 'node:vm';
 import { createAutoFrameWorkerClient } from './autoFrameWorkerClient.js';
 import { runImportAnalyses, detectFrameWithFallback } from './autoFrameExecution.js';
 import { runImportRequest } from '../workers/autoFrameImportTask.js';
-import { detectFrameAndRotation } from './autoFrameAnalyzer.js';
-import { areaResizeToMaxSide, blockChromaP95, planLineSearch } from './autoFramePreview.js';
-import { applyRotationToImageData, planGeometry, renderGeometry, rotatedDimensions, normalizeAngleDegrees } from './imageGeometry.js';
-import { selectExportSamples, encodePng16Blob } from '../workers/imageEncoders.js';
+import { detectFrameAndRotation } from '../analysis/autoFrameAnalyzer.js';
+import { areaResizeToMaxSide, blockChromaP95, planLineSearch } from '../analysis/autoFramePreview.js';
+import { applyRotationToImageData, planGeometry, renderGeometry, rotatedDimensions, normalizeAngleDegrees } from '../pipeline/imageGeometry.js';
+import { selectExportSamples, encodePng16Blob } from '../codecs/imageEncoders.js';
 import { convertFrameWithRouter } from '../pipeline/conversionRouter.js';
-import { cachedAutoDetectFilmBase, cachedDetectFilmType, carryFilmStats } from './filmStatsCache.js';
-import { detectedImportSettings } from './filmTypeDetection.js';
+import { cachedAutoDetectFilmBase, cachedDetectFilmType, carryFilmStats } from '../analysis/filmStatsCache.js';
+import { detectedImportSettings } from '../analysis/filmTypeDetection.js';
 import { sanitizeFilmTypeOverride, applyAutomaticFilmType } from './filmTypeOverride.js';
 import { decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, ROLL_MONOCHROME } from './rollFilmType.js';
 import { rollFrameFilmType } from '../workers/rollFrameTask.js';
 import { EXPIRED_RESCUE_DEFAULTS } from '../pipeline/expiredRescue.js';
 import { sanitizeFrameMetadata } from './analogMetadata.js';
-import { AUTO_FRAME_FORMAT_RATIOS, AUTO_FRAME_DEFAULT_120_FORMATS, canAutoApplyImportFrame } from './autoFrameFormats.js';
-import { imageAreaFromDetection } from './analysisRegion.js';
+import { AUTO_FRAME_FORMAT_RATIOS, AUTO_FRAME_DEFAULT_120_FORMATS, canAutoApplyImportFrame } from '../analysis/autoFrameFormats.js';
+import { imageAreaFromDetection } from '../analysis/analysisRegion.js';
 
 globalThis.cv = await createRequire(import.meta.url)('@techstark/opencv-js');
 globalThis.ImageData = class ImageData {
   constructor(data, width, height) { this.data = data; this.width = width; this.height = height; }
 };
-const source = readFileSync(process.env.NC229_ROLL_SIZING_MAIN || new URL('./main.js', import.meta.url), 'utf8');
+const source = process.env.NC229_ROLL_SIZING_MAIN ? readFileSync(process.env.NC229_ROLL_SIZING_MAIN, 'utf8')
+  : studioSource('recipeValues', 'settingsValidation', 'importDefaults', 'importFilmTypes', 'frameDetection', 'shotMetadata');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   if (!match && name === 'autoFrameDetectionFilmType') return functionSource('autoFrameSelectedFilmType')
@@ -79,7 +84,7 @@ const state = { currentStep: 1, fileQueue: [item], importFilmTypeAuto: true, fil
 const defaults = [], requests = [];
 let releases = 0;
 const context = vm.createContext({
-    ...FILM_TYPE_HELPERS,
+  DEFAULT_COLOR_MODEL, DEFAULT_ADJUSTMENTS, refineGate, ...FILM_TYPE_HELPERS,
   state, console, Worker: function Worker() {}, OffscreenCanvas: function OffscreenCanvas() {},
   Uint8Array, Uint8ClampedArray, Uint16Array, Date,
   sanitizeFilmTypeOverride, cachedAutoDetectFilmBase, cachedDetectFilmType, detectedImportSettings, carryFilmStats, ROLL_MONOCHROME,

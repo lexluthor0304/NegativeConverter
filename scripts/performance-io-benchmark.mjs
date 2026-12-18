@@ -5,9 +5,9 @@ import { Worker as NodeWorker } from 'node:worker_threads';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { deflate, Deflate } from 'pako';
-import { loadPngFile } from '../negative2positive/src/app/pngFileLoader.js';
-import { decodeTiffBuffer } from '../negative2positive/src/app/tiffFileLoader.js';
-import { decodeScanInWorker } from '../negative2positive/src/app/scanDecodeClient.js';
+import { loadPngFile } from '../negative2positive/src/codecs/pngFileLoader.js';
+import { decodeTiffBuffer } from '../negative2positive/src/codecs/tiffFileLoader.js';
+import { decodeScanInWorker } from '../negative2positive/src/codecs/scanDecodeClient.js';
 
 globalThis.ImageData = class { constructor(data, width, height) { Object.assign(this, { data, width, height }); } };
 const current = new URL('../', import.meta.url);
@@ -66,7 +66,7 @@ for (const [revision, root] of revisions) {
   await writer.addBlob('64MiB.tif', blob); clearInterval(timer);
   report({ kind: 'zip', revision, reads, readMiB: bytes / 1024 / 1024, timerTicks: ticks, ms: Math.round(performance.now() - start) });
 
-  const encoders = await import(new URL('negative2positive/src/workers/imageEncoders.js', root));
+  const encoders = await import(new URL('negative2positive/src/codecs/imageEncoders.js', root));
   for (const fixture of ['ramp', 'grain']) {
     const width = 2400, height = 1600, pixels = new Uint16Array(width * height * 4);
     let seed = 12345;
@@ -84,7 +84,7 @@ for (const [revision, root] of revisions) {
 }
 
 // Both decode paths use the identical baseline-encoded 12 MP container.
-const encoders = await import(new URL('negative2positive/src/workers/imageEncoders.js', revisions[0][1]));
+const encoders = await import(new URL('negative2positive/src/codecs/imageEncoders.js', revisions[0][1]));
 const width = 4000, height = 3000;
 const pixels = Uint16Array.from({ length: width * height * 4 }, (_, i) => (i * 37) & 65535);
 for (const format of ['png', 'tiff']) {

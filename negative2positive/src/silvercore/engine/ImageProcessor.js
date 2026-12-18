@@ -7,8 +7,10 @@
  * the 16-bit domain so curve generators can index a 65536-entry LUT directly.
  */
 
+import { balanceUncalibrated, collectChroma } from '../analysis/tonalBalance.js';
+import { createAxisStats, observeAxis, axisLevels, axisEvidence } from '../analysis/neutralAxis.js';
 import { colorModels } from './Presets.js'
-import { analysisPixelBounds } from '../../app/analysisRegion.js';
+import { analysisPixelBounds } from '../analysis/analysisRegion.js';
 import { LITTLE_ENDIAN, wordAligned } from '../util/image16.js';
 
 const MAX_16 = 65535;
@@ -26,11 +28,16 @@ const BIN_TO_16 = 257;
  * @param {Object} params - { borderBuffer, colorModel }
  * @returns {Object[]} per-channel { whitePointOrigin, blackPointOrigin, meanPoint } in [0, 65535]
  */
-export function analyzeImage(imageData, params) {
+export function analyzeImage(imageData, params, roll = null) {
   const { width, height } = imageData;
   const bounds = analysisBoundsFor(width, height, params);
   const histograms = createAnalysisHistograms();
   accumulateAnalysisHistograms(imageData, bounds, params, histograms);
+  return finishAnalysis(histograms, params, roll);
+}
+
+export function finishAnalysis(histograms, params, roll = null) {
+  if (roll) roll.axis = axisEvidence(histograms.axis, colorModels[params.colorModel]);
   return channelLevelsFromHistograms(histograms, params);
 }
 
@@ -70,7 +77,10 @@ export function accumulateAnalysisHistograms(imageData, bounds, params, histogra
   let totalPixels = 0;
   // The flag is read once and each row walks one index: the per-pixel property
   // read and index product made this pass cost twice its loads.
-  const skipTransparent = Boolean(params.excludeTransparent);
+  const axis = params.colorModel === 'neutral-axis' && params.imageType !== 'positive'
+    ? (histograms.axis ??= createAxisStats()) : null;
+  if (axis) collectChroma(axis.chroma, imageData, bounds, rowOffset);
+  const skipTransparent = Boolean(params.excludeTransparent) || Boolean(axis);
 
   for (let y = yStart; y < yEnd; y++) {
     let i = ((y - rowOffset) * width + cropX) * 4;
@@ -79,9 +89,11 @@ export function accumulateAnalysisHistograms(imageData, bounds, params, histogra
       for (; i < end; i += 4) {
         // 解析標本の回転外側は黒い被写体ではない。
         if (data[i + 3] === 0) continue;
-        rHist[data[i] >>> 8]++;
-        gHist[data[i + 1] >>> 8]++;
-        bHist[data[i + 2] >>> 8]++;
+        const r = data[i], g = data[i + 1], b = data[i + 2];
+        if (axis) observeAxis(axis, r, g, b);
+        rHist[r >>> 8]++;
+        gHist[g >>> 8]++;
+        bHist[b >>> 8]++;
         totalPixels++;
       }
     } else {
@@ -100,17 +112,23 @@ export function accumulateAnalysisHistograms(imageData, bounds, params, histogra
 /** analyzeImage()'s channel levels from its (possibly merged) histograms. */
 export function channelLevelsFromHistograms(histograms, params) {
   const totalPixels = histograms.total;
+  if (histograms.axis && params.colorModel === 'neutral-axis') {
+    const levels = axisLevels(histograms.axis, colorModels[params.colorModel]);
+    if (levels) return levels;
+  }
   // Thresholds per color model
   const model = colorModels[params.colorModel] || colorModels.basic;
   const blackThreshold = model.blackThreshold ?? 0.002;
   const whiteThreshold = model.whiteThreshold ?? 0.002;
 
   const imageType = params.imageType || 'negative';
-  return [
+  const fallback = [
     computeChannelLevels(histograms.r, totalPixels, blackThreshold, whiteThreshold, 'ToneCurvePV2012Red', imageType),
     computeChannelLevels(histograms.g, totalPixels, blackThreshold, whiteThreshold, 'ToneCurvePV2012Green', imageType),
     computeChannelLevels(histograms.b, totalPixels, blackThreshold, whiteThreshold, 'ToneCurvePV2012Blue', imageType),
   ];
+  return histograms.axis && params.colorModel === 'neutral-axis'
+    ? balanceUncalibrated(histograms.axis, fallback) : fallback;
 }
 
 /**

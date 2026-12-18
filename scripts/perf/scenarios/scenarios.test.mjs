@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import * as pako from 'pako';
-import { encodePng16Blob, encodeTiffBlob } from '../../../negative2positive/src/workers/imageEncoders.js';
+import { encodePng16Blob, encodeTiffBlob } from '../../../negative2positive/src/codecs/imageEncoders.js';
 import { ZipStoreWriter } from '../../../negative2positive/src/app/zipStoreWriter.js';
 
 const UPNG = createRequire(import.meta.url)('upng-js');

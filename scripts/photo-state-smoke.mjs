@@ -111,6 +111,10 @@ export async function runPhotoStateSmoke({ send, evaluate, waitFor, installDialo
   await idle();
   await open(1);
   const paint = async label => {
+    // The worker probe tracks conversions but not the repair pass that
+    // restores an evicted plane. Wait for the source before the single click.
+    await until(label + ': full resolution restored', `window.__ncDisplay.state().full
+      && window.__ncAiRepair.state().status !== 'loading' && ${ready}`);
     const strokeCount = await evaluate('window.__ncAiRepair.state().strokes');
     const point = await evaluate(`(() => {
       const surface = ['glCanvas', 'canvas'].map(id => document.getElementById(id)).find(el => el && getComputedStyle(el).display !== 'none');

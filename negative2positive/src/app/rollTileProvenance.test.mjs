@@ -1,3 +1,4 @@
+import { studioSource } from './controllerTestSource.mjs';
 import { largeRepair } from './conversionReview.js';
 // Tile provenance across an automatic roll import (#229 review: R1-029,
 // R1-033, R1-036), on the real main.js functions:
@@ -11,7 +12,6 @@ import { largeRepair } from './conversionReview.js';
 // Run with: node negative2positive/src/app/rollTileProvenance.test.mjs
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
 globalThis.ImageData ||= class ImageData {
@@ -19,17 +19,17 @@ globalThis.ImageData ||= class ImageData {
 };
 const { createAdjustedPhotoPreview } = await import('./photoPreview.js');
 const { createStudioThumbnail } = await import('./studioSettings.js');
-const { downsampleImageDataForMaxDim } = await import('./imageDataOps.js');
-const { reducedTileGeometry, tileGeometryKey } = await import('./reducedGeometry.js');
-const { buildRollSample } = await import('./rollSample.js');
-const { sanitizeCropRect } = await import('./imageGeometry.js');
-const { resolveAnalysisRegion, analysisPixelBounds } = await import('./analysisRegion.js');
+const { downsampleImageDataForMaxDim } = await import('../runtime/imageDataOps.js');
+const { reducedTileGeometry, tileGeometryKey } = await import('../analysis/reducedGeometry.js');
+const { buildRollSample } = await import('../analysis/rollSample.js');
+const { sanitizeCropRect } = await import('../pipeline/imageGeometry.js');
+const { resolveAnalysisRegion, analysisPixelBounds } = await import('../analysis/analysisRegion.js');
 const { estimateAutoWhiteBalance } = await import('./autoWhiteBalance.js');
 const { canPublishThumbnail } = await import('./thumbnailRank.js');
 const { exactSettingsKey } = await import('./settingsKey.js');
 const { convertColorWithSilverCore } = await import('../pipeline/silverAdapter.js');
 
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('recipeValues', 'settingsValidation', 'frameDevelopment');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists in main.js`);
@@ -153,7 +153,7 @@ function negative(width, height, seed = 17) {
 {
   const { createHarness, makeBase } = await import('./geometryTestHarness.mjs');
   const { aggregateRollAnalysis, sanitizeRollFrameForSettings } = await import('./rollAnalysis.js');
-  const { isTiffContainerRawName } = await import('./rawEmbeddedPreview.js');
+  const { isTiffContainerRawName } = await import('../codecs/rawEmbeddedPreview.js');
   const h = createHarness(makeBase(40, 30)), c = h.context;
   const recipe = id => ({ filmType: 'color', filmBase: { r: 210, g: 140, b: 90, method: 'auto' }, filmEdge: { checked: true }, exposure: id });
   // The open photo and three frames of the roll, with the tiles they show

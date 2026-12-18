@@ -168,6 +168,9 @@ if (!serverUp) fail('vite dev server did not start');
 // ---- start chrome ----
 const chrome = spawn(chromeBin, [
   '--headless=new', `--remote-debugging-port=${CDP_PORT}`,
+  // The Linux runners have no GPU. Select ANGLE's software backend for
+  // this temporary test profile instead of relying on automatic fallback.
+  ...(process.platform === 'linux' && process.env.CI ? ['--use-gl=angle', '--use-angle=swiftshader'] : []),
   // The session itself runs over the DevTools pipe (fd 3 in, fd 4 out).
   '--remote-debugging-pipe',
   `--user-data-dir=${chromeProfileDir}`,
@@ -288,6 +291,12 @@ receiveCdp = (msg) => {
     pageErrors.push(msg.params?.exceptionDetails?.exception?.description
       || msg.params?.exceptionDetails?.text || 'unknown exception');
   }
+  if (msg.method === 'Runtime.consoleAPICalled' && msg.params?.type === 'warning') {
+    // The main-thread retry can return perfect exports after a malformed
+    // worker payload. Surface that regression even if the pixels match.
+    const message = (msg.params.args || []).map(arg => arg.description || arg.value || arg.type).join(' ');
+    if (/^Conversion failed in worker,.*ImageData/.test(message)) pageErrors.push(message);
+  }
   if (msg.method === 'Runtime.consoleAPICalled' && msg.params?.type === 'error') {
     const message = (msg.params.args || []).map(arg => arg.description || arg.value || arg.type).join(' ');
     // ONNX Runtime emits provider-placement warnings through console.error.
@@ -321,7 +330,7 @@ receiveCdp = (msg) => {
 const COMMAND_TIMEOUT_MS = process.env.CI ? 600_000 : 180_000;
 // NC_OPENCV_SIMD=0 runs the whole smoke on the scalar OpenCV build (#292):
 // every navigation of this run carries ?opencvSimd=0, the switch the app
-// reads once per page (app/opencvRuntime.js chooseOpenCvVariant).
+// reads once per page (runtime/opencvRuntime.js chooseOpenCvVariant).
 const FORCED_OPENCV_QUERY = process.env.NC_OPENCV_SIMD === '0' ? 'opencvSimd=0' : process.env.NC_OPENCV_SIMD === '1' ? 'opencvSimd=1' : null;
 function withForcedOpenCvQuery(url) {
   if (!FORCED_OPENCV_QUERY || typeof url !== 'string' || !/^https?:\/\//.test(url)) return url;
@@ -962,8 +971,8 @@ await evaluate(`(async () => {
 })()`);
 const frameCheck = await evaluate(`(async () => {
   if (window.__frameResult.error) throw new Error(window.__frameResult.error);
-  const { detectFrameAndRotation } = await import('/src/app/autoFrameAnalyzer.js');
-  const { applyRotationToImageData } = await import('/src/app/imageGeometry.js');
+  const { detectFrameAndRotation } = await import('/src/analysis/autoFrameAnalyzer.js');
+  const { applyRotationToImageData } = await import('/src/pipeline/imageGeometry.js');
   const input = window.__frameInput;
   const image = new ImageData(input.rgba, input.width, input.height);
   const expected = detectFrameAndRotation(image, { ...input.options, rotateImageData: applyRotationToImageData });

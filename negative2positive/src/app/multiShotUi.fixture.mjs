@@ -1,12 +1,12 @@
+import { studioSource } from './controllerTestSource.mjs';
 // Run the actual merge UI orchestration with small, controllable dependencies.
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createMemoryBudget, createMemoryClaim } from './memoryBudget.js';
 import { createMultiShotProgress, multiShotFitsBudget, estimateMultiShotWorkerBytes } from './multiShotWorkerClient.js';
-import { MultiShotError, describeMultiShotError } from './multiShotErrors.js';
+import { MultiShotError, describeMultiShotError } from '../pipeline/multiShotErrors.js';
 
 export function mergeHarness({ budget = 1e6, retained = 128, pixels = [64 * 48, 64 * 48], decode = async () => ({ width: 64, height: 48 }), merge = async () => null } = {}) {
-  const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+  const source = studioSource('multiShotControls');
   const pick = name => {
     const start = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source).index;
     return source.slice(start, source.indexOf('\n    }', start) + '\n    }'.length);
@@ -23,6 +23,8 @@ export function mergeHarness({ budget = 1e6, retained = 128, pixels = [64 * 48, 
     document: { body, getElementById: id => elements[id] },
     state: { fileQueue: pixels.map((_, index) => ({ selected: true, file: { name: `${index}.dng`, index } })) },
     studioAutoFrameRunning: false, studioWorkspace: { sync() {} },
+    getStudioWorkspace: () => context.studioWorkspace,
+    setScanBusy: busy => { context.studioAutoFrameRunning = busy; },
     isDesktopBatchExportLocked: () => false,
     getLocalizedText: (_key, text) => text, getInterpolatedText: (_key, _params, text) => text,
     appAlert: text => alerts.push(text), showBatchProgress: visible => events.push(['ui', visible]),

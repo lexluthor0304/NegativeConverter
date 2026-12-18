@@ -77,6 +77,8 @@ function sanitizeExportInfo(info) {
   return {
     format: String(info.format || ''),
     bitDepth: Number(info.bitDepth) === 16 ? 16 : 8,
+    ...(Number(info.bitDepth) === 16 && (info.format === 'png' || info.format === 'tiff')
+      && (info.colorSpace === 'display-p3' || info.colorSpace === 'adobe-rgb') ? { colorSpace: info.colorSpace } : {}),
     extension: String(info.extension || ''),
     mimeType: String(info.mimeType || '')
   };

@@ -13,8 +13,8 @@ const { convertFrameWithRouter, resolveConversionMode } = await import('./conver
 const { resolveSilverCoreParams, invalidateSilverCoreCache, monochromeConversion } = await import('./silverAdapter.js');
 const { convertInBands } = await import('./silverBands.js');
 const { analyzeExpiredFilm, fitExpiredSpatial, EXPIRED_RESCUE_DEFAULTS } = await import('./expiredRescue.js');
-const { applyAdjustmentsToPixels, computeAdjustmentParams } = await import('../workers/pixelAdjustments.js');
-const { applyAdjustmentsToPixels16 } = await import('../workers/pixelAdjustments16.js');
+const { applyAdjustmentsToPixels, computeAdjustmentParams } = await import('./pixelAdjustments.js');
+const { applyAdjustmentsToPixels16 } = await import('./pixelAdjustments16.js');
 
 const W = 96, H = 64;
 function slide() {

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { computeGainMap, packGainMapJpeg } from './gainMapJpeg.js';
 import { listJpegSegments } from './exportMetadata.js';
-import { parseTiff } from '../workers/tiffWriter.js';
-import { linear, linearTable8, linearTable16 } from '../workers/gainMap.js';
+import { parseTiff } from '../codecs/tiffWriter.js';
+import { linear, linearTable8, linearTable16 } from '../codecs/gainMap.js';
 const bytes = new Uint8Array([255,216,255,218,0,2,34,55,66,255,217]);
 const packed = new Uint8Array(await (await packGainMapJpeg(new Blob([bytes]), new Blob([bytes]), { gainMax: 2 })).arrayBuffer());
 const segments = listJpegSegments(packed), mpf = segments.find(s => s.marker === 226);

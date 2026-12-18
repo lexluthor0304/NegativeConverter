@@ -34,7 +34,7 @@
         "url": "https://negative-converter.tokugai.com/privacy.html",
         "name": "Privacy Policy | Negative Converter",
         "description": "Privacy policy for Negative Converter, a browser-based film negative converter that processes image content locally without uploading photos.",
-        "dateModified": "2026-09-07",
+        "dateModified": "2026-12-18",
         "isAccessibleForFree": true,
         "publisher": { "@type": "Organization", "name": "NeoAnalogLab", "url": "https://negative-converter.tokugai.com/" }
       },
@@ -308,6 +308,23 @@
       color: var(--text-muted);
     }
 
+    .guide-choice {
+      font-size: 13px;
+      line-height: 1.6;
+    }
+    .guide-choice label {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 44px;
+      cursor: pointer;
+    }
+    .guide-choice input {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+    }
+
     .content {
       display: none;
     }
@@ -377,7 +394,7 @@
         <h2>我们的承诺</h2>
         <ul>
           <li>不会把你选择的照片文件上传到服务器。</li>
-          <li>不需要登录，不会建立用户画像，不做广告追踪。</li>
+          <li>转换照片不需要登录。桌面版不展示广告，也不做广告追踪。</li>
           <li>不会把你的照片用于训练、营销或任何其他用途。</li>
         </ul>
       </section>
@@ -393,11 +410,32 @@
       <section class="card">
         <h2>我们会收集什么？</h2>
         <ul>
-          <li>本工具本身不收集你的个人信息，也不上传照片内容。</li>
+          <li>显影和导出在本地完成。主动提交反馈时，填写的内容和自行添加的附件会发布到公开的 GitHub 议题。</li>
           <li>如果你使用在线演示站点：网站通常会记录基础访问日志（例如访问时间、访问页面、浏览器/设备信息、IP 地址），用于保障稳定运行与排查问题。</li>
           <li>这些日志不包含你的照片内容。</li>
           <li>在线站点还加载 Vercel Web Analytics，用于统计页面访问量。它不使用 Cookie，不做跨站追踪，也不接触你的照片。桌面版不加载它。</li>
         </ul>
+      </section>
+
+      <section class="card" id="desktop-usage-zh">
+        <h2>桌面版使用统计（可选）</h2>
+        <p>桌面版默认关闭统计。可在「帮助与设置 → 使用统计」中开启或关闭。选择只保存在本机，关闭后停止发送，所有功能仍可用。</p>
+        <ul>
+          <li>我们用这些数据了解各平台和版本的使用情况。开启时计入本次使用，之后每次启动计一次。每次运行最多再记录首次成功显影和首次成功导出各一次。不会补报开启前的操作。</li>
+          <li>应用仅向 Cloudflare 发送事件类型、系统类型、应用版本和发行渠道。不含照片、文件名、路径、相机信息或用户与设备标识。离线时不排队补发。</li>
+          <li>Cloudflare 会接收 IP 地址以处理请求和限流。独立的 Analytics Engine 数据集不保存 IP，记录在三个月后过期。由于没有用户标识，我们无法按人找回或删除此前的记录。</li>
+        </ul>
+      </section>
+
+      <section class="card" id="guide-ads-zh">
+        <h2>网页版的 Google 广告</h2>
+        <p>在宽屏浏览器中打开照片后，编辑器顶栏可能显示一条广告。部分指南末尾也可能显示一条 Google AdSense 广告。我们要求 Google 关闭个性化投放。加载广告时，Google 及其合作伙伴可能接收 IP 地址、页面网址和浏览器信息，也可能使用 Cookie 或类似技术来限制展示次数、防止欺诈和汇总统计。我们不会向广告服务发送你的照片。</p>
+        <p><a href="https://policies.google.com/technologies/partner-sites?hl=zh-CN" rel="noreferrer">Google 如何使用这些信息</a> · <a href="https://myadcenter.google.com/" rel="noreferrer">Google 广告设置</a></p>
+        <div class="guide-choice" hidden>
+          <label><input type="checkbox">在此浏览器中隐藏编辑器和指南页的广告</label>
+          <span class="muted">选择仅保存在此浏览器，下次打开页面时生效。</span>
+          <span role="alert" hidden>浏览器无法保存选择。无法读取偏好时，网站不会请求广告。</span>
+        </div>
       </section>
 
       <section class="card" id="verify-zh">
@@ -462,7 +500,7 @@
         <h2>Our promise</h2>
         <ul>
           <li>We do not upload the photos you choose to any server.</li>
-          <li>No login required. No profiling. No ad tracking.</li>
+          <li>Converting photos requires no account. The desktop app has no ads or ad tracking.</li>
           <li>We do not use your photos for training, marketing, or any other purpose.</li>
         </ul>
       </section>
@@ -486,11 +524,32 @@
       <section class="card">
         <h2>What we collect</h2>
         <ul>
-          <li>This tool itself does not collect your personal information and does not upload your photo content.</li>
+          <li>Conversion and export run on your device. If you submit feedback, your message and any attachments you choose are published in a public GitHub issue.</li>
           <li>If you use an online demo site: websites typically keep basic access logs (for example time, page path, browser/device info, IP address) for reliability and debugging.</li>
           <li>These logs do not include your photo content.</li>
           <li>The online site also loads Vercel Web Analytics to count page views. It sets no cookies, does no cross-site tracking, and never touches your photos. The desktop app does not load it.</li>
         </ul>
+      </section>
+
+      <section class="card" id="desktop-usage-en">
+        <h2>Optional desktop usage statistics</h2>
+        <p>Statistics are off by default. Turn them on or off in Help &amp; settings → Usage statistics. The choice stays on this device. Turning it off stops reporting and keeps all features available.</p>
+        <ul>
+          <li>We use these counts to understand which versions and platforms people use. Enabling counts the current session, then each launch counts once. We count the first successful conversion and first successful export at most once each per session. We do not report earlier actions.</li>
+          <li>The app sends Cloudflare only the event type, operating system family, app version and distribution channel. No photos, filenames, paths, camera details, user IDs or device IDs are included. Offline events are never queued.</li>
+          <li>Cloudflare receives the IP address to process and rate-limit requests. The separate Analytics Engine dataset excludes IP addresses and records expire after three months. Without individual identifiers we cannot retrieve or delete past records by user.</li>
+        </ul>
+      </section>
+
+      <section class="card" id="guide-ads-en">
+        <h2>Google ads on the website</h2>
+        <p>On wide screens, the web editor may show one Google AdSense ad in the toolbar after you open a photo. Some guides may also show one ad at the end. We ask Google to disable personalization. When an ad loads, Google and its partners may receive your IP address, the page URL and browser information. They may use cookies or similar technologies to limit how often you see an ad, prevent fraud and measure results in aggregate. We never send your photos to ad services.</p>
+        <p><a href="https://policies.google.com/technologies/partner-sites" rel="noreferrer">How Google uses this information</a> · <a href="https://myadcenter.google.com/" rel="noreferrer">Google ad settings</a></p>
+        <div class="guide-choice" hidden>
+          <label><input type="checkbox">Hide editor and guide ads in this browser</label>
+          <span class="muted">Your choice stays in this browser and takes effect the next time you open a page.</span>
+          <span role="alert" hidden>This browser could not save your choice. The site skips ads when it cannot read preferences.</span>
+        </div>
       </section>
 
       <section class="card" id="verify-en">
@@ -555,7 +614,7 @@
         <h2>お約束</h2>
         <ul>
           <li>選択した写真ファイルをサーバーへアップロードしません。</li>
-          <li>ログイン不要。ユーザー追跡や広告トラッキングは行いません。</li>
+          <li>写真の変換にログインは不要です。デスクトップ版では広告の表示や広告目的の追跡を行いません。</li>
           <li>写真を学習・マーケティングなど他の目的に利用しません。</li>
         </ul>
       </section>
@@ -571,11 +630,32 @@
       <section class="card">
         <h2>収集する情報</h2>
         <ul>
-          <li>本ツール自体は個人情報を収集せず、写真内容もアップロードしません。</li>
+          <li>現像と書き出しは端末内で完了します。フィードバックを送信すると、入力内容とご自身で選んだ添付ファイルが GitHub の公開 Issue に掲載されます。</li>
           <li>オンラインデモサイトを利用する場合：通常、安定運用や不具合調査のために基本的なアクセスログ（日時、ページ、ブラウザ/端末情報、IP アドレスなど）を記録することがあります。</li>
           <li>これらのログに写真内容は含まれません。</li>
           <li>オンライン版はページビュー計測のため Vercel Web Analytics を読み込みます。Cookie は使わず、サイトをまたぐ追跡も行わず、写真には一切触れません。デスクトップ版では読み込みません。</li>
         </ul>
+      </section>
+
+      <section class="card" id="desktop-usage-ja">
+        <h2>デスクトップ版の利用統計（任意）</h2>
+        <p>初期設定はオフです。「ヘルプと設定 → 利用統計」でいつでも変更できます。設定はこの端末にだけ保存します。オフにすると送信が止まり、すべての機能を引き続き利用できます。</p>
+        <ul>
+          <li>OS やバージョンごとの利用状況を把握するため、オンにした時点で今回の利用を 1 回と数え、以後は起動ごとに 1 回数えます。現像と書き出しは起動ごとに初めて成功したときだけ集計します。オンにする前の操作は集計しません。</li>
+          <li>Cloudflare に送るのは操作の種類、OS の種類、アプリのバージョン、配布経路だけです。写真、ファイル名、パス、カメラ情報、ユーザー ID、端末 ID は含みません。オフライン時の操作を後から送ることもありません。</li>
+          <li>Cloudflare は通信の処理と回数制限のために IP アドレスを受け取ります。専用の Analytics Engine データセットに IP アドレスは保存しません。記録は 3 か月後に消去されます。個人を識別する情報を持たないため、過去の記録を利用者ごとに検索・削除することはできません。</li>
+        </ul>
+      </section>
+
+      <section class="card" id="guide-ads-ja">
+        <h2>ウェブ版の Google 広告</h2>
+        <p>画面の幅に余裕がある場合、ウェブ版で写真を開いた後にツールバーに広告が 1 件表示されることがあります。一部のガイドでも、ページの末尾に Google AdSense の広告が 1 件表示される場合があります。広告のパーソナライズを無効にするよう Google に指定しています。広告の読み込み時に、Google とそのパートナーが IP アドレス、ページの URL、ブラウザ情報を受け取る場合があります。表示頻度の制限、不正防止、広告効果の集計に Cookie などを使用する場合もあります。写真を広告サービスに送信することはありません。</p>
+        <p><a href="https://policies.google.com/technologies/partner-sites?hl=ja" rel="noreferrer">Google による情報の利用について</a> · <a href="https://myadcenter.google.com/" rel="noreferrer">Google 広告の設定</a></p>
+        <div class="guide-choice" hidden>
+          <label><input type="checkbox">このブラウザでは編集画面とガイドの広告を表示しない</label>
+          <span class="muted">設定はこのブラウザにのみ保存され、次にページを開いたときから反映されます。</span>
+          <span role="alert" hidden>設定を保存できませんでした。設定を読み取れない場合、広告をリクエストしません。</span>
+        </div>
       </section>
 
       <section class="card" id="verify-ja">
@@ -691,6 +771,37 @@
     }
 
     setLanguage(detectLang());
+
+    if (location.origin === 'https://negative-converter.tokugai.com' && !window.__TAURI__) {
+      const key = 'nc_hide_guide_ads_v1';
+      const choices = document.querySelectorAll('.guide-choice');
+      function syncPreference(failed = false) {
+        let hide = true;
+        let unavailable = false;
+        try { hide = localStorage.getItem(key) === '1'; } catch { unavailable = true; }
+        for (const choice of choices) {
+          const input = choice.querySelector('input');
+          input.checked = hide;
+          input.disabled = unavailable;
+          choice.hidden = false;
+          choice.querySelector('[role=alert]').hidden = !failed && !unavailable;
+        }
+      }
+      for (const choice of choices) {
+        choice.querySelector('input').addEventListener('change', event => {
+          try {
+            if (event.target.checked) localStorage.setItem(key, '1');
+            else localStorage.removeItem(key);
+            syncPreference();
+          } catch { syncPreference(true); }
+        });
+      }
+      window.addEventListener('storage', event => {
+        if (event.key === key || event.key === null) syncPreference();
+      });
+      window.addEventListener('pageshow', () => syncPreference());
+      syncPreference();
+    }
   </script>
 </body>
 

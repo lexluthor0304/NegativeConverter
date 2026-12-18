@@ -1,5 +1,5 @@
+import { studioSource } from './controllerTestSource.mjs';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { focusPeakingMask, paintFocusPeaking } from './focusPeaking.js';
 import { sanitizeFilmTypeOverride, filmTypeFieldsOfChoice, filmTypeChoiceOf } from './filmTypeOverride.js';
@@ -9,7 +9,7 @@ import { sanitizeFilmTypeOverride, filmTypeFieldsOfChoice, filmTypeChoiceOf } fr
 // raw view converts nothing; the recipe is built once per change (the
 // automatic one at most once a second); the worker is released on close and a
 // worker failure moves the loupe to the main thread.
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('cameraScanning');
 function functionSource(name) {
   const start = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source)?.index;
   assert.notEqual(start, undefined, `${name} exists in main.js`);
@@ -63,6 +63,7 @@ function harness() {
     setTimeout: (callback, ms) => timers.push({ callback, ms }),
     state: { currentStep: 1, originalImageData: null, loadedFile: null, expiredEnabled: false },
     manualEditRevision: 0, expiredCompareHeld: false,
+    readLoupeEdits: () => context,
     createDefaultSettings: (frame, item = null) => { defaults.push(frame); defaultItems.push(item); return { filmType: item?.filmTypeOverride?.filmType || 'color', auto: defaults.length }; },
     focusPeakingMask, paintFocusPeaking, sanitizeFilmTypeOverride, filmTypeFieldsOfChoice, filmTypeChoiceOf,
     buildAdjustmentSettings: settings => ({ cyan: settings.cyan ?? 0, expiredEnabled: Boolean(settings.expiredEnabled) }),

@@ -9,7 +9,7 @@ export async function runSimplicitySmoke({ send, evaluate, waitFor, wait, fail, 
   await wait(300);
   // Exercise the real Chrome decoder fallback, not a mocked HEIF wrapper.
   const heif = await evaluate(`(async () => {
-    const { loadStandardImage } = await import('/src/app/imageFileLoaders.js');
+    const { loadStandardImage } = await import('/src/codecs/imageFileLoaders.js');
     const blob = await (await fetch('/test-fixtures/negative-sample.heic')).blob();
     const image = await loadStandardImage(new File([blob], 'phone.HEIC', { type: 'image/heic' }));
     let sum = 0; for (let i = 0; i < image.data.length; i += 4) sum += image.data[i];

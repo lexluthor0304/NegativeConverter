@@ -1,8 +1,8 @@
 // The film-edge read of a worker's 8-bit plane: perforation lanes and the DX
 // edge barcode (no OpenCV), then the edge text through OpenCV. Shared by the
 // auto-frame worker and the roll-frame worker (#252), so both read the same.
-import { readTextInBands, borderTextBands } from '../app/filmEdgeText.js';
-import { readFilmEdge, rectifyLaneBand } from '../app/filmEdgeReader.js';
+import { readTextInBands, borderTextBands } from '../analysis/filmEdgeText.js';
+import { readFilmEdge, rectifyLaneBand } from '../analysis/filmEdgeReader.js';
 
 // The result is plain data (no ImageData), so it clones without transfers.
 export function createFilmEdgeReader(loadCv) {

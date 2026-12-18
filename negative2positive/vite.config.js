@@ -3,6 +3,8 @@ import { realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { uiFontsPlugin } from '../scripts/build-ui-fonts.mjs';
+import { portableAssetsPlugin, portableSourcePath } from '../scripts/portable-assets.mjs';
+import { studioBuildIdPlugin } from '../scripts/studio-build-id.mjs';
 import { displayProxyBuildHashes } from '../scripts/display-proxy-hashes.mjs';
 import { opencvAssetsPlugin } from '../scripts/opencv-assets.mjs';
 import { CROSS_ORIGIN_ISOLATION_HEADERS, isolatedOutputNames } from '../scripts/cross-origin-isolation.mjs';
@@ -33,15 +35,14 @@ function localLibRawPlugin(dist) {
   };
 }
 
-// Stamped into the bundle so the debug badge and the diagnostics dump identify
-// the build that is actually running, instead of a string edited by hand.
-const buildId = new Date().toISOString().replace(/[:.]/g, '-');
+function studioOutput() {
+  return { ...isolatedOutputNames(), sourcemapPathTransform: portableSourcePath };
+}
 
 export default defineConfig({
   root: __dirname,
   base: './',
   define: {
-    __BUILD_ID__: JSON.stringify(buildId),
     // Stored display proxies (#249) miss when the decoder or the code that
     // shapes their pixels changes.
     __NC_DISPLAY_PROXY_HASHES__: JSON.stringify(displayProxyBuildHashes(__dirname)),
@@ -50,7 +51,10 @@ export default defineConfig({
   // build start (scripts/build-ui-fonts.mjs, #262).
   // OpenCV as one compiled-once wasm file plus a small glue (#252 part 5),
   // for the page and for the worker bundles that import it.
-  plugins: [uiFontsPlugin(), opencvAssetsPlugin(), p0FixturesPlugin(), ...(localLibRawDist ? [localLibRawPlugin(localLibRawDist)] : [])],
+  plugins: [
+    uiFontsPlugin(), opencvAssetsPlugin(), p0FixturesPlugin(), portableAssetsPlugin(), studioBuildIdPlugin(),
+    ...(localLibRawDist ? [localLibRawPlugin(localLibRawDist)] : []),
+  ],
   server: {
     host: '127.0.0.1',
     port: 4173,
@@ -90,7 +94,7 @@ export default defineConfig({
     plugins: () => [opencvAssetsPlugin()],
     // Script names no build before cross-origin isolation produced, for the
     // worker bundles as for the page (scripts/cross-origin-isolation.mjs).
-    rollupOptions: { output: isolatedOutputNames() },
+    rollupOptions: { output: studioOutput() },
   },
   build: {
     outDir: 'dist',
@@ -118,7 +122,7 @@ export default defineConfig({
       // Every script gets a name no build before cross-origin isolation
       // produced: browsers keep those from /assets/ without COEP, and an
       // isolated page refuses such a copy as a worker (#229 review R2-041).
-      output: isolatedOutputNames(),
+      output: studioOutput(),
     },
   },
 });

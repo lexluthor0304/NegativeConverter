@@ -18,8 +18,8 @@ export async function runPng16BandSmoke({ send, evaluate, waitFor, wait, fail, i
   const parity = await evaluate(`(async () => {
     const { createPng16BandPool, createExportWorkerBridge, isAbortError } = await import('/src/workers/workerBridge.js');
     const { encodePng16Blob, png16DeflateVariant } = await import('/src/app/exportImageEncoders.js');
-    const { planPng16Bands } = await import('/src/workers/png16Bands.js');
-    const { loadPngFile } = await import('/src/app/pngFileLoader.js');
+    const { planPng16Bands } = await import('/src/codecs/png16Bands.js');
+    const { loadPngFile } = await import('/src/codecs/pngFileLoader.js');
     const W = 613, H = 401, bandBytes = 60000; // 3679-byte rows: 16 rows per band, 26 bands
     let seed = 7;
     const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0);

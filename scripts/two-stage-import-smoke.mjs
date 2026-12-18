@@ -160,7 +160,7 @@ const CAPTURE = `(() => {
   window.__twoStageDecoded = async bytes => {
     const u8 = new Uint8Array(bytes);
     if (u8[0] === 0x89 && u8[1] === 0x50) {
-      const { loadPngFile } = await import('/src/app/pngFileLoader.js');
+      const { loadPngFile } = await import('/src/codecs/pngFileLoader.js');
       const image = loadPngFile(bytes);
       const plane = image.__image16;
       return plane ? samples('png16', image.width, image.height, [plane.data]) : samples('png8', image.width, image.height, [image.data]);
@@ -286,6 +286,17 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
     await waitFor(label, `window.__twoStageDownloads.length > 0`, 600_000);
     return evaluate(`window.__twoStageDownloads.shift()`);
   };
+  // Only the Standard control produces a replayable automatic grey point.
+  // Make the same selection a user would, before the first history edit.
+  const selectStandard = async scene => {
+    await evaluate(`(() => {
+      const select = document.getElementById('coreColorModelStep2');
+      select.value = 'standard';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await waitFor(scene + ': Standard', `${status}.settings.coreColorModel === 'standard' && ${ready}`, 30000);
+    await evaluate('window.__ncAnalysis.settle()');
+  };
   const selectFormat = async ([format, depth]) => {
     await evaluate(`(() => {
       document.querySelector('.format-btn[data-format="${format}"]').click();
@@ -346,10 +357,24 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
     .filter(key => JSON.stringify(a?.[key]) !== JSON.stringify(b?.[key]));
   const same = (label, a, b) => {
     if (JSON.stringify(a) === JSON.stringify(b)) return;
-    const keys = a && b && typeof a === 'object' && typeof b === 'object' ? differingKeys(a, b) : [];
-    const detail = keys.length ? keys.map(key => `  ${key}: ${JSON.stringify(a?.[key])?.slice(0, 300)} | one decode: ${JSON.stringify(b?.[key])?.slice(0, 300)}`).join('\n')
-      : `${JSON.stringify(a)?.slice(0, 600)}\n${JSON.stringify(b)?.slice(0, 600)}`;
-    fail(`${label} differs from one full decode:\n${detail}`);
+    // Settings may be nested by filename. Printing the first 300 bytes of
+    // two identical crop records hides a differing field further down.
+    const changes = [];
+    function describe(x, y, path) {
+      if (changes.length >= 12 || JSON.stringify(x) === JSON.stringify(y)) return;
+      const keys = x && y && typeof x === 'object' && typeof y === 'object'
+        ? differingKeys(x, y) : [];
+      if (keys.length) {
+        for (const key of keys) {
+          describe(x[key], y[key], path ? path + '.' + key : key);
+          if (changes.length >= 12) break;
+        }
+      } else {
+        changes.push(`  ${path || 'value'}: ${JSON.stringify(x)?.slice(0, 160)} | one decode: ${JSON.stringify(y)?.slice(0, 160)}`);
+      }
+    }
+    describe(a, b, '');
+    fail(`${label} differs from one full decode:\n${changes.join('\n')}`);
   };
   // `bytes: false` after a roll analysis (a new roll id in the metadata).
   const sameExport = (label, actual, expected, { bytes = true } = {}) => {
@@ -381,7 +406,8 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
     const scenes = (process.env.TWO_STAGE_SCENES || '').split(',').filter(Boolean);
     const runs = name => (!only || only.includes(name)) && (!scenes.length || scenes.includes(name));
     if (only && !only.some(runs)) return;
-    const one = extra;
+    // Pin the reference even when large mosaics use two stages by default.
+    const one = '&twoStageMinMp=off' + extra;
     const two = `${twoStage}${extra}`;
     // A photo installed and converted, with its recipe settled.
     const settledPhoto = async () => ({ recipe: await settledRecipe(), defaults: await automaticDefaults() });
@@ -431,7 +457,12 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
       await waitFor(`${label} stand-in shown`, `${ready} && ${filename(nameA)} && ${status}.pending`, 900_000);
       const standIn = await evaluate(`({ status: ${status}, stage1: window.__ncTwoStage.diagnostics.stage1.at(-1), plan: window.__ncTwoStage.diagnostics.plans.at(-1) })`);
       if (standIn.plan?.stages !== 2) fail(`${label}: the threshold did not plan two stages: ` + JSON.stringify(standIn.plan));
-      if (standIn.stage1?.scale !== 0.5 || Math.abs(standIn.status.base?.width * 2 - reference.base.width) > 2) fail(`${label}: stage 1 is not a half-size stand-in: ` + JSON.stringify(standIn));
+      const reduced = Math.ceil(reference.base.width / 2) * Math.ceil(reference.base.height / 2) > 8_000_000;
+      const expectedScale = reduced ? 0.25 : 0.5;
+      if (standIn.stage1?.scale !== expectedScale || ['width', 'height'].some(dim =>
+        Math.abs(standIn.status.base[dim] - reference.base[dim] * expectedScale) > 1)) {
+        fail(`${label}: wrong stand-in dimensions: ` + JSON.stringify(standIn));
+      }
       if (!standIn.status.provisional) fail(`${label}: the stand-in is not provisional`);
       await evaluate(`window.__twoStageBusy.length = 0; window.__twoStageBusyWatch = true; window.__ncTwoStage.releaseFullDecodes()`);
       await waitFor(`${label} full decode installed`, `${ready} && ${exact}`, 900_000);
@@ -444,7 +475,7 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
       const settled = await settledPhoto();
       // The page's large-image threshold (?largeImagePixels): the full
       // decode is above it and the stand-in below, as for a 60 MP file.
-      const threshold = await evaluate(`import('/src/app/imageMemoryBudget.js').then(m => m.LARGE_IMAGE_PIXELS)`);
+      const threshold = await evaluate(`import('/src/runtime/imageMemoryBudget.js').then(m => m.LARGE_IMAGE_PIXELS)`);
       const pixels = { full: reference.base.width * reference.base.height, standIn: standIn.status.base.width * standIn.status.base.height };
       console.log(`two-stage smoke ${label} large-image threshold:`, JSON.stringify({ threshold, ...pixels }));
       if (/largeImagePixels/.test(extra) && !(pixels.full > threshold && pixels.standIn <= threshold)) fail(`${label}: the full decode is not large while its stand-in is not: ` + JSON.stringify({ threshold, ...pixels }));
@@ -569,10 +600,12 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
     // R2-052: the stand-in's crop detector hits, then the photo is left
     // before the full base installs. Export All must replay the same edits
     // and measure the image window on the full base, as one decode does.
-    // Once as a new photo (the automatic gray point measured on the full
-    // base) and once corrected (the rescue's one measurement of it).
-    if (runs('crop-leave')) for (const corrected of [false, true]) {
-      const label = `${fileLabel}${corrected ? ' corrected' : ''}`;
+    // New photos use only the Neutral Axis response. Explicit Standard
+    // still measures an automatic grey point. Test both and the rescue.
+    if (runs('crop-leave')) for (const mode of ['standard', 'neutral-axis', 'corrected']) {
+      const corrected = mode === 'corrected';
+      const model = corrected ? 'neutral-axis' : mode;
+      const label = `${fileLabel} ${mode}`;
       const cropMode = `document.getElementById('canvasContainer').classList.contains('crop-mode')`;
       const flow = async (held, cropRecipe = null) => {
         const scene = `${label} crop then leave, ${held ? 'two stages' : 'one stage'}`;
@@ -581,6 +614,7 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
         if (held) await evaluate('window.__ncTwoStage.holdFullDecodes()');
         await importFiles([cropFile, b]);
         await waitFor(scene + ': first photo', `${ready} && ${filename(basename(cropFile))} && ${held ? `${status}.pending` : exact}`, 150_000);
+        if (model === 'standard') await selectStandard(scene);
         const base = (await evaluate(status)).base;
         const scale = held ? base.scale : 1;
         const confirm = cropRecipe?.confirm || {
@@ -661,7 +695,15 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
       if (Boolean(resolved.settings.expiredEnabled) !== corrected || corrected !== Boolean(resolved.settings.expiredAnalysis)) {
         fail(label + ': crop then leave ' + (corrected ? 'without the correction it started with' : 'corrected although it started without'));
       }
-      if (!corrected && !resolved.settings.wbAutoConfidence) fail(label + ': crop then leave has no automatic gray point: ' + JSON.stringify(wb(resolved.settings)));
+      for (const { settings } of [resolved, reference]) {
+        same(label + ' colour model after leaving the crop', settings.coreColorModel, model);
+        if (model === 'standard') {
+          if (!settings.wbAutoConfidence) fail(label + ': crop then leave has no automatic gray point: ' + JSON.stringify(wb(settings)));
+        } else {
+          same(label + ': no automatic grey-point pass over Neutral Axis', wb(settings),
+            { wbR: 1, wbG: 1, wbB: 1, wbAutoConfidence: null, wbUserOverride: false });
+        }
+      }
       for (const format of Object.keys(single.all)) sameExports(`${label}: crop then leave Export All ${format}`, staged.all[format], single.all[format]);
       console.log(`ok: ${label}: crop-hit then leave before stage 2 exports one stage's decoded samples in every format, with learned defaults`);
     }
@@ -759,6 +801,7 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
           if (staged) await evaluate('window.__ncTwoStage.holdFullDecodes()');
           await importFiles([cropFile]);
           await waitFor(scene + ': photo', `${ready} && ${filename(basename(cropFile))} && ${staged ? `${status}.pending` : exact}`, 150_000);
+          if (ownershipRestore) await selectStandard(scene);
           // The pending hits need Apply to convert before its detection
           // answers; a photo with the rescue waits with Apply for it, so this
           // photo runs without it, as a new photo does (switched off where it
@@ -1083,7 +1126,8 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
       ];
       for (const { before, after } of choices) {
         const scene = `${label} interpretation history ${before.join('/')} -> ${after.join('/')}`;
-        const seed = { ...reference.recipe, filmType: before[0], positiveMode: before[1], filmTypeSource: 'manual',
+        // This old saved recipe carries Standard's automatic grey-point gains.
+        const seed = { ...reference.recipe, coreColorModel: 'standard', filmType: before[0], positiveMode: before[1], filmTypeSource: 'manual',
           wbR: 1.17, wbG: 1, wbB: .86, wbAutoConfidence: 'high', wbUserOverride: false, grayPointSampled: false, wbSemanticApplied: false,
           semanticMap: null, expiredAnalysis: null, rollFrame: null, coreExposure: 19, expiredEnabled: true,
           filmBase: { ...reference.recipe.filmBase, method: 'manual' }, filmBaseSet: true,

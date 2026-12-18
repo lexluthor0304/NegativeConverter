@@ -3,7 +3,9 @@
 
 <head>
   <meta charset="UTF-8">
+  <meta name="nc-build-id" content="dev">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <link rel="preload" as="image" href="./src/assets/station.webp" type="image/webp" fetchpriority="high">
   <title>Negative Converter | Free Film Negative to Positive Tool</title>
   <meta name="description" content="Convert scanned film negatives to positives in your browser. Free, private, no uploads, no signup. Supports JPG, 16-bit PNG, RAW, ProRaw, and TIFF export.">
   <meta name="author" content="NeoAnalogLab">
@@ -57,7 +59,7 @@
           "Import film-type suggestions with or without a border",
           "Local MI-GAN repair brush and AI-assisted dust removal",
           "RAW decoding via LibRaw WebAssembly (CR2, NEF, ARW, DNG, RW2)",
-          "16-bit PNG decoding via UPNG.js",
+          "16-bit PNG decoding via png-rs (WebAssembly)",
           "iPhone ProRaw DNG support via UTIF.js",
           "Film presets for Kodak, Fujifilm, and Ilford",
           "Auto frame detection and rotation via OpenCV.js",
@@ -800,7 +802,8 @@
                 <select class="preset-select" id="coreColorModelStep2" aria-labelledby="coreColorModelStep2Label">
                   <option value="frontier">Frontier</option>
                   <option value="noritsu">Noritsu</option>
-                  <option value="standard" selected data-i18n="coreModelStandard">Standard</option>
+                  <option value="standard" data-i18n="coreModelStandard">Standard</option>
+                  <option value="neutral-axis" selected data-i18n="coreModelNeutralAxis">Neutral Axis</option>
                   <option value="warm" data-i18n="coreModelWarm">Warm</option>
                   <option value="mono" data-i18n="coreModelMono">Mono</option>
                   <option value="cine-log" data-i18n="coreModelCineLog">Cine Log</option>
@@ -1819,6 +1822,14 @@
               <button class="bitdepth-btn" type="button" data-bitdepth="16" aria-pressed="false">16-bit</button>
             </div>
             <div class="export-bitdepth-note" id="exportBitDepthNote" data-i18n="bitDepthJpegLocked"></div>
+          </div>
+          <div class="export-bitdepth-section" id="exportColorSpaceSection" hidden>
+            <label class="export-format-label" for="exportColorSpace" data-i18n="exportColorSpace">Output profile</label>
+            <select class="preset-select" id="exportColorSpace">
+              <option value="srgb">sRGB</option>
+              <option value="display-p3">Display P3</option>
+              <option value="adobe-rgb" data-i18n="exportAdobeCompatible">Adobe RGB compatible</option>
+            </select>
           </div>
           <div class="export-quality-section" id="exportQualitySection">
             <div class="export-quality-header">

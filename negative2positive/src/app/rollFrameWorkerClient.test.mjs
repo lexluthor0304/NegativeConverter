@@ -13,9 +13,9 @@ globalThis.ImageData = class ImageData {
 };
 const { createRollFramePool, imageFromRollPlanes } = await import('./rollFrameWorkerClient.js');
 const { createRollFrameTask } = await import('../workers/rollFrameTask.js');
-const { runRawPostDecode } = await import('./rawPostDecode.js');
-const { buildRollSample } = await import('./rollSample.js');
-const { hasCachedFilmBase } = await import('./filmStatsCache.js');
+const { runRawPostDecode } = await import('../codecs/rawPostDecode.js');
+const { buildRollSample } = await import('../analysis/rollSample.js');
+const { hasCachedFilmBase } = await import('../analysis/filmStatsCache.js');
 
 const sha = view => createHash('sha256').update(new Uint8Array(view.buffer, view.byteOffset, view.byteLength)).digest('hex');
 const flush = async () => { for (let i = 0; i < 30; i++) await new Promise(setImmediate); };
@@ -62,6 +62,34 @@ function taskWorkers({ silent = false, ignore = () => false, loadCv = async () =
 async function loaderRun(adapter, input, options = postOptions, signal = null) {
   try { return await adapter.run(input, options, { signal }); }
   finally { adapter.terminate(); }
+}
+
+// The roll worker must apply the same scanner treatment as the foreground.
+// A dropped mode bit corrupts both shared roll analysis and later exports.
+{
+  const { factory } = taskWorkers();
+  const pool = createRollFramePool({ size: 1, workerFactory: factory });
+  const adapter = pool.frame({ options: { filmTypeChoice: { automatic: true } } });
+  const input = result(360, 240);
+  for (let i = 0; i < input.data.length; i += 3) {
+    const g = 12000 + (i / 3 % input.width) * 90;
+    input.data[i] = g + 500;
+    input.data[i + 1] = g;
+    input.data[i + 2] = 28500 + g / 4 + (input.data[i + 2] % 480) - 240;
+  }
+  const opts = { scannerChroma: true, suppressSensorDefects: false, filmStats: { borderBufferPct: 10, scannerNegative: true } };
+  const decode = options => runRawPostDecode({ ...input, data: input.data.slice() }, options);
+  const expected = decode(opts);
+  const classic = decode({ ...opts, scannerChroma: false });
+  assert.notEqual(sha(expected.rgba16), sha(classic.rgba16));
+  assert.equal(expected.filmStats.filmType.reason, 'scannerNegative');
+  const outcome = await loaderRun(adapter, input, opts);
+  assert.equal(adapter.ranInWorker, true);
+  assert.deepEqual(outcome.filmStats, expected.filmStats);
+  const base = await adapter.held.takePlanes();
+  assert.equal(sha(base.data), sha(expected.rgba8));
+  assert.equal(sha(base.__image16.data), sha(expected.rgba16));
+  pool.dispose();
 }
 
 // The worker keeps the planes and returns plain data; the sample is the one

@@ -1,14 +1,14 @@
+import { studioSource } from './controllerTestSource.mjs';
 // #242 in main.js itself: the real display and export functions, extracted
 // with vm as restartRender.test.mjs does, against counting stand-ins.
 // node negative2positive/src/app/displayPath.test.mjs
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { displaySessionStubs, DISPLAY_SESSION_HELPERS } from './displaySessionHarness.mjs';
 import { createCpuPreviewRenderer } from './cpuPreviewRenderer.js';
 import { INERT_FOCUS_STAGE } from './focusStage.js';
 
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('whiteBalanceSession');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `runtime function exists: ${name}`);
@@ -142,7 +142,7 @@ class InProcessWorker {
   terminate() { if (activeWorker === this) activeWorker = null; }
 }
 const { createExportWorkerBridge } = await import('../workers/workerBridge.js');
-const { applyPreparedAdjustmentsToBuffer, createAdjustmentLutScratch } = await import('./adjustmentPipeline.js');
+const { applyPreparedAdjustmentsToBuffer, createAdjustmentLutScratch } = await import('../pipeline/adjustmentPipeline.js');
 const { settledDisplayRoute, step3FrameReference } = await import('./displayCanvas.js');
 const { previewTierMaxPixels } = await import('./previewTier.js');
 
@@ -529,7 +529,7 @@ for (const [width, height] of [[1500, 1000], [1000, 1500]]) {
   // comparison's reference is its display negative, resampled from the level
   // once (as the preview worker does, 16-bit rounded to 8) and kept, so the
   // next press on the photo writes nothing; a release drops it.
-  const { displayTargetFor, isDisplayTarget, resampleDisplayLevel, displayLevelGeometry, buildDisplayLevel } = await import('./displayPreview.js');
+  const { displayTargetFor, isDisplayTarget, resampleDisplayLevel, displayLevelGeometry, buildDisplayLevel } = await import('../render/displayPreview.js');
   const source = ramp(1203, 803);
   const level = buildDisplayLevel(source, 3);
   const target = displayTargetFor(level, { width: 301, height: 201 });

@@ -13,7 +13,7 @@ import { createMemoryBudget, createRetainedLedger } from './memoryBudget.js';
 import { createDustWorkerClient } from './dustWorkerClient.js';
 import { createHiddenJobGate } from './hiddenJobGate.js';
 import { ROLL_OPENCV_REALM_BYTES } from './batchExportScheduler.js';
-import { isSharedPlane } from './crossOriginIsolation.js';
+import { isSharedPlane } from '../runtime/crossOriginIsolation.js';
 import { createConversionWorkerClient } from './conversionWorkerClient.js';
 import { createHarness, makeBase, samePixels } from './geometryTestHarness.mjs';
 import { encodeTiffBlob } from './exportImageEncoders.js';

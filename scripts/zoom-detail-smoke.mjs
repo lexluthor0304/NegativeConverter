@@ -109,8 +109,8 @@ function decodePng(dataUrl) {
 // Small pixels, actual browser worker and GPU: the bounded exact-crop level
 // uses the original filter, independent of source-conversion provenance.
 async function boundedExactCropProbe() {
-  const { buildDetailFrameLevel, copyRegionRows } = await import('/src/app/detailLayer.js');
-  const { filterDisplayImage } = await import('/src/app/displayPreview.js');
+  const { buildDetailFrameLevel, copyRegionRows } = await import('/src/render/detailLayer.js');
+  const { filterDisplayImage } = await import('/src/render/displayPreview.js');
   const { createConversionWorkerClient } = await import('/src/app/conversionWorkerClient.js');
   const { createGpuPreviewRenderer } = await import('/src/render/gpuPreviewRenderer.js');
   const { displayParity } = await import('/src/render/gpuPreviewSelfTest.js');

@@ -13,7 +13,7 @@ import {
   twoStageMinPixels, stageTwoStartMode, projectCropRegion, geometryFrame, createExactGeometry,
   windowEditKeys, windowEdits, overlayWindowEdits, geometryEdits, hasWindowEdits, sameGeometry, analysisAreaEdited, confirmedImageArea
 } from './provisionalPhoto.js';
-import { sanitizeCropRect } from './imageGeometry.js';
+import { sanitizeCropRect } from '../pipeline/imageGeometry.js';
 import { defaultExpiredRescueParams } from '../pipeline/expiredRescue.js';
 
 // ---- flag and start mode ----------------------------------------------------------

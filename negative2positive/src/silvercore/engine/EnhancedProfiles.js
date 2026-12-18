@@ -27,15 +27,28 @@ export async function loadProfile(name) {
   if (name === 'none') return null
   if (profileCache.has(name)) return profileCache.get(name)
 
-  const url = PROFILE_URLS[name]
-  if (!url) throw new Error(`Unknown profile: ${name}`)
-  const resp = await fetch(url)
+  if (!Object.hasOwn(PROFILE_URLS, name)) throw new Error(`Unknown profile: ${name}`)
+  // Concurrent renders in this realm share both the download and the bake.
+  // Failed loads are never cached, so the next selection can retry.
+  const pending = fetchProfile(name)
+  profileCache.set(name, pending)
+  try {
+    return await pending
+  } catch (error) {
+    profileCache.delete(name)
+    throw error
+  }
+}
+
+async function fetchProfile(name) {
+  const resp = await fetch(PROFILE_URLS[name])
   if (!resp.ok) throw new Error(`Failed to load profile: ${name}`)
   const buf = await resp.arrayBuffer()
+  if (buf.byteLength !== LUT_SIZE ** 3 * 3 * Uint16Array.BYTES_PER_ELEMENT) {
+    throw new Error(`Unexpected profile size: ${name}`)
+  }
   const rawData = new Uint16Array(buf)
-  const profile = { name, data: rawData, size: LUT_SIZE, bakedData: bakeLutToSRGB(rawData, LUT_SIZE) }
-  profileCache.set(name, profile)
-  return profile
+  return { name, data: rawData, size: LUT_SIZE, bakedData: bakeLutToSRGB(rawData, LUT_SIZE) }
 }
 
 /**

@@ -10,8 +10,8 @@ import {
   sceneSample, writeSyntheticTiff, writeSyntheticDng, ensureFixtures, syntheticFixtureSpecs, stubJpegEncoder, stubJpeg,
   pack12, unpack12, cfaValue, cfaStripBytes, estimateDngBytes, previewSizes, SIZE_60MP, HEAVY_RAW_BYTES, CFA_TAGS, previewRenderSource
 } from './fixtures.mjs';
-import { parseTiff } from '../../negative2positive/src/workers/tiffWriter.js';
-import { extractNefPreviewJpeg } from '../../negative2positive/src/app/nefJpegPreview.js';
+import { parseTiff } from '../../negative2positive/src/codecs/tiffWriter.js';
+import { extractNefPreviewJpeg } from '../../negative2positive/src/codecs/nefJpegPreview.js';
 
 const UTIF = createRequire(import.meta.url)('utif');
 const dir = mkdtempSync(join(tmpdir(), 'nc-perf-fixtures-'));

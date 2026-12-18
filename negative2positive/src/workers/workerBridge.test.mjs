@@ -103,7 +103,7 @@ const {
   workerEncodePng16,
   workerEncodeTiff
 } = await import('./workerBridge.js');
-const { markOwnedPlanes, setLiveReferenceProbe } = await import('../app/planeRelease.js');
+const { markOwnedPlanes, setLiveReferenceProbe } = await import('../runtime/planeRelease.js');
 
 function reset(nextScript = () => ({ kind: 'blob' })) {
   terminateWorker();

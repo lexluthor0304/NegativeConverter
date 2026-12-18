@@ -32,7 +32,7 @@ optional. See the [automation design](docs/simplicity-automation.md),
 
 ## 🌟 Features
 
-- 📷 **Supports HEIC/HEIF, PNG/JPG file uploads** (including 16-bit PNGs via UPNG.js and camera RAW files via LibRaw-Wasm: Canon CR2/CR3/CRW, Nikon NEF/NEFX/NRW, Sony ARW/SRF/SR2, Fujifilm RAF, Panasonic RW2/RAW, Olympus/OM System ORF, Pentax PEF, Leica RWL, DNG and more)
+- 📷 **Opens HEIC/HEIF, JPEG, PNG, TIFF and camera RAW locally** (including 16-bit PNG/TIFF scans and camera RAW via LibRaw: Canon CR2/CR3/CRW, Nikon NEF/NEFX/NRW, Sony ARW/SRF/SR2, Fujifilm RAF, Panasonic RW2/RAW, Olympus/OM System ORF, Pentax PEF, Leica RWL, DNG and more)
 - 🔄 **Rotation correction** via slider or number input
 - ✂️ **Visual cropping** with drag-and-drop overlay and a film-format ratio lock (135, 120, 4×5/8×10, 5×7)
 - ⚖️ **One-click white balance** by clicking a gray area in the image
@@ -90,12 +90,16 @@ optional. See the [automation design](docs/simplicity-automation.md),
 
 ## ⚙️ Technical Highlights
 
-- Uses [`UPNG.js`](https://github.com/photopea/UPNG.js) to decode 16-bit PNGs  
-- Uses the [`libraw-wasm`](https://www.npmjs.com/package/libraw-wasm) npm package to support camera RAW formats such as `.cr2`, `.cr3`, `.nef`, `.nefx`, `.arw`, `.raf`, `.rw2`, `.orf`, `.pef` and `.dng` (the full list is in `negative2positive/src/app/importFormats.js`)
-- Uses UTIF.js + an in-app PNG encoder path to support TIFF export and 16-bit PNG/TIFF output options  
+See the [imaging pipeline notes and local test results](docs/imaging-pipeline-v2.md) (中文).
+
+- [png-rs](wasm/png-decode/README.md) and [LibTIFF](wasm/tiff-decode/README.md) decode 16-bit scans locally.
+- Neutral Axis estimates the film base and channel response from the scan. You can sample the film base, use the standard model or match a compatible roll.
+- [Two-stage RAW import](docs/two-stage-raw-import.md) gives large mosaics an editable sensor preview while the exact image is developing.
+- Uses a [pinned LibRaw WASM build](negative2positive/vendor/libraw-wasm/README.md) to support camera RAW formats such as `.cr2`, `.cr3`, `.nef`, `.nefx`, `.arw`, `.raf`, `.rw2`, `.orf`, `.pef` and `.dng` (the full list is in `negative2positive/src/codecs/importFormats.js`)
+- [ICC colour management](wasm/icc-transform/README.md) reads tagged PNG/TIFF scans and can export 16-bit scans in sRGB, Display P3 or Adobe RGB-compatible colour.
 - Color adjustment logic is based on RGB ↔ HSL and RGB ↔ CMY conversions  
 - Film preset metadata lives in `FilmPresets.js` and is grouped dynamically by film type in the UI
-- Optional lens correction uses [`@neoanaloglabkk/lensfun-wasm`](https://www.jsdelivr.com/package/npm/@neoanaloglabkk/lensfun-wasm) with **npm local assets first + CDN fallback**  
+- Optional lens correction loads the [Lensfun bridge, database and WASM](negative2positive/vendor/lensfun-wasm/BUILD.md) together from the app.
 - Auto frame detection uses [`@techstark/opencv-js`](https://www.npmjs.com/package/@techstark/opencv-js) loaded dynamically from the npm package asset URL  
 - Performance optimizations include:
   - Cached DOM access
@@ -110,6 +114,11 @@ optional. See the [automation design](docs/simplicity-automation.md),
 
 This repo includes a Tauri wrapper to package the web app as an offline desktop application for Windows / macOS / Linux.
 
+Desktop usage statistics are optional and off by default. Open **Help & settings →
+Usage statistics** to review the fields or change your choice. Sharing never
+includes photo content, filenames or a device ID. The [desktop reporting guide](docs/desktop-usage.md)
+explains the separate Cloudflare dataset and how to read its counts.
+
 ### Development
 
 ```bash
@@ -117,9 +126,26 @@ npm ci
 npm run dev:web
 ```
 
-### Vercel deployment (important)
+### Cloudflare hosting
 
-This app must be deployed from the **Vite build output**, not by serving source files directly.
+See [Cloudflare build and local verification](cloudflare/README.md) for the
+site, streaming model assets, Web Analytics and feedback API at
+`https://negative-converter.tokugai.com`. Photos are processed on the
+device. Only an explicit feedback submission can send a chosen attachment.
+The web editor can show one [320 × 50 AdSense unit](docs/guide-ads.md)
+between the brand and controls when a photo is ready and space permits.
+Selected guides place the same unit below the footer. The privacy page
+can disable both placements. Packaged apps contain no ad loader.
+Run `npm run dev:web` on localhost to see a toolbar sample without Google requests.
+
+For side-by-side comparisons, run `npm run blind:set` and open `/blind/`
+on the local development server. The evaluation tool and generated images
+are excluded from the public build. The optional [RawTherapee comparison](docs/imaging-pipeline-v2.md#与-rawtherapee-做同底片盲测)
+adds a shared 16-bit input and separate votes for original and brightness-matched previews.
+
+### Legacy Vercel deployment
+
+Use the **Vite build output** for this legacy deployment.
 
 Required settings (as recorded in `.vercel/project.json`):
 
@@ -132,16 +158,26 @@ Required settings (as recorded in `.vercel/project.json`):
 
 Because the Root Directory is `negative2positive`, Vercel reads `negative2positive/vercel.json` (cache and security headers); the repository-root `vercel.json` is not applied to the deployment.
 
-If Vercel serves `negative2positive/index.html` directly, module imports like `pako` / `utif` / `jszip` will not resolve in browser and upload buttons can stop working.
+If Vercel serves `negative2positive/index.html` directly, module imports like `pako` will not resolve in browser and upload buttons can stop working.
 
-#### Feedback endpoint
+### Feedback endpoint
 
-The header Feedback button posts to `negative2positive/api/feedback.mjs` (a Vercel serverless function) at `/api/feedback/`; the desktop app uses `https://negative-converter.tokugai.com/api/feedback/`. Keep the trailing slash: with `trailingSlash: true` Vercel answers `/api/feedback` with a 308, and the desktop app's cross-origin preflight fails on a redirect. The Vercel project's Root Directory is `negative2positive`, so functions MUST live under `negative2positive/api/` — an `api/` directory at the repository root is silently ignored. The function files the message as a GitHub issue labeled `feedback`. Configure in Vercel → Project → Settings → Environment Variables:
+The website posts to `/api/feedback/`. The desktop app uses
+`https://negative-converter.tokugai.com/api/feedback/`. The
+[Cloudflare Worker](cloudflare/worker.js) and [legacy Vercel handler](negative2positive/api/feedback.mjs)
+share the [feedback service](negative2positive/api/_lib/feedback-service.mjs).
+Keep the trailing slash to avoid a redirected CORS preflight at the legacy origin.
 
-- `FEEDBACK_GITHUB_TOKEN` (required): fine-grained personal access token with **Issues: Read and write** and **Contents: Read and write** on the target repo. Contents is what lets attached screenshots be uploaded to the orphan `feedback-assets` branch, which must already exist — without it the issue is still filed but the images are silently dropped. Without the token entirely the endpoint returns 503 and the form shows the error state.
-- `FEEDBACK_GITHUB_REPO` (optional): `owner/repo` to file issues in; defaults to `lexluthor0304/NegativeConverter`.
+The service creates a GitHub issue with the `feedback` label. Configure
+`FEEDBACK_GITHUB_TOKEN` as a server-side secret with issue write access
+to the destination repository. User-selected attachments also require
+contents write access and an existing `feedback-assets` branch. Treat
+the issue and its images as visible to readers of that repository.
+`FEEDBACK_GITHUB_REPO` can override the default `lexluthor0304/NegativeConverter`.
 
-The endpoint allows cross-origin calls only from the production domain, Tauri desktop webviews, and localhost dev servers.
+The production CORS allowlist covers the site and Tauri webviews. Keep
+`FEEDBACK_ALLOW_LOCAL_ORIGINS` disabled in production. See the
+[Worker setup](cloudflare/README.md) for the origin fallback and local checks.
 
 ### Desktop dev (Tauri)
 

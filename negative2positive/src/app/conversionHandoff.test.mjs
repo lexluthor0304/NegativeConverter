@@ -48,7 +48,7 @@ class InProcessWorker {
 }
 
 const { createConversionWorkerPool, createConversionWorkerClient, isConversionInputLost, CONVERSION_FAILED } = await import('./conversionWorkerClient.js');
-const { markOwnedPlanes, setLiveReferenceProbe, isOwnedBuffer } = await import('./planeRelease.js');
+const { markOwnedPlanes, setLiveReferenceProbe, isOwnedBuffer } = await import('../runtime/planeRelease.js');
 const { convertFrameWithRouter } = await import('../pipeline/conversionRouter.js');
 const { inspectSlotBuffers, invalidateSilverCoreCache } = await import('../pipeline/silverAdapter.js');
 

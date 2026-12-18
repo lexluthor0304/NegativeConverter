@@ -5,7 +5,7 @@ them only for presentation: a provisional frame in the switch veil during a
 cold open or import, and provisional filmstrip / light-table tiles. They are
 never an editing, analysis or export source (see `photo-sessions.md`).
 
-## Locator (`app/rawEmbeddedPreview.js`)
+## Locator (`codecs/rawEmbeddedPreview.js`)
 
 `locateEmbeddedPreviews(blob)` reads only `Blob.slice(a, b).arrayBuffer()`:
 a 16 KiB head, a 4 KiB chunk for any IFD outside it (IFD0 at the file tail on
@@ -39,13 +39,13 @@ On the repo fixtures the IFD walk plus SOF checks read 23-27 KB
 Adobe DNG Converter's `_DSC5290.dng` has JPEG XL previews, which are skipped,
 and one baseline 1024 × 683 preview, which is used.
 
-## Worker (`workers/scanDecodeWorker.js`, `app/scanDecodeClient.js`)
+## Worker (`workers/scanDecodeWorker.js`, `codecs/scanDecodeClient.js`)
 
 The scan-decode worker probes its capability at startup by decoding a real
 1 × 1 JPEG with `createImageBitmap` and drawing it into an `OffscreenCanvas`
 2D context, then posts `{ ready: true, canDecodeImages }`. PNG/TIFF scan jobs
-keep one worker per decode and today's ready handshake; UPNG and UTIF load
-lazily.
+keep one worker per decode and the same ready handshake. The png-rs and
+LibTIFF WebAssembly decoders load on demand.
 
 - `embedded-preview` jobs receive the `File` by reference, locate (unless the
   client passes a cached location), decode the picked preview slice, apply the
@@ -80,7 +80,7 @@ AUTOFRAME_RAW_DIR=/path/to/nefs npm run test:smoke -- --embedded-preview-only
 node scripts/check-embedded-previews.mjs /path/to/m11-roll --expect-m11
 ```
 
-The smoke builds synthetic `.dng` containers in the page (a UTIF-decodable RGB
+The smoke builds synthetic `.dng` containers in the page (an RGB
 IFD0 plus browser-encoded JPEG previews) and checks the capability, the read
 budget, worker/main-thread HE NEF plane hashes (also on the repo NEFs when a
 directory is given), the provisional import frame while the container read is

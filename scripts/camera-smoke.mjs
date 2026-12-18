@@ -24,7 +24,7 @@ export async function runCameraSmoke({ send, evaluate, waitFor, wait, fail, inst
   // Like the served worker, the fake announces its module before the loader
   // transfers the file.
   const heifCancel = await evaluate(`(async () => {
-    const { loadStandardImage } = await import('/src/app/imageFileLoaders.js');
+    const { loadStandardImage } = await import('/src/codecs/imageFileLoaders.js');
     const original = { bitmap: window.createImageBitmap, Image: window.Image, Worker: window.Worker };
     const controller = new AbortController();
     let posted = 0, terminated = 0, worker, lateReply, timer;
@@ -60,8 +60,8 @@ export async function runCameraSmoke({ send, evaluate, waitFor, wait, fail, inst
   }
   console.log('ok: cancelling the standard-image HEIF fallback terminates its worker once, ignores late replies, and preserves AbortError');
   const previewCancel = await evaluate(`(async () => {
-    const { decodeNefPreviewJpeg } = await import('/src/app/nefJpegPreview.js');
-    const { decodeJpegInWorker } = await import('/src/app/scanDecodeClient.js');
+    const { decodeNefPreviewJpeg } = await import('/src/codecs/nefJpegPreview.js');
+    const { decodeJpegInWorker } = await import('/src/codecs/scanDecodeClient.js');
     const controller = new AbortController();
     let posted = 0, stopped = 0, worker, errorName;
     const bytes = new Uint8Array([255, 216, 1, 2, 255, 217]);

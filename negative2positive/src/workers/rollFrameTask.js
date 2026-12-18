@@ -17,8 +17,8 @@
 // `return-planes` for a frame the foreground adopts, or a failed step that
 // leaves the rest to the page). Detection must not write its input plane:
 // the film edge and the sample read the same one.
-import { runRawPostDecode, describeView, viewFromDescription } from '../app/rawPostDecode.js';
-import { buildRollSample, packRollSample } from '../app/rollSample.js';
+import { runRawPostDecode, describeView, viewFromDescription } from '../codecs/rawPostDecode.js';
+import { buildRollSample, packRollSample } from '../analysis/rollSample.js';
 
 /**
  * The frame's own film type, as createDefaultSettings would choose it: the
@@ -69,7 +69,8 @@ export function createRollFrameTask({
       outcome = runRawPostDecode({ width: msg.width, height: msg.height, bits: msg.bits, colors: msg.colors, data }, {
         suppressSensorDefects: options.suppressSensorDefects,
         filmStats: options.filmStats || null,
-        ...(options.cameraColour === true ? { cameraColour: true } : {})
+        ...(options.cameraColour === true ? { cameraColour: true } : {}),
+        ...(options.scannerChroma === true ? { scannerChroma: true } : {})
       }, progress);
     } catch (err) {
       // The page finishes from what is intact, exactly as #232's worker does.

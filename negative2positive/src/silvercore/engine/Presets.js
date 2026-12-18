@@ -167,6 +167,7 @@ export const toneProfiles = {
 export const colorModelToToneProfile = {
   frontier: 'standard',
   standard: 'standard',
+  'neutral-axis': 'standard',
   warm: 'standard',
   mono: 'standard',
   noritsu: 'standard',
@@ -178,6 +179,9 @@ export const colorModelToToneProfile = {
 
 // Color model settings (negativeLabSettings)
 export const colorModels = {
+  'neutral-axis': {
+    blackThreshold: 0.002, whiteThreshold: 0.001, hslAdjustments: null,
+  },
   none: {
     defaultTemp: 0, defaultTint: 0, defaultCyan: 0,
     defaultShadowsTemp: 0, defaultShadowsTint: 0, defaultShadowsCyan: 0,

@@ -5,9 +5,9 @@
 // PNG encode run in the worker, which is terminated after the result, on any
 // failure and on Cancel, so its OpenCV heap and planes are released and the
 // page never loads OpenCV for a merge.
-import { alignmentSide, sampleAlignmentGray } from './imageAlignment.js';
-import { MultiShotError, describeMultiShotError } from './multiShotErrors.js';
-import { answerOpenCvWorker } from './opencvRuntime.js';
+import { alignmentSide, sampleAlignmentGray } from '../pipeline/imageAlignment.js';
+import { MultiShotError, describeMultiShotError } from '../pipeline/multiShotErrors.js';
+import { answerOpenCvWorker } from '../runtime/opencvRuntime.js';
 
 // Longest side of the grey proxies ORB matches on.
 export const MULTI_SHOT_ALIGN_SIDE = 1200;

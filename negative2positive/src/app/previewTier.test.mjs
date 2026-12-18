@@ -5,7 +5,7 @@ import {
   PREVIEW_TIER_NORMAL_MAX_PIXELS, PREVIEW_TIER_REDUCED_MAX_PIXELS, PREVIEW_TIER_WATCHDOG_MS,
   PREVIEW_TIER_REPROBE_EVERY
 } from './previewTier.js';
-import { displayPreviewSize } from './displayPreview.js';
+import { displayPreviewSize } from '../render/displayPreview.js';
 
 // ---- Sizes ----
 assert.equal(previewTierMaxPixels('normal'), PREVIEW_TIER_NORMAL_MAX_PIXELS);

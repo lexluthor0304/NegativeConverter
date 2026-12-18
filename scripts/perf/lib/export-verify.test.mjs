@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { verifyExport, verifyDecodedExport, zipEntries, jpegGainMap, sniffFormat, tiffPixels } from './export-verify.mjs';
-import { encodePng16Blob, encodeTiffBlob } from '../../../negative2positive/src/workers/imageEncoders.js';
+import { encodePng16Blob, encodeTiffBlob } from '../../../negative2positive/src/codecs/imageEncoders.js';
 import * as pako from 'pako';
 import { ZipStoreWriter } from '../../../negative2positive/src/app/zipStoreWriter.js';
 

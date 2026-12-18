@@ -1,3 +1,7 @@
+import { studioSource } from './controllerTestSource.mjs';
+import { firstEditableRaw } from './interactiveRaw.js';
+import { DEFAULT_COLOR_MODEL } from './colorModel.js';
+import { DEFAULT_ADJUSTMENTS } from './defaultAdjustments.js';
 // Two-stage RAW imports (#255) with the real main.js functions in a vm
 // context (loadFile, the full-decode record, the barrier, the settle, the
 // crop-unit boundary of restoreSettings / extractCurrentSettings and the
@@ -41,17 +45,16 @@
 //   undone after the swap installs its region in full units, and Apply Crop
 //   then maps within the full decode (real geometry).
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createSharedDecodes } from './sharedDecodes.js';
-import { rawDecodePlan, knownImageDimensions, rememberImageDimensions, resolveHalfDecodeFullSize } from './imageDimensions.js';
+import { rawDecodePlan, knownImageDimensions, rememberImageDimensions, resolveHalfDecodeFullSize } from '../codecs/imageDimensions.js';
 import {
   TWO_STAGE_MIN_MP_DEFAULT, twoStageMinPixels, stageTwoStartMode, createExactGeometry, windowEdits, overlayWindowEdits,
   geometryEdits, hasWindowEdits, analysisAreaEdited, confirmedImageArea
 } from './provisionalPhoto.js';
-import { imageAreaFromWorkingRect, imageAreaFromDetection, resolveAnalysisRegion } from './analysisRegion.js';
-import { isSameAnalysisFrame, workingPointsToBase, buildCropDetectionInput } from './cropColorAnalysis.js';
-import { rotatedDimensions, sanitizeCropRect, normalizeAngleDegrees } from './imageGeometry.js';
+import { imageAreaFromWorkingRect, imageAreaFromDetection, resolveAnalysisRegion } from '../analysis/analysisRegion.js';
+import { isSameAnalysisFrame, workingPointsToBase, buildCropDetectionInput } from '../analysis/cropColorAnalysis.js';
+import { rotatedDimensions, sanitizeCropRect, normalizeAngleDegrees } from '../pipeline/imageGeometry.js';
 import { mergeStudioColors } from './studioSettings.js';
 import { MEMORY_FUNCTIONS, memoryGlobals } from './memoryHarness.mjs';
 import { createMemoryBudget } from './memoryBudget.js';
@@ -62,9 +65,9 @@ import { applyLearnedDefaults, learnedDefaultsKey, snapLearnedDefaults } from '.
 import { decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget, ROLL_MONOCHROME } from './rollFilmType.js';
 import { createSemanticAnalyzer } from './semanticModel.js';
 import { sanitizeSemanticMap } from './semanticAnchors.js';
-import { declinedFlatFieldId } from './flatField.js';
+import { declinedFlatFieldId } from '../pipeline/flatField.js';
 
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('fullResolution', 'learningControls', 'recipeValues', 'settingsValidation', 'importDefaults', 'frameDevelopment', 'batchPlanning', 'importFilmTypes', 'historyMemory');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists`);
@@ -105,7 +108,7 @@ function fixture({ search = '?twoStageMinMp=40&twoStageMode=sequential', settled
     rotationAngle: 0, mirrored: false, cropRegion: null, currentStep: 1, importFilmTypeAuto: true, coreExposure: 0,
     rollReference: { applyLock: false }, rollMetadata: {}
   };
-  const target = {
+  const target = { DEFAULT_COLOR_MODEL, DEFAULT_ADJUSTMENTS,
     // The memory budget (#258), real; the fakes below win over its helpers.
     ...memoryGlobals(),
     getPerfNow: () => performance.now(),
@@ -141,7 +144,7 @@ function fixture({ search = '?twoStageMinMp=40&twoStageMode=sequential', settled
     defaultFilmBaseBuffer: () => 10,
     getImageDataPixelCount: img => img.width * img.height,
     createPerfTrace: () => ({ mark() {}, end() {} }),
-    rawDecodePlan, twoStageMinPixels, stageTwoStartMode, createExactGeometry, windowEdits, overlayWindowEdits,
+    firstEditableRaw, rawDecodePlan, twoStageMinPixels, stageTwoStartMode, createExactGeometry, windowEdits, overlayWindowEdits,
     geometryEdits, hasWindowEdits, TWO_STAGE_MIN_MP_DEFAULT, mergeStudioColors, rotatedDimensions, normalizeAngleDegrees,
     analysisAreaEdited, confirmedImageArea, imageAreaFromWorkingRect, isSameAnalysisFrame, workingPointsToBase, buildCropDetectionInput,
     BACKGROUND_INPUT_QUIET_MS: 400, BACKGROUND_BUSY_POLL_MS: 250,
@@ -218,8 +221,9 @@ function fixture({ search = '?twoStageMinMp=40&twoStageMode=sequential', settled
   vm.runInContext([
     'supersedeActivation', 'beginActivation', 'invalidatePhotoActivation', 'isCurrentLoad', 'loadFile', 'adoptSharedDecode',
     'twoStageMinPixelsSetting', 'stageTwoMode', 'noteTwoStagePlan', 'noteTwoStageEvent', 'liveGeometry', 'provisionalUnits',
+    'acceptFullMetadata',
     'createFullDecode', 'beginFullDecodeAttempt', 'noteFullDecodeChange', 'nextFullDecodeChange', 'failFullDecode', 'reportFullDecodeFailure',
-    'retryFullDecode', 'beginProvisionalPhoto', 'abandonFullDecode', 'currentPhotoExact', 'ensureFullDecode',
+    'retryFullDecode', 'beginProvisionalPhoto', 'abandonFullDecode', 'currentPhotoExact', 'ensureFullDecode', 'waitForFullDecode',
     'ensureFullDecodeWithNotice', 'whenCropModeClosed', 'startProvisionalSettle', 'waitForProvisionalSwap',
     'settledImportSettings', 'autoFrameDetectionFilmType', 'rebaseProvisionalHistory', 'windowFrameMetaOnFull', 'windowFrameIntent', 'recordProvisionalFrameEdit', 'frameMetaWithWindowIntent',
     'resolvePendingFrameEdits', 'appliedCropDiagnostics', 'geometryFrameSize',
@@ -279,8 +283,8 @@ function fixture({ search = '?twoStageMinMp=40&twoStageMode=sequential', settled
   assert.equal(f.target.twoStageDiagnostics.abandoned, 1);
 }
 {
-  // Concurrent where two LibRaw heaps fit.
-  const f = fixture({ search: '?twoStageMinMp=40' });
+  // A 60 MP DNG under 100 MiB uses both stages by default where the heaps fit.
+  const f = fixture({ search: '' });
   const loading = f.context.loadFile(f.file(), { autoConvert: false, quiet: true });
   await flush();
   assert.equal(f.stage1.length, 1);
@@ -306,8 +310,18 @@ function fixture({ search = '?twoStageMinMp=40&twoStageMode=sequential', settled
     assert.equal(f.state.rawDecodePending, false);
     assert.equal(f.context.currentPhotoExact(), true);
   }
-  // Flag off: a 60 MP DNG under 100 MiB decodes once, as today.
+  // A large mosaic on a constrained device should not need two bases.
   const f = fixture({ search: '' });
+  f.target.memoryBudget.setBudget(1.9e9);
+  const loading = f.context.loadFile(f.file(), { autoConvert: false, quiet: true });
+  await flush();
+  assert.deepEqual([f.stage1.length, f.stage2.length], [0, 1]);
+  f.stage2[0].resolve(image(FULL));
+  await loading;
+}
+{
+  // The explicit off switch preserves the old byte-size gate.
+  const f = fixture({ search: '?twoStageMinMp=off' });
   const loading = f.context.loadFile(f.file(), { autoConvert: false, quiet: true });
   await flush();
   assert.deepEqual([f.stage1.length, f.stage2.length], [0, 1]);
@@ -351,7 +365,8 @@ for (const scenario of ['unshrunk false tag', 'half missing tag', 'full finishes
   f.stage1[0].resolve(standIn);
   if (ambiguous) { await flush(); f.stage2[0].resolve(image(full)); }
   assert.equal((await loading).status, 'loaded');
-  if (ambiguous) {
+  if (ambiguous || late) {
+    if (late) assert.ok(f.stage1[0].options.signal.aborted, 'full pixels cancel a slower stand-in');
     assert.equal(f.state.provisional, null, 'unknown shrinkage uses the already-running full decode');
     assert.equal(f.state.rawDecodePending, false);
     assert.equal(f.state.loadedBaseImageData.width, 240);
@@ -378,6 +393,22 @@ async function loadedStandIn(f, { settled = null } = {}) {
   await loading;
   await flush();
   return f.stage2[0];
+}
+{
+  // Cancellation can precede cleanup of the editor's active record.
+  // All consumers must leave, even while a decoder is still stopping.
+  const f = fixture();
+  const full = await loadedStandIn(f);
+  const record = f.state.fullDecode;
+  const waits = ['export', 'roll'].map(reason => f.context.ensureFullDecode({ reason }));
+  record.abort.abort(new DOMException('Activation left', 'AbortError'));
+  assert.deepEqual(await Promise.all(waits), [false, false]);
+  assert.equal(record.exactPending, null);
+  assert.equal(record.waiters.length, 0);
+  full.reject(record.abort.signal.reason);
+  f.context.abandonFullDecode();
+  await flush();
+  assert.equal(f.stage2.length, 1, 'cancelled requests do not retry');
 }
 const SAVED = { left: 400, top: 300, width: 8700, height: 5800 };
 {
@@ -468,8 +499,15 @@ const SAVED = { left: 400, top: 300, width: 8700, height: 5800 };
   const exporting = f.context.ensureFullDecode({ reason: 'export' });
   await flush();
   assert.equal(f.stage2.length, 2, 'the export decodes again');
+  // A second consumer arriving while the retry is running must observe
+  // the same error, not silently start another high-memory RAW decode.
+  const overlapping = f.context.ensureFullDecode({ reason: 'roll' });
+  const failure = Promise.all([exporting, overlapping].map(wait =>
+    assert.rejects(wait, error => error.code === 'FULL_DECODE_FAILED')));
   f.stage2[1].reject(new Error('decode failed again'));
-  await assert.rejects(exporting, error => error.code === 'FULL_DECODE_FAILED');
+  await flush();
+  assert.equal(f.stage2.length, 2, 'one retry for the waiting group');
+  await failure;
   assert.equal(f.state.rawDecodePending, true, 'never falls back to the stand-in');
   // A later consumer tries once more, and succeeds.
   const again = f.context.ensureFullDecode({ reason: 'export' });
@@ -592,7 +630,7 @@ const LEARNED_KEY = learnedDefaultsKey({ filmType: 'color' });
 const learnedRecord = key => ({ version: 1, key, rolls: [{ id: 'roll-1', frames: { f1: { coreContrast: 20 } } }] });
 const RECIPE_FUNCTIONS = ['importUserEdited', 'learnsImportDefaults', 'snapLearned', 'learnedImportSettings', 'provisionalLearnedSettings'];
 function flowFixture({ twoStage, learnedKeys = [LEARNED_KEY] }) {
-  const f = fixture({ search: twoStage ? '?twoStageMinMp=40&twoStageMode=sequential' : '' });
+  const f = fixture({ search: twoStage ? '?twoStageMinMp=40&twoStageMode=sequential' : '?twoStageMinMp=off' });
   const { target, state } = f;
   // The recipe keys these cases read besides the fixture's.
   const sanitize = target.sanitizeSettings;
@@ -606,6 +644,8 @@ function flowFixture({ twoStage, learnedKeys = [LEARNED_KEY] }) {
   state.fileQueue.push(...['B.DNG', 'C.DNG'].map((name, i) => ({ id: `other-${i}`, file: { name, size: 1 }, selected: true, settings: null, isDirty: false })));
   Object.assign(target, {
     manualEditRevision: 0, automaticRollRevision: 0,
+    getRollRevision: () => target.automaticRollRevision,
+    getLoadGeneration: () => target.loadGeneration, getLanguage: () => target.currentLang,
     learnedReady: Promise.resolve(), learnedRecords: new Map(learnedKeys.map(key => [key, learnedRecord(key)])),
     applyLearnedDefaults, learnedDefaultsKey, snapLearnedDefaults, sliderBindingMap: new Map()
   });
@@ -795,7 +835,10 @@ assert.equal(JSON.parse(reference).coreExposure, 18);
     if (leftInWindow) Object.assign(items[lockAt], { userEdited: true, pendingUserEdited: false });
     const state = { fileQueue: items, importFilmTypeAuto: true, rollReference: { applyLock: false }, rollMetadata: {} };
     const context = vm.createContext({
-      state, structuredClone, Map, Set, Promise, automaticRollRevision: 0, importFilmTypeRolls: new Map(),
+      state, structuredClone, Map, Set, Promise, automaticRollRevision: 0,
+      getRollRevision: () => context.automaticRollRevision,
+      getLoadGeneration: () => context.loadGeneration, getLanguage: () => context.currentLang,
+      importFilmTypeRolls: new Map(),
       learnedReady: Promise.resolve(), learnedRecords: new Map(['color', 'bw', 'positive'].map(type => learnedDefaultsKey({ filmType: type }))
         .map(key => [key, learnedRecord(key)])), applyLearnedDefaults, learnedDefaultsKey, snapLearnedDefaults, sliderBindingMap: new Map(),
       decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget, ROLL_MONOCHROME,
@@ -1118,7 +1161,7 @@ const FULL_WINDOW = { left: 400, top: 260, width: 8736, height: 5816 };
 const canon = value => JSON.stringify(value, (_key, v) => (v && typeof v === 'object' && !Array.isArray(v)
   ? Object.fromEntries(Object.keys(v).sort().map(k => [k, v[k]])) : v));
 function areaFixture({ twoStage }) {
-  const f = fixture({ search: twoStage ? '?twoStageMinMp=40&twoStageMode=sequential' : '' });
+  const f = fixture({ search: twoStage ? '?twoStageMinMp=40&twoStageMode=sequential' : '?twoStageMinMp=off' });
   const { target, state } = f;
   // Settings carry autoFrameMeta as the real sanitizeSettings and
   // deepCopySanitizedSettings do.
@@ -1415,7 +1458,7 @@ const OLD_FLAT_FIELD_DEFAULTS = `async function flatFieldDefaultsImage(items, so
       return needed && state.originalImageData ? geometryFramePixels() : null;
     }`;
 function flatFieldFixture({ twoStage, old = false }) {
-  const f = fixture({ search: twoStage ? '?twoStageMinMp=40&twoStageMode=sequential' : '' });
+  const f = fixture({ search: twoStage ? '?twoStageMinMp=40&twoStageMode=sequential' : '?twoStageMinMp=off' });
   Object.assign(f.state, { flatFields: { ff: { id: 'ff', source: 'blank.dng' } }, flatFieldActiveId: 'ff', flatFieldId: null });
   f.item.selected = true;
   f.others = ['B.DNG', 'blank.dng', 'C.DNG'].map(name => ({ file: { name, size: 1 }, selected: true, settings: null, isDirty: false }));
@@ -1509,7 +1552,7 @@ function flatFieldFixture({ twoStage, old = false }) {
     const reads = [], events = [];
     let released = false;
     f.target.memoryBudget = createMemoryBudget({
-      budgetBytes: 1 << 20,
+      budgetBytes: 4e9,
       // The ledger's open photo, as main.js measures it.
       retainedBytes: () => {
         const buffers = backingBuffers(f.context.openPhotoMemoryRoots());
@@ -1524,6 +1567,8 @@ function flatFieldFixture({ twoStage, old = false }) {
       }
     });
     const stage2 = await loadedStandIn(f);
+    // Admit both stages before simulating pressure on the live reservation.
+    f.target.memoryBudget.setBudget(1 << 20);
     f.state.provisional.start = { fresh: false, snapshot: f.context.extractCurrentSettings(), detectFrame: false, readEdge: false };
     f.state.provisional.settledSnapshot = f.context.extractCurrentSettings();
     // A user job holds a reservation, stage 2 takes its own at the loader
@@ -1705,7 +1750,10 @@ async function automaticRollAfterFailure({ old = false } = {}) {
         fullDecode: { status }, rawDecodePending: failed, provisional: failed ? {} : null
       },
       document: { body: { dataset: {} } }, processNegativeInFlight: null, isDesktopBatchExportLocked: () => false,
-      loadGeneration: 1, automaticRollRevision: 0, ROLL_MONOCHROME, Promise,
+      loadGeneration: 1, automaticRollRevision: 0,
+      getRollRevision: () => target.automaticRollRevision,
+      getLoadGeneration: () => target.loadGeneration, getLanguage: () => target.currentLang,
+      ROLL_MONOCHROME, Promise,
       isCurrentLoad: () => true, getCurrentQueueItem: () => item, importFilmTypeActive: () => true,
       importFilmTypeTarget: () => ({ filmType: 'color', confidence: 'medium', reason: 'roll' }), sanitizeFilmTypeOverride,
       applyFilmTypeOverride: settings => settings,
@@ -1805,7 +1853,7 @@ async function automaticRollAfterFailure({ old = false } = {}) {
 // brought preview planes back under Apply Crop's full-base F (controls).
 {
   const { createHarness, makeBase, exportChain, samePixels, settle, applyCropHandlerSource, geometry } = await import('./geometryTestHarness.mjs');
-  const { isSameAnalysisFrame, workingPointsToBase, buildCropDetectionInput } = await import('./cropColorAnalysis.js');
+  const { isSameAnalysisFrame, workingPointsToBase, buildCropDetectionInput } = await import('../analysis/cropColorAnalysis.js');
   const plain = value => JSON.parse(JSON.stringify(value));
   const FULL_BASE = { width: 96, height: 64 }, STAND_IN = { width: 48, height: 32 };
   const PASS = { rotationAngle: 1.3, mirrored: false, cropRegion: { left: 8, top: 6, width: 78, height: 50 } };

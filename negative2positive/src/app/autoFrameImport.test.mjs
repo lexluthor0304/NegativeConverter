@@ -16,8 +16,8 @@ globalThis.ImageData = class ImageData {
 };
 const { createAutoFrameWorkerClient } = await import('./autoFrameWorkerClient.js');
 const { runImportAnalyses } = await import('./autoFrameExecution.js');
-const { detectFrameAndRotation } = await import('./autoFrameAnalyzer.js');
-const { applyRotationToImageData } = await import('./imageGeometry.js');
+const { detectFrameAndRotation } = await import('../analysis/autoFrameAnalyzer.js');
+const { applyRotationToImageData } = await import('../pipeline/imageGeometry.js');
 const { runImportRequest, detectFrameForRequest, packFrameResult } = await import('../workers/autoFrameImportTask.js');
 
 function frame(width, height, degrees) {

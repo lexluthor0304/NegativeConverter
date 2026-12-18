@@ -17,8 +17,8 @@ const { Engine } = await import('../silvercore/engine/Engine.js');
 const { loadProfile } = await import('../silvercore/engine/EnhancedProfiles.js');
 const { applyPreviewChain } = await import('../render/previewTables.js');
 const { applyFilmBaseCompensationToBuffer } = await import('./filmBaseCompensation.js');
-const { rasterizeExposureStops } = await import('../app/localExposure.js');
-const { sanitizeFlatFieldMap } = await import('../app/flatField.js');
+const { rasterizeExposureStops } = await import('./localExposure.js');
+const { sanitizeFlatFieldMap } = await import('./flatField.js');
 
 const CONVERT = { color: 'convertColorWithSilverCore', bw: 'convertBwWithSilverCore', positive: 'convertPositiveWithSilverCore' };
 const W = 40, H = 30, PX = W * H;

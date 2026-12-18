@@ -9,7 +9,7 @@
  * decode never queues behind anyone else's pass.
  */
 import './isolationProbe.js'; // first: answers the page's isolation probe (#264)
-import { handleRawPostDecodeMessage } from '../app/rawPostDecode.js';
+import { handleRawPostDecodeMessage } from '../codecs/rawPostDecode.js';
 
 self.onmessage = (event) => {
   handleRawPostDecodeMessage(event.data, (message, transfer) => self.postMessage(message, transfer || []));

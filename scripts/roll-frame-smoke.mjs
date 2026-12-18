@@ -35,8 +35,8 @@ export async function runRollFrameSmoke({ evaluate, fail }) {
   const result = await evaluate(`(async () => {
     const { createAutoFrameWorkerClient, analyzeFrameInWorker, warmUpAutoFrameWorker } = await import('/src/app/autoFrameWorkerClient.js');
     const { createRollFramePool, imageFromRollPlanes } = await import('/src/app/rollFrameWorkerClient.js');
-    const { runRawPostDecode } = await import('/src/app/rawPostDecode.js');
-    const { buildRollSample, rollSampleSettings } = await import('/src/app/rollSample.js');
+    const { runRawPostDecode } = await import('/src/codecs/rawPostDecode.js');
+    const { buildRollSample, rollSampleSettings } = await import('/src/analysis/rollSample.js');
     const hex = async view => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(view.buffer, view.byteOffset, view.byteLength)))].map(b => b.toString(16).padStart(2, '0')).join('');
     const strip = detection => { if (!detection) return detection; const { stageMs, rotatedImageData, ...rest } = detection; return JSON.stringify(rest); };
     const out = {};
@@ -147,9 +147,9 @@ export async function runRollFrameSmoke({ evaluate, fail }) {
     // 4. The display proxy fill's level, from the handed-back planes and
     // from a shared copy of them.
     {
-      const { createGeometryPool } = await import('/src/app/geometryPool.js');
-      const { planGeometry, renderGeometry, geometrySourceRect } = await import('/src/app/imageGeometry.js');
-      const { buildDisplayLevel } = await import('/src/app/displayPreview.js');
+      const { createGeometryPool } = await import('/src/render/geometryPool.js');
+      const { planGeometry, renderGeometry, geometrySourceRect } = await import('/src/pipeline/imageGeometry.js');
+      const { buildDisplayLevel } = await import('/src/render/displayPreview.js');
       const plan = planGeometry(handedBack, { rotationAngle: settings.rotationAngle || 0, mirrored: Boolean(settings.mirrored), cropRegion: settings.cropRegion || null });
       const k = 2;
       const read = geometrySourceRect(plan, 0, Math.floor(plan.outHeight / k) * k);

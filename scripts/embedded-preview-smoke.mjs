@@ -63,7 +63,7 @@ export async function runEmbeddedPreviewSmoke({ send, evaluate, waitFor, wait, f
 
   // --- Worker capability, read budget and preview choice -------------------
   const jobs = await evaluate(`(async () => {
-    const { createEmbeddedPreviewPool } = await import('/src/app/scanDecodeClient.js');
+    const { createEmbeddedPreviewPool } = await import('/src/codecs/scanDecodeClient.js');
     const pool = createEmbeddedPreviewPool();
     const file = window.__embeddedFiles[0];
     const tile = await pool.request({ file, purpose: 'tile', output: 'dataUrl' });
@@ -88,7 +88,7 @@ export async function runEmbeddedPreviewSmoke({ send, evaluate, waitFor, wait, f
 
   // --- HE NEF fallback parity: worker planes equal the main-thread planes --
   const parityScript = source => `(async () => {
-    const { decodeNefPreviewJpeg, extractNefPreviewJpeg } = await import('/src/app/nefJpegPreview.js');
+    const { decodeNefPreviewJpeg, extractNefPreviewJpeg } = await import('/src/codecs/nefJpegPreview.js');
     const { fromImageData8 } = await import('/src/silvercore/util/image16.js');
     const hash = async view => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',
       new Uint8Array(view.buffer, view.byteOffset, view.byteLength))), b => b.toString(16).padStart(2, '0')).join('');

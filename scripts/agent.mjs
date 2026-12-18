@@ -222,7 +222,9 @@ async function run(report, dist, prefix, station, edits) {
 let report;
 try {
   report = plan(args);
-  report.engine = 'nc-station-2';
+  // This revision is part of every resume receipt. Bump it when a change
+  // to the renderer can alter pixels for an otherwise identical recipe.
+  report.engine = 'nc-station-3';
   const station = loadJson(report.options.profile),
     edits = readEdits(report.options.edits);
   if (station && (station.kind !== 'nc-station-1' || !!station.look === !!station.map))

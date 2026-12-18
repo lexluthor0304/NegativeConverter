@@ -12,8 +12,8 @@ import {
   aggregateExpiredRoll, attachExpiredRoll, sanitizeExpiredRoll,
   EXPIRED_RESCUE_DEFAULTS, EXPIRED_RESCUE_KEYS, EXPIRED_ROLL_MIN_FRAMES
 } from './expiredRescue.js';
-import { applyAdjustmentsToPixels, computeAdjustmentParams, isIdentityAdjustmentParams } from '../workers/pixelAdjustments.js';
-import { applyAdjustmentsToPixels16 } from '../workers/pixelAdjustments16.js';
+import { applyAdjustmentsToPixels, computeAdjustmentParams, isIdentityAdjustmentParams } from './pixelAdjustments.js';
+import { applyAdjustmentsToPixels16 } from './pixelAdjustments16.js';
 
 const W = 256;
 const H = 96;

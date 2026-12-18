@@ -11,8 +11,8 @@ import { resolveSilverCoreParams, toGrayscaleInPlace } from '../pipeline/silverA
 import { solveDrcMap, sampleDrcInput, drcMethodParams } from '../pipeline/dynamicRange.js';
 import { toRGBA8 } from '../silvercore/util/image16.js';
 import { applyPreviewChain, displayStageUniforms } from './previewTables.js';
-import { computeAdjustmentParams } from '../workers/pixelAdjustments.js';
-import { applyPreparedAdjustmentsToBuffer } from '../app/adjustmentPipeline.js';
+import { computeAdjustmentParams } from '../pipeline/pixelAdjustments.js';
+import { applyPreparedAdjustmentsToBuffer } from '../pipeline/adjustmentPipeline.js';
 import { analyzeExpiredFilm, buildExpiredSpatialStage, fitExpiredSpatial } from '../pipeline/expiredRescue.js';
 
 export const SELF_TEST_SIZE = 64;

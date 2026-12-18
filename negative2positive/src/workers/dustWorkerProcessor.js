@@ -1,8 +1,8 @@
 import { detectDust, updateDustStrength, inpaintMasked } from '../silvercore/engine/DustRemoval.js';
 import { applyDustStroke, countMaskParticles, pasteMaskRect } from '../silvercore/engine/DustBrush.js';
-import { murmurHash3x86_128 } from '../app/contentHash.js';
-import { deriveEightBit } from '../app/crossOriginIsolation.js';
-import { buildDustTint, buildDustTintRect } from '../app/dustTint.js';
+import { murmurHash3x86_128 } from '../runtime/contentHash.js';
+import { deriveEightBit } from '../runtime/crossOriginIsolation.js';
+import { buildDustTint, buildDustTintRect } from '../analysis/dustTint.js';
 
 // The display-size tint a request asks for (#254 B): { width, height } no
 // larger than the frame, or null.

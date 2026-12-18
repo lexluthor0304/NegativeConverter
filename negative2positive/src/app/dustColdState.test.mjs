@@ -5,7 +5,7 @@
 // byte (aligned and unaligned planes, with and without a 16-bit plane, empty
 // and full masks, pixels repaired outside the mask), in slices or at once.
 import assert from 'node:assert/strict';
-import { murmurHash3x86_128 } from './contentHash.js';
+import { murmurHash3x86_128 } from '../runtime/contentHash.js';
 import {
   createMurmur128, frameDigestSteps, compactDustSteps, rebuildDustSteps, coldDustRecordBytes,
   runSteps, runStepsInSlices

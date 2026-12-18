@@ -1,17 +1,17 @@
+import { studioSource } from './controllerTestSource.mjs';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createCoreReprocessGates, previewDispatchAction, CORE_FULL_REPROCESS_DELAY_MS } from './coreReprocessDispatcher.js';
 import {
   routeCoreConversion, keepsFullPlaneOnDowngrade, fullResolutionIsStale,
   restoredFrameFlags, viewportRefreshBranch, repairsNeedSettling
 } from './fullResolutionRouting.js';
-import { isLargeImage } from './imageMemoryBudget.js';
+import { isLargeImage } from '../runtime/imageMemoryBudget.js';
 import { poolRepairMask, repoolRepairMaskRect, countPooledCells } from './repairedPreview.js';
 import { DISABLED_GPU_PREVIEW_SCHEDULER } from './gpuPreviewScheduler.js';
 import { step3FrameReference } from './displayCanvas.js';
 import { getSprocketFrameLayout } from './sprocketFrame.js';
-import { displayTargetFor, isDisplayTarget, displaySizeServes, displayLevelGeometry, noteDisplayFilter, displayLevelFactor } from './displayPreview.js';
+import { displayTargetFor, isDisplayTarget, displaySizeServes, displayLevelGeometry, noteDisplayFilter, displayLevelFactor } from '../render/displayPreview.js';
 import { displaySessionStubs, DISPLAY_SESSION_HELPERS } from './displaySessionHarness.mjs';
 import { INERT_FOCUS_STAGE } from './focusStage.js';
 
@@ -20,7 +20,7 @@ import { INERT_FOCUS_STAGE } from './focusStage.js';
 // restartRender.test.mjs does) against counting stand-ins for the three
 // conversion clients and the dust worker. Replies are deferred and timers run
 // only when a test says so.
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('historyMemory');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `runtime function exists: ${name}`);

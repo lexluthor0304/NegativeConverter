@@ -199,7 +199,7 @@ loads its own copy only when the worker request fails), and stored as a few
 numbers, so it is applied everywhere without OpenCV: in the export worker,
 the 16-bit export and batch exports.
 
-`negative2positive/src/app/expiredRescueOpenCv.js`:
+`negative2positive/src/analysis/expiredRescueOpenCv.js`:
 
 - `sampleExpiredSpatialInput(image, { region, borderBuffer, placement })`
   (page, no OpenCV) area-averages the analysis region to ~160 px; its sliced
@@ -264,8 +264,8 @@ DOM and no OpenCV:
   and hue names.
 
 The spatial stage, the colour table and the tone curve are the first stages
-of the Step-3 adjustment chain in `workers/pixelAdjustments.js` and
-`workers/pixelAdjustments16.js`, ahead of the WB gains, so the export
+of the Step-3 adjustment chain in `pipeline/pixelAdjustments.js` and
+`pipeline/pixelAdjustments16.js`, ahead of the WB gains, so the export
 worker, the 16-bit export, batch exports and the settled CPU display all
 render the same result. The chain receives the frame size
 (`computeAdjustmentParams(settings, { width, height })`) for the pixel
@@ -479,7 +479,7 @@ are auto-framed exactly as outside the flow.
 node negative2positive/src/pipeline/expiredRescue.test.mjs
 node negative2positive/src/pipeline/layerCurves.test.mjs
 node negative2positive/src/pipeline/layerCurves.conversion.test.mjs
-node negative2positive/src/app/expiredRescueOpenCv.test.mjs
+node negative2positive/src/analysis/expiredRescueOpenCv.test.mjs
 node negative2positive/src/app/expiredMeasurement.test.mjs
 node negative2positive/src/app/interpretationRoutes.test.mjs
 node negative2positive/src/app/colorCorrectionChoice.test.mjs

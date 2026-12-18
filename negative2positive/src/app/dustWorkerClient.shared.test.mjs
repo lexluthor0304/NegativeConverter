@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 globalThis.ImageData ||= class { constructor(data, width, height) { Object.assign(this, { data, width, height }); } };
 const { createDustWorkerClient } = await import('./dustWorkerClient.js');
-const { markDerivedEightBit, configurePlaneGuard, planeGuardReport } = await import('./crossOriginIsolation.js');
+const { markDerivedEightBit, configurePlaneGuard, planeGuardReport } = await import('../runtime/crossOriginIsolation.js');
 const { createDustWorkerProcessor } = await import('../workers/dustWorkerProcessor.js');
 const { detectDust, inpaintMasked } = await import('../silvercore/engine/DustRemoval.js');
 const require = createRequire(import.meta.url);

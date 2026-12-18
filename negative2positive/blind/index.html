@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' ws://127.0.0.1:* ws://localhost:*; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>暗房盲测 · Negative Converter</title>
+  <link rel="stylesheet" href="./room.css">
+  <link rel="icon" href="data:,">
+</head>
+<body>
+  <header>
+    <h1><svg width="32" height="25" viewBox="0 0 32 25" aria-hidden="true">
+      <path d="M1 1h30v23H1zM4 4h3v2H4zm7 0h3v2h-3zm7 0h3v2h-3zm7 0h3v2h-3zM4 19h3v2H4zm7 0h3v2h-3zm7 0h3v2h-3zm7 0h3v2h-3zM4 8h11v9H4zm13 0h11v9H17z" fill-rule="evenodd" fill="currentColor"/>
+    </svg>暗房盲测</h1>
+    <div class="frame-nav">
+      <button id="prev" class="icon" aria-label="上一组" title="上一组（←）"><svg viewBox="0 0 20 20"><path d="m13 4-6 6 6 6"/></svg></button>
+      <span id="counter" aria-live="polite">0 / 0</span>
+      <button id="next" class="icon" aria-label="下一组" title="下一组（→）"><svg viewBox="0 0 20 20"><path d="m7 4 6 6-6 6"/></svg></button>
+    </div>
+    <button id="open"><svg viewBox="0 0 20 20"><path d="M2 15V6a1 1 0 0 1 1-1h5l2 2h7a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1Z"/></svg>导入对照</button>
+  </header>
+  <main>
+    <div class="tools">
+      <span id="origin">本地照片</span>
+      <div id="modes" class="cluster">
+        <button id="side" aria-pressed="true">并排</button>
+        <button id="solo" aria-pressed="false">切换</button>
+      </div>
+      <div class="cluster zoom">
+        <button id="minus" class="icon" aria-label="缩小"><svg viewBox="0 0 20 20"><path d="M4 10h12"/></svg></button>
+        <button id="scale" title="双击照片也可以恢复全图">适合窗口</button>
+        <button id="plus" class="icon" aria-label="放大"><svg viewBox="0 0 20 20"><path d="M4 10h12M10 4v12"/></svg></button>
+      </div>
+      <button id="actual" title="以第一张图的像素为基准">1∶1</button>
+    </div>
+    <p id="message" role="status" hidden></p>
+    <div class="viewer" id="viewer" aria-label="照片对照"></div>
+    <div id="switch" class="cluster" hidden></div>
+    <div class="controls">
+      <div class="rating">
+        <select id="reason" aria-label="评价依据"></select>
+        <div id="votes" role="group" aria-label="选出更喜欢的版本"></div>
+        <button id="annotate" aria-label="添加备注" title="写下判断依据"><svg viewBox="0 0 20 20"><path d="M3 17l1-5L14 2l4 4L8 16zM12 4l4 4M11 17h7"/></svg></button>
+      </div>
+      <button id="submit" class="primary">下一组</button>
+    </div>
+    <footer>
+      <span id="progress">选出你更喜欢的版本</span>
+      <span id="hints">滚轮缩放，拖动同步查看细节</span>
+      <button class="text" id="help">使用说明</button>
+    </footer>
+  </main>
+  <dialog id="picker" aria-labelledby="pickerTitle">
+    <form method="dialog"><button class="icon close" aria-label="关闭">×</button></form>
+    <h2 id="pickerTitle">导入同一张底片的成片</h2>
+    <p>用相同的裁切、方向和输出尺寸。每组选择 2 到 4 张，支持 JPEG、PNG、WebP 和 TIFF。评分前隐藏来源，换组时重新打乱顺序。</p>
+    <input type="file" id="files" accept=".png,.jpg,.jpeg,.webp,.tiff,.tif" multiple hidden>
+    <input type="file" id="folder" webkitdirectory multiple hidden>
+    <div class="actions">
+      <button id="pick" class="primary">选择成片</button>
+      <button id="pickRoll">选择整卷文件夹</button>
+      <button id="demo" hidden>打开示例</button>
+    </div>
+    <div id="comparisons" hidden>
+      <h3>跨软件盲测</h3>
+      <p>原样对照保留两款软件的默认明暗。对齐亮度只调暗较亮的预览，方便单独看颜色。两种模式分别评分。</p>
+      <div class="actions">
+        <button id="software">原样对照</button>
+        <button id="matched" hidden>对齐亮度</button>
+      </div>
+    </div>
+    <h3>整卷对比</h3>
+    <p>每款软件用一个子文件夹，子文件夹名用软件名。每个子文件夹里放相同帧号的文件，例如 01.tif、02.tif。选择包含这些子文件夹的总文件夹。</p>
+    <p>只在这台设备上处理。导入新一组前请先保存当前评分。</p>
+    <p class="error" id="importError" role="alert"></p>
+  </dialog>
+  <dialog id="noteDialog" aria-labelledby="noteTitle">
+    <form method="dialog"><button class="icon close" aria-label="关闭">×</button></form>
+    <h2 id="noteTitle">这组照片的判断依据</h2>
+    <form id="save">
+      <textarea id="note" maxlength="800" rows="5" placeholder="例如，B 的阴影偏蓝，A 的肤色更自然。"></textarea>
+      <button class="primary">保存备注</button>
+    </form>
+  </dialog>
+  <dialog id="info" aria-labelledby="infoTitle">
+    <form method="dialog"><button class="icon close" aria-label="关闭">×</button></form>
+    <h2 id="infoTitle">如何比较</h2>
+    <p>先看整体颜色，再放大比较肤色、阴影、颗粒和高光。选出你喜欢的版本。如果看不出差异，选「相当」。裁切不一致或无法判断时可以跳过。</p>
+    <p>「Studio 默认成片」比较从导入到 JPEG 导出的完整流程。自动裁切不同的样片单列为「自动取景」，按各自原比例显示全图，只评构图。</p>
+    <p>「引擎实拍」固定为彩色负片，使用相同的解码和取样，只比较去色罩和反相。</p>
+    <p>「跨软件对照」从相同的 16 位底片开始，统一取画面中央区域，比较各自的自动转换与预设效果。手动校色后，结果可能不同。</p>
+    <p>「亮度对齐」把较亮预览的线性 RGB 三个通道同时减弱，使两张图的亮度中位数接近。原文件保持不变，揭晓时显示预览的曝光补偿。选择新一轮前请先导出评分。</p>
+    <p>全部评分后再揭晓来源。示例中的合成图左侧为灰阶，右侧为有色主体。灰阶应保持中性，主体应保留颜色。</p>
+    <p>用 A 到 D 评分，左右键换组，空格轮换单张视图。除取景对比外，可双击缩放、拖动同步查看细节。</p>
+    <p>照片在本地解码，按浏览器的 sRGB 预览比较。评分只保留到页面关闭或重新载入。导出表格会包含来源名和备注。</p>
+    <details id="credits"><summary>实拍样本与许可</summary><div></div></details>
+  </dialog>
+  <dialog id="results" aria-labelledby="scoreTitle">
+    <form method="dialog"><button class="icon close" aria-label="关闭">×</button></form>
+    <h2 id="scoreTitle">盲测结果</h2>
+    <div id="table"></div>
+    <div class="actions">
+      <button id="csv" class="primary">保存 CSV</button>
+      <button id="json">保存 JSON</button>
+      <button id="review">逐张复看</button>
+      <button id="reset">重新盲测</button>
+    </div>
+  </dialog>
+  <script type="module" src="./room.js"></script>
+</body>
+</html>

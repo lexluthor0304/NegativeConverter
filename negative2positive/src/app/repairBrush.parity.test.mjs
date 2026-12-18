@@ -4,7 +4,7 @@
 // select the same pixels byte for byte in every geometry and lens case.
 import assert from 'node:assert/strict';
 import { repairMask, buildRepairMask, sanitizeRepairStrokes } from './repairBrush.js';
-import { basePointToWorking, rasterizeExposureStops, rotatedDimensions } from './localExposure.js';
+import { basePointToWorking, rasterizeExposureStops, rotatedDimensions } from '../pipeline/localExposure.js';
 
 // ---- frozen reference (1703835) ----
 function clamp(value, min, max) {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { createDustWorkerProcessor, summarizeDustMask } from './dustWorkerProcessor.js';
-import { murmurHash3x86_128 } from '../app/contentHash.js';
+import { murmurHash3x86_128 } from '../runtime/contentHash.js';
 import {
   detectDust, inpaintMasked, rgbaToGrayInto, updateDustStrength,
   refineMaskIntelligent, refineMaskDirect, refineMaskRemove
@@ -119,7 +119,7 @@ const brushAt = (x0, y0, r) => {
 // #254 B: detection and strokes return the display tint, pooled from the mask
 // (a detection's whole tint; a stroke's cells over the rect it changed).
 {
-  const { buildDustTint, buildDustTintRect } = await import('../app/dustTint.js');
+  const { buildDustTint, buildDustTintRect } = await import('../analysis/dustTint.js');
   const tinted = createDustWorkerProcessor();
   const tint = { width: 97, height: 73 };
   const { payload: detected, transfers: detectTransfers } = await tinted({ type: 'detect', id: 1, width, height, reuseSource: false,

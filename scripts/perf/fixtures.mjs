@@ -17,7 +17,7 @@
 //   SubIFDs. The repo has no JPEG encoder, so the harness's Chrome encodes
 //   them; their bytes are stable per Chrome version.
 // - A 12-frame roll of the 60 MP DNG with different seeds.
-// Nothing in the first 1000 bytes says "iPhone" (that routes DNGs to UTIF).
+// The Apple thumbnail-first regression fixture is separate from timed runs.
 
 import { createHash } from 'node:crypto';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync, writeSync } from 'node:fs';
@@ -25,8 +25,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   buildTiffParts, asciiEntry, shortEntry, longEntry, bytesEntry, rationalEntry, srationalEntry, TIFF_TAGS, TIFF_TYPES
-} from '../../negative2positive/src/workers/tiffWriter.js';
-import { DNG_TAGS, XYZ_TO_LINEAR_SRGB } from '../../negative2positive/src/app/linearDng.js';
+} from '../../negative2positive/src/codecs/tiffWriter.js';
+import { DNG_TAGS, XYZ_TO_LINEAR_SRGB } from '../../negative2positive/src/codecs/linearDng.js';
 import { freeDiskBytes, GiB, evaluateRunGuards } from './lib/guards.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -187,7 +187,7 @@ export function writeSyntheticTiff(path, spec) {
 
 // ---- DNG (12-bit packed RGGB CFA) ----
 
-function dngEntries({ width, height, seed }, stripLength) {
+function dngEntries({ width, height, seed, model = 'Synthetic CFA' }, stripLength) {
   return [
     longEntry(TIFF_TAGS.NewSubfileType, 0),
     longEntry(TIFF_TAGS.ImageWidth, width),
@@ -196,7 +196,7 @@ function dngEntries({ width, height, seed }, stripLength) {
     shortEntry(TIFF_TAGS.Compression, 1),
     shortEntry(TIFF_TAGS.PhotometricInterpretation, 32803),
     asciiEntry(TIFF_TAGS.Make, 'NeoAnalogLab'),
-    asciiEntry(TIFF_TAGS.Model, 'Synthetic CFA'),
+    asciiEntry(TIFF_TAGS.Model, model),
     shortEntry(TIFF_TAGS.Orientation, 1),
     shortEntry(TIFF_TAGS.SamplesPerPixel, 1),
     longEntry(TIFF_TAGS.RowsPerStrip, height),
@@ -350,6 +350,23 @@ export function writeSyntheticDng(path, spec, previews = []) {
     closeSync(fd);
   }
   return { sha256: hash.digest('hex'), bytes: offset + stripLength + (stripLength & 1) };
+}
+
+// Small browser smoke only. Store the JPEG directory at EOF, pointing back
+// to the original CFA IFD. The sensor samples and all their offsets stay put.
+export function writeApplePreviewDng(path, spec, preview) {
+  const model = 'iPhone synthetic';
+  writeSyntheticDng(path, { ...spec, model });
+  const raw = readFileSync(path);
+  const extra = [
+    asciiEntry(TIFF_TAGS.Make, 'NeoAnalogLab'), asciiEntry(TIFF_TAGS.Model, model),
+    bytesEntry(DNG_TAGS.DNGVersion, [1, 4, 0, 0], TIFF_TYPES.BYTE),
+    longEntry(CFA_TAGS.SubIFDs, raw.readUInt32LE(4))
+  ];
+  const entries = offset => [...previewIfdEntries(preview, offset), ...extra];
+  const ifd = serializeIfd(entries(raw.length + ifdSize(entries(0))), raw.length);
+  raw.writeUInt32LE(raw.length, 4);
+  writeFileSync(path, Buffer.concat([raw, ifd, preview.jpeg]));
 }
 
 // ---- JPEG previews ----

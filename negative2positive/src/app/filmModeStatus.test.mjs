@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { i18n } from './i18n.js';
+import { uncertainFilmStatus } from './filmTypeStatus.js';
 import { ROLL_MONOCHROME } from './rollFilmType.js';
 
 const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
@@ -27,7 +28,7 @@ const element = id => {
 };
 const state = { filmType: 'positive', positiveMode: 'correct', step2Mode: 'border', samplingMode: null };
 const target = {
-  state, ROLL_MONOCHROME, i18n, currentLang: 'en',
+  state, uncertainFilmStatus, ROLL_MONOCHROME, i18n, currentLang: 'en',
   document: { getElementById: element },
   requiresFilmBase: () => state.filmType !== 'positive',
   usesSilverCoreConversion: () => true
@@ -54,6 +55,12 @@ const status = ([filmType, filmTypeSource, filmTypeConfidence, filmTypeReason], 
 
 // A restored pre-#231 recipe: positive, low, monochrome.
 for (const lang of ['en', 'zh', 'ja']) {
+  for (const reason of ['magentaMask', 'orangeMask', 'warmScene', 'empty']) {
+    const negative = status(['color', 'auto', 'low', reason], lang);
+    assert.equal(negative.key, 'filmTypeColorUncertain');
+    assert.match(negative.text, { en: /color negative/, zh: /彩色负片/, ja: /カラーネガ/ }[lang]);
+    assert.equal(negative.confidence, 'low');
+  }
   const restored = status(['positive', 'auto', 'low', 'monochrome'], lang);
   assert.equal(restored.key, 'filmTypeUncertain', `${lang}: a monochrome positive is not called a B&W negative`);
   assert.equal(restored.text, i18n[lang].filmTypeUncertain);

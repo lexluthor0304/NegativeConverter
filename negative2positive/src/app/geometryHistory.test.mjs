@@ -334,9 +334,9 @@ for (const edit of ['rotation', 'mirror']) {
 // Apply Crop (a straightened crop, with its crop-area detection pending).
 {
   const { applyCropHandlerSource } = await import('./geometryTestHarness.mjs');
-  const { imageAreaFromWorkingRect } = await import('./analysisRegion.js');
-  const { isSameAnalysisFrame, workingPointsToBase, buildCropDetectionInput } = await import('./cropColorAnalysis.js');
-  const geometryCore = await import('./imageGeometry.js');
+  const { imageAreaFromWorkingRect } = await import('../analysis/analysisRegion.js');
+  const { isSameAnalysisFrame, workingPointsToBase, buildCropDetectionInput } = await import('../analysis/cropColorAnalysis.js');
+  const geometryCore = await import('../pipeline/imageGeometry.js');
   const base = makeBase(90, 64, 33);
   const h = createHarness(base, { realProcessNegative: true }), c = withExportBarrier(h);
   c.restoreSettings({ rotationAngle: 1.3, mirrored: false, cropRegion: { left: 6, top: 5, width: 70, height: 45 } });

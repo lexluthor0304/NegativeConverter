@@ -1,4 +1,4 @@
-// Runs every *.test.mjs under negative2positive/src, negative2positive/api and
+// Runs every *.test.mjs under negative2positive/{src,api,blind} and
 // scripts/perf (the benchmark harness; no browser) with plain node, several
 // at a time (TEST_JOBS). Test files are standalone assert scripts.
 import { existsSync, readdirSync, statSync } from 'node:fs';
@@ -11,6 +11,7 @@ const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const roots = [
   join(repoRoot, 'negative2positive', 'src'),
   join(repoRoot, 'negative2positive', 'api'),
+  join(repoRoot, 'negative2positive', 'blind'),
   join(repoRoot, 'scripts', 'perf'),
 ].filter(existsSync);
 
@@ -38,6 +39,9 @@ tests.push(join(scriptsDir, 'check-third-party-notices.mjs'));
 tests.push([join(scriptsDir, 'check-dist-asset-names.mjs'), '--self-test']);
 // The export digests the import parity and gain-map smokes compare.
 tests.push(join(scriptsDir, 'export-parity-digest.test.mjs'));
+tests.push(join(scriptsDir, 'portable-assets.test.mjs'));
+tests.push(join(scriptsDir, 'studio-build-id.test.mjs'));
+tests.push(join(scriptsDir, 'blind-rawtherapee.test.mjs'));
 tests.push(join(repoRoot, '.github/scripts/prepare_ios_release.test.mjs'));
 tests.push(join(repoRoot, '.github/scripts/asc_mas_state.test.mjs'));
 tests.push(join(repoRoot, '.github/scripts/store_changes.test.mjs'));

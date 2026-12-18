@@ -1,7 +1,7 @@
 # RAW decoding paths and cross-origin isolation (#264)
 
 Every RAW decode goes through one seam, `loadRawFile` in
-`negative2positive/src/app/rawFileLoader.js`. It picks one of three decoders,
+`negative2positive/src/codecs/rawFileLoader.js`. It picks one of three decoders,
 all of which run LibRaw 0.22.1 with the same settings
 (`librawDecodeSettings()`), and hands the result to the same post-decode pass
 (packing, the sensor-defect pass, the 8-bit mirror; `rawPostDecode.js`).
@@ -28,7 +28,21 @@ loadRawFile ── createRawDecoder (nativeRawDecoder.js)
 | a page with shared memory (`crossOriginIsolated` **and** `SharedArrayBuffer`) and a libraw-wasm that ships the threaded build (`LibRaw.features.threads`: the vendored build since #302, not 1.6.0) | libraw-wasm's threaded build, `new LibRaw({ threads })` | min(cores, 8); 2 for a background lane | an instance that does not start (its worker, pthread pool or 4 GB shared memory; `runtimeInfo()` rejects or does not answer in 8 s) decodes on `new LibRaw()` instead, before any bytes are handed over, and the page stops asking for threads |
 | everywhere else | `new LibRaw()`, exactly as before #264 | 1 | as before |
 
-After LibRaw, whichever ran: no image (the HE-compressed NEFs) or a decode
+The interactive sensor preview uses one WASM thread. The full decode
+retains the normal native and threaded selection. For a threaded scan at
+most 8 MP with a re-readable source at most 40 MiB, a 12-second demosaic
+stall releases the threaded decoder. The worker rereads the original
+Blob and replays the same settings on a single thread under the original
+loader timeout. The retained settings do not keep a second copy of the RAW.
+
+A DNG containing a CFA or LinearRaw IFD goes to LibRaw even when the primary
+IFD holds a full-size Apple preview. An Apple file without a detectable
+sensor IFD can still use the LibTIFF scan route. A request with
+`requireSensor` disables that shortcut, the heavy IIQ shortcut and embedded
+JPEG recovery. Interactive two-stage imports set it for a confirmed mosaic
+to keep the 8-bit preview out of full-resolution exports.
+
+For callers that allow an embedded preview, no image (the HE-compressed NEFs) or a decode
 timeout gives the embedded JPEG (8 bits), and un-demosaiced output the same;
 a post-decode worker that dies holding the pixels too. A libraw-wasm worker
 that fails (its script refused, or an error escaping it) takes the timeout's
@@ -90,7 +104,7 @@ What each target runs today (the vendored deterministic build
 ## Camera colour
 
 Every RAW is decoded to sRGB through the camera's matrix, with one exception
-(`app/rawColour.js`). A colour negative's orange base under a white light is
+(`codecs/rawColour.js`). A colour negative's orange base under a white light is
 a saturated colour. Where the scan was exposed for the light and not for the
 film (bare light in the frame: perforations, the gap beside a strip), the
 base sits low on the scale and the matrix gives its blue a negative value,
@@ -160,12 +174,45 @@ stays where the picture is carried.
 
 Tests: `starvedChroma.test.mjs`.
 
-Limits: a RAW without an embedded JPEG preview is never camera colour; a
-positive whose preview is mostly saturated red would be (35 % of its lit
-area without any blue); there is no switch in the interface yet. TIFF, PNG
-and JPEG scans have no matrix to leave out.
+A RAW without an embedded JPEG cannot vote on its own, but can inherit
+camera colour from its roll. A positive with saturated reds over 35% of
+its lit area can also look like a clipped film base. Studio has no manual
+switch for that decision. TIFF, PNG and JPEG scans have no camera matrix
+to leave out.
 
 Tests: `rawColour.test.mjs`, `node scripts/smoke-test.mjs --raw-colour-only`.
+
+### Scanner DNGs
+
+SilverFast can store a linear RGB negative alongside a small primary
+image, a reduced RGB preview and a separate infrared plane. The
+[header reader](../negative2positive/src/codecs/silverFastDng.js) checks
+the DNG version, the linear raw photometric tag, the SilverFast software
+tag and the original LaserSoft scan frame. A colour-negative hint is only
+used when the ordinary detector would report no mask. It cannot override
+an explicit film choice, DX evidence or a monochrome reading.
+
+`rawColour: "scanner"` means an sRGB decode with a conditional
+[blue-channel pass](../negative2positive/src/silvercore/util/scannerBlue.js).
+The pass measures the residual of blue relative to green, checks channel
+range, correlation and local detail, and uses a rolling window of at most
+seven rows. It skips clipped blue and strong green edges. The original
+file is never changed. This cannot recreate lost colour information.
+
+The choice is local to that frame. A camera roll can vote before the
+first read of another file. Only an unread DNG can revise that vote on
+seeing a scanner header, even if the project was saved in between
+(`rawColourPending: true`). Older project entries without a choice or
+this marker keep their previous sRGB pixels. A confirmed camera or
+scanner choice also stays pinned. Studio regenerates project thumbnails
+from the previous renderer.
+
+`npm run test:promotion` verifies both the current and legacy paths
+with a generated DNG and an actual project download and reopen. For a
+local full-size scan, run `node scripts/bench-scanner-blue.mjs scan.dng`.
+It compares a new import with an explicit sRGB import followed by one
+pass. It checks full-frame digests and reports a local high-frequency
+statistic. See the [metric and limitations](imaging-pipeline-v2.md#silverfast-扫描底片).
 
 ## Gates
 

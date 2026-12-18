@@ -5,6 +5,10 @@ isolate codec and scheduling costs; they are not real-camera RAW benchmarks.
 The baseline was the unchanged `/Users/lex/NegativeConverter` checkout and the
 implementation was its isolated `NegativeConverter-performance` worktree.
 
+These timings describe the historical UPNG and UTIF pipeline. The current
+[PNG](../wasm/png-decode/README.md) and [TIFF](../wasm/tiff-decode/README.md)
+decoders have separate verification instructions.
+
 Reproduce against any preserved baseline checkout:
 
 ```sh

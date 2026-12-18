@@ -1,5 +1,5 @@
-import { defaultInferencePreference } from './inferenceBackend.js';
-import { fetchModelBlob } from './modelCache.js';
+import { defaultInferencePreference } from '../runtime/inferenceBackend.js';
+import { fetchModelBlob } from '../runtime/modelCache.js';
 
 // A literal new URL() so Vite fingerprints the model into immutable /assets.
 export const SEMANTIC_MODEL_URL = new URL('../assets/models/efficientvit-b1-ade20k.onnx', import.meta.url).href;

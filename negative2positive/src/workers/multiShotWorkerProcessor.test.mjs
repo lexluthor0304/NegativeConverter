@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { loadPng16Zlib } from './pngDeflateWasm.js';
+import { loadPng16Zlib } from '../codecs/pngDeflateWasm.js';
 
 // The worker encodes with the export worker's deflater (#301); so does the reference.
 const png16Zlib = await loadPng16Zlib();
@@ -22,8 +22,8 @@ const UPNG = require('upng-js');
 
 const { createMultiShotWorkerProcessor } = await import('./multiShotWorkerProcessor.js');
 const { createMultiShotMergeJob } = await import('../app/multiShotWorkerClient.js');
-const { describeMultiShotError } = await import('../app/multiShotErrors.js');
-const { encodePng16Blob } = await import('./imageEncoders.js');
+const { describeMultiShotError } = await import('../pipeline/multiShotErrors.js');
+const { encodePng16Blob } = await import('../codecs/imageEncoders.js');
 const head = await import('../app/multiShot.reference.mjs');
 
 const fixture = (name) => new URL(`../../test-fixtures/${name}`, import.meta.url);
@@ -207,7 +207,7 @@ async function samePng(actual, expected, label) {
   const process = createMultiShotWorkerProcessor({ post: (message) => posts.push(message) });
   const images = [clone(shots['shot-a']), clone(shots['shot-b'])];
   const sampled = images.map((image) => ({ width: image.width, height: image.height, rgba: image.data }));
-  const { sampleAlignmentGray } = await import('../app/imageAlignment.js');
+  const { sampleAlignmentGray } = await import('../pipeline/imageAlignment.js');
   await process({ type: 'start', mode: 'average', fault: 'warp-memory' });
   for (let i = 0; i < 2; i++) await process({ type: 'frame', index: i, ...sampled[i], gray: sampleAlignmentGray(images[i], 900) });
   const error = posts.find((message) => message.type === 'error');
@@ -251,7 +251,7 @@ async function samePng(actual, expected, label) {
   const order = [];
   const queued = createMultiShotWorkerProcessor({ loadCv: () => gate, post: (message) => order.push(message.type === 'progress' ? `${message.stage}:${message.index ?? ''}` : message.type) });
   const a = clone(shots['shot-a']); const b = clone(shots['shot-b']);
-  const { sampleAlignmentGray } = await import('../app/imageAlignment.js');
+  const { sampleAlignmentGray } = await import('../pipeline/imageAlignment.js');
   const pending = [
     queued({ type: 'start', mode: 'average' }),
     queued({ type: 'frame', index: 0, width: 900, height: 600, rgba: a.data, gray: sampleAlignmentGray(a, 900) }),

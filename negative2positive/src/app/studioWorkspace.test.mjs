@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 
 // ブラウザー用 CSS import だけを除き、翻訳データを同じモジュールから検証する。
 const source = readFileSync(new URL('./studioWorkspace.js', import.meta.url), 'utf8');
-const moduleSource = source.replace(/from '(\.\/(?:panelRelevance|fileListOrder)\.js)'/g, (_, relative) => `from '${new URL(relative, import.meta.url).href}'`).replace(/import '\.\.\/styles\/[^']+\.css';/g, '');
+const moduleSource = source.replace(/from '(\.\/[a-zA-Z0-9_-]+\.js)'/g, (_, relative) => `from '${new URL(relative, import.meta.url).href}'`).replace(/import '\.\.\/styles\/[^']+\.css';/g, '');
 const { studioText, syncPhotoSwitchFeedback, createPhotoSortControl, createPhotoSwitchPresentation, createCoalescedFlush, createDiffedWriter } = await import('data:text/javascript;base64,' + Buffer.from(moduleSource).toString('base64'));
 const keys = Object.keys(studioText.en).sort();
 for (const [lang, messages] of Object.entries(studioText)) {
@@ -397,7 +397,8 @@ const functionBody = name => {
   return mainSource.slice(start, mainSource.indexOf('\n    }\n', start));
 };
 assert.doesNotMatch(functionBody('syncBatchUIState'), /getElementById\('(saveSettingsBtn|applyToSelectedBtn)'\)/, 'sync owns their display');
-assert.doesNotMatch(functionBody('updateExportUI'), /getElementById\('export(Btn|SprocketBtn|SingleBtn)'\)/, 'sync owns the export labels');
+const exportSource = readFileSync(new URL('./exportControls.js', import.meta.url), 'utf8');
+assert.doesNotMatch(exportSource, /(?:getElementById|byId)\('export(Btn|SprocketBtn|SingleBtn)'\)/, 'sync owns the export labels');
 assert.doesNotMatch(functionBody('updateExportButtons'), /(exportBtn|exportSprocketBtn)\.disabled =|getElementById\('export(Btn|SprocketBtn)'\)/, 'sync owns their disabled state');
 assert.match(functionBody('updateExportButtons'), /exportSingleBtn\.disabled = exportLocked/, 'sync does not own exportSingleBtn.disabled');
 console.log('studioWorkspace: no synthetic resize, and single writers for the export labels and batch buttons');

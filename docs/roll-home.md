@@ -19,7 +19,7 @@ Every export carries the data, whatever the container:
 - **TIFF** — IFD0 gets ImageDescription, Model, Software, DateTime and the
   XMP packet (tag 700); an Exif sub-IFD holds ISOSpeedRatings,
   DateTimeOriginal / Digitized, LensModel and a UNICODE UserComment.
-  `workers/tiffWriter.js` lays out IFDs, out-of-line values and data blocks,
+  `codecs/tiffWriter.js` lays out IFDs, out-of-line values and data blocks,
   and `encodeTiffBlob` is built on it (`buildTiffParts` keeps the pixel
   strip out of any second copy).
 - **PNG** — an `eXIf` chunk with the same TIFF-structured payload and an

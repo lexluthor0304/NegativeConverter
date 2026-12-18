@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { performance } from 'node:perf_hooks';
-import { getAnalyzerContext, detectFrameCandidatesWithCv } from '../negative2positive/src/app/autoFrameAnalyzer.js';
+import { getAnalyzerContext, detectFrameCandidatesWithCv } from '../negative2positive/src/analysis/autoFrameAnalyzer.js';
 
 globalThis.cv = await createRequire(import.meta.url)('@techstark/opencv-js');
 const width = 1600, height = 1067;

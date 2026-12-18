@@ -1,3 +1,4 @@
+import { checkedResponse } from '../silvercore/analysis/densityResponse.js';
 import { Engine } from '../silvercore/engine/Engine.js';
 import { loadFilmPresets, getLoadedFilmPresets } from '../silvercore/engine/filmPresetsLoader.js';
 import { bwMixWeights, toneProfiles } from '../silvercore/engine/Presets.js';
@@ -8,7 +9,8 @@ import {
   cloneImage16,
 } from '../silvercore/util/image16.js';
 import { applyFilmBaseCompensationToBuffer } from './filmBaseCompensation.js';
-import { analyzeImage, analyzeGreyImage, greyChannelLevels, adjustSaturation, analysisBoundsFor } from '../silvercore/engine/ImageProcessor.js';
+import { axisAccelerator } from './axisAccelerator.js';
+import { analyzeImage, finishAnalysis, analyzeGreyImage, greyChannelLevels, adjustSaturation, analysisBoundsFor } from '../silvercore/engine/ImageProcessor.js';
 import { createLayerHistograms, accumulateLayerHistograms, LAYER_BASE_MARGIN } from './layerCurves.js';
 import { normalizePaperId, normalizeToningId } from '../silvercore/engine/PaperProfiles.js';
 import { applyExposureStopsToGrey, applyExposureStopsToGreyRect, applyExposureStopsToImage16Rect, hasExposureStops, exposureStopsCover, exposeRgbaRun, exposeGreyValue } from '../silvercore/util/localExposure.js';
@@ -20,10 +22,10 @@ import {
   convertGreyFromSource,
   greyHistogramFromSource,
 } from '../silvercore/util/greyPlane.js';
-import { rasterizeExposureStopsTiled, updateExposureStopsMap, exposureMapKey, exposureStopsBytes, liveStrokeCoverageRect } from '../app/localExposure.js';
-import { applyFlatFieldToImage16 } from '../app/flatField.js';
-import { analysisPixelBounds } from '../app/analysisRegion.js';
-import { LARGE_IMAGE_PIXELS } from '../app/imageMemoryBudget.js';
+import { rasterizeExposureStopsTiled, updateExposureStopsMap, exposureMapKey, exposureStopsBytes, liveStrokeCoverageRect } from './localExposure.js';
+import { applyFlatFieldToImage16 } from './flatField.js';
+import { analysisPixelBounds } from '../silvercore/analysis/analysisRegion.js';
+import { LARGE_IMAGE_PIXELS } from '../runtime/imageMemoryBudget.js';
 import { drcEnabled, sampleDrcInput, solveDrcMap, buildDrcStage, exposeDrcReference, drcMapKey, drcMethodParams, drcPrepKey, estimateDrcEffect, drcPictureOf, drcPictureKey } from './dynamicRange.js';
 import { computeFilmBaseGains, compensatedFilmBaseLevels } from './filmBaseCompensation.js';
 
@@ -293,6 +295,7 @@ function normalizeAnalysisOverride(value) {
   if (!Array.isArray(value) || value.length !== 3) return null;
   const channels = value.map((channel) => {
     if (!channel || typeof channel !== 'object') return null;
+    const response = checkedResponse(channel.densityResponse);
     const white = Number(channel.whitePointOrigin);
     const black = Number(channel.blackPointOrigin);
     const mean = Number(channel.meanPoint);
@@ -302,6 +305,7 @@ function normalizeAnalysisOverride(value) {
       blackPointOrigin: Math.round(Math.max(0, Math.min(65535, black))),
       meanPoint: Math.max(0, Math.min(1, mean)),
       settingName: String(channel.settingName || ''),
+      ...(response ? { densityResponse: response } : {}),
     };
   });
   return channels.every(Boolean) ? channels : null;
@@ -380,6 +384,18 @@ export function trySilverCoreParams(mode, settings = {}) {
   return resolveSilverCoreParams(mode, settings, filmPresets);
 }
 
+// The measured holder aperture is symmetric, so rotating or mirroring the
+// original does not move its centre. A crop or explicit analysis takes priority.
+function meteringRegion(settings, model) {
+  if (settings.analysisRegion) return { ...settings.analysisRegion };
+  const inset = settings.filmBase?.windowInset;
+  if (model !== 'neutral-axis' || settings.filmBase?.method !== 'auto' || settings.cropRegion ||
+      settings.borderBuffer === 0 ||
+      !Number.isInteger(inset) || inset <= 0 || inset > 24) return null;
+  const margin = inset / 100;
+  return { left: margin, top: margin, width: 1 - 2 * margin, height: 1 - 2 * margin };
+}
+
 // The synchronous body of buildSilverCoreParams, with the film-preset table given.
 export function resolveSilverCoreParams(mode, settings = {}, filmPresets = null) {
   if (namesFilmPreset(settings) && !filmPresets) throw new Error('Film presets are not loaded');
@@ -391,7 +407,7 @@ export function resolveSilverCoreParams(mode, settings = {}, filmPresets = null)
   // channels are mixed to one grey before anything reads them, as a B&W
   // negative's are: every later stage then sees R = G = B.
   const monochrome = mode === 'positive' && settings.positiveMonochrome === true;
-  const resolvedColorModel = mode === 'bw' || monochrome ? 'mono' : mode === 'positive' && colorModel === 'standard' ? 'none' : colorModel;
+  const resolvedColorModel = mode === 'bw' || monochrome ? 'mono' : mode === 'positive' && (colorModel === 'standard' || colorModel === 'neutral-axis') ? 'none' : colorModel;
 
   // Determine imageType from mode
   const imageType = mode === 'positive' ? 'positive' : 'negative';
@@ -405,7 +421,7 @@ export function resolveSilverCoreParams(mode, settings = {}, filmPresets = null)
     monochrome,
     preSaturation: Math.round(sanitizeNumber(merged.preSaturation, 100, 0, 200)),
     borderBuffer: Math.round(sanitizeNumber(merged.borderBuffer, 10, 0, 30)),
-    analysisRegion: merged.analysisRegion ? { ...merged.analysisRegion } : null,
+    analysisRegion: meteringRegion(merged, resolvedColorModel),
     // Roll analysis: shared channelData that replaces this frame's histogram.
     analysisOverride: normalizeAnalysisOverride(merged.analysisOverride),
     brightness: sanitizeNumber(merged.brightness, 0, -100, 100),
@@ -893,6 +909,23 @@ function _followExposureChange(slot, preparedKey, kind, pre, stops, change) {
   return true;
 }
 
+// Device measurements are transient. Only the engine doing this analysis
+// sees them. Recipe keys and the slot cache always describe the actual inputs.
+// A non-identity pre-saturation runs inside Engine.analyze, so leave those
+// pixels to its CPU path. The worker serializes requests around every await.
+function requestAxis(backend, image, params, mode) {
+  if (!backend || mode !== 'color' || params.preSaturation !== 100 || params.analysisOverride) return null;
+  const job = backend.request(image, params);
+  return job?.then(hist => hist ? { ...params, analysisOverride: finishAnalysis(hist, params) } : params);
+}
+
+function requestCachedAxis(ctx, backend) {
+  if (!backend || !ctx.needsFullProcess || ctx.reference || ctx.mode !== 'color' ||
+      ctx.params.colorModel !== 'neutral-axis' || ctx.params.preSaturation !== 100 || ctx.params.analysisOverride) return null;
+  const base = _pristineFor(ctx.slot, ctx.input16, ctx.filmBaseCompensation);
+  return requestAxis(backend, base, ctx.params, ctx.mode);
+}
+
 function _prepareRgba(ctx) {
   const { slot, engine, params, mode, input16, filmBaseCompensation, reference, needsFullProcess, analysisState } = ctx;
   const base = _pristineFor(slot, input16, filmBaseCompensation);
@@ -915,7 +948,7 @@ function _prepareRgba(ctx) {
     _bumpPlanes(slot);
     slot.exposed = null;
     pre = monochromeConversion(mode, params) || preSaturationActive ? copyOfBase(recycled) : base;
-    engine.analyze(pre, params);
+    engine.analyze(pre, ctx.measuredParams ?? params);
     if (!engine.positiveAnalysisIsIdentity()) {
       // The GPU preview's `analyze` (#239) stops at the analysis: the frame that
       // follows builds this level itself, as it does for a new source.
@@ -1147,12 +1180,14 @@ async function runSilverCore(imageData, settings, mode, options) {
       ? _transientWorkBuffer({}, reference, false, filmBaseCompensation)
       : _takeWorkBuffer(slot.referencePixels, reference, filmBaseCompensation);
     if (monochromeConversion(mode, params)) toGrayscaleInPlace(sample, params.bwMix);
+    const measurement = needsFullProcess && requestAxis(options?.axisAccelerator, sample, analysisParams, mode);
+    const effective = measurement ? await measurement : analysisParams;
     if (needsAnalysisPreview) {
       analysisPreview = toImageData8(needsFullProcess
-        ? engine.process(sample, analysisParams)
+        ? engine.process(sample, effective)
         : engine.reprocess(sample, analysisParams));
     } else if (needsFullProcess) {
-      engine.analyze(sample, analysisParams);
+      engine.analyze(sample, effective);
     }
   }
 
@@ -1176,10 +1211,11 @@ async function runSilverCore(imageData, settings, mode, options) {
     // leave the 16-bit handle attached so downstream stages (histogram, export) can
     // read the full-precision result without re-deriving from 8-bit. The attached plane
     // belongs to the caller: nothing here writes to it again.
+    const measurement = !reference && needsFullProcess && requestAxis(options?.axisAccelerator, input, params, mode);
     result = _toResult(analysisPreview
       ? engine.applyCurrentCurves(input, params)
       : !reference && needsFullProcess
-      ? engine.process(input, params)
+      ? engine.process(input, measurement ? await measurement : params)
       : engine.reprocess(input, params));
   } else if (greyPath) {
     const level = _prepareGrey(ctx);
@@ -1188,6 +1224,8 @@ async function runSilverCore(imageData, settings, mode, options) {
     result = _greyResult(input16.width, input16.height, (out16, out8) => writeGreyOutput(level.grey, level.alpha, table, out16, out8),
       _reusableOutput(slot, options?.workBuffer16, planeLength, input16, reference));
   } else {
+    const measurement = requestCachedAxis(ctx, options?.axisAccelerator);
+    if (measurement) ctx.measuredParams = await measurement;
     const src = _prepareRgba(ctx);
     // The first tail pass reads the cached level and writes the caller's buffer.
     const reuse = _reusableOutput(slot, options?.workBuffer16, src.data.length, input16, reference);
@@ -1248,42 +1286,38 @@ async function runSilverCore(imageData, settings, mode, options) {
 // curves or touching the engine cache. Roll analysis calls this per frame and
 // aggregates the channelData across the roll. `analysisOverride` in the settings
 // is ignored here on purpose: the point is to measure this frame.
-export async function analyzeSilverCoreFrame(imageData, settings = {}, mode = 'color') {
-  const params = await buildSilverCoreParams(mode, { ...settings, analysisOverride: null });
-  const input = cloneImage16(toImage16(imageData));
-  _preprocessBuffer(input.data, input.width, input.height, {
-    base: mode === 'color' && settings && settings.filmBase ? settings.filmBase : null,
-    options: {
-      method: settings.filmBaseCompensation || settings.filmBaseMethod || 'density',
-      strength: settings.filmBaseStrength ?? 1,
-      layerCurves: layerCurvesOf(settings, mode),
-    },
-    flatField: settings.flatField || null,
-    flatFieldGeometry: settings.flatFieldGeometry || null,
-  });
-  if (monochromeConversion(mode, params)) toGrayscaleInPlace(input, params.bwMix);
-  if (params.preSaturation !== 100) adjustSaturation(input, params.preSaturation);
-  return analyzeImage(input, params);
-}
-
-// The frame's densities per layer for the roll's layer curves
-// (layerCurves.js): the pixels a conversion analyses (flat field, film-base
-// gains, analysis crop), before any curve. Colour negatives with a film base
-// only; null otherwise.
-export async function measureSilverCoreLayers(imageData, settings = {}, mode = 'color') {
-  if (mode !== 'color' || !settings || !settings.filmBase) return null;
+export async function analyzeSilverCoreFrame(imageData, settings = {}, mode = 'color', roll = null) {
   const params = await buildSilverCoreParams(mode, { ...settings, analysisOverride: null });
   const input = cloneImage16(toImage16(imageData));
   const options = {
     method: settings.filmBaseCompensation || settings.filmBaseMethod || 'density',
     strength: settings.filmBaseStrength ?? 1,
+    layerCurves: layerCurvesOf(settings, mode),
   };
+  const base = mode === 'color' && settings?.filmBase ? settings.filmBase : null;
   _preprocessBuffer(input.data, input.width, input.height, {
-    base: settings.filmBase,
-    options,
-    flatField: settings.flatField || null,
-    flatFieldGeometry: settings.flatFieldGeometry || null,
+    base, options, flatField: settings.flatField || null, flatFieldGeometry: settings.flatFieldGeometry || null,
   });
+  // Share this preprocessed plane with the roll pass. Dye layer histograms
+  // precede saturation, whereas the neutral axis must see the render input.
+  if (roll?.collectLayers) roll.layers = base ? measureLayers(input, params, settings, options) : null;
+  if (monochromeConversion(mode, params)) toGrayscaleInPlace(input, params.bwMix);
+  if (params.preSaturation !== 100) adjustSaturation(input, params.preSaturation);
+  // Roll samples belong exclusively to this call. There is no shared engine
+  // or slot to invalidate while reading back their statistics.
+  const job = mode === 'color' && axisAccelerator.request(input, params);
+  const histograms = job && await job;
+  return histograms ? finishAnalysis(histograms, params, roll) : analyzeImage(input, params, roll);
+}
+
+export async function measureSilverCoreLayers(imageData, settings = {}, mode = 'color') {
+  if (mode !== 'color' || !settings?.filmBase) return null;
+  const roll = { collectLayers: true };
+  await analyzeSilverCoreFrame(imageData, { ...settings, layerCurves: null }, mode, roll);
+  return roll.layers;
+}
+
+function measureLayers(input, params, settings, options) {
   // Film only: what is brighter than the base is bare light (a perforation,
   // the gap beside a strip) and says nothing about the layers.
   const levels = compensatedFilmBaseLevels(settings.filmBase, options);
@@ -1439,12 +1473,17 @@ export async function analyzeSilverCorePreview(imageData, settings = {}, mode = 
     if (reference) {
       const sample = _takeWorkBuffer(slot.referencePixels, reference, filmBaseCompensation);
       if (monochromeConversion(mode, params)) toGrayscaleInPlace(sample, params.bwMix);
-      engine.analyze(sample, analysisParams);
+      const measurement = requestAxis(options.axisAccelerator, sample, analysisParams, mode);
+      engine.analyze(sample, measurement ? await measurement : analysisParams);
     } else {
       const ctx = { slot, engine, params, mode, input16, owned: false, filmBaseCompensation, reference, needsFullProcess,
         analysisState, analysisPreview: null, analysisOnly: true };
       if (mode === 'bw' && engine.greyTableAvailable(params)) _prepareGrey(ctx);
-      else _prepareRgba(ctx);
+      else {
+        const measurement = requestCachedAxis(ctx, options.axisAccelerator);
+        if (measurement) ctx.measuredParams = await measurement;
+        _prepareRgba(ctx);
+      }
     }
     slot.analysis = analysisState;
   }

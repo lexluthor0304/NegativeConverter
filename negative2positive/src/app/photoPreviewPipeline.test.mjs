@@ -1,15 +1,15 @@
+import { studioSource } from './controllerTestSource.mjs';
 import { largeRepair } from './conversionReview.js';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { downsampleImageDataForMaxDim } from './imageDataOps.js';
+import { downsampleImageDataForMaxDim } from '../runtime/imageDataOps.js';
 import { createAdjustedPhotoPreview } from './photoPreview.js';
-import { applyPreparedAdjustmentsToBuffer, applyPreparedAdjustmentsToBuffer16 } from './adjustmentPipeline.js';
-import { markOwnedPlanes, planeBuffersOf, sharesPlaneBuffers } from './planeRelease.js';
-import { reducedTileGeometry, renderReducedGeometry, tileGeometryKey } from './reducedGeometry.js';
-import { sanitizeCropRect, normalizeAngleDegrees, rotatedDimensions } from './imageGeometry.js';
-import { isRawLikeFileName } from './imageFileLoaders.js';
-import { knownImageDimensions, resolveHalfDecodeFullSize } from './imageDimensions.js';
+import { applyPreparedAdjustmentsToBuffer, applyPreparedAdjustmentsToBuffer16 } from '../pipeline/adjustmentPipeline.js';
+import { markOwnedPlanes, planeBuffersOf, sharesPlaneBuffers } from '../runtime/planeRelease.js';
+import { reducedTileGeometry, renderReducedGeometry, tileGeometryKey } from '../analysis/reducedGeometry.js';
+import { sanitizeCropRect, normalizeAngleDegrees, rotatedDimensions } from '../pipeline/imageGeometry.js';
+import { isRawLikeFileName } from '../codecs/imageFileLoaders.js';
+import { knownImageDimensions, resolveHalfDecodeFullSize } from '../codecs/imageDimensions.js';
 import { ROLL_MONOCHROME } from './rollFilmType.js';
 
 // Execute the real orchestration with actual downsampling/final adjustments.
@@ -19,7 +19,7 @@ class TestImageData {
   constructor(data, width, height) { Object.assign(this, { data, width, height }); }
 }
 globalThis.ImageData = TestImageData;
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('frameDevelopment', 'lensProcessing');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists`);

@@ -12,7 +12,7 @@ import { loadProfile, applyLut3D } from './EnhancedProfiles.js'
 import { applyUnsharpMask } from './Sharpening.js'
 import { buildPaperLuts, applyPaperLuts } from './PaperProfiles.js'
 import { applyExposureStopsToImage16, exposureStopsCover } from '../util/localExposure.js'
-import { applyDrcProtection } from '../../pipeline/dynamicRange.js'
+import { applyDrcProtection } from '../color/drcProtection.js'
 
 // A 65536 × 1 RGBA16 grey ramp (R = G = B = v). Stages that only map a pixel's own
 // value can be evaluated once over it instead of over every pixel of a grey image.

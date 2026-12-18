@@ -6,9 +6,9 @@ import vm from 'node:vm';
 import { exactSettingsKey } from './settingsKey.js';
 import { createStudioThumbnail } from './studioSettings.js';
 import { applyStrokePatch, applyDustDelta, amendDustDelta, copyImageRect, pasteImageRect } from './dustStrokeHistory.js';
-import { updateDisplayPreviewRect } from './displayPreview.js';
+import { updateDisplayPreviewRect } from '../render/displayPreview.js';
 import { createRepairStamps } from './repairReuse.js';
-import { TILE as AI_TILE, CONTEXT as AI_CONTEXT } from './aiInpaint.js';
+import { TILE as AI_TILE, CONTEXT as AI_CONTEXT } from '../inference/aiInpaint.js';
 import { createHarness, makeBase, settle } from './geometryTestHarness.mjs';
 import { INERT_FOCUS_STAGE } from './focusStage.js';
 

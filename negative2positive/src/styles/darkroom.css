@@ -125,7 +125,7 @@ body.studio .studio-negative-icon {
   overflow: hidden;
   /* Both layers share the exact same frame, including at narrow widths.
      Keep the sample's own perforations outside the comparison window. */
-  --station-photo: url('../../test-fixtures/negative-sample-2.jpg') center 40% / 108% auto no-repeat;
+  --station-photo: url('../assets/station.webp') center 40% / 108% auto no-repeat;
   background: var(--station-photo) content-box;
   border: 1px solid #544334;
   box-shadow: 0 16px 40px #0006;

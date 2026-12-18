@@ -20,10 +20,10 @@ import { applyUnsharpMask, unsharpMaskHaloRows } from '../silvercore/engine/Shar
 import { PAPER_IDS, TONING_IDS, paperProfiles } from '../silvercore/engine/PaperProfiles.js';
 import { bwMixWeights } from '../silvercore/engine/Presets.js';
 import { filmPresets } from '../silvercore/engine/FilmPresets.js';
-import { sanitizeFlatFieldMap } from '../app/flatField.js';
+import { sanitizeFlatFieldMap } from './flatField.js';
 import { sanitizeLayerCurves, LAYER_NODES } from './layerCurves.js';
-import { applyAdjustmentsToPixels, computeAdjustmentParams } from '../workers/pixelAdjustments.js';
-import { applyAdjustmentsToPixels16, downconvertPlane16 } from '../workers/pixelAdjustments16.js';
+import { applyAdjustmentsToPixels, computeAdjustmentParams } from './pixelAdjustments.js';
+import { applyAdjustmentsToPixels16, downconvertPlane16 } from './pixelAdjustments16.js';
 import { analyzeExpiredFilm, EXPIRED_RESCUE_DEFAULTS, EXPIRED_SPATIAL_VERSION } from './expiredRescue.js';
 
 function negative(seed, w, h) {

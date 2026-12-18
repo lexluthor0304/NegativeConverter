@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHiddenJobGate } from './hiddenJobGate.js';
 import { assertFolderDecodeBudget, classifyFolderReadStack } from '../../../scripts/folder-import-smoke.mjs';
 import { createLaneFixture, flush } from './backgroundLanesHarness.mjs';
-import { reducedTileGeometry, tileGeometryKey } from './reducedGeometry.js';
+import { reducedTileGeometry, tileGeometryKey } from '../analysis/reducedGeometry.js';
 
 // Lane tiles run in the background photo lanes (#243). The fixture's open
 // photo is queue 0; photo 1 needs a canonical tile.

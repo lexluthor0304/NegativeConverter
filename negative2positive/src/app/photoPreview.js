@@ -1,7 +1,7 @@
 import {
   applyPreparedAdjustmentsToBuffer,
   createAdjustmentLutScratch
-} from './adjustmentPipeline.js';
+} from '../pipeline/adjustmentPipeline.js';
 import { createStudioThumbnail } from './studioSettings.js';
 
 // All work is synchronous, so successive previews can reuse these small LUTs.

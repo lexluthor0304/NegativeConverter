@@ -1,3 +1,4 @@
+import { studioSource } from './controllerTestSource.mjs';
 // Standalone Node test: the measurements that persist settings wait for
 // their inputs (#229 review R1-023, R1-071, R1-073). Runs the real main.js
 // functions in the geometry harness - run with:
@@ -20,19 +21,18 @@
 // - Parity: the same clicks at once and after waiting leave the same state.
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createHarness, makeBase, applyCropHandlerSource, settle, functionSource } from './geometryTestHarness.mjs';
-import { imageAreaFromWorkingRect, resolveAnalysisRegion, analysisPixelBounds } from './analysisRegion.js';
-import { isSameAnalysisFrame, workingPointsToBase, buildCropDetectionInput } from './cropColorAnalysis.js';
-import { sampleFilmBase as sampleFilmBaseRobust } from './filmBaseDetection.js';
-import { downsampleImageDataForMaxDim } from './imageDataOps.js';
+import { imageAreaFromWorkingRect, resolveAnalysisRegion, analysisPixelBounds } from '../analysis/analysisRegion.js';
+import { isSameAnalysisFrame, workingPointsToBase, buildCropDetectionInput } from '../analysis/cropColorAnalysis.js';
+import { sampleFilmBase as sampleFilmBaseRobust } from '../analysis/filmBaseDetection.js';
+import { downsampleImageDataForMaxDim } from '../runtime/imageDataOps.js';
 import { pickStudioColors } from './studioSettings.js';
 import {
   analyzeExpiredFilm, defaultExpiredRescueParams, EXPIRED_RESCUE_DEFAULTS, EXPIRED_RESCUE_KEYS
 } from '../pipeline/expiredRescue.js';
 
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('labMatchControls', 'recipeControls');
 // A callback main.js passes inline (a Studio option or a click listener), as
 // a named function: from `marker` to the first line equal to `close`.
 function inlineSource(name, marker, close) {
@@ -92,6 +92,7 @@ function measureContext(base = makeBase(90, 64, 7)) {
     }
   }
   Object.assign(h.target, {
+    getLoadGeneration: () => h.target.loadGeneration,
     ImageData: TestImageData,
     // #233: the preview worker keeps a retained frame's plane until a commit.
     corePreviewRetained: null, corePreviewCommit: null, corePreviewCommitWanted: false, corePreviewCommitTimer: null,

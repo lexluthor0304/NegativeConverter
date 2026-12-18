@@ -4,13 +4,12 @@
 // decoders or to any listed module changes a hash.
 import assert from 'node:assert/strict';
 import { cpSync, existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync, appendFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   displayProxyBuildHashes, DISPLAY_PROXY_ENTRY_FILES, DISPLAY_PROXY_CODE_FILES, DISPLAY_PROXY_DECODER_FILES,
-  DISPLAY_PROXY_SCAN_DECODER_FILES, DISPLAY_PROXY_CODEC_FILES, DISPLAY_PROXY_UNRELATED_CODEC_FILE, DISPLAY_PROXY_LENS_PACKAGE, DISPLAY_PROXY_LENS_FILES
+  DISPLAY_PROXY_CODEC_FILES, DISPLAY_PROXY_UNRELATED_CODEC_FILE, DISPLAY_PROXY_LENS_PACKAGE, DISPLAY_PROXY_LENS_FILES
 } from '../../../scripts/display-proxy-hashes.mjs';
 
 const appRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -69,17 +68,17 @@ const missingFrom = list => closure.files.filter(file => !list.includes(file));
 assert.deepEqual(missingFrom(DISPLAY_PROXY_CODE_FILES), [], 'every module that shapes a stored proxy is hashed');
 // The entry files reach the decoders, the geometry pool's worker and the
 // sample's producer.
-for (const file of ['app/rawFileLoader.js', 'app/pngFileLoader.js', 'app/heifLoader.js', 'workers/scanDecodeWorker.js',
-  'workers/geometryWorker.js', 'app/analysisRegion.js']) assert.ok(closure.files.includes(file), `the closure reaches ${file}`);
+for (const file of ['codecs/rawFileLoader.js', 'codecs/pngFileLoader.js', 'codecs/heifLoader.js', 'workers/scanDecodeWorker.js',
+  'workers/geometryWorker.js', 'analysis/analysisRegion.js']) assert.ok(closure.files.includes(file), `the closure reaches ${file}`);
 // Static imports alone miss decoders the loaders import() and workers the
 // pool and the clients start: the closure follows both.
 const staticOnly = closureOf(DISPLAY_PROXY_ENTRY_FILES, ['static']).files;
-for (const file of ['app/rawFileLoader.js', 'app/heifLoader.js', 'workers/scanDecodeWorker.js', 'workers/geometryWorker.js']) {
+for (const file of ['codecs/rawFileLoader.js', 'codecs/heifLoader.js', 'workers/scanDecodeWorker.js', 'workers/geometryWorker.js']) {
   assert.ok(!staticOnly.includes(file), `${file} is reached only through a dynamic import or a worker`);
 }
 // A pixel-shaping module dropped from the list fails: the colour-analysis
 // sample's producer, a decoder reached through import() and a worker.
-for (const file of ['app/analysisRegion.js', 'app/heifLoader.js', 'workers/scanDecodeWorker.js']) {
+for (const file of ['analysis/analysisRegion.js', 'codecs/heifLoader.js', 'workers/scanDecodeWorker.js']) {
   assert.deepEqual(missingFrom(DISPLAY_PROXY_CODE_FILES.filter(listed => listed !== file)), [file], `a list without ${file} fails`);
 }
 
@@ -87,14 +86,14 @@ for (const file of ['app/analysisRegion.js', 'app/heifLoader.js', 'workers/scanD
 // with the decoder, the lens database and runtime too: a lens-corrected
 // proxy is read back from the store (#278) ----
 const packageOf = specifier => specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/');
-const hashedPackages = ['libraw-wasm', ...Object.keys(DISPLAY_PROXY_SCAN_DECODER_FILES), DISPLAY_PROXY_LENS_PACKAGE];
+const hashedPackages = ['libraw-wasm', DISPLAY_PROXY_LENS_PACKAGE];
 for (const name of new Set(closure.bare.map(packageOf))) {
   assert.ok(hashedPackages.includes(name), `the decoder hash covers ${name}`);
 }
 for (const name of hashedPackages) assert.ok(closure.bare.some(specifier => packageOf(specifier) === name), `the closure runs ${name}`);
 // The lens package's files are those its exports give for every entry the
 // closure imports (the module, its core and the core's wasm and data), with
-// its version, and the release main.js's CDN fallback loads is that one.
+// its version, and the local loader names that version.
 {
   // Its exports give no package.json: the package as the hash reads it.
   const lensRoot = realpathSync(join(appRoot, '..', 'node_modules', DISPLAY_PROXY_LENS_PACKAGE));
@@ -105,24 +104,16 @@ for (const name of hashedPackages) assert.ok(closure.bare.some(specifier => pack
     assert.ok(target && DISPLAY_PROXY_LENS_FILES.includes(target.replace(/^\.\//, '')), `${specifier} (${target}) is hashed`);
   }
   assert.ok(DISPLAY_PROXY_LENS_FILES.includes('package.json'));
-  assert.ok(DISPLAY_PROXY_LENS_FILES.includes(manifest.main.replace(/^\.\//, '')), 'the IIFE the CDN fallback runs');
+  assert.ok(DISPLAY_PROXY_LENS_FILES.includes(manifest.main.replace(/^\.\//, '')), 'the package main entry');
   for (const file of DISPLAY_PROXY_LENS_FILES) assert.ok(existsSync(join(lensRoot, file)), `lens file exists: ${file}`);
-  const mainSource = readFileSync(join(srcRoot, 'app', 'main.js'), 'utf8');
-  assert.equal(/const LENSFUN_PACKAGE_VERSION = '([^']+)'/.exec(mainSource)?.[1], manifest.version, 'the CDN fallback loads the hashed release');
-}
-// The scan decoders' files are the entries the bundler resolves.
-const requireFromApp = createRequire(join(srcRoot, 'app', 'tiffFileLoader.js'));
-for (const [name, files] of Object.entries(DISPLAY_PROXY_SCAN_DECODER_FILES)) {
-  const packageJson = realpathSync(requireFromApp.resolve(`${name}/package.json`));
-  const manifest = JSON.parse(readFileSync(packageJson, 'utf8'));
-  for (const field of ['module', 'browser', 'exports']) assert.equal(manifest[field], undefined, `${name}: entry by "main" only`);
-  const entry = relative(dirname(packageJson), realpathSync(requireFromApp.resolve(name)));
-  assert.ok(files.includes(entry) && files.includes('package.json'), `${name}: its entry ${entry} and version are hashed`);
+  assert.equal(/const LENSFUN_PACKAGE_VERSION = '([^']+)'/.exec(readFileSync(new URL('./lensfunLoader.js', import.meta.url), 'utf8'))?.[1], manifest.version, 'the local loader names the hashed release');
 }
 // The HEIF codec heifLoader.js starts from public/codecs, and what it loads.
 const codecNames = new Set();
 for (const file of closure.files.filter(file => /\.m?js$/.test(file))) {
-  for (const match of codeOf(file).matchAll(/\bcodecs\/([\w.-]+)/g)) codecNames.add(`codecs/${match[1]}`);
+  // Ignore relative imports of source in src/codecs. Served files are
+  // rooted at BASE_URL (or an absolute path), not a sibling directory.
+  for (const match of codeOf(file).matchAll(/(?<!\.\.\/)\bcodecs\/([\w.-]+)/g)) codecNames.add(`codecs/${match[1]}`);
 }
 assert.ok(codecNames.has('codecs/heif-worker.js'), 'heifLoader.js starts the served HEIF worker');
 // The OpenCV SIMD build lives there too (#292) but shapes no proxy pixel;
@@ -153,10 +144,6 @@ try {
   const dist = join(scratch, 'node_modules', 'libraw-wasm', 'dist');
   mkdirSync(dist, { recursive: true });
   for (const file of DISPLAY_PROXY_DECODER_FILES) writeFileSync(join(dist, file), `decoder ${file}`);
-  for (const [name, files] of Object.entries(DISPLAY_PROXY_SCAN_DECODER_FILES)) {
-    mkdirSync(join(scratch, 'node_modules', name), { recursive: true });
-    for (const file of files) writeFileSync(join(scratch, 'node_modules', name, file), `${name} ${file}`);
-  }
   mkdirSync(join(app, 'public', 'codecs'), { recursive: true });
   for (const file of DISPLAY_PROXY_CODEC_FILES) writeFileSync(join(app, 'public', file), `codec ${file}`);
   const lensPackage = join(scratch, 'node_modules', DISPLAY_PROXY_LENS_PACKAGE);
@@ -167,8 +154,9 @@ try {
   const before = displayProxyBuildHashes(app);
   assert.equal(before.code, real.code, 'the code hash depends on the files only');
   let code = before.code;
-  for (const [file, what] of [['app/displayPreview.js', 'the display resize'], ['app/analysisRegion.js', 'the colour-analysis sample'],
-    ['app/pngFileLoader.js', 'the 16-bit PNG decoder'], ['app/lensMaps.js', 'the lens remap']]) {
+  for (const [file, what] of [['render/displayPreview.js', 'the display resize'], ['analysis/analysisRegion.js', 'the colour-analysis sample'],
+    ['workers/tiff-decode.wasm', 'the LibTIFF decoder'], ['workers/icc-transform.wasm', 'the ICC engine'],
+    ['codecs/pngFileLoader.js', 'the PNG loader'], ['workers/png-decode.wasm', 'the PNG decoder'], ['pipeline/lensMaps.js', 'the lens remap']]) {
     appendFileSync(join(app, 'src', file), '\n// changed\n');
     const after = displayProxyBuildHashes(app);
     assert.notEqual(after.code, code, `a change to ${what} is a miss`);
@@ -187,8 +175,6 @@ try {
   // #264: the threaded build's files, and a dist the dev server resolves
   // instead of the installed one (LIBRAW_WASM_DIST), are the decoder too.
   changeDecoder(join(dist, 'libraw-threaded.wasm'), 'a threaded build');
-  changeDecoder(join(scratch, 'node_modules', 'utif', 'UTIF.js'), 'another UTIF');
-  changeDecoder(join(scratch, 'node_modules', 'upng-js', 'package.json'), 'another upng-js release');
   changeDecoder(join(app, 'public', 'codecs', 'libheif.wasm'), 'another libheif');
   // #278: lensfun's database and runtime shape a lens-corrected proxy.
   changeDecoder(join(lensPackage, 'dist', 'assets', 'lensfun-core.data'), 'another lens database');

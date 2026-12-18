@@ -4,13 +4,21 @@ import {
   FALLBACK_CODE_POINTS, FULL_FACE_GAP, LATIN_SUBSET_RANGES, UI_FACES,
   collectUiText, cssContentText, formatCodePoint, htmlText, inRanges, parseFontFaces, planUiFaces, scriptText,
 } from '../../../scripts/ui-font-glyphs.mjs';
-import { nativePixelFontCoverage } from './nativePixelFontCoverage.js';
+import { createHash } from 'node:crypto';
+import { hasNativePixelCode as hasGlyph } from './nativePixelFontCoverage.js';
 
 // Text-only check of the UI font plan (#262): every character the UI sources
 // can draw is in the bundled faces' shared cmap or on the explicit fallback
 // list, and no face claims a character that none of them has. It reads the
 // sources with the generator's own extraction module; it parses no font.
-const hasGlyph = code => inRanges(nativePixelFontCoverage, code);
+// Full Unicode parity with the previous range table. Regenerate this
+// fingerprint alongside the font if the bundled cmap changes.
+const codes = [];
+for (let code = 0; code <= 0x10ffff; code++) if (hasGlyph(code)) codes.push(code);
+assert.equal(codes.length, 36558);
+assert.equal(createHash('sha256').update(codes.join(',')).digest('hex'),
+  '4557ce6b1497ede6ee7623c84b7436023b6d03c7921d1163b39c1b83b2908b48');
+for (const code of [-1, NaN, undefined, 32.1, 2 ** 32 + 32]) assert.equal(hasGlyph(code), false);
 const inGap = code => code >= FULL_FACE_GAP[0] && code <= FULL_FACE_GAP[1];
 const overlapsGap = ([first, last]) => first <= FULL_FACE_GAP[1] && last >= FULL_FACE_GAP[0];
 const css = readFileSync(new URL('../styles/pixel-fonts.css', import.meta.url), 'utf8');
@@ -45,7 +53,7 @@ assert.deepEqual([...plan.missing.keys()], FALLBACK_CODE_POINTS,
 // The cmap itself: a font update that adds glyphs in the gap or for a fallback
 // character must revisit the ranges instead of silently hiding those glyphs.
 for (const code of FALLBACK_CODE_POINTS) assert.equal(hasGlyph(code), false, `${formatCodePoint(code)} is now in the faces`);
-assert.equal(nativePixelFontCoverage.some(overlapsGap), false, 'the faces now have glyphs in U+2200-230B');
+assert.equal(codes.some(inGap), false, 'the faces now have glyphs in U+2200-230B');
 
 // The full faces skip only the gap, so every other code point keeps its face.
 for (const family of ['Fusion Pixel SC', 'Fusion Pixel TC', 'Fusion Pixel JP', 'Fusion Pixel KR']) {

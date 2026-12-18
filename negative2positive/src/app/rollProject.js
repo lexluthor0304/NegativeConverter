@@ -5,7 +5,7 @@ import { readMatch } from './rollMembership.js';
 // order. Reopening matches the originals by hash, then by name, and reports
 // what is missing or changed. A recovery copy lives in IndexedDB.
 
-import { scanCellRecord } from './scanCellPlanes.js';
+import { scanCellRecord } from '../analysis/scanCellPlanes.js';
 
 export const PROJECT_VERSION = 1;
 export const PROJECT_KIND = 'neoanaloglab-roll';
@@ -13,7 +13,7 @@ export const PROJECT_EXTENSION = '.ncroll.json';
 export const HASH_HEAD_BYTES = 1024 * 1024;
 // Bump whenever conversion, adjustment or light-table tile rendering changes:
 // tiles saved under another version are rendered again on reopen (#247).
-export const THUMB_RENDER_VERSION = 1;
+export const THUMB_RENDER_VERSION = 2;
 // A 144 px JPEG tile is 3-7 KB as a data URL; anything else is not one.
 const PROJECT_THUMBNAIL_MAX_CHARS = 16 * 1024;
 const PROJECT_THUMBNAIL_PATTERN = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/;
@@ -133,7 +133,9 @@ export function buildRollProject({ files = [], flatFields = [], colorCorrection 
       filmTypeOverride: entry.filmTypeOverride || null,
       // Optional: the colour the file's RAW decode keeps (rawColour.js). A
       // file without it is decoded to sRGB, as every file was before.
-      ...(entry.rawColour === 'camera' ? { rawColour: 'camera' } : {}),
+      ...(entry.rawColour === 'camera' || entry.rawColour === 'scanner' ? { rawColour: entry.rawColour } : {}),
+      ...(entry.rawColourPending === true && /\.dng$/i.test(entry.name) && entry.rawColour !== 'scanner'
+        ? { rawColourPending: true } : {}),
       // Optional: a picture cut from a scan of the roll (scanCellPlanes.js),
       // which is cut again from that scan when the project is opened.
       ...(scanCellRecord(entry.scanCell) ? { scanCell: scanCellRecord(entry.scanCell) } : {}),

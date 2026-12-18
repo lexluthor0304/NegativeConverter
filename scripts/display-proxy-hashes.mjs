@@ -23,25 +23,27 @@ import { join } from 'node:path';
 // renders fills, the display level, the record's packing, the lens loader and
 // remap (with the map step and request) and the colour-analysis sample.
 export const DISPLAY_PROXY_ENTRY_FILES = [
-  'app/imageFileLoaders.js', 'app/imageGeometry.js', 'app/geometryPool.js', 'app/displayPreview.js',
-  'app/displayProxy.js', 'app/lensfunLoader.js', 'app/lensMaps.js', 'app/analysisRegion.js'
+  'codecs/imageFileLoaders.js', 'pipeline/imageGeometry.js', 'render/geometryPool.js', 'render/displayPreview.js',
+  'render/displayProxy.js', 'app/lensfunLoader.js', 'pipeline/lensMaps.js', 'analysis/analysisRegion.js'
 ];
 
 // The entry files and their whole relative-import closure (static, dynamic
 // and worker imports): displayProxyHashes.test.mjs computes it and fails on
 // a module missing here. Relative to negative2positive/src.
 export const DISPLAY_PROXY_CODE_FILES = [
-  'app/rawFileLoader.js', 'app/rawPostDecode.js', 'app/rawPostDecodeClient.js', 'workers/rawPostDecodeWorker.js',
-  'app/rawResultToRgb16.js', 'silvercore/util/image16.js', 'silvercore/util/sensorDefects.js',
-  'app/tiffFileLoader.js', 'app/imageFileLoaders.js', 'app/importFormats.js', 'workers/scanDecodeWorker.js',
-  'app/imageGeometry.js', 'app/imageDataOps.js', 'app/geometryPool.js', 'workers/geometryWorker.js',
-  'app/lensfunLoader.js', 'app/lensMaps.js', 'app/displayPreview.js', 'app/displayProxy.js',
-  'app/librawRuntime.js', 'app/nativeRawDecoder.js', 'app/nativeRawTransfer.js', 'workers/nativeRawFetchWorker.js',
-  'app/analysisRegion.js', 'app/pngFileLoader.js', 'app/heifLoader.js', 'app/scanDecodeClient.js',
-  'app/embeddedPreviewRender.js', 'app/rawEmbeddedPreview.js', 'app/jpegHeader.js', 'app/nefJpegPreview.js',
-  'app/crossOriginIsolation.js', 'workers/isolationProbe.js', 'app/imageDimensions.js', 'app/rawDecodeEstimate.js',
-  'app/filmStatsCache.js', 'app/filmBaseDetection.js', 'app/filmTypeDetection.js', 'app/orderStatistics.js',
-  'silvercore/util/garbledCheck.js', 'app/rawColour.js', 'silvercore/util/starvedChroma.js'
+  'codecs/rawFileLoader.js', 'codecs/silverFastDng.js', 'codecs/rawPostDecode.js', 'codecs/rawPostDecodeClient.js', 'workers/rawPostDecodeWorker.js',
+  'codecs/rawResultToRgb16.js', 'silvercore/util/image16.js', 'silvercore/util/sensorDefects.js',
+  'codecs/tiffFileLoader.js', 'codecs/canvasLimits.js', 'workers/tiff-decode.wasm', 'runtime/compileWasm.js', 'codecs/imageFileLoaders.js', 'codecs/importFormats.js', 'workers/scanDecodeWorker.js',
+  'pipeline/imageGeometry.js', 'runtime/imageDataOps.js', 'runtime/planeRelease.js', 'render/geometryPool.js', 'workers/geometryWorker.js',
+  'app/lensfunLoader.js', 'pipeline/lensMaps.js', 'render/displayPreview.js', 'render/displayProxy.js',
+  'codecs/librawRuntime.js', 'codecs/nativeRawDecoder.js', 'codecs/nativeRawTransfer.js', 'workers/nativeRawFetchWorker.js',
+  'analysis/analysisRegion.js', 'silvercore/analysis/analysisRegion.js', 'codecs/pngFileLoader.js', 'workers/png-decode.wasm', 'codecs/heifLoader.js', 'codecs/scanDecodeClient.js',
+  'silvercore/color/iccTransform.js', 'silvercore/color/profiles.js', 'workers/icc-transform.wasm',
+  'codecs/embeddedPreviewRender.js', 'codecs/rawEmbeddedPreview.js', 'codecs/jpegHeader.js', 'codecs/nefJpegPreview.js',
+  'runtime/browserEngine.js', 'runtime/crossOriginIsolation.js', 'workers/isolationProbe.js',
+  'codecs/imageDimensions.js', 'codecs/rawDecodeEstimate.js', 'codecs/rawStageBudget.js',
+  'analysis/filmStatsCache.js', 'analysis/filmBaseDetection.js', 'analysis/filmWindow.js', 'silvercore/analysis/unframedBase.js', 'analysis/filmTypeDetection.js', 'analysis/orderStatistics.js',
+  'silvercore/util/garbledCheck.js', 'codecs/rawColour.js', 'silvercore/util/starvedChroma.js', 'silvercore/util/scannerBlue.js'
 ];
 
 // The decoder package's files, relative to node_modules/libraw-wasm/dist
@@ -50,14 +52,6 @@ export const DISPLAY_PROXY_DECODER_FILES = [
   'libraw.wasm', 'libraw.js', 'worker.js',
   'libraw-threaded.wasm', 'libraw-threaded.js', 'worker-threaded.js'
 ];
-
-// The pinned scan decoders, relative to each package: UTIF decodes TIFF scans
-// (and DNGs LibRaw cannot), UPNG 16-bit PNGs. Both require pako, which only
-// inflates: lossless, so no pako release changes their pixels.
-export const DISPLAY_PROXY_SCAN_DECODER_FILES = {
-  utif: ['package.json', 'UTIF.js'],
-  'upng-js': ['package.json', 'UPNG.js']
-};
 
 // The HEIF codec the app serves (libheif-js, copied into public/codecs),
 // relative to negative2positive/public.
@@ -68,8 +62,7 @@ export const DISPLAY_PROXY_CODEC_FILES = ['codecs/heif-worker.js', 'codecs/libhe
 export const DISPLAY_PROXY_UNRELATED_CODEC_FILE = /^codecs\/opencv-/;
 
 // The lens database and runtime (#278), relative to the package: the module
-// lensfunLoader.js imports, the core it starts with its wasm and data, and
-// the release main.js's CDN fallback loads (the same version, its IIFE).
+// lensfunLoader.js imports, its package entry and the matching WASM and database.
 export const DISPLAY_PROXY_LENS_PACKAGE = '@neoanaloglabkk/lensfun-wasm';
 export const DISPLAY_PROXY_LENS_FILES = [
   'package.json', 'dist/esm/index.js', 'dist/umd/index.iife.js',
@@ -102,9 +95,6 @@ export function displayProxyBuildHashes(appRoot, { librawDist = null } = {}) {
   const code = hashFiles(createHash('sha256'), join(appRoot, 'src'), DISPLAY_PROXY_CODE_FILES).digest('hex');
   const modules = join(appRoot, '..', 'node_modules');
   const decoder = hashFiles(createHash('sha256'), realDirectory(librawDist || join(modules, 'libraw-wasm', 'dist')), DISPLAY_PROXY_DECODER_FILES);
-  for (const [name, files] of Object.entries(DISPLAY_PROXY_SCAN_DECODER_FILES)) {
-    hashFiles(decoder, realDirectory(join(modules, name)), files, `${name}/`);
-  }
   hashFiles(decoder, join(appRoot, 'public'), DISPLAY_PROXY_CODEC_FILES);
   hashFiles(decoder, realDirectory(join(modules, DISPLAY_PROXY_LENS_PACKAGE)), DISPLAY_PROXY_LENS_FILES, `${DISPLAY_PROXY_LENS_PACKAGE}/`);
   return { decoder: decoder.digest('hex'), code };

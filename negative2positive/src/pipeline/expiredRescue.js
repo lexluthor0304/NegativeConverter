@@ -1,4 +1,4 @@
-import { sanitizeSemanticMap, semanticClassAt, semanticNeutralWeight } from '../app/semanticAnchors.js';
+import { sanitizeSemanticMap, semanticClassAt, semanticNeutralWeight } from '../silvercore/analysis/semanticAnchors.js';
 // Expired film rescue: a separate correction stage for rolls that were shot
 // or developed long past their date. Age shows up in a positive as
 //
@@ -30,7 +30,7 @@ import { sanitizeSemanticMap, semanticClassAt, semanticNeutralWeight } from '../
 // stage (applyExpiredTone) at any time, in the worker as well as on screen.
 //
 // The spatial part (uneven fog, local contrast) is measured with OpenCV.js
-// on the main thread (app/expiredRescueOpenCv.js) and stored as a small
+// on the main thread (analysis/expiredRescueOpenCv.js) and stored as a small
 // quadratic fog surface plus a local-mean grid; this module fits, stores
 // and applies them without OpenCV, so the export worker and the 16-bit
 // path reproduce the preview exactly.
@@ -718,7 +718,7 @@ function surfaceRange(coefficients, fraction) {
 }
 
 /**
- * Turns OpenCV's low-resolution maps (see app/expiredRescueOpenCv.js) into
+ * Turns OpenCV's low-resolution maps (see analysis/expiredRescueOpenCv.js) into
  * the stored spatial analysis: a quadratic fog floor per channel in frame
  * coordinates plus the local luminance-mean grid.
  *

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { poolRepairMask, repoolRepairMaskRect, countPooledCells } from './repairedPreview.js';
-import { resizeDisplayPreview } from './displayPreview.js';
+import { resizeDisplayPreview } from '../render/displayPreview.js';
 
 globalThis.ImageData ||= class {
   constructor(data, width, height) {

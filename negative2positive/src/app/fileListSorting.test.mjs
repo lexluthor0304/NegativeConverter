@@ -1,12 +1,12 @@
+import { studioSource } from './controllerTestSource.mjs';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { normalizeFileListSort, orderedFileIndices, selectionRangeIndices } from './fileListOrder.js';
 import { displaySessionStubs, DISPLAY_SESSION_HELPERS } from './displaySessionHarness.mjs';
 
 // Run actual application handlers: sorted presentation must not renumber queue
 // ownership, schedule a photo activation, or associate edits with another File.
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('contactSheetExport', 'studioState');
 function functionSource(name) {
   const start = new RegExp(`^    function ${name}\\(`, 'm').exec(source)?.index;
   assert.notEqual(start, undefined, name);

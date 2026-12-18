@@ -1,7 +1,7 @@
+import { studioSource } from './controllerTestSource.mjs';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { inpaintWithModel, TILE, CONTEXT } from './aiInpaint.js';
+import { inpaintWithModel, TILE, CONTEXT } from '../inference/aiInpaint.js';
 import { amendDustDelta, copyImageRect, pasteImageRect } from './dustStrokeHistory.js';
 
 globalThis.ImageData ||= class ImageData {
@@ -10,7 +10,7 @@ globalThis.ImageData ||= class ImageData {
 
 // MI-GAN idle release (#236 part 4): the real release rule and reload path,
 // with the model load and the worker session faked.
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('recipeValues', 'settingsValidation');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists`);

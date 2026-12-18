@@ -85,7 +85,7 @@ body.studio {
 #studioHistory { display: flex; gap: 4px; }
 .studio .footer-btn { font-size: 12px; border: 0; background: transparent; border-radius: 6px; box-shadow: none; padding: 9px 12px; letter-spacing: 0; text-transform: none; }
 .studio #exportBtn { background: var(--accent); color: #211d17; font-weight: 600; min-width: 94px; }
-.studio .export-dropdown-menu { top: calc(100% + 12px); bottom: auto; max-height: min(70dvh, 600px); overflow-y: auto; border-color: var(--border-light); box-shadow: 0 12px 36px #0005; }
+.studio .export-dropdown-menu { width: min(332px, calc(100vw - 20px)); top: calc(100% + 12px); bottom: auto; max-height: min(70dvh, 600px); overflow-y: auto; border-color: var(--border-light); box-shadow: 0 12px 36px #0005; }
 #studioMenu { position: relative; }
 #studioMenu > summary { cursor: pointer; font-size: 12px; color: var(--text-secondary); padding: 10px 4px; }
 .studio-menu-content { position: absolute; right: 0; top: calc(100% + 12px); width: 260px; max-height: 75dvh; overflow: auto; padding: 20px; background: var(--bg-secondary); border: 1px solid var(--border-light); border-radius: 8px; box-shadow: 0 12px 36px #0005; }
@@ -155,8 +155,29 @@ body.studio {
 /* The old step guide's "start here" arrow read as a disclosure control next
    to the real one (.section-toggle) in the Studio's tabbed panes. */
 .studio .control-section.task-primary > .section-header .section-title::before { content: none; }
-.studio #studioExportSettings { border-top: 1px solid var(--border); padding-top: 8px; margin-top: 8px; }
-.studio #studioExportSettings > summary { cursor: pointer; font-size: 12px; color: var(--text-secondary); padding: 10px; }
+.studio #studioExportSettings { border-block: 1px solid var(--border); }
+.studio #studioExportSettings > summary {
+  display: flex; gap: 8px; align-items: center; cursor: pointer;
+  font-size: 12px; padding: 12px; color: var(--text-primary); list-style: none;
+}
+.studio #studioExportSettings > summary::-webkit-details-marker { display: none; }
+.studio #studioExportSettings > summary::before {
+  content: ""; width: 6px; height: 6px; flex-shrink: 0; border: solid var(--text-secondary);
+  border-width: 0 1px 1px 0; transform: rotate(-45deg);
+}
+.studio #studioExportSettings[open] > summary::before { transform: rotate(45deg); }
+.studio #studioExportSummary { font-size: 12px; letter-spacing: 0; color: var(--accent); margin-left: auto; text-align: right; }
+.studio #studioExportSettings [hidden] { display: none; }
+.studio #exportHdrGainMapSection { display: flex; align-items: center; gap: 7px; padding: 10px 12px; }
+.studio #exportColorSpace { width: 100%; }
+.studio .export-dropdown-menu :is(input, select) { accent-color: var(--accent); }
+.studio .export-dropdown-menu select {
+  color-scheme: dark; border: 1px solid var(--border-light); color: var(--text-primary);
+  background: var(--bg-primary); font: inherit; min-height: 30px; padding: 4px 6px;
+}
+.studio .export-dropdown-menu button:focus-visible, .studio #studioExportSettings > summary:focus-visible {
+  outline: 1px solid var(--accent); outline-offset: -2px;
+}
 #studioMobileHistory { display: none; }
 .studio-panel-footer { display: flex; gap: 7px; padding: 22px 25px; color: var(--text-muted); font-size: 12px; line-height: 1.8; }
 .studio-local-dot { flex-shrink: 0; width: 5px; height: 5px; border-radius: 50%; background: #95a88f; margin-top: 5px; }
@@ -353,6 +374,10 @@ body.studio {
   .studio .upload-placeholder { padding: 15px; }
   .studio-welcome p { font-size: 12px; }
   .studio .upload-privacy-note { max-width: 280px; font-size: 12px; }
+  .studio #toastContainer { left: 10px; right: 10px; bottom: 10px; transform: none; }
+  .studio #toastContainer .toast-message { max-width: 100%; overflow-wrap: anywhere; }
+  /* Repeated export notices must leave the next menu usable. Keep actions. */
+  .studio:has(#exportDropdownMenu.show) #toastContainer .toast-message:not(.toast-with-action):not(:last-child) { display: none; }
   .studio .export-dropdown-menu { position: fixed; top: 68px; right: 10px; width: min(310px, calc(100vw - 20px)); }
 }
 
@@ -392,9 +417,10 @@ body.studio {
 .loupe-hint { font-size: 12px; color: var(--text-muted); line-height: 1.6; margin: 0; }
 
 /* Contact sheet options in the export menu. */
+.studio #contactSheetTitle { padding: 6px 12px 0; }
 .contact-sheet-options { display: flex; flex-wrap: wrap; gap: 6px 10px; padding: 4px 12px 6px; font-size: 12px; color: var(--text-secondary); }
-.contact-sheet-options label { display: flex; align-items: center; gap: 6px; }
-.contact-sheet-options select { max-width: 150px; font-size: 12px; }
+.contact-sheet-options label { display: flex; align-items: center; justify-content: space-between; flex: 1 1 100%; gap: 6px; }
+.contact-sheet-options select { max-width: 190px; font-size: 12px; }
 .contact-sheet-check { flex-basis: 100%; }
 
 /* Recipes: code box, QR, diff list. */

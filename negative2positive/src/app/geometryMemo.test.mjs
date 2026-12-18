@@ -259,8 +259,8 @@ const plain = value => JSON.parse(JSON.stringify(value));
 // ---- Apply Crop builds only the crop window, from the base ----
 {
   const { applyCropHandlerSource } = await import('./geometryTestHarness.mjs');
-  const { imageAreaFromWorkingRect } = await import('./analysisRegion.js');
-  const { isSameAnalysisFrame, workingPointsToBase, buildCropDetectionInput } = await import('./cropColorAnalysis.js');
+  const { imageAreaFromWorkingRect } = await import('../analysis/analysisRegion.js');
+  const { isSameAnalysisFrame, workingPointsToBase, buildCropDetectionInput } = await import('../analysis/cropColorAnalysis.js');
   const vm = await import('node:vm');
   const base = makeBase(90, 64, 21);
   for (const scenario of ['straighten', 'plain', 'analysis', 'mirrored']) {

@@ -22,8 +22,8 @@
 // bridge (the single worker, the same pixels); once a plane this export owns
 // was released, the failure is an ExportInputLostError and the frame renders
 // again, as with a lost transferred plane.
-import { markOwnedPlanes, mayTransferBuffer, isLiveMutableBuffer } from './planeRelease.js';
-import { computeAdjustmentParams, isIdentityAdjustmentParams } from '../workers/pixelAdjustments.js';
+import { markOwnedPlanes, mayTransferBuffer, isLiveMutableBuffer } from '../runtime/planeRelease.js';
+import { computeAdjustmentParams, isIdentityAdjustmentParams } from '../pipeline/pixelAdjustments.js';
 import { isAbortError, inputLostError } from '../workers/workerBridge.js';
 import { isConversionInputLost, WORKER_ABORTED, BAND_POOL_MIN_PIXELS } from './conversionWorkerClient.js';
 

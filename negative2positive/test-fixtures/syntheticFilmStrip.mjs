@@ -3,7 +3,7 @@
 // base, two perforation lanes, exposed frames, edge text blocks and ISO 1007
 // DX edge barcodes with known content.
 
-import { encodeDxDataBits } from '../src/app/filmEdgeReader.js';
+import { encodeDxDataBits } from '../src/analysis/filmEdgeReader.js';
 
 if (typeof globalThis.ImageData === 'undefined') {
   globalThis.ImageData = class ImageData {

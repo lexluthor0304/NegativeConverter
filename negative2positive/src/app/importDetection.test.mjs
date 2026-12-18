@@ -1,10 +1,11 @@
+import { studioSource } from './controllerTestSource.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { META_ONLY_KEYS, importConversionKey, omitKeys } from './importDetection.js';
-import { resolveAnalysisRegion } from './analysisRegion.js';
+import { resolveAnalysisRegion } from '../analysis/analysisRegion.js';
 
 // 1. No conversion or export code reads the fields the key leaves out.
 const src = fileURLToPath(new URL('..', import.meta.url));
@@ -17,7 +18,7 @@ const walk = dir => {
   }
 };
 for (const dir of ['pipeline', 'silvercore', 'render']) walk(join(src, dir));
-for (const name of ['conversionWorker.js', 'exportWorker.js', 'pixelAdjustments.js', 'pixelAdjustments16.js']) files.push(join(src, 'workers', name));
+for (const name of ['conversionWorker.js', 'exportWorker.js']) files.push(join(src, 'workers', name));
 assert.ok(files.length > 20);
 for (const file of files) {
   const text = readFileSync(file, 'utf8');
@@ -47,7 +48,7 @@ for (const file of files) {
 // 3. The real conversionKey over the real settings builders. Helpers that only
 // validate a value (sanitizers, curve LUT builders) pass it through; unequal
 // inputs stay unequal and equal inputs equal, which is all the key needs.
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('recipeValues', 'settingsValidation');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists`);

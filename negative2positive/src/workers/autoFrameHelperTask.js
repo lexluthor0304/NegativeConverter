@@ -13,8 +13,8 @@
 // The last reply of a request carries `final: true` (with `units`, `done`,
 // `cancelled` or `error`); `fallback` and pass replies come before it. A
 // failed stage answers { id, error, final }; A then computes it itself.
-import { getAnalyzerContext, fallbackPreviewStage, anglePassStage } from '../app/autoFrameAnalyzer.js';
-import { duplicateLinePlanes, lineChannelUnit } from '../app/imageWindowLines.js';
+import { getAnalyzerContext, fallbackPreviewStage, anglePassStage } from '../analysis/autoFrameAnalyzer.js';
+import { duplicateLinePlanes, lineChannelUnit } from '../analysis/imageWindowLines.js';
 
 export function createAutoFrameHelperTask({
   loadCv, rotate,

@@ -1,20 +1,21 @@
+import { studioSource } from './controllerTestSource.mjs';
 // R1-080: exercise the loader, held roll caller and canonical tile/cache
 // orchestration, not just a size helper. Every fixture is at most 240x160.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { knownImageDimensions, rememberImageDimensions, resolveHalfDecodeFullSize } from './imageDimensions.js';
-import { createThumbnailSourceCache } from './thumbnailSources.js';
-import { reducedTileGeometry, renderReducedGeometry, reducedGeometryExact, tileGeometryKey } from './reducedGeometry.js';
-import { planGeometry, renderGeometry, sanitizeCropRect } from './imageGeometry.js';
-import { markOwnedPlanes, planeBuffersOf, sharesPlaneBuffers } from './planeRelease.js';
-import { buildRollSample } from './rollSample.js';
+import { knownImageDimensions, rememberImageDimensions, resolveHalfDecodeFullSize } from '../codecs/imageDimensions.js';
+import { createThumbnailSourceCache } from '../analysis/thumbnailSources.js';
+import { reducedTileGeometry, renderReducedGeometry, reducedGeometryExact, tileGeometryKey } from '../analysis/reducedGeometry.js';
+import { planGeometry, renderGeometry, sanitizeCropRect } from '../pipeline/imageGeometry.js';
+import { markOwnedPlanes, planeBuffersOf, sharesPlaneBuffers } from '../runtime/planeRelease.js';
+import { buildRollSample } from '../analysis/rollSample.js';
 import { createExactGeometry, hasWindowEdits, overlayWindowEdits } from './provisionalPhoto.js';
 
 globalThis.ImageData = class ImageData {
   constructor(data, width, height) { Object.assign(this, { data, width, height }); }
 };
-const source = readFileSync(process.env.NC229_ROLL_SIZING_MAIN || new URL('./main.js', import.meta.url), 'utf8');
+const source = process.env.NC229_ROLL_SIZING_MAIN ? readFileSync(process.env.NC229_ROLL_SIZING_MAIN, 'utf8') : studioSource('fullResolution', 'frameDevelopment');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   if (!match && name === 'reconcileHalfSizeImage') return '';

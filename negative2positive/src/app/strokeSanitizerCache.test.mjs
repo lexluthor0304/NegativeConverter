@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { sanitizeLocalExposureForSettings, strokeSanitizerStats } from './localExposure.js';
+import { sanitizeLocalExposureForSettings, strokeSanitizerStats } from '../pipeline/localExposure.js';
 import { sanitizeRepairStrokes } from './repairBrush.js';
 import { deepCopySanitizedSettings } from './settingsSnapshot.js';
 

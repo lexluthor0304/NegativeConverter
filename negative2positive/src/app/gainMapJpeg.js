@@ -1,10 +1,10 @@
 // Ultra HDR v1.0 container. SDR entropy-coded bytes are copied, never re-encoded.
 // https://developer.android.com/media/platform/hdr-image-format
-import { jpegApp1Xmp } from '../workers/exifWriter.js';
-import { buildTiff, bytesEntry, longEntry } from '../workers/tiffWriter.js';
+import { jpegApp1Xmp } from '../codecs/exifWriter.js';
+import { buildTiff, bytesEntry, longEntry } from '../codecs/tiffWriter.js';
 // computeGainMap lives with the export worker, which computes the map off the
 // main thread; the re-export keeps this module's imports working.
-export { computeGainMap } from '../workers/gainMap.js';
+export { computeGainMap } from '../codecs/gainMap.js';
 
 const packet = body => `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">${body}</rdf:RDF></x:xmpmeta>`;
 function description(attrs) { return `<rdf:Description rdf:about="" xmlns:hdrgm="http://ns.adobe.com/hdr-gain-map/1.0/" ${attrs}/>`; }

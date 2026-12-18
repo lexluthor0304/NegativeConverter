@@ -1,4 +1,4 @@
-/* libheif 1.19.8 is a separate, replaceable LGPL library; see README.md. */
+/* libheif 1.23.7 is a separate, replaceable LGPL library; see README.md. */
 // Answers the page's isolation probe (#264) before the decode handler sees it;
 // the classic-worker twin of src/workers/isolationProbe.js.
 self.addEventListener('message', event => {

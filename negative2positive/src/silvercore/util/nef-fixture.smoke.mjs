@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const { extractNefPreviewJpeg } = await import('../../app/nefJpegPreview.js');
+const { extractNefPreviewJpeg } = await import('../../codecs/nefJpegPreview.js');
 
 const FIXTURE = path.resolve(process.cwd(), 'DSC_4127.NEF');
 if (!fs.existsSync(FIXTURE)) {

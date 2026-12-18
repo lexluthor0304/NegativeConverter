@@ -71,6 +71,9 @@ The output filesystem must support hard links to publish completed files
 without overwriting an existing path. Each exported photo gets a `.nc.json` receipt. A verified skip
 checks SHA-256 for the input, main image and requested proofs and masks,
 plus a key covering the recipe, engine revision, profile and relevant peers.
+The updated renderer uses `nc-station-3`. Choose a fresh output directory
+for a job previously run under `nc-station-2`. Existing files remain in
+place. The separate station profile format stays at `nc-station-1`.
 An interrupted write can leave a file without a receipt. An unverified,
 missing or altered artifact is a failure. Retain it and choose a fresh folder.
 Only per-frame artifacts are verified. Keep the manifest, contact sheets and

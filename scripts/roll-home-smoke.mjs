@@ -4,9 +4,10 @@
 import { join } from 'node:path';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { parseTiff, TIFF_TAGS, EXIF_TAGS } from '../negative2positive/src/workers/tiffWriter.js';
+import { parseTiff, TIFF_TAGS, EXIF_TAGS } from '../negative2positive/src/codecs/tiffWriter.js';
 import { listPngChunks, listJpegSegments } from '../negative2positive/src/app/exportMetadata.js';
 import { contactSheetFrameTarget } from '../negative2positive/src/app/contactSheet.js';
+import { THUMB_RENDER_VERSION } from '../negative2positive/src/app/rollProject.js';
 
 const ready = `document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy`;
 
@@ -130,7 +131,7 @@ async function runProjectScenario({ send, evaluate, waitFor, wait, fail, install
   if (project.files[0]?.settings?.frameMetadata?.frameNumber !== '31A') fail('project lacks the frame settings: ' + JSON.stringify(project.files[0]?.settings?.frameMetadata));
   if (!project.files[0]?.hash) fail('project entries carry no content hash');
   // #247 part 5: the final tile travels with its render context.
-  if (!/^data:image\/jpeg;base64,/.test(project.files[0]?.thumbnail || '') || project.files[0]?.thumbnailContext?.renderVersion !== 1) {
+  if (!/^data:image\/jpeg;base64,/.test(project.files[0]?.thumbnail || '') || project.files[0]?.thumbnailContext?.renderVersion !== THUMB_RENDER_VERSION) {
     fail('project lacks the frame tile: ' + JSON.stringify({ thumbnail: String(project.files[0]?.thumbnail).slice(0, 40), context: project.files[0]?.thumbnailContext }));
   }
   const projectPath = join(mkdtempSync(join(tmpdir(), 'nc-project-')), saved.name);
@@ -170,6 +171,7 @@ async function runRecipeScenario({ evaluate, waitFor, wait, fail }) {
   console.log('roll home recipe:', code.length, 'chars');
   if (code.length > 300) fail('recipe code too long: ' + code.length);
   await evaluate(`document.getElementById('recipeQrBtn').click()`);
+  await waitFor('recipe QR rendered', "!document.getElementById('recipeQrCanvas').hidden", 10_000);
   const qr = await evaluate(`(() => { const c = document.getElementById('recipeQrCanvas'); return { hidden: c.hidden, width: c.width }; })()`);
   if (qr.hidden || qr.width < 100) fail('QR not drawn: ' + JSON.stringify(qr));
   await evaluate(`(async () => {
@@ -182,6 +184,7 @@ async function runRecipeScenario({ evaluate, waitFor, wait, fail }) {
   await evaluate(`(() => {
     const box = document.getElementById('recipeCode');
     box.value = ''; box.dispatchEvent(new Event('input', { bubbles: true }));
+    if (!document.getElementById('recipeQrCanvas').hidden) throw new Error('edited recipe kept a stale QR');
     const input = document.getElementById('recipeQrInput');
     const files = new DataTransfer();
     files.items.add(new File([window.__recipeQrBlob], 'friend-recipe.png', { type: 'image/png' }));

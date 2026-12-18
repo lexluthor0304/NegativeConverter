@@ -1,7 +1,10 @@
+import { sanitizeLensCorrection, guessFocalFromLensProfile } from './recipeValues.js';
+import { studioSource } from './controllerTestSource.mjs';
+import { DEFAULT_COLOR_MODEL } from './colorModel.js';
+import { DEFAULT_ADJUSTMENTS } from './defaultAdjustments.js';
 import { MEMORY_FUNCTIONS, memoryGlobals } from './memoryHarness.mjs';
 import * as FILM_TYPE_HELPERS from './filmTypeOverride.js';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { runBatchPipeline } from './batchExportScheduler.js';
 import { createHiddenJobGate } from './hiddenJobGate.js';
@@ -19,28 +22,28 @@ import { pickBackgroundJob, travelDirection, displayDistance } from './backgroun
 import { createPhotoSessionCache } from './photoSessionCache.js';
 import { SCHEDULER_FUNCTIONS } from './backgroundLanesHarness.mjs';
 import { createRollSampleCache } from './rollSampleCache.js';
-import { reducedTileGeometry, tileGeometryKey } from './reducedGeometry.js';
-import { sanitizeCropRect, rotatedDimensions } from './imageGeometry.js';
+import { reducedTileGeometry, tileGeometryKey } from '../analysis/reducedGeometry.js';
+import { sanitizeCropRect, rotatedDimensions } from '../pipeline/imageGeometry.js';
 import { displaySessionStubs, DISPLAY_SESSION_HELPERS } from './displaySessionHarness.mjs';
 import { createDecodeSlots, rollAnalysisFootprint, planBatchParallelism, planRollAnalysis, ROLL_ANALYSIS_MIN_RAM_BYTES } from './batchExportScheduler.js';
-import { primeFilmStats } from './filmStatsCache.js';
-import { rollSampleSettings } from './rollSample.js';
-import { cachedAutoDetectFilmBase, cachedDetectFilmType } from './filmStatsCache.js';
-import { detectedImportSettings } from './filmTypeDetection.js';
-import { autoDetectFilmBase } from './filmBaseDetection.js';
+import { primeFilmStats } from '../analysis/filmStatsCache.js';
+import { rollSampleSettings } from '../analysis/rollSample.js';
+import { cachedAutoDetectFilmBase, cachedDetectFilmType } from '../analysis/filmStatsCache.js';
+import { detectedImportSettings } from '../analysis/filmTypeDetection.js';
+import { autoDetectFilmBase } from '../analysis/filmBaseDetection.js';
 import { EXPIRED_RESCUE_DEFAULTS } from '../pipeline/expiredRescue.js';
 import { sanitizeFrameMetadata } from './analogMetadata.js';
-import { canAutoApplyImportFrame } from './autoFrameFormats.js';
-import { imageAreaFromDetection } from './analysisRegion.js';
-import { sanitizeFilmEdgeForSettings } from './filmEdgeReader.js';
-import { normalizeAngleDegrees } from './imageGeometry.js';
-import { computeFilmStats } from './rawPostDecode.js';
+import { canAutoApplyImportFrame } from '../analysis/autoFrameFormats.js';
+import { imageAreaFromDetection } from '../analysis/analysisRegion.js';
+import { sanitizeFilmEdgeForSettings } from '../analysis/filmEdgeReader.js';
+import { normalizeAngleDegrees } from '../pipeline/imageGeometry.js';
+import { computeFilmStats } from '../codecs/rawPostDecode.js';
 import { rollFrameFilmType } from '../workers/rollFrameTask.js';
-import { applyFlatFieldToImage16, declinedFlatFieldId } from './flatField.js';
+import { applyFlatFieldToImage16, declinedFlatFieldId } from '../pipeline/flatField.js';
 
 // Test the actual orchestration functions, not a second scheduler. Deferred
 // decoders/analysis replies make navigation and recipe races deterministic.
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('filmEdgeControls', 'learningControls', 'recipeValues', 'settingsValidation', 'importDefaults', 'frameDevelopment', 'batchPlanning', 'importFilmTypes', 'shotMetadata');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists`);
@@ -100,13 +103,16 @@ function fixture({ count = 4, prepared = false, realRoll = false, verdicts = nul
   const analyzerPools = { created: 0, disposed: 0 }, rollPools = [], idleHolds = [];
   let timerId = 0;
   const noop = () => {};
-  const context = vm.createContext({
+  const context = vm.createContext({ DEFAULT_COLOR_MODEL, DEFAULT_ADJUSTMENTS,
     ...FILM_TYPE_HELPERS,
     ...memoryGlobals(), workerResidents: new Map(),
     // #249: no photo here takes a display form.
     ...displaySessionStubs(),
     state, console, Map, Set, AbortController, structuredClone,
-    AUTO_ROLL_KEY: 'auto', automaticRollRevision: 0, automaticRollPendingItems: new Set(),
+    AUTO_ROLL_KEY: 'auto', automaticRollRevision: 0,
+    getRollRevision: () => context.automaticRollRevision,
+    getLoadGeneration: () => context.loadGeneration, getLanguage: () => context.currentLang,
+    automaticRollPendingItems: new Set(),
     automaticRollImportRunning: false, automaticRollAnalysisRunning: false,
     studioAutoFrameRunning: false, processNegativeInFlight: null,
     loadGeneration: 1, manualEditRevision: 0, off: false,
@@ -989,6 +995,7 @@ function useRealMerge(f) {
     detectedImportSettings, cachedDetectFilmType, cachedAutoDetectFilmBase, EXPIRED_RESCUE_DEFAULTS, startsColorCorrected: () => true, startingSaturationOf: () => 100, sanitizeFrameMetadata,
     canAutoApplyImportFrame, imageAreaFromDetection, sanitizeFilmEdgeForSettings, normalizeAngleDegrees,
     recordPerfStages: () => {}, updateMetadataUI: () => {},
+    sanitizeLensCorrection, guessFocalFromLensProfile,
     // #278: no frame's focal length or aperture is known.
     shotMetadataByFile: new WeakMap()
   });

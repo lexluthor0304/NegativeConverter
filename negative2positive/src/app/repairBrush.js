@@ -1,4 +1,4 @@
-import { sanitizeLocalExposureStrokes, forEachStrokeCoverage, strokeSanitizerStats } from './localExposure.js';
+import { sanitizeLocalExposureStrokes, forEachStrokeCoverage, strokeSanitizerStats } from '../pipeline/localExposure.js';
 
 // Cached by input array like sanitizeLocalExposureForSettings: every write
 // site assigns a new array, and a result is shared, never mutated.

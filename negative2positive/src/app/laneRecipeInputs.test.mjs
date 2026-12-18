@@ -1,3 +1,4 @@
+import { studioSource } from './controllerTestSource.mjs';
 import { largeRepair } from './conversionReview.js';
 // What the recipes the light-table lane prepares are measured on (#229
 // review). The lane's first render of a frame without a recipe prepares the
@@ -14,10 +15,9 @@ import { largeRepair } from './conversionReview.js';
 // Run with: node negative2positive/src/app/laneRecipeInputs.test.mjs
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createLaneFixture, flush, functionSource as laneFunctionSource } from './backgroundLanesHarness.mjs';
-import { isRawLikeFileName } from './imageFileLoaders.js';
+import { isRawLikeFileName } from '../codecs/imageFileLoaders.js';
 import { ROLL_MONOCHROME } from './rollFilmType.js';
 
 class TestImageData {
@@ -74,12 +74,12 @@ globalThis.OffscreenCanvas = class {
 };
 
 const { applyGeometryChainToImageData, applyRotationToImageData, mirrorImageDataHorizontal, planGeometry, renderGeometry,
-  sanitizeCropRect, normalizeAngleDegrees } = await import('./imageGeometry.js');
-const { cropImageDataRegion, downsampleImageDataForMaxDim } = await import('./imageDataOps.js');
-const { reducedTileGeometry, renderReducedGeometry, reducedGeometryExact, tileGeometryKey } = await import('./reducedGeometry.js');
-const { markOwnedPlanes, planeBuffersOf, sharesPlaneBuffers } = await import('./planeRelease.js');
+  sanitizeCropRect, normalizeAngleDegrees } = await import('../pipeline/imageGeometry.js');
+const { cropImageDataRegion, downsampleImageDataForMaxDim } = await import('../runtime/imageDataOps.js');
+const { reducedTileGeometry, renderReducedGeometry, reducedGeometryExact, tileGeometryKey } = await import('../analysis/reducedGeometry.js');
+const { markOwnedPlanes, planeBuffersOf, sharesPlaneBuffers } = await import('../runtime/planeRelease.js');
 
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('cameraScanning', 'filmEdgeControls', 'recipeValues', 'settingsValidation', 'importDefaults', 'frameDevelopment', 'importFilmTypes', 'lensProcessing');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists`);

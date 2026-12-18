@@ -8,8 +8,8 @@
 // references are frozen copies of the main-thread code at HEAD 1703835.
 import assert from 'node:assert/strict';
 
-import { applyAdjustmentsToPixels16, downconvertPlane16 } from './pixelAdjustments16.js';
-import { computeAdjustmentParams } from './pixelAdjustments.js';
+import { applyAdjustmentsToPixels16, downconvertPlane16 } from '../pipeline/pixelAdjustments16.js';
+import { computeAdjustmentParams } from '../pipeline/pixelAdjustments.js';
 import { analyzeExpiredFilm, EXPIRED_RESCUE_DEFAULTS, EXPIRED_SPATIAL_VERSION } from '../pipeline/expiredRescue.js';
 
 // Browsers reject a buffer of the wrong length; so does this stub.
@@ -58,8 +58,8 @@ class InProcessWorker {
 
 const { createExportWorkerBridge } = await import('./workerBridge.js');
 const { requestExportGainMap } = await import('../app/exportGainMap.js');
-const { applyPreparedAdjustmentsToPlane16 } = await import('../app/adjustmentPipeline.js');
-const { markOwnedPlanes, configurePlaneRelease } = await import('../app/planeRelease.js');
+const { applyPreparedAdjustmentsToPlane16 } = await import('../pipeline/adjustmentPipeline.js');
+const { markOwnedPlanes, configurePlaneRelease } = await import('../runtime/planeRelease.js');
 const bridge = createExportWorkerBridge({ workerFactory: () => new InProcessWorker() });
 
 // ------------------------------------------ frozen references (HEAD 1703835)

@@ -5,8 +5,8 @@
 // MEMORY_FUNCTIONS to the functions it evaluates.
 import { createMemoryBudget, createMemoryClaim, DECODED_BYTES_PER_PIXEL } from './memoryBudget.js';
 import { LANE_BYTES_PER_PIXEL, rollAnalysisFootprint } from './batchExportScheduler.js';
-import { estimateRawDecodeBytes } from './rawDecodeEstimate.js';
-import { isRawLikeFileName } from './imageFileLoaders.js';
+import { estimateRawDecodeBytes } from '../codecs/rawDecodeEstimate.js';
+import { isRawLikeFileName } from '../codecs/imageFileLoaders.js';
 
 export const MEMORY_FUNCTIONS = [
   'decodePeakBytes', 'decodeReservationBytes', 'frameReservationBytes', 'laneReservationBytes', 'rollFrameReservationBytes',

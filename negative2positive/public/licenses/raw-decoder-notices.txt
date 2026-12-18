@@ -1,6 +1,15 @@
 RAW decoder notices
 ==============================================================================
 
+Other components in the same licenses directory
+  icc-transform-notices.txt   Colour transforms and RGB profiles
+  lensfun-notices.txt         Lens corrections
+  png-decoder-notices.txt     High bit-depth PNG decoding
+  tiff-decoder-notices.txt    TIFF decoding, zlib and JPEG support
+  wry-LICENSE-MIT.txt         Desktop WebView runtime (desktop packages only)
+
+This software is based in part on the work of the Independent JPEG Group.
+
 Negative Converter decodes RAW files with LibRaw 0.22.1, unmodified. The web
 app and the desktop apps run it compiled to WebAssembly: a build of the
 libraw-wasm package (https://github.com/lexluthor0304/LibRaw-Wasm, commit

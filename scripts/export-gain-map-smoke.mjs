@@ -22,8 +22,8 @@ export async function runExportGainMapSmoke({ send, evaluate, waitFor, wait, fai
   // ---- 1. real Worker, real ImageData, real structured clone ----
   const worker = await evaluate(`(async () => {
     const { createExportWorkerBridge } = await import('/src/workers/workerBridge.js');
-    const { markOwnedPlanes } = await import('/src/app/planeRelease.js');
-    const { applyPreparedAdjustmentsToBuffer16 } = await import('/src/app/adjustmentPipeline.js');
+    const { markOwnedPlanes } = await import('/src/runtime/planeRelease.js');
+    const { applyPreparedAdjustmentsToBuffer16 } = await import('/src/pipeline/adjustmentPipeline.js');
     const { computeGainMap } = await import('/src/app/gainMapJpeg.js');
     const W = 173, H = 97; // not multiples of 4: partial map blocks
     const makeProcessed = () => {

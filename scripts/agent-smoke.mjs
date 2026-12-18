@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { parseRollProject } from '../negative2positive/src/app/rollProject.js';
+import { prepare } from './agent-integrity.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const source = mkdtempSync(join(tmpdir(), 'agent-smoke-'));
@@ -39,5 +40,22 @@ try {
   const again = run();
   assert.equal(again.code, 0);
   assert.deepEqual(again.files.map(file => file.status), ['skipped','skipped','skipped']);
-  console.log('Agent dry run, partial failure, roll, JPEG, Studio project and restart passed');
+  // A previous engine's otherwise valid receipts must never skip a new
+  // render or cause an existing output to be replaced on resume.
+  const legacy = structuredClone(again);
+  legacy.engine = 'nc-station-2';
+  await prepare(legacy, null, {});
+  for (const file of legacy.files) {
+    assert.equal(file.status, 'failed');
+    assert.match(file.error, /engine or settings changed/);
+  }
+  const photo = again.files[0], receipt = JSON.parse(readFileSync(photo.receipt, 'utf8'));
+  const original = readFileSync(photo.output);
+  writeFileSync(photo.receipt, JSON.stringify({ ...receipt, key: legacy.files[0].key }));
+  const stale = run();
+  assert.equal(stale.code, 1);
+  assert.deepEqual(stale.files.map(file => file.status), ['failed', 'skipped', 'skipped']);
+  assert.match(stale.files[0].error, /engine or settings changed/);
+  assert.deepEqual(readFileSync(photo.output), original);
+  console.log('Agent plan, partial failure, roll, JPEG, Studio project, restart and previous-engine rejection passed');
 } finally { rmSync(source, { recursive: true, force: true }); }

@@ -17,9 +17,9 @@ import { readFileSync } from 'node:fs';
 globalThis.ImageData = class ImageData {
   constructor(data, width, height) { this.data = data; this.width = width; this.height = height; }
 };
-const { applyRotationToImageData, applyGeometryChainToImageData, mirrorImageDataHorizontal, rotatedDimensions, normalizeAngleDegrees, sanitizeCropRect } = await import('./imageGeometry.js');
-const { cropImageDataRegion } = await import('./imageDataOps.js');
-const { displayPreviewSize } = await import('./displayPreview.js');
+const { applyRotationToImageData, applyGeometryChainToImageData, mirrorImageDataHorizontal, rotatedDimensions, normalizeAngleDegrees, sanitizeCropRect } = await import('../pipeline/imageGeometry.js');
+const { cropImageDataRegion } = await import('../runtime/imageDataOps.js');
+const { displayPreviewSize } = await import('../render/displayPreview.js');
 
 const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
 function functionSource(name) {

@@ -16,7 +16,7 @@ class DedicatedScope extends WorkerGlobalScope {
 globalThis.WorkerGlobalScope = WorkerGlobalScope;
 const scope = new DedicatedScope();
 globalThis.self = scope;
-const { ISOLATION_PROBE } = await import('../app/crossOriginIsolation.js');
+const { ISOLATION_PROBE } = await import('../runtime/crossOriginIsolation.js');
 await import('./isolationProbe.js');
 
 // The entry's own handler, registered after the probe (as a worker body does).

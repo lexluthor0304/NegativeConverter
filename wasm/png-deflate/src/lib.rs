@@ -1,7 +1,7 @@
 //! Raw deflate for the 16-bit PNG encoder (#301), compiled to WebAssembly.
 //!
 //! A C ABI over zlib-rs's streaming deflate, for
-//! `negative2positive/src/workers/pngDeflateWasm.js`, which gives it pako's
+//! `negative2positive/src/codecs/pngDeflateWasm.js`, which gives it pako's
 //! `Deflate` interface. Only raw streams: the PNG encoder writes the zlib
 //! header and the Adler-32 itself (`png16Bands.js`).
 //!

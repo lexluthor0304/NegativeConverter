@@ -16,23 +16,14 @@
 // - A switch holds a lane's decode from its first task: a lane step that ends
 //   while the switch paints cannot drop the decode it adopts (R1-061).
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { createLaneFixture, functionSource, deferred, flush } from './backgroundLanesHarness.mjs';
+import { createLaneFixture, functionSource, SNAPSHOT_REF_KEYS, deferred, flush } from './backgroundLanesHarness.mjs';
 import { createHiddenJobGate, HIDDEN_GRACE_MS } from './hiddenJobGate.js';
 import { createRetainedLedger } from './memoryBudget.js';
 import { createDustHistoryArchive } from './dustHistoryArchive.js';
 import { archiveDatabaseFixture } from './dustHistoryArchiveHarness.mjs';
 import { applyStrokePatch } from './dustStrokeHistory.js';
 
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
-// A generator of main.js (functionSource reads plain and async functions).
-function generatorSource(name) {
-  const match = new RegExp(`^    function\\* ${name}\\(`, 'm').exec(source);
-  assert.ok(match, `${name} exists in main.js`);
-  return source.slice(match.index, source.indexOf('\n    }', match.index) + 6);
-}
-const SNAPSHOT_REF_KEYS = /const SNAPSHOT_REF_KEYS = (\[[^\]]+\]);/.exec(source)[1];
 
 // The hidden-job section of main.js, its parking and the memory ledger.
 const HIDDEN_FUNCTIONS = [
@@ -82,7 +73,7 @@ function hiddenWindow(f, { budgetBytes = 1e15, itemBytes = 0, park = false } = {
   c.workerResidents.set('export', { residentBytes: () => (workers.exportAlive ? workers.exportBytes : 0) });
   f.state.dustRemoval = { ai: false, enabled: false, processing: false, mask: null, inpaintedImageData: null, cleanSource: null, _state: null };
   c.SNAPSHOT_REF_KEYS = vm.runInContext(SNAPSHOT_REF_KEYS, c);
-  vm.runInContext([...HIDDEN_FUNCTIONS.map(functionSource), generatorSource('boundedStoreBuffers')].join('\n'), c);
+  vm.runInContext([...HIDDEN_FUNCTIONS.map(functionSource), functionSource('boundedStoreBuffers')].join('\n'), c);
   c.memoryLedger = createRetainedLedger(() => c.memoryLedgerConsumers());
   const gate = createHiddenJobGate({
     isHidden: () => view.hidden, limitsApply: () => true, residentBytes: () => c.hiddenResidentBytes(), budgetBytes,
@@ -354,6 +345,7 @@ function switchHarness(f) {
     },
     invalidatePhotoActivation() {},
     readStoredDisplaySession: async () => null,
+    memoryBudget: { snapshot: () => ({ budget: 4e9 }) },
     rawDecodePlan: async () => ({ stages: 1 }),
     loadRawImageData: (buffer, name, options) => {
       const decode = deferred();

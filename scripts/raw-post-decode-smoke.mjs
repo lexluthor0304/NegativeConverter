@@ -23,8 +23,8 @@ import { basename, isAbsolute } from 'node:path';
 
 export async function runRawPostDecodeSmoke({ evaluate, fail }) {
   const result = await evaluate(`(async () => {
-    const { startRawPostDecode } = await import('/src/app/rawPostDecodeClient.js');
-    const { runRawPostDecode } = await import('/src/app/rawPostDecode.js');
+    const { startRawPostDecode } = await import('/src/codecs/rawPostDecodeClient.js');
+    const { runRawPostDecode } = await import('/src/codecs/rawPostDecode.js');
     const { makeRawResult, cloneRawResult } = await import('/src/app/rawPostDecode.fixtures.mjs');
     const { suppressSensorDefects } = await import('/src/silvercore/util/sensorDefects.js');
     const { suppressSensorDefectsReference } = await import('/src/silvercore/util/sensorDefects.reference.mjs');
@@ -104,7 +104,7 @@ export async function runRawParitySmoke({ send, evaluate, waitFor, fail, port })
     const row = await evaluate(`(async () => {
       const record = ${JSON.stringify(record)};
       const file = document.getElementById('rawParityInput').files[0];
-      const { loadRawFile } = await import('/src/app/rawFileLoader.js');
+      const { loadRawFile } = await import('/src/codecs/rawFileLoader.js');
       const hex = async (bytes) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(b => b.toString(16).padStart(2, '0')).join('');
       const planeBytes = (view) => new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
       let defectLine = null, previewFallback = false;
@@ -124,8 +124,8 @@ export async function runRawParitySmoke({ send, evaluate, waitFor, fail, port })
       };
       if (record) return out;
       const { suppressSensorDefectsReference } = await import('/src/silvercore/util/sensorDefects.reference.mjs');
-      const { sampleFilmBase, autoDetectFilmBase } = await import('/src/app/filmBaseDetection.js');
-      const { detectFilmType } = await import('/src/app/filmTypeDetection.js');
+      const { sampleFilmBase, autoDetectFilmBase } = await import('/src/analysis/filmBaseDetection.js');
+      const { detectFilmType } = await import('/src/analysis/filmTypeDetection.js');
       const ref = await import('/src/app/filmStatistics.reference.mjs');
       // Film statistics on the real plane, typed vs comparator versions.
       out.filmStats = [0, 10, 30].every(buffer => JSON.stringify(autoDetectFilmBase(shipped, buffer)) === JSON.stringify(ref.autoDetectFilmBaseReference(shipped, buffer)))

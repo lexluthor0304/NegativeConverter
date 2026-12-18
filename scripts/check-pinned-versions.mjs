@@ -1,10 +1,5 @@
 // Consistency checker for version numbers that live in two places at once.
 //
-// main.js pins @neoanaloglabkk/lensfun-wasm into a jsDelivr URL, so the copy the
-// browser fetches at runtime is a separate source of truth from the npm range the
-// bundle is built against. A dependency bump that only touches package.json would
-// silently leave the runtime on the old dist, so this catches that drift.
-//
 // Ranges are compared on their declared version (the caret is stripped), which is
 // what an automated bump rewrites. A pin marked `locked` must be declared as
 // an exact version and equal the version package-lock.json installs: a caret
@@ -22,15 +17,15 @@ const pkg = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8'));
 const lock = JSON.parse(readFileSync(join(repoRoot, 'package-lock.json'), 'utf8'));
 
 const pins = [
-  { dependency: 'libheif-js', constant: 'HEIF_PACKAGE_VERSION', file: 'negative2positive/src/app/heifLoader.js' },
+  { dependency: 'libheif-js', constant: 'HEIF_PACKAGE_VERSION', file: 'negative2positive/src/codecs/heifLoader.js' },
   // The native desktop decoder is enabled only against the libraw-wasm release
   // it was verified bit-identical to (#264): the page must know which one it
   // runs, and nothing may move it without the gate noticing.
-  { dependency: 'libraw-wasm', constant: 'LIBRAW_WASM_VERSION', file: 'negative2positive/src/app/nativeRawDecoder.js', locked: true },
+  { dependency: 'libraw-wasm', constant: 'LIBRAW_WASM_VERSION', file: 'negative2positive/src/codecs/nativeRawDecoder.js', locked: true },
   {
     dependency: '@neoanaloglabkk/lensfun-wasm',
     constant: 'LENSFUN_PACKAGE_VERSION',
-    file: join('negative2positive', 'src', 'app', 'main.js'),
+    file: 'negative2positive/src/app/lensfunLoader.js', locked: true,
   },
 ];
 
@@ -72,9 +67,26 @@ for (const { dependency, constant, file, locked = false } of pins) {
   }
 }
 
+// Cargo may choose a newer registry version over a [patch.crates-io] path.
+// A second copy has its own process-wide state and silently bypasses our
+// WebKitGTK pressure defaults, even if the macOS build still succeeds.
+const tauri = (file) => readFileSync(join(repoRoot, 'src-tauri', file), 'utf8');
+const wryVersion = tauri('vendor/wry/Cargo.toml').match(/^version\s*=\s*"([^"]+)"/m)?.[1];
+const copies = tauri('Cargo.lock').split(/^\[\[package\]\]\s*$/m)
+  .filter(entry => /^name = "wry"\s*$/m.test(entry));
+if (!wryVersion || copies.length !== 1 || /^source\s*=/m.test(copies[0])
+    || !copies[0].includes('version = "' + wryVersion + '"')
+    || !/^wry\s*=\s*\{\s*path\s*=\s*"vendor\/wry"\s*\}/m.test(tauri('Cargo.toml'))) {
+  problems.push('src-tauri/Cargo.lock must select one local vendor/wry. See vendor/wry/NEGATIVE-CONVERTER.md.');
+}
+const resources = JSON.parse(tauri('tauri.conf.json')).bundle.resources;
+if (!resources?.['vendor/wry/LICENSE-MIT'] || !tauri('vendor/wry/LICENSE-MIT').includes('Permission is hereby granted')) {
+  problems.push('tauri.conf.json must ship the vendored wry MIT licence.');
+}
+
 if (problems.length) {
   console.error(`Pinned version check: ${problems.length} problem(s)`);
   for (const p of problems) console.error(`  - ${p}`);
   process.exit(1);
 }
-console.log(`Pinned version check: ${pins.length} pin(s) OK`);
+console.log(`Pinned version check: ${pins.length} codec pin(s) and wry ${wryVersion} OK`);

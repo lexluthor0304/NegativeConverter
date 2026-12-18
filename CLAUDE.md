@@ -72,10 +72,10 @@ Rust unit tests for the desktop layer (URL validation, export path grants):
 npm run test:rust
 ```
 
-`src-tauri/Cargo.toml` pins a fork of wry through `[patch.crates-io]` (#282:
-WebKitGTK memory-pressure settings on Linux, `docs/memory-budget.md`). When
-Tauri bumps wry, re-base branch `nc/<wry version>-memory-pressure` of
-lexluthor0304/wry on the new `wry-v<version>` tag and update the `rev`.
+`src-tauri/Cargo.toml` pins the local wry patch through `[patch.crates-io]`
+(#282, WebKitGTK memory pressure on Linux). When Tauri bumps wry, follow
+[src-tauri/vendor/wry/NEGATIVE-CONVERTER.md](src-tauri/vendor/wry/NEGATIVE-CONVERTER.md).
+Run `node scripts/check-pinned-versions.mjs` to catch unused or duplicate crates.
 
 実際の Chrome / CDP で唯一の Studio 画面に画像を読み込み、自動変換・除塵・曲線・
 履歴・一括書き出し・裁切時の色解析・ピクセル字体・クロスオリジン分離を検証する。
@@ -130,9 +130,13 @@ negative2positive/
 ├── index.html                  # App shell + DOM markup (SEO pages: guide.html etc. alongside)
 ├── vite.config.js              # Multi-page Vite build (app + SEO pages)
 ├── src/
-│   ├── app/main.js             # Main app runtime (module entry, all UI wiring)
+│   ├── app/main.js             # Studio composition and lifecycle
 │   ├── app/i18n.js             # zh/en/ja translation dictionary (data-i18n keys)
-│   ├── app/*.js                # Loaders, encoders, analyzers (+ colocated *.test.mjs)
+│   ├── app/*.js                # Controllers, settings and state with colocated tests
+│   ├── runtime/                # Browser features and worker lifecycle
+│   ├── codecs/                 # Scanner and RAW I/O, file formats and encoders
+│   ├── analysis/               # Film, crop and capture measurements
+│   ├── inference/              # On-demand ONNX sessions and model selection
 │   ├── styles/app.css          # All app styles — 1980s retro theme, design tokens in :root
 │   ├── pipeline/               # Conversion routing + adapters
 │   ├── render/                 # Histogram/render services
@@ -153,14 +157,15 @@ src-tauri/                      # Tauri desktop packaging
   libraw-wasm's threaded build on pages with shared memory, `new LibRaw()`) and the RGB16 gates that hold
   them to the same pixels: `docs/raw-decoding.md`. A RAW whose embedded preview shows a film base clipped
   by the camera's matrix (orange without any blue) is decoded in camera colour instead, its whole roll with
-  it (`src/app/rawColour.js`; same doc, "Camera colour"). Such a decode ends with a chroma pass that makes the
+  it (`src/codecs/rawColour.js`; same doc, "Camera colour"). Such a decode ends with a chroma pass that makes the
   starved red and blue follow green (`silvercore/util/starvedChroma.js`). `libraw-wasm` is pinned exactly; the native gate names
   that release
 - **Web Workers** for non-blocking RAW processing and export encoding
-- **UPNG.js** (npm: `upng-js`) for 16-bit PNG support
-- **zlib-rs** (Rust → WebAssembly, crate `wasm/png-deflate`) deflates the 16-bit PNG export's row bands (#301): `negative2positive/src/workers/pngDeflateWasm.js` gives it pako's `Deflate` interface and falls back to pako. The modules (`png-deflate.wasm`, `png-deflate-simd.wasm`) are committed with their build info; rebuild with `bash scripts/build-png-deflate-wasm.sh` after changing the crate, its lockfile or the toolchain pin.
-- **UTIF.js** (npm: `utif`) for TIFF/DNG parsing (iPhone ProRaw)
-- **OpenCV.js** (npm: `@techstark/opencv-js` 5.0.0) for automatic border detection / auto crop / auto rotation, crop-colour and expired-film analysis, dust inpainting, lab match and multi-shot alignment. Two builds ship (#292): the package's scalar module (split into wasm + glue at build time by `scripts/opencv-assets.mjs`) and a WASM SIMD build of the same OpenCV tag in `negative2positive/public/codecs/opencv-simd.*`, made by `scripts/build-opencv-js.sh` (OpenCV 5.0.0, Emscripten 6.0.4 pinned). The page picks one per session with a `WebAssembly.validate` v128 probe (`?opencvSimd=0` forces scalar), compiles it once and hands the module plus the variant to every OpenCV worker (`src/app/opencvRuntime.js`, `docs/cross-origin-isolation.md`).
+- **png-rs** (Rust → WebAssembly, `wasm/png-decode`) for high-depth PNG input
+- **zlib-rs** (Rust → WebAssembly, crate `wasm/png-deflate`) deflates the 16-bit PNG export's row bands (#301): `negative2positive/src/codecs/pngDeflateWasm.js` gives it pako's `Deflate` interface and falls back to pako. The modules (`png-deflate.wasm`, `png-deflate-simd.wasm`) are committed with their build info; rebuild with `bash scripts/build-png-deflate-wasm.sh` after changing the crate, its lockfile or the toolchain pin.
+- **LibTIFF** (`wasm/tiff-decode`) for TIFF scans. **moxcms** (`wasm/icc-transform`) for RGB and grayscale profiles. UTIF and UPNG remain development oracles.
+- **ONNX Runtime Web** loads model workers on demand. Keep browser models and runtimes on the same origin. See `cloudflare/README.md` for splitting large immutable assets.
+- **OpenCV.js** (npm: `@techstark/opencv-js` 5.0.0) for automatic border detection / auto crop / auto rotation, crop-colour and expired-film analysis, dust inpainting, lab match and multi-shot alignment. Two builds ship (#292): the package's scalar module (split into wasm + glue at build time by `scripts/opencv-assets.mjs`) and a WASM SIMD build of the same OpenCV tag in `negative2positive/public/codecs/opencv-simd.*`, made by `scripts/build-opencv-js.sh` (OpenCV 5.0.0, Emscripten 6.0.4 pinned). The page picks one per session with a `WebAssembly.validate` v128 probe (`?opencvSimd=0` forces scalar), compiles it once and hands the module plus the variant to every OpenCV worker (`src/runtime/opencvRuntime.js`, `docs/cross-origin-isolation.md`).
 - **Fonts**: Fusion Pixel 12px proportional の WOFF2 を `src/assets/fonts/fusion-pixel/`（ハッシュ付き `/assets` で配信）、ライセンスを `public/fonts/fusion-pixel/` に同梱。UI は `scripts/build-ui-fonts.mjs`（Vite プラグイン、`subset-font`）が dev/build 開始時に生成する言語別サブセット（git 管理外の `src/assets/fonts/ui/`）で表示し、原字体はその後ろのフォールバック。英字・CJK 対応、CDN 不要、Tauri オフライン対応。
 
 ### UI Theme
@@ -186,7 +191,7 @@ A separate entry (welcome button / menu) and Studio tab for aged rolls. It is
 a post-conversion stage on the positive: `pipeline/expiredRescue.js` measures
 fog, cast, crossover and exposure by density, and its colour table (over
 luminance) plus shared tone curve run first in the Step-3 adjustment chain
-(8-bit and 16-bit); `app/expiredRescueOpenCv.js` adds the OpenCV fog surface.
+(8-bit and 16-bit); `analysis/expiredRescueOpenCv.js` adds the OpenCV fog surface.
 Negatives convert as usual first; positives are rescued directly. Outside
 that entry the stage is the automatic colour correction, and the user's
 choice: off for a new photo, switched per photo by the Edit pane's "One-click
@@ -217,13 +222,13 @@ App Store build needs `com.apple.security.device.usb`. See
 
 ### Roll Flat Field
 A roll analysis also measures the light the roll was scanned on, from the
-frames' own unexposed film (`app/rollFlatField.js`): an underexposed roll and
+frames' own unexposed film (`pipeline/rollFlatField.js`): an underexposed roll and
 frames with deep shadows show it. It becomes one flat-field map per sitting in
 `state.flatFields` (`stats.roll`, applied through the frames' own transfer
 curve, `map.transfer`), named by each frame's `flatFieldId` and saved with the
 project. A roll that shows too little unexposed film but the bare light
 through its perforations gets its field from that light
-(`app/bareLightField.js`); a roll that shows neither is left as it is. A photo
+(`analysis/bareLightField.js`); a roll that shows neither is left as it is. A photo
 switches it off as `off:<id>`, and a copied look never moves it between
 photos. The blank-frame flat field of the Retouch tab is unchanged. See
 `docs/camera-scanning.md`.
@@ -231,10 +236,10 @@ photos. The blank-frame flat field of the Retouch tab is unchanged. See
 ### Several Pictures On One Scan
 "Split selected" in the batch tools cuts the pictures of scans that hold a
 grid of them into photos of their own: the lines are found over the selected
-scans together (`app/scanCells.js`), each picture is cut from the full decode
-with the scan's bare light taken out (`app/scanCellPlanes.js`), and a
+scans together (`analysis/scanCells.js`), each picture is cut from the full decode
+with the scan's bare light taken out (`analysis/scanCellPlanes.js`), and a
 negative's pictures are developed there into positives
-(`app/scanCellDevelop.js`: densities over the rebate's base, the roll's
+(`analysis/scanCellDevelop.js`: densities over the rebate's base, the roll's
 curves from all its pictures, a tone per picture) and queued as 16-bit PNGs
 in Edit only mode (`splitSelectedScans`). The queue item's `scanCell` keeps
 frame detection and flat fields off it; the project records it, and the
@@ -258,17 +263,17 @@ The app keeps dual-path rendering behavior:
 2. **Full-resolution path** for export correctness.
 
 ### Image Processing Pipeline
-1. File upload → Format detection → Decoder dispatch (LibRaw/UTIF/Canvas API)
+1. Local file → format detection → decoder → ICC normalization for tagged PNG/TIFF scans
 2. Color inversion (negative to positive)
 3. Transformations: Rotation → Cropping → White Balance
 4. Color adjustments: Temperature, Tint, Vibrance, Saturation, CMY channels
-5. Download as PNG
+5. Encode locally to JPEG, PNG, TIFF or DNG
 
 ### Color Space Conversions
 The codebase includes RGB ↔ HSL and RGB ↔ CMY conversions applied per-pixel during adjustments. These functions exist in both preview and full-res update paths.
 
 ## Supported Formats
 - Standard: PNG, JPG/JPEG
-- 16-bit PNG (via UPNG.js)
-- RAW: every camera RAW LibRaw 0.22 decodes — CR2/CR3/CRW (Canon), NEF/NEFX/NRW (Nikon), ARW/SRF/SR2 (Sony), RAF (Fujifilm), RW2/RAW (Panasonic), ORF (Olympus/OM System), PEF (Pentax), DNG (Adobe) and more. One list, `negative2positive/src/app/importFormats.js`, feeds the pickers, the queue filter, RAW routing and the panels; `index.html`, `addFilesToQueue` and the desktop watch folder (`src-tauri/src/import_folder.rs`) repeat it and `importFormats.test.mjs` keeps them equal
-- iPhone DNG (ProRaw) - Special handling via UTIF.js
+- 8/16-bit PNG and TIFF scans
+- RAW: every camera RAW LibRaw 0.22 decodes — CR2/CR3/CRW (Canon), NEF/NEFX/NRW (Nikon), ARW/SRF/SR2 (Sony), RAF (Fujifilm), RW2/RAW (Panasonic), ORF (Olympus/OM System), PEF (Pentax), DNG (Adobe) and more. One list, `negative2positive/src/codecs/importFormats.js`, feeds the pickers, the queue filter, RAW routing and the panels; `index.html`, `addFilesToQueue` and the desktop watch folder (`src-tauri/src/import_folder.rs`) repeat it and `importFormats.test.mjs` keeps them equal
+- iPhone DNG and ProRAW with a CFA or LinearRaw IFD go to LibRaw, including files with a full-size JPEG in IFD0

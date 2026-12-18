@@ -1,5 +1,5 @@
-import { yieldTaskForJob } from './yieldToPaint.js';
-import { toUint8Array, crc32OfBlob } from '../workers/blobCrc32.js';
+import { yieldTaskForJob } from '../runtime/yieldToPaint.js';
+import { toUint8Array, crc32OfBlob } from '../codecs/blobCrc32.js';
 
 const ZIP_MAX_U16 = 0xFFFF;
 const ZIP_MAX_U32 = 0xFFFFFFFF;

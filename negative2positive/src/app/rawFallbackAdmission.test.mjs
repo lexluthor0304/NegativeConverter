@@ -1,19 +1,21 @@
+import { studioSource } from './controllerTestSource.mjs';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { createMemoryBudget } from './memoryBudget.js';
 import { planDecodeAhead } from './batchExportScheduler.js';
-import { estimateRawDecodeBytes } from './rawDecodeEstimate.js';
-import { createEmbeddedPreviewSource, decodeNefPreviewJpeg, tryNefJpegPreview } from './nefJpegPreview.js';
+import { estimateRawDecodeBytes } from '../codecs/rawDecodeEstimate.js';
+import { isSilverFastNegativeDng } from '../codecs/silverFastDng.js';
+import { createEmbeddedPreviewSource, decodeNefPreviewJpeg, tryNefJpegPreview } from '../codecs/nefJpegPreview.js';
 import { fromImageData8 } from '../silvercore/util/image16.js';
-import { decodeJpegInWorker } from './scanDecodeClient.js';
+import { decodeJpegInWorker } from '../codecs/scanDecodeClient.js';
 
 globalThis.ImageData ||= class ImageData {
   constructor(data, width, height) { this.data = data; this.width = width; this.height = height; }
 };
 
-const main = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
-const rawSource = readFileSync(new URL('./rawFileLoader.js', import.meta.url), 'utf8')
+const main = studioSource('batchRenderer', 'shotMetadata');
+const rawSource = readFileSync(new URL('../codecs/rawFileLoader.js', import.meta.url), 'utf8')
   .replace(/^import .*\n/gm, '').replace(/^export \{[^\n]*\n/gm, '').replace(/\bexport (?=(async )?function)/g, '');
 function fn(name) {
   const start = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(main)?.index;
@@ -65,6 +67,7 @@ function fixture(route = 'open-timeout', { retry = false, fails = false, workerS
   };
   workers.push(raw, post);
   const rawContext = vm.createContext({
+    isSilverFastNegativeDng,
     console: { info() {}, warn() {}, error() {} }, setTimeout, clearTimeout, DOMException,
     Uint8Array, Uint16Array, Uint8ClampedArray, ArrayBuffer,
     RAW_SIZE_HEAVY: route === 'iiq' ? 1 : 100e6, isIPhoneDngHeader: () => false, estimateRawDecodeBytes, fromImageData8,

@@ -102,7 +102,7 @@ Any future spatial stage must be registered in `tailIsPointwise` (Engine.js).
 channel belongs to an inactive band, or when it is a two-channel tie or grey: the band
 weights are non-zero only inside their own strict-max sector, ties compute exactly the
 sector borders where all weights are 0, and a zero shift round-trips the 16-bit
-values. At the default `standard` model (which falls back to `basic`, blue band only)
+values. With the `standard` model (which falls back to `basic`, blue band only)
 only blue-max pixels still run the float round trip. A module-init self-check
 (`checkHueBandSupport`) verifies the supports and the tie indices with the loop's own
 expressions and disables the skip if a table change breaks them.

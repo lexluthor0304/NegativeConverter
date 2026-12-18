@@ -1,7 +1,7 @@
+import { studioSource } from './controllerTestSource.mjs';
 // The real main.js registrations and client lifetimes against the retained
 // ledger. Small planes only; no OpenCV/model/browser load is needed here.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createRetainedLedger } from './memoryBudget.js';
 import { createDustWorkerClient } from './dustWorkerClient.js';
@@ -9,12 +9,12 @@ import { createRollFramePool } from './rollFrameWorkerClient.js';
 import { createAutoFrameWorkerPool } from './autoFrameWorkerClient.js';
 import { createRollFrameTask } from '../workers/rollFrameTask.js';
 import { createDecodeSlots, ROLL_OPENCV_REALM_BYTES } from './batchExportScheduler.js';
-import { isSharedPlane } from './crossOriginIsolation.js';
+import { isSharedPlane } from '../runtime/crossOriginIsolation.js';
 
 globalThis.ImageData = class ImageData {
   constructor(data, width, height) { this.data = data; this.width = width; this.height = height; }
 };
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('batchPlanning');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists`);

@@ -6,18 +6,19 @@
 // stored stroke.
 // node negative2positive/src/app/brushWiring.test.mjs
 import assert from 'node:assert/strict';
+import { watchDisplayScale } from './displayScale.js';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { live as adapter } from '../pipeline/oracle/adapterParity.mjs';
 import {
   sanitizeLocalExposureForSettings, sanitizeLocalExposureStrokes, sanitizeStrokePoint, workingPointToBase, basePointToWorking,
   strokeBrush, createLiveStrokeCoverage, addLiveStrokePoints, unionRect, MAX_STROKE_POINTS,
-} from './localExposure.js';
+} from '../pipeline/localExposure.js';
 import {
   BRUSH_FEEDBACK_STYLES, pointerSamples, movedEnough, resampleStrokePoints, createStrokeRecorder, DENSE_STROKE_POINTS,
 } from './brushFeedback.js';
-import { buildDustTint, buildDustTintRect } from './dustTint.js';
-import { applyPreparedAdjustmentsToBuffer, createAdjustmentLutScratch } from './adjustmentPipeline.js';
+import { buildDustTint, buildDustTintRect } from '../analysis/dustTint.js';
+import { applyPreparedAdjustmentsToBuffer, createAdjustmentLutScratch } from '../pipeline/adjustmentPipeline.js';
 
 const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
 function functionSource(name) {
@@ -446,17 +447,60 @@ for (const border of [false, true]) {
 {
   let query, change;
   const order = [];
-  const context = vm.createContext({ window: { devicePixelRatio: 2, matchMedia: value => {
-    query = value; return { addEventListener: (type, callback) => { change = callback; }, removeEventListener() {} }; } },
-    invalidateCanvasDisplayFit: () => order.push('invalidate'), refitCanvasToContainer: () => order.push('refit'),
-    syncBrushTools: () => order.push('remap') });
-  vm.runInContext(functionSource('watchDevicePixelRatio'), context);
-  context.watchDevicePixelRatio();
+  const host = new EventTarget();
+  host.devicePixelRatio = 2;
+  host.screen = new EventTarget();
+  host.matchMedia = value => {
+    query = value;
+    return {
+      addEventListener: (type, callback) => { change = callback; },
+      removeEventListener: (type, callback) => { assert.equal(callback, change); change = null; },
+    };
+  };
+  const stop = watchDisplayScale({ host,
+    invalidateCanvasDisplayFit: () => order.push('invalidate'),
+    refitCanvasToContainer: ({ delay }) => { assert.equal(delay, 0); order.push('refit'); },
+    syncBrushTools: ({ resize }) => { assert.equal(resize, true); order.push('remap'); } });
   assert.equal(query, '(resolution: 2dppx), (-webkit-device-pixel-ratio: 2)');
-  context.window.devicePixelRatio = 1;
+  host.devicePixelRatio = 1;
   change();
   assert.equal(query, '(resolution: 1dppx), (-webkit-device-pixel-ratio: 1)');
   assert.deepEqual(order, ['invalidate', 'refit', 'remap']);
+  order.length = 0;
+  host.devicePixelRatio = 1.5;
+  host.screen.dispatchEvent(new Event('change'));
+  assert.equal(query, '(resolution: 1.5dppx), (-webkit-device-pixel-ratio: 1.5)');
+  assert.deepEqual(order, ['invalidate', 'refit', 'remap']);
+  for (const event of ['pointerdown', 'keydown', 'focus', 'pageshow']) {
+    order.length = 0;
+    host.devicePixelRatio += .25;
+    host.dispatchEvent(new Event(event));
+    host.dispatchEvent(new Event(event));
+    change(); // A late media event cannot cause a second refit.
+    assert.deepEqual(order, ['invalidate', 'refit', 'remap']);
+  }
+  stop();
+  assert.equal(change, null);
+  order.length = 0;
+  host.devicePixelRatio = 3;
+  host.dispatchEvent(new Event('pointerdown'));
+  host.screen.dispatchEvent(new Event('change'));
+  assert.deepEqual(order, []);
+}
+{
+  const host = new EventTarget();
+  let listener, changes = 0;
+  host.matchMedia = () => ({
+    addListener(fn) { listener = fn; },
+    removeListener(fn) { assert.equal(fn, listener); listener = null; },
+  });
+  const stop = watchDisplayScale({ host, invalidateCanvasDisplayFit() {}, refitCanvasToContainer() {},
+    syncBrushTools() { changes++; } });
+  host.devicePixelRatio = 2;
+  listener();
+  assert.equal(changes, 1, 'legacy WebKit listener');
+  stop();
+  assert.equal(listener, null);
 }
 
 // A final reply for stroke A may arrive after B starts. A cannot send more
@@ -530,7 +574,7 @@ console.log('brushWiring: the live dust dab is drawn at the centre of the disc D
 // (adoptLiveComposite) and the pen-up frame leaves it (applyPreviewFrame): no
 // pixel outside the rectangles changes, and the texture is not uploaded again.
 for (const cpu of [false, true]) {
-  const { displayFilterOf, displayResampleMode } = await import('./displayPreview.js');
+  const { displayFilterOf, displayResampleMode } = await import('../render/displayPreview.js');
   adapter.invalidateSilverCoreCache();
   const f = liveFixture({ cpu });
   const landing = { applyProcessed: 0 };

@@ -20,9 +20,9 @@
 // 0.001 tie-break. Any stage a helper does not deliver (it failed, timed
 // out or is gone) is computed here with the same function, so a result
 // never depends on the helpers: they only change when it arrives.
-import { beginFrameDetection, settleFromWindow, fallbackPreviewStage, anglePassStage, finishFromFallback } from '../app/autoFrameAnalyzer.js';
-import { contourWindowCandidates, windowFromCandidates, NO_LINE_QUADS } from '../app/imageWindowDetector.js';
-import { duplicateLinePlanes, lineChannelUnit, lineQuadsFromUnits, LINE_SEARCH_CHANNELS } from '../app/imageWindowLines.js';
+import { beginFrameDetection, settleFromWindow, fallbackPreviewStage, anglePassStage, finishFromFallback } from '../analysis/autoFrameAnalyzer.js';
+import { contourWindowCandidates, windowFromCandidates, NO_LINE_QUADS } from '../analysis/imageWindowDetector.js';
+import { duplicateLinePlanes, lineChannelUnit, lineQuadsFromUnits, LINE_SEARCH_CHANNELS } from '../analysis/imageWindowLines.js';
 
 const HELPER_TIMEOUT_MS = 20000;
 // The channels A searches itself; B takes the others (G, B).

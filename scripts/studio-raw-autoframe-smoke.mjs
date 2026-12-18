@@ -31,10 +31,10 @@ export async function runStudioRawAutoFrameSmoke({ send, evaluate, waitFor, fail
     const input = await send('DOM.querySelector', { nodeId: doc.result.root.nodeId, selector: '#rawRegressionInput' });
     await send('DOM.setFileInputFiles', { nodeId: input.result.nodeId, files: [path] });
     const row = await evaluate(`(async () => {
-      const {loadRawFile} = await import('/src/app/rawFileLoader.js');
+      const {loadRawFile} = await import('/src/codecs/rawFileLoader.js');
       const {analyzeFrameInWorker} = await import('/src/app/autoFrameWorkerClient.js');
-      const {resizeImageDataToMaxSide} = await import('/src/app/imageDataOps.js');
-      const {canAutoApplyImportFrame} = await import('/src/app/autoFrameFormats.js');
+      const {resizeImageDataToMaxSide} = await import('/src/runtime/imageDataOps.js');
+      const {canAutoApplyImportFrame} = await import('/src/analysis/autoFrameFormats.js');
       const file = document.getElementById('rawRegressionInput').files[0];
       let raw = await loadRawFile(await file.arrayBuffer(), file.name, {preview:true, outputBps:8});
       const start = performance.now();

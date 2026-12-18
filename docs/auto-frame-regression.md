@@ -31,6 +31,8 @@
   - グレー平面だけの線分探索（part 4b、既定で有効）: フレーム自身のフィルム種別が白黒、またはプレビューの 4×4 ブロック平均の彩度（最大 − 最小）の p95 が 10 未満のとき。判定は線分探索を行うときだけ下し、`diagnostics.lineSearch` に記録する（輪郭で窓が見つかった場合は `not-run`）。橙色マスクのネガは p95 ≈ 126–142 で発火しない。キルスイッチ: `localStorage.nc_autoframe_neutral_lines_v1 = 'off'`（`state.autoFrame.neutralLineSearch`）。
   - 決定的プレビュー（part 2、既定で無効）: 整数演算の面積平均による縮小と、固定小数点の 8 bit 双線形回転（`autoFramePreview.js`）。V8 と JavaScriptCore で同じバイト列になる（`test-fixtures/autoFramePreviewGolden.mjs` の SHA-256 を Node とスモークの Chrome で照合）。有効化: `localStorage.nc_autoframe_js_preview_v1 = 'on'`。既定にする前に、2026-09-23 の M11 ロール 20 コマ以上と macOS ビルドでの承認が必要（自動適用と要確認の入れ替わりなし、裁切の移動が辺の 1 % 以内）。Node での速度は 60 MP 換算で約 135–145 ms（Chrome のキャンバス 77–88 ms の約 1.6 倍）。
 
+2026-12-18 追記。通常の窓検出では、画素の中心を基準とした固定小数点の双線形補間を使う。重みは各軸 4 ビットで、透明画素の RGB は混ぜない。候補が空で、四隅を含む四辺に橙色のフィルム枠が確認できた場合だけ、面積平均で再検出する。既に候補がある場合や枠が欠けている場合は上書きしない。上記の全工程を面積平均と固定小数点回転に切り替える設定は引き続き任意。公開ネガ 4 枚の書き出し寸法は Chrome、WebKit、Firefox で一致した。M11 のロール試験とは別の検証である。
+
 ### 段階別プロファイル（`stageMs`）
 
 Node（M1 Pro、1 プロセス、5 回の中央値）、sips の 1600 px プレビューを 2 倍に拡大し 16 bit プレーンを付けた 6.8 MP の入力、`rotateImageData` は 16 bit コア。HEAD → #251（ms、window 段と検出全体）:

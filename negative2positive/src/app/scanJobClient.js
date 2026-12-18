@@ -1,4 +1,4 @@
-import { createScanJob } from './scanJob.js';
+import { createScanJob } from '../analysis/scanJob.js';
 
 // One outstanding request per session. Only dedicated decodes may be handed
 // to this client, never a plane borrowed from an editor or a background lane.

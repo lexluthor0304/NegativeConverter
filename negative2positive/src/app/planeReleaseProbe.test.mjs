@@ -12,7 +12,7 @@ import { createHarness, makeBase, functionSource } from './geometryTestHarness.m
 
 const {
   configurePlaneRelease, markOwnedPlanes, mayTransferBuffer, planeBuffersOf, releaseOwnedPlanes, setLiveReferenceProbe
-} = await import('./planeRelease.js');
+} = await import('../runtime/planeRelease.js');
 
 // A worker that records what each request transfers and answers with a Blob.
 const posts = [];

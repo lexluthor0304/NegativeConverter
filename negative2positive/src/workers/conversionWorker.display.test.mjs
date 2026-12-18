@@ -14,8 +14,8 @@ await import('./conversionWorker.js');
 const { convertFrameWithRouter } = await import('../pipeline/conversionRouter.js');
 const {
   buildDisplayLevel, displayLevelGeometry, resampleDisplayLevel, filterDisplayImage, displayLevelFactor
-} = await import('../app/displayPreview.js');
-const { downsampleImageDataForMaxPixels } = await import('../app/imageDataOps.js');
+} = await import('../render/displayPreview.js');
+const { downsampleImageDataForMaxPixels } = await import('../runtime/imageDataOps.js');
 
 function source(width, height, seed) {
   const data = new Uint16Array(width * height * 4);

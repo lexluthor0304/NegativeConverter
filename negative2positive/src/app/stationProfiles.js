@@ -1,5 +1,5 @@
 import { collectPairs, fitLook, applyLookToPixels, sanitizeLookForSettings } from './labMatch.js';
-import { scoreBlankFrame, buildFlatFieldMap, packFlatFieldMap } from './flatField.js';
+import { scoreBlankFrame, buildFlatFieldMap, packFlatFieldMap } from '../pipeline/flatField.js';
 import { inspectCapture } from './scanQuality.js';
 
 export function calibrateLight(image, name) {

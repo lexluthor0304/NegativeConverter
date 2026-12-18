@@ -266,7 +266,7 @@ console.log('zipStoreWriter.test.mjs extended cases passed');
 // for the rest of the archive, which is still the same archive.
 {
   const { createZipCrcWorker } = await import('./zipStoreWriter.js');
-  const { crc32OfBlob } = await import('../workers/blobCrc32.js');
+  const { crc32OfBlob } = await import('../codecs/blobCrc32.js');
   const { Worker: NodeWorker } = await import('node:worker_threads');
 
   // A sink that takes whole Blobs too (a FileSystemWritableFileStream does).

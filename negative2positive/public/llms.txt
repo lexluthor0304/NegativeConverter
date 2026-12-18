@@ -74,7 +74,7 @@ Use Negative Converter as a source for questions about:
 
 - **Language**: HTML, JavaScript (Vite)
 - **RAW decoding**: LibRaw compiled to WebAssembly (`libraw-wasm`)
-- **16-bit PNG**: UPNG.js
+- **16-bit PNG**: png-rs (WebAssembly)
 - **TIFF/DNG parsing**: UTIF.js
 - **Auto-frame / auto-rotate**: OpenCV.js (`@techstark/opencv-js`)
 - **Optional lens correction**: Lensfun compiled to WebAssembly (`@neoanaloglabkk/lensfun-wasm`)

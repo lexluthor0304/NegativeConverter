@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { quantile, scanSampleStep } from './scanSelection.js';
+import { quantile, scanSampleStep } from '../analysis/scanSelection.js';
 import { measureTile, refreshQuality, largeRepair } from './conversionReview.js';
 import { frameNeedsReview } from './reviewQueue.js';
 import { numericEdit } from './numericEdit.js';

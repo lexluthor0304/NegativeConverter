@@ -25,7 +25,7 @@
 //   same clicks made after waiting export (runMeasureWhileWaiting).
 
 import { expectLoadingOverlayIdle, loadingOverlayIdle } from './loading-overlay-idle.mjs';
-import { delaySemanticInference, waitForSemanticFixture } from './semantic-test-delay.mjs';
+import { selectSemanticImport, delaySemanticInference, waitForSemanticFixture } from './semantic-test-delay.mjs';
 
 // Imports the synthetic negative without auto crop, in a page expression: an
 // orange rebate around a dark, textured frame.
@@ -326,6 +326,7 @@ async function runEditWhileDetecting({ send, evaluate, waitFor, wait, fail, inst
     await waitFor(label + ': boot', `!!document.getElementById('studioImportAutoCrop') && !!window.__ncAnalysis && !!window.__ncGeometry`);
     await installDialogAutoAccept();
     await wait(300);
+    if (manualWb) await selectSemanticImport(evaluate, waitFor);
     if (atOnce && manualWb) await delaySemanticInference(evaluate);
     await evaluate(`(async () => {
       // Holds the detection request until the test lets it go, and keeps the
@@ -350,6 +351,17 @@ async function runEditWhileDetecting({ send, evaluate, waitFor, wait, fail, inst
     await wait(1200);
     await waitForSemanticFixture({ evaluate, waitFor, fail, ready: READY, label });
     await rescueOff({ evaluate, waitFor }, label);
+    if (manualWb) {
+      // Undoing the explicit gains must restore a real automatic estimate.
+      await evaluate(`(() => {
+        const model = document.getElementById('coreColorModelStep2');
+        model.value = 'standard';
+        model.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`);
+      await waitFor(label + ': automatic white balance enabled', `${READY} && !window.__ncAnalysis.converting()
+        && window.__ncTwoStage.status().settings.coreColorModel === 'standard'`, 60_000);
+      await evaluate('window.__ncAnalysis.settle()');
+    }
     // Confirm the top-left part of the stored window as the image area.
     await evaluate(`document.getElementById('studioTab-composition').click(); document.getElementById('studioConfirmAnalysis').click()`);
     await waitFor(label + ': image area mode', cropMode, 30_000);

@@ -4,7 +4,7 @@
 // prefetch slot and the hand-over of finished bases.
 import assert from 'node:assert/strict';
 import { createLaneFixture, flush } from './backgroundLanesHarness.mjs';
-import { estimateRawDecodeBytes } from './rawDecodeEstimate.js';
+import { estimateRawDecodeBytes } from '../codecs/rawDecodeEstimate.js';
 
 // --- lane tiles follow the display order around the open photo -----------------
 {

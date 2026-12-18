@@ -26,7 +26,7 @@
 // opencv-simd.wasm + opencv-simd-glue.js (its glue patched the same way,
 // scripts/opencv-simd-assets.mjs) next to its build information. It is
 // served from there as the HEIF codec is; the page picks the variant once
-// (app/opencvRuntime.js chooseOpenCvVariant) and tells the workers. The app
+// (runtime/opencvRuntime.js chooseOpenCvVariant) and tells the workers. The app
 // imports the four URLs from the virtual module `virtual:opencv-assets`.
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';

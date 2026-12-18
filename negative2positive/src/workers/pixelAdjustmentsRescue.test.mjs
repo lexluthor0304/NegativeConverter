@@ -10,8 +10,8 @@
 
 import assert from 'node:assert/strict';
 import { applyExpiredTone, EXPIRED_RESCUE_VERSION } from '../pipeline/expiredRescue.js';
-import { applyAdjustmentsToPixels, computeAdjustmentParams } from './pixelAdjustments.js';
-import { applyAdjustmentsToPixels16, curveAt } from './pixelAdjustments16.js';
+import { applyAdjustmentsToPixels, computeAdjustmentParams } from '../pipeline/pixelAdjustments.js';
+import { applyAdjustmentsToPixels16, curveAt } from '../pipeline/pixelAdjustments16.js';
 
 const identity = Uint8Array.from({ length: 256 }, (_, v) => v);
 const sCurve = Uint8Array.from({ length: 256 }, (_, v) => Math.round(255 / (1 + Math.exp(-(v - 128) / 40))));

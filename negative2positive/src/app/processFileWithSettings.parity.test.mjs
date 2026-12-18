@@ -1,3 +1,4 @@
+import { studioSource } from './controllerTestSource.mjs';
 import { largeRepair } from './conversionReview.js';
 // The export branch of processFileWithSettings (no previewMaxDimension, no
 // tileMaxDimension) must behave exactly as it did before #247: the same
@@ -10,7 +11,6 @@ import { largeRepair } from './conversionReview.js';
 // its real helpers from main.js.
 // Run with: node negative2positive/src/app/processFileWithSettings.parity.test.mjs
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import vm from 'node:vm';
 import v8 from 'node:v8';
@@ -18,17 +18,17 @@ import v8 from 'node:v8';
 globalThis.ImageData = class ImageData {
   constructor(data, width, height) { this.data = data; this.width = width; this.height = height; }
 };
-const { applyGeometryChainToImageData, applyRotationToImageData, mirrorImageDataHorizontal, sanitizeCropRect, normalizeAngleDegrees, rotatedDimensions } = await import('./imageGeometry.js');
-const { cropImageDataRegion, downsampleImageDataForMaxDim } = await import('./imageDataOps.js');
-const { applyPreparedAdjustmentsToBuffer, applyPreparedAdjustmentsToBuffer16 } = await import('./adjustmentPipeline.js');
-const { markOwnedPlanes, planeBuffersOf, sharesPlaneBuffers, releaseOwnedPlanes, configurePlaneRelease } = await import('./planeRelease.js');
-const { reducedTileGeometry, renderReducedGeometry, tileGeometryKey } = await import('./reducedGeometry.js');
+const { applyGeometryChainToImageData, applyRotationToImageData, mirrorImageDataHorizontal, sanitizeCropRect, normalizeAngleDegrees, rotatedDimensions } = await import('../pipeline/imageGeometry.js');
+const { cropImageDataRegion, downsampleImageDataForMaxDim } = await import('../runtime/imageDataOps.js');
+const { applyPreparedAdjustmentsToBuffer, applyPreparedAdjustmentsToBuffer16 } = await import('../pipeline/adjustmentPipeline.js');
+const { markOwnedPlanes, planeBuffersOf, sharesPlaneBuffers, releaseOwnedPlanes, configurePlaneRelease } = await import('../runtime/planeRelease.js');
+const { reducedTileGeometry, renderReducedGeometry, tileGeometryKey } = await import('../analysis/reducedGeometry.js');
 const { HEAD_PROCESS_FILE_WITH_SETTINGS } = await import('./processFileWithSettings.reference.mjs');
 const { ROLL_MONOCHROME } = await import('./rollFilmType.js');
-const { knownImageDimensions, resolveHalfDecodeFullSize } = await import('./imageDimensions.js');
-const { isRawLikeFileName } = await import('./imageFileLoaders.js');
+const { knownImageDimensions, resolveHalfDecodeFullSize } = await import('../codecs/imageDimensions.js');
+const { isRawLikeFileName } = await import('../codecs/imageFileLoaders.js');
 
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('learningControls', 'recipeValues', 'settingsValidation', 'importDefaults', 'frameDevelopment', 'importFilmTypes', 'editorBindings', 'lensProcessing');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists`);
@@ -383,6 +383,8 @@ console.log(`processFileWithSettings batch options: ${batchCases} cases match HE
       structuredClone, hasWindowEdits, overlayWindowEdits, geometryEdits, getCurrentQueueItem: () => null,
       learnedReady: Promise.resolve(), learnedRecords: new Map([[learnedKey, { version: 1, key: learnedKey, rolls: [{ id: 'r1', frames: { f1: { contrast: 20 } } }] }]]),
       applyLearnedDefaults, learnedDefaultsKey, importFilmTypeRolls: new Map(), automaticRollRevision: 0,
+      getRollRevision: () => context.automaticRollRevision,
+      getLoadGeneration: () => context.loadGeneration, getLanguage: () => context.currentLang,
       snapLearnedDefaults, sliderBindingMap: new Map(),
       decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget, ROLL_MONOCHROME,
       applyAutomaticFilmType, sanitizeFilmTypeOverride, scheduleImportFilmTypeUpdate: () => {}

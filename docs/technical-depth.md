@@ -10,7 +10,7 @@ curves, the lab-match look) used to run only as an 8-bit LUT pipeline, so a
 16-bit export carried 8-bit data whenever any of those controls was active,
 and the export menu said so.
 
-`workers/pixelAdjustments16.js` is the same maths on the engine's 16-bit
+`pipeline/pixelAdjustments16.js` is the same maths on the engine's 16-bit
 RGBA plane: every stage is evaluated in floating point on the 0..255 scale
 the controls are defined on, and the 256-entry curve LUTs (the user's curve,
 the look curves) are interpolated linearly instead of looked up. Separable

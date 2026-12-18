@@ -1,5 +1,5 @@
 import { convertFrameWithRouter } from './conversionRouter.js';
-import { applyPreparedAdjustmentsToBuffer, createAdjustmentLutScratch } from '../app/adjustmentPipeline.js';
+import { applyPreparedAdjustmentsToBuffer, createAdjustmentLutScratch } from './adjustmentPipeline.js';
 
 /**
  * A live-loupe frame: the router's conversion, then the Step-3 adjustment

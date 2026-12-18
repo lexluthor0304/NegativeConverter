@@ -78,7 +78,7 @@ export async function runStudioSmoke({ send, evaluate, waitFor, wait, fail, inst
     conversionClosed: document.getElementById('studioPane-conversion').hidden,
     popup: document.querySelector('.frontier-guide-popup-overlay.show') !== null
   }))()`);
-  if (startup.sliders !== 6 || startup.model !== 'standard' || startup.queue !== 3 || !startup.stageHidden || !startup.basicVisible || !startup.conversionClosed || startup.popup) {
+  if (startup.sliders !== 6 || startup.model !== 'neutral-axis' || startup.queue !== 3 || !startup.stageHidden || !startup.basicVisible || !startup.conversionClosed || startup.popup) {
     fail(`studio initial state: ${JSON.stringify(startup)}`);
   }
   console.log('ok: studio imports three synthetic negatives, automatically converts, shows six controls without guide popup');
@@ -331,6 +331,7 @@ export async function runStudioSmoke({ send, evaluate, waitFor, wait, fail, inst
   if (restored !== 24) fail(`studio synced color was not restored: ${restored}`);
   await wait(500);
   await evaluate(`document.getElementById('studioReset').click()`);
+  if (await evaluate(`document.getElementById('coreColorModelStep2').value`) !== 'neutral-axis') fail('studio reset did not restore Neutral Axis');
   if (await evaluate(`Number(document.getElementById('coreTemperature').value)`) !== 0) fail('studio reset did not reset color');
   await evaluate(`document.getElementById('undoBtn').click()`);
   await wait(1200);

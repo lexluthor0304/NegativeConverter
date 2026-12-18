@@ -4,7 +4,7 @@
 // with the frozen 1703835 adapter (full raster, dense map) by SHA-256 of both planes.
 import assert from 'node:assert/strict';
 import { convertBoth, resetBoth, live } from './oracle/adapterParity.mjs';
-import { sanitizeLocalExposureForSettings } from '../app/localExposure.js';
+import { sanitizeLocalExposureForSettings } from './localExposure.js';
 
 const W = 72, H = 52;
 

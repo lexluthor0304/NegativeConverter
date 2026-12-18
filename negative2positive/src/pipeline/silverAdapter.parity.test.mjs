@@ -10,7 +10,7 @@ import { filmPresets } from '../silvercore/engine/FilmPresets.js';
 import { PAPER_IDS, TONING_IDS, paperProfiles } from '../silvercore/engine/PaperProfiles.js';
 import { PROFILES } from '../silvercore/engine/EnhancedProfiles.js';
 import { bwMixWeights } from '../silvercore/engine/Presets.js';
-import { sanitizeFlatFieldMap } from '../app/flatField.js';
+import { sanitizeFlatFieldMap } from './flatField.js';
 
 const W = 40, H = 30;
 

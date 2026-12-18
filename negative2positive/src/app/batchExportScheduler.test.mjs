@@ -530,14 +530,14 @@ await checkAdmissionBeforeClaim(runBatchPipeline);
 // The check fails on a scheduler that claims before it admits: the worker
 // loop of batchExportScheduler.js, mutated, imported as a module of its own.
 {
-  const here = new URL('./', import.meta.url).href;
   const original = readFileSync(new URL('./batchExportScheduler.js', import.meta.url), 'utf8');
   const claimFirst = original.replace(
     /let release = null;\n\s*if \(beforeStart\) \{[\s\S]*?\n\s*const index = nextToStart;\n\s*nextToStart \+= 1;/,
     'const index = nextToStart;\n      nextToStart += 1;\n      let release = null;\n      if (beforeStart) release = await beforeStart({ signal, index });'
   );
   assert.notEqual(claimFirst, original, 'the mutation finds the worker loop');
-  const mutated = await import('data:text/javascript;base64,' + Buffer.from(claimFirst.replaceAll("from './", `from '${here}`)).toString('base64'));
+  const absolute = claimFirst.replace(/from '(\.\.?\/[^']+)'/g, (_, path) => `from '${new URL(path, import.meta.url).href}'`);
+  const mutated = await import('data:text/javascript;base64,' + Buffer.from(absolute).toString('base64'));
   await assert.rejects(checkAdmissionBeforeClaim(mutated.runBatchPipeline),
     (error) => /no index is claimed|deadlock/.test(error.message), 'claiming before admission is caught');
 }

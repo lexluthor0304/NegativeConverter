@@ -8,7 +8,7 @@ balance per photo. **Batch tools → Split selected: several pictures per scan**
 cuts every picture into a photo of its own, and develops the pictures of a
 negative into positives while it does.
 
-## Finding the pictures (`src/app/scanCells.js`)
+## Finding the pictures (`src/analysis/scanCells.js`)
 
 `scanPlane` reduces a decoded scan to a small plane (about 1200 columns):
 the log of linear green, the encoded luma, and the scan's own bare-light fit
@@ -40,7 +40,7 @@ The result is `{ rows, columns, scans }`; each scan has its `cells`
 field taken out. A single picture per scan is one cell: nothing to split,
 and the action says so.
 
-## Cutting (`src/app/scanCellPlanes.js`)
+## Cutting (`src/analysis/scanCellPlanes.js`)
 
 `cutScanCell` copies a box of the full decode, divides the bare-light field
 out and re-encodes the samples as sRGB, which is what a PNG is read as (a
@@ -52,7 +52,7 @@ base; the holder's edge outside it may be passed), `insetCell` draws the box
 in by 1.2 %, and `cellIsEmpty` drops a box of unexposed film or bare light
 (the roll's end).
 
-## Developing (`src/app/scanCellDevelop.js`)
+## Developing (`src/analysis/scanCellDevelop.js`)
 
 Pictures cut from a negative are developed at the cut: the file that joins
 the queue is the positive. The app's conversion has one set of levels per
@@ -195,10 +195,10 @@ frame lines in the area).
 
 ## Tests
 
-`src/app/scanCells.test.mjs` (synthetic grid scans: the grid, the base, the
+`src/analysis/scanCells.test.mjs` (synthetic grid scans: the grid, the base, the
 rebate taken off, empty boxes, single pictures, the project record, one
 scan's exposed area);
-`src/app/scanCellDevelop.test.mjs` (the curves bring an aged roll's neutrals
+`src/analysis/scanCellDevelop.test.mjs` (the curves bring an aged roll's neutrals
 back, thin and dense pictures print alike, a colour is kept, B&W, the
 holder's stray light, a leaked scan); `scripts/scan-cells-smoke.mjs`
 (`--scan-cells-only`): four scans split into 32 developed photos in the app,

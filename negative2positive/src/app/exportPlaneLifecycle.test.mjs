@@ -1,3 +1,4 @@
+import { studioSource } from './controllerTestSource.mjs';
 // Standalone Node test for the export plane lifecycle in main.js (#250). The
 // real export functions run in a vm context against the real bridge, whose
 // worker is the real exportWorker.js running in-process (every message
@@ -25,7 +26,6 @@
 //   attempt's planes before it decodes again.
 import { MEMORY_FUNCTIONS, memoryGlobals } from './memoryHarness.mjs';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { INERT_FOCUS_STAGE } from './focusStage.js';
 
@@ -104,19 +104,19 @@ const bridgeModule = await import('../workers/workerBridge.js');
 const {
   markOwnedPlanes, planeBuffersOf, releaseOwnedPlanes, setLiveReferenceProbe, configurePlaneRelease, markLiveMutableBuffer, isLiveMutableBuffer,
   isOwnedBuffer
-} = await import('./planeRelease.js');
+} = await import('../runtime/planeRelease.js');
 const { requestExportGainMap, gainMapInputsMatch } = await import('./exportGainMap.js');
-const adjustment = await import('./adjustmentPipeline.js');
+const adjustment = await import('../pipeline/adjustmentPipeline.js');
 const encoders = await import('./exportImageEncoders.js');
 const { computeGainMap } = await import('./gainMapJpeg.js');
 const { runBatchPipeline, createLearningBarrier, planDecodeAhead, EXPORT_MAX_UNWRITTEN_BYTES, LANE_BYTES_PER_PIXEL } = await import('./batchExportScheduler.js');
 const { createRetainedLedger } = await import('./memoryBudget.js');
-const { downconvertPlane16 } = await import('../workers/pixelAdjustments16.js');
+const { downconvertPlane16 } = await import('../pipeline/pixelAdjustments16.js');
 
 configurePlaneRelease({ engine: 'webkit' });
 
 // ------------------------------------------------------ main.js functions
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('exportEncoder', 'exportDestinations', 'frameDevelopment', 'batchPlanning', 'batchRenderer');
 function functionSource(name) {
   const start = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source)?.index;
   assert.notEqual(start, undefined, `${name} exists`);
@@ -189,6 +189,7 @@ function createContext({ gainMap = 'on' } = {}) {
     }
   });
   const context = vm.createContext({ focusStage: INERT_FOCUS_STAGE,
+    desktopUsage: null,
     state, console, Blob, Uint8ClampedArray: CountingUint8ClampedArray, Uint16Array, Promise, Error, Object, Array, Number, Boolean, Math, JSON,
     ImageData: TestImageData,
     // Not a two-stage import's stand-in (#255).
@@ -287,6 +288,7 @@ function createContext({ gainMap = 'on' } = {}) {
     },
     createDustWorkerClient: () => ({ dispose() {} }),
     conversionWorkerBroken: false,
+    conversionUnavailable: () => context.conversionWorkerBroken,
     usesSilverCoreConversion: () => true,
     createConversionWorkerPool: () => { const convert = async () => assert.fail('no conversion in this fixture'); convert.dispose = () => {}; return convert; },
     convertFrameWithRouter: async () => assert.fail('no main-thread conversion in this fixture'),
@@ -343,6 +345,29 @@ function referenceAdjusted8(processed, settings) {
 }
 function referencePlane16(processed, settings) {
   return adjustment.applyPreparedAdjustmentsToPlane16(processed, settings, { quality: 'full' });
+}
+
+// Output profiles are captured at job creation. Fused transforms happen
+// after the adjustment and must not mutate the editor's 16-bit master.
+for (const [format, colorSpace] of [['tiff', 'adobe-rgb'], ['png', 'display-p3']]) {
+  const f = createContext();
+  f.state.exportFormat = format;
+  f.state.exportBitDepth = 16;
+  f.state.exportColorSpace = colorSpace;
+  for (const [kind, bits] of [['dng', 16], ['jpeg', 16], ['png', 8], ['tiff', 8]]) {
+    assert.equal(f.context.getExportInfo(kind, bits).colorSpace, undefined);
+  }
+  const before = f.state.processedImageData.__image16.data.slice();
+  const plane = referencePlane16(f.state.processedImageData, f.state.recipe);
+  const { convertOutput16 } = await import('../silvercore/color/iccTransform.js');
+  plane.data = await convertOutput16(plane.data, colorSpace);
+  const expected = { width: W, height: H, __image16: plane };
+  const blob = format === 'png' ? encoders.encodePng16Blob(expected)
+    : encoders.encodeTiffBlob(expected, 16, { exif: { Make: 'Test' }, xmp: null }, colorSpace);
+  saved.length = 0;
+  await f.context.exportSingle();
+  assert.ok(same(await stubBlobText(saved[0]), new Uint8Array(await blob.arrayBuffer())), format + ' fused profile');
+  assert.ok(same(f.state.processedImageData.__image16.data, before), 'editor stays sRGB');
 }
 
 // ============================================================ single export

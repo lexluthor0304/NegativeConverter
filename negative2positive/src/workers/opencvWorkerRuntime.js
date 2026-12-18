@@ -8,7 +8,7 @@
 // `acceptOpenCvMessage` first (the page's reply is not a request), and
 // calls `loadOpenCv()` where it used to import the 13 MB script.
 import { opencvGlueUrl, opencvWasmUrl, opencvSimdGlueUrl, opencvSimdWasmUrl } from 'virtual:opencv-assets';
-import { compileWasmFromUrl, createOpenCvModuleRequester, createOpenCvRealmLoader, wasmSimdSupported } from '../app/opencvRuntime.js';
+import { compileWasmFromUrl, createOpenCvModuleRequester, createOpenCvRealmLoader, wasmSimdSupported } from '../runtime/opencvRuntime.js';
 
 // From the worker script's first statement: the realm's ready time is
 // measured from here (performance marks, #252 acceptance).

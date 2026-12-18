@@ -1,5 +1,5 @@
-import { createInpaintSession } from './aiInpaint.js';
-import { defaultInferencePreference } from './inferenceBackend.js';
+import { createInpaintSession } from '../inference/aiInpaint.js';
+import { defaultInferencePreference } from '../runtime/inferenceBackend.js';
 
 function unavailable(message, cause) {
   const error = new Error(message, { cause });

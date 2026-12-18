@@ -79,7 +79,7 @@ a secondary JPEG and MPF offsets. The SDR scan bytes are retained. PNG8 and
 JPEG are encoded in the export worker through `OffscreenCanvas` (#250), and
 the map travels in the JPEG's own `encodeImage` request: once the SDR blob is
 done, the worker runs the 16-bit adjustment pass on the unadjusted plane,
-`workers/gainMap.js`, and a second encode for the map. Where the worker cannot
+`codecs/gainMap.js`, and a second encode for the map. Where the worker cannot
 encode (no `OffscreenCanvas.convertToBlob`, a non-opaque frame), the main
 thread encodes with a canvas and the map runs beside it in the worker
 (`gainMap16`). That map ends with the export: Cancel stops it, and when a

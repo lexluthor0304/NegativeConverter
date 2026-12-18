@@ -10,6 +10,8 @@ use std::process::Command;
 use std::sync::Mutex;
 use tauri::State;
 mod display_proxy_store;
+#[cfg(desktop)]
+mod desktop_usage;
 mod export_stream;
 // The watch folder is desktop work: its folder picker (rfd) has no mobile
 // backend and the sandbox has no folder to watch. The mobile file keeps the
@@ -1504,6 +1506,11 @@ pub fn run() {
         // Display proxies (#249): the cache directory is prepared once, and an
         // earlier run's spill removed.
         .setup(|app| {
+            #[cfg(desktop)]
+            {
+                use tauri::Manager;
+                app.manage(desktop_usage::DesktopUsage::new(app.handle()));
+            }
             // Debug builds: `NC_TETHER_SELFTEST=<dir>` drives a connected camera once and logs what it answers.
             #[cfg(all(debug_assertions, any(target_os = "macos", target_os = "windows")))]
             tether::self_test(app.handle());
@@ -1540,6 +1547,12 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            #[cfg(desktop)]
+            desktop_usage::desktop_usage_status,
+            #[cfg(desktop)]
+            desktop_usage::set_desktop_usage,
+            #[cfg(desktop)]
+            desktop_usage::desktop_usage_milestone,
             mobile_recovery::mobile_recovery_open,
             mobile_recovery::mobile_recovery_begin,
             mobile_recovery::mobile_recovery_append,

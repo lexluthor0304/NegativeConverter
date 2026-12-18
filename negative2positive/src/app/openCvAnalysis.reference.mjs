@@ -3,9 +3,9 @@
 // which is 1703835 plus #244's `preview` option). Parity tests run these
 // against the split halves; nothing else imports this file.
 
-import { detectImageWindow, boundaryEvidence } from './imageWindowDetector.js';
-import { downsampleImageDataForMaxPixels, cropImageDataRegion } from './imageDataOps.js';
-import { isSameAnalysisFrame } from './cropColorAnalysis.js';
+import { detectImageWindow, boundaryEvidence } from '../analysis/imageWindowDetector.js';
+import { downsampleImageDataForMaxPixels, cropImageDataRegion } from '../runtime/imageDataOps.js';
+import { isSameAnalysisFrame } from '../analysis/cropColorAnalysis.js';
 import { resolveExpiredBounds, resolveExpiredSamplePlane } from '../pipeline/expiredRescue.js';
 
 // 暗い RAW の特定チャンネルだけで輪郭を失わないよう、検出用画像のみ正規化する。

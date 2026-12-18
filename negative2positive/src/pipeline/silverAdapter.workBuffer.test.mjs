@@ -12,7 +12,7 @@ const {
   convertPositiveWithSilverCore,
   invalidateSilverCoreCache,
 } = await import('./silverAdapter.js');
-const { sanitizeFlatFieldMap } = await import('../app/flatField.js');
+const { sanitizeFlatFieldMap } = await import('./flatField.js');
 
 const CONVERT = { color: convertColorWithSilverCore, bw: convertBwWithSilverCore, positive: convertPositiveWithSilverCore };
 const W = 48, H = 36, PX = W * H;

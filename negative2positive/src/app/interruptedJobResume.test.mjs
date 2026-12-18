@@ -60,6 +60,7 @@ function page({ storage, desktop = false, folderFiles = new Map(), mobileRecover
   const log = { alerts: [], confirms: [], toasts: [], batches: [], rolls: [], answers: [] };
   const state = defaults();
   const context = vm.createContext({
+    desktopUsage: null,
     state, console, Promise, Error, Object, Array, Number, Boolean, Math, JSON, Map, Set, String, structuredClone, setTimeout, AbortController,
     i18n, currentLang: 'en', interpolateText, summarizePathForUi, createZipNameDeduper,
     normalizeSprocketEdgeMarkings, DEFAULT_SPROCKET_EDGE_MARKINGS,

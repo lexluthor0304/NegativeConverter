@@ -290,6 +290,12 @@ Metric keys are `s<N>.<subject>.<metric>`; summaries are keyed
 - **Long tasks**: Long Tasks API entries > 50 ms in the interaction window
   (S2–S5, S8: first input until 500 ms after the last; S7: keypress until
   ready; S1 and S9 are tracked, not budgeted). WebKit: timer gaps > 50 ms.
+- **S1 readiness** records when the editor becomes interactive (`readyMs`)
+  and when the exact source and its recipe are in place (`fullSourceReadyMs`).
+  The second time is the later of the first and the `nc:twoStageSettle:converted`
+  mark, with the installed trace as fallback. A one-pass import reports the
+  same time for both. An interrupted swap has no full-source result. Export
+  encoding and optional background measurements can still take more time.
 - **Settled**: the end of the last worker activity (a request in flight or a
   message) followed by 2.5 s without any.
 

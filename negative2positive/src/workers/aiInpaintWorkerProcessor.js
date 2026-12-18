@@ -1,4 +1,4 @@
-import { createInpaintSession } from '../app/aiInpaint.js';
+import { createInpaintSession } from '../inference/aiInpaint.js';
 
 // `heapBytes()`: the realm's WASM heap, added to each reply for the page's
 // memory ledger (#258).

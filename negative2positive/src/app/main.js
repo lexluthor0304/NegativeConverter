@@ -1,66 +1,107 @@
-import { refineGate } from './scanQuality.js';
+import { createLensProcessing } from './lensProcessing.js';
+import { createShotMetadata } from './shotMetadata.js';
+import { createHistoryMemory } from './historyMemory.js';
+import { createGpuPreviewInputs } from './gpuPreviewInputs.js';
+import { createWhiteBalanceSession } from './whiteBalanceSession.js';
+import { createFilmPresetSelection } from './filmPresetSelection.js';
+import { createEditorBindings } from './editorBindings.js';
+import { mountSamplingGuide } from './samplingGuide.js';
+import { createExportProgress } from './exportProgress.js';
+import { createHistoryLabels } from './historyLabels.js';
+import { createSprocketControls } from './sprocketControls.js';
+import { createFrameDetection } from './frameDetection.js';
+import { createDetectionControls } from './detectionControls.js';
+import { createFrameDevelopment } from './frameDevelopment.js';
+import { createBatchPlanning } from './batchPlanning.js';
+import { createBatchRenderer } from './batchRenderer.js';
+import { createDisplayContext } from './displayContext.js';
+import { watchDisplayScale } from './displayScale.js';
+import { createCropHandles } from './cropHandles.js';
+import { mountRangeControls } from './rangeControls.js';
+import { createImportFilmTypes } from './importFilmTypes.js';
+import { uncertainFilmStatus } from './filmTypeStatus.js';
+import {
+  clampBetween, createInitialLensCorrectionState, sanitizeDustRemoval, sanitizePresetType,
+  inferFilmTypeFromLegacyPreset, sanitizeNumeric, sanitizeLensCorrection, sanitizeLensSelection,
+  createDefaultLensCorrectionSettings
+} from './recipeValues.js';
+import { createStudioState } from './studioState.js';
+import { createSettingsValidation } from './settingsValidation.js';
+import { createImportDefaults } from './importDefaults.js';
+import { createAppDialogs } from './appDialogs.js';
+import { mountLensControls } from './lensControls.js';
+import { mountCurveEditor } from './curveEditor.js';
+import { createSamplingLoupe } from './samplingLoupe.js';
+import { createNeighbourFrames } from './neighbourFrames.js';
+import { mountContactSheetExport } from './contactSheetExport.js';
+import { mountRecipeControls } from './recipeControls.js';
+import { createMultiShotControls } from './multiShotControls.js';
+import { mountLearningControls } from './learningControls.js';
+import { mountDisplayCacheControls } from './displayCacheControls.js';
+import { mountExportControls } from './exportControls.js';
+import { mountFeedbackDialog } from './feedbackDialog.js';
+import { createDesktopUpdates } from './desktopUpdates.js';
+import { mountCorrectionConsole } from './correctionConsole.js';
+import { createExportDestinations } from './exportDestinations.js';
+import { createExportEncoder } from './exportEncoder.js';
+import { mountFilmEdgeControls } from './filmEdgeControls.js';
+import { mountPrintControls } from './printControls.js';
+import { mountLabMatchControls } from './labMatchControls.js';
+import { mountCameraScanning } from './cameraScanning.js';
+import { DEFAULT_COLOR_MODEL } from './colorModel.js';
+import { DEFAULT_ADJUSTMENTS } from './defaultAdjustments.js';
 import { mountScanStation } from './scanStation.js';
 import { batchMask } from './batchMask.js';
 import { measureTile, largeRepair, refreshQuality } from './conversionReview.js';
 import { rollCandidates, memberCorrection, readMatch, sameMembers } from './rollMembership.js';
-import { numericEdit } from './numericEdit.js';
-import { applyAutomaticFilmType, applyFilmTypeOverride, applyInterpretationPatch, filmEdgeChoice, filmInterpretationChanged, filmTypeChoiceOf, filmTypeFieldsOfChoice, isMonochromeFilm, isMonochromePositive, sanitizeFilmTypeOverride, withoutFilmTypeAnalysis, dropExpiredMeasurement } from './filmTypeOverride.js';
-import { decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget, ROLL_MONOCHROME } from './rollFilmType.js';
+import { applyFilmTypeOverride, applyInterpretationPatch, filmInterpretationChanged, filmTypeChoiceOf, filmTypeFieldsOfChoice, isMonochromeFilm, isMonochromePositive, sanitizeFilmTypeOverride, withoutFilmTypeAnalysis, dropExpiredMeasurement } from './filmTypeOverride.js';
+import { ROLL_MONOCHROME } from './rollFilmType.js';
 import { createPhotoSessionCache, backingBuffers } from './photoSessionCache.js';
-import { displayProxyKey, displayPlaneHash } from './displayProxy.js';
-import { createDisplayProxySpill, createDisplayProxyPort, createDisplayProxyStore, createPortRecords, namedRecords, displayProxyFileKey, sha256Hex, DISPLAY_PROXY_STORE_DEFAULT_LIMIT_BYTES } from './displayProxyStore.js';
+import { displayProxyKey, displayPlaneHash } from '../render/displayProxy.js';
+import { createDisplayProxySpill, createDisplayProxyPort, createDisplayProxyStore, createPortRecords, namedRecords, displayProxyFileKey, sha256Hex, DISPLAY_PROXY_STORE_DEFAULT_LIMIT_BYTES } from '../render/displayProxyStore.js';
 import { createDesktopProxyRecords } from './displayProxyDesktop.js';
 import { createAdjustedPhotoPreview, samplePhotoPreviewSource, adjustPhotoPreviewSample } from './photoPreview.js';
 import { exactSettingsKey } from './settingsKey.js';
-import { sanitizeSemanticMap } from './semanticAnchors.js';
+import { sanitizeSemanticMap } from '../silvercore/analysis/semanticAnchors.js';
 import { analyzeSemanticPreview } from './semanticModel.js';
-import { isLargeImage } from './imageMemoryBudget.js';
-import { defaultInferencePreference, allowWebKitGpuInference, webKitGpuInferenceSafe, webKitGpuInferenceAllowed } from './inferenceBackend.js';
-import { readDesktopImportFile } from './desktopImportReader.js';
-import { preferredScanCamera } from './phoneCamera.js';
-import { TETHER_PREFIX, isTetherDevice, tetherErrorKey, createTetherFeed, exposureVerdict, SHUTTER_AUTO, shutterLabel, shutterChoices, compensationLabel } from './tetherCamera.js';
-import { learnedDefaultsKey, learnedDelta, recordLearnedObservation, applyLearnedDefaults, withoutLearnedDefaults, snapLearnedDefaults, LEARNED_NUMERIC_KEYS, LEARNED_CATEGORY_KEYS } from './learnedDefaults.js';
-import { readLearnedDefaults, writeLearnedDefaults, resetLearnedDefaults } from './learnedDefaultsStore.js';
+import { isLargeImage } from '../runtime/imageMemoryBudget.js';
+import { defaultInferencePreference, allowWebKitGpuInference, webKitGpuInferenceSafe, webKitGpuInferenceAllowed } from '../runtime/inferenceBackend.js';
+import { LEARNED_NUMERIC_KEYS, LEARNED_CATEGORY_KEYS } from './learnedDefaults.js';
 import { exportNameStem } from './exportFileName.js';
 import { frameNeedsReview } from './reviewQueue.js';
-import { yieldForJob, yieldToPaint, yieldTaskForJob, yieldTask } from './yieldToPaint.js';
+import { yieldForJob, yieldToPaint, yieldTaskForJob, yieldTask } from '../runtime/yieldToPaint.js';
 import { createHiddenJobGate, hiddenJobLimitsApply, estimateHiddenJobBytes, HIDDEN_BUDGET_BYTES } from './hiddenJobGate.js';
 import { createMemoryBudget, createRetainedLedger, createMemoryClaim, createIdleCheck, relievePressure, budgetFor, resolveMemoryRam, planningRamBytes, memoryEngine, hasPeriodicMemoryPurge, DECODED_BYTES_PER_PIXEL, IDLE_RETAINED_TARGET_BYTES, RAM_OVERRIDE_KEY } from './memoryBudget.js';
 import { createBackgroundGate, BACKGROUND_STEP_WAIT_CAP_MS, BACKGROUND_INPUT_QUIET_MS, BACKGROUND_BUSY_POLL_MS } from './backgroundGate.js';
 import { createSharedDecodes } from './sharedDecodes.js';
 import { pickBackgroundJob, travelDirection, displayDistance } from './backgroundPhotoScheduler.js';
 import { createJobMarker, clearJobMarker, matchJobFiles, planResumedExport, resumedJobMarker, jobNeedsSafeMode, jobMarkerRecordsOptions, findInterruptedJobMarkers, markJobMarkerReported, interruptedJobMessage, JOB_HEARTBEAT_MS } from './jobMarker.js';
-import { estimateRawDecodeBytes } from './rawDecodeEstimate.js';
-import { createEmbeddedPreviewPool } from './scanDecodeClient.js';
-import { isTiffContainerRawName } from './rawEmbeddedPreview.js';
-import { renderEmbeddedPreview, createDocumentPreviewEnv } from './embeddedPreviewRender.js';
+import { estimateRawDecodeBytes } from '../codecs/rawDecodeEstimate.js';
+import { createEmbeddedPreviewPool } from '../codecs/scanDecodeClient.js';
+import { isTiffContainerRawName } from '../codecs/rawEmbeddedPreview.js';
+import { renderEmbeddedPreview, createDocumentPreviewEnv } from '../codecs/embeddedPreviewRender.js';
 import { canPublishThumbnail } from './thumbnailRank.js';
-import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isSharedPlane, allocPlane16 } from './crossOriginIsolation.js';
-    import { detectedImportSettings, detectFilmType } from './filmTypeDetection.js';
+import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isSharedPlane, allocPlane16 } from '../runtime/crossOriginIsolation.js';
     import { createAiModelLoader } from './aiModelLoading.js';
     import { openCvPageGlueUrl, installPageOpenCvHook, describeOpenCvRuntime } from './opencvModule.js';
     import { i18n } from './i18n.js';
     import { interpolateText, summarizePathForUi } from './textUtils.js';
-    import { computeSpline, buildCurveLut, getCurvePresetPoints, insertCurvePoint, moveCurvePoint, findNearPointIndex } from './curveMath.js';
     import { deepCopySanitizedSettings } from './settingsSnapshot.js';
     import { computeZoomGeometry, clampPanValues } from './zoomGeometry.js';
     import { showToast, readingTimeMs } from '../ui/toast.js';
-    import { writeDesktopBlob, pickWritableDestination } from './desktopExportWriter.js';
-    import { parseVersion, shouldCheckNow, bannerDecision, serializeDismissal, parseDismissal, SCHEDULE_TICK_MS } from './desktopUpdateSchedule.js';
-    import { normalizeAngleDegrees, applyRotationToImageData, mirrorImageDataHorizontal, applyGeometryChainToImageData, rotatedDimensions, sanitizeCropRect, planGeometry, renderGeometry, geometryCounters } from './imageGeometry.js';
-    import { createGeometryPool, yieldToEventLoop } from './geometryPool.js';
+    import { normalizeAngleDegrees, applyRotationToImageData, mirrorImageDataHorizontal, applyGeometryChainToImageData, rotatedDimensions, sanitizeCropRect, planGeometry, renderGeometry, geometryCounters } from '../pipeline/imageGeometry.js';
+    import { createGeometryPool, yieldToEventLoop } from '../render/geometryPool.js';
     import { analyzeFrameInWorker, createAutoFrameWorkerPool, warmUpAutoFrameWorker, runAnalysisInWorker } from './autoFrameWorkerClient.js';
-    import { detectFrameWithFallback, runImportAnalyses } from './autoFrameExecution.js';
     import { importConversionKey } from './importDetection.js';
-    import { createAnalysisSampleStore } from './analysisSampleStore.js';
-    import { reducedTileGeometry, renderReducedGeometry, reducedGeometryExact, tileGeometryKey } from './reducedGeometry.js';
-    import { createThumbnailSourceCache, TILE_ANALYSIS_REFERENCE_PIXELS } from './thumbnailSources.js';
+    import { createAnalysisSampleStore } from '../render/analysisSampleStore.js';
+    import { reducedTileGeometry, tileGeometryKey } from '../analysis/reducedGeometry.js';
+    import { createThumbnailSourceCache } from '../analysis/thumbnailSources.js';
     import { createRollSampleCache } from './rollSampleCache.js';
     import { mountStudioWorkspace } from './studioWorkspace.js';
-    import { AUTO_FRAME_FORMAT_RATIOS, AUTO_FRAME_DEFAULT_120_FORMATS, canAutoApplyImportFrame } from './autoFrameFormats.js';
-    import { DEFAULT_CROP_RATIO_CHOICE, findCropRatioPreset, parseCropRatioChoice, serializeCropRatioChoice, fitRectToRatio, resizeRectWithRatio, drawRectWithRatio, preferredCropOrientation, flipOrientation } from './cropRatio.js';
-    import { imageAreaFromDetection, imageAreaFromRect, resolveAnalysisRegion, analysisPixelBounds, imageAreaFromWorkingRect, sampleAnalysisArea } from './analysisRegion.js';
-    import { buildCropDetectionInput, detectCropAreaInRegion, workingPointsToBase, isSameAnalysisFrame, cropWithinArea } from './cropColorAnalysis.js';
+    import { AUTO_FRAME_FORMAT_RATIOS, canAutoApplyImportFrame } from '../analysis/autoFrameFormats.js';
+    import { DEFAULT_CROP_RATIO_CHOICE, findCropRatioPreset, parseCropRatioChoice, serializeCropRatioChoice, fitRectToRatio, preferredCropOrientation, flipOrientation } from './cropRatio.js';
+    import { imageAreaFromDetection, imageAreaFromRect, resolveAnalysisRegion, analysisPixelBounds, imageAreaFromWorkingRect, sampleAnalysisArea } from '../analysis/analysisRegion.js';
+    import { buildCropDetectionInput, detectCropAreaInRegion, workingPointsToBase, isSameAnalysisFrame, cropWithinArea } from '../analysis/cropColorAnalysis.js';
     import { createAreaResampler } from './areaResample.js';
     import { pickStudioColors, mergeStudioColors, createStudioThumbnail } from './studioSettings.js';
     import {
@@ -68,85 +109,60 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       describeExpiredAnalysis, aggregateExpiredRoll, attachExpiredRoll,
       EXPIRED_RESCUE_DEFAULTS, EXPIRED_RESCUE_KEYS, EXPIRED_ROLL_MIN_FRAMES
     } from '../pipeline/expiredRescue.js';
-    import { sampleExpiredSpatialInputSliced, measureExpiredSpatialMapsFromSample, expiredAnalysisFromMaps } from './expiredRescueOpenCv.js';
-    import { DRC_KEYS, DRC_DEFAULTS, drcEnabled, drcMethodParams, drcPictureOf } from '../pipeline/dynamicRange.js';
-    import { createDrcSampler, createDrcMapService, drcAutoSettings, drcHintWanted, drcHintGain } from './dynamicRangeHint.js';
-    import { createDrcExposer, drcGpuParity } from '../render/dynamicRangeGpu.js';
-    import { createOpenCvTaskRunner, cropDetectionMessage, expiredSpatialMessage, alignmentMessage, alignAndWarp } from './openCvAnalysisTasks.js';
-    import { readFilmEdge, sanitizeFilmEdgeForSettings, formatFilmEdgeFrames } from './filmEdgeReader.js';
-    import { loadDxFilmTable, describeDxFilm, shortFilmName } from './dxFilmDatabase.js';
-    import { rawColourOf, pinRawColour, setRawColourPeers, rawColourDecodes, RAW_COLOUR_CAMERA, RAW_COLOUR_SRGB } from './rawColour.js';
-    import { groupAutomaticRollFrames, aggregateRollAnalysis, measureNegativeMean, sanitizeRollFrameForSettings, rollFrameExposureUnits, rollFrameLayers } from './rollAnalysis.js';
+    import { sampleExpiredSpatialInputSliced, measureExpiredSpatialMapsFromSample, expiredAnalysisFromMaps } from '../analysis/expiredRescueOpenCv.js';
+    import { createOpenCvTaskRunner, cropDetectionMessage, expiredSpatialMessage } from '../analysis/openCvAnalysisTasks.js';
+    import { rawColourRecord, pinRawColour, setRawColourPeers, rawColourDecodes } from '../codecs/rawColour.js';
+    import { groupAutomaticRollFrames, aggregateRollAnalysis, measureNegativeMean, sanitizeRollFrameForSettings, rollFrameLayers } from './rollAnalysis.js';
     import { buildLayerCurves, describeLayerCurves } from '../pipeline/layerCurves.js';
-    import { filtrationFromSliders, slidersFromFiltration, stopsFromExposureUnits, exposureUnitsFromStops, contrastForGradeValue, gradeValueForContrast, gradeLabelForValue, TEST_STRIP_AXES, formatAxisValue, testStripValues } from './enlarger.js';
-    import { sanitizeLocalExposureForSettings, sanitizeLocalExposureStrokes, sanitizeStrokePoint, workingPointToBase, basePointToWorking, strokeBrush, MAX_STROKE_POINTS } from './localExposure.js';
+    import { sanitizeLocalExposureForSettings, sanitizeLocalExposureStrokes, sanitizeStrokePoint, workingPointToBase, basePointToWorking, strokeBrush, MAX_STROKE_POINTS } from '../pipeline/localExposure.js';
     import { createBrushFeedback, BRUSH_FEEDBACK_STYLES, pointerSamples, movedEnough, resampleStrokePoints, createStrokeRecorder, DENSE_STROKE_POINTS } from './brushFeedback.js';
-    import { buildDustTintRect, buildDustTintInBands } from './dustTint.js';
+    import { buildDustTintRect, buildDustTintInBands } from '../analysis/dustTint.js';
     import { sanitizeRepairStrokes, buildRepairMask, pointerToRepairPoint, lensSourcePoint } from './repairBrush.js';
     import { capturePhotoCropDraftState, photoCropDraftMatches, restorePhotoCropDraftState } from './photoCropDraft.js';
     import { createRepairStamps, sameRepairStrokes, captureDustPass, dustPassMatches, restoreDustPass } from './repairReuse.js';
-    import { paperProfiles, paperIdsForFilmKind, normalizePaperId, normalizeToningId } from '../silvercore/engine/PaperProfiles.js';
-    import { buildFlatFieldMap, scoreBlankFrame, applyFlatFieldToImage16, packFlatFieldMap, unpackFlatFieldMap, FLAT_FIELD_DECLINED, declinedFlatFieldId } from './flatField.js';
-    import { estimateRollFlatFields } from './rollFlatField.js';
-    import { estimateBareLightFields } from './bareLightField.js';
+    import { buildFlatFieldMap, scoreBlankFrame, applyFlatFieldToImage16, packFlatFieldMap, unpackFlatFieldMap, FLAT_FIELD_DECLINED, declinedFlatFieldId } from '../pipeline/flatField.js';
+    import { estimateRollFlatFields } from '../pipeline/rollFlatField.js';
+    import { estimateBareLightFields } from '../analysis/bareLightField.js';
     import { estimateFilmEdgeFields } from './filmEdgeField.js';
-    import { scanCellName } from './scanCellPlanes.js';
-    import { cellCurvesRecord } from './scanCellDevelop.js';
-    import { createScanClient } from './scanJobClient.js';
-    import { createScanReader, parentForCell, scanSource, virtualPicture } from './scanSources.js';
-    import { TRANSFER_REC709, TRANSFER_SRGB } from './transferCurves.js';
-    import { alignmentSide, sampleAlignmentGray } from './imageAlignment.js';
-    import { collectPairs, fitLook, sanitizeLookForSettings } from './labMatch.js';
-    import { toImage16 } from './multiShot.js';
-    import { createMultiShotMergeJob, createMultiShotProgress, multiShotFitsBudget, estimateMultiShotWorkerBytes } from './multiShotWorkerClient.js';
-    import { MultiShotError, describeMultiShotError } from './multiShotErrors.js';
-    import { sanitizeRollMetadata, sanitizeFrameMetadata, buildExportMetadata, frameNumberFor } from './analogMetadata.js';
+    import { createScanReader } from './scanSources.js';
+    import { TRANSFER_REC709, TRANSFER_SRGB } from '../pipeline/transferCurves.js';
+    import { sanitizeLookForSettings } from './labMatch.js';
+    import { toImage16 } from '../pipeline/multiShot.js';
+    import { sanitizeRollMetadata, sanitizeFrameMetadata, frameNumberFor } from './analogMetadata.js';
     import { attachMetadataToBlob } from './exportMetadata.js';
     import { buildRollProject, serializeRollProject, parseRollProject, matchProjectFiles, hashFileForProject, projectFileName, isProjectFileName, saveProjectRecovery as saveWebProjectRecovery, loadProjectRecovery as loadWebProjectRecovery, clearProjectRecovery as clearWebProjectRecovery, projectThumbnailContext, restorableProjectThumbnail } from './rollProject.js';
     import { createMobileRecovery } from './mobileRecovery.js';
-    import { encodeRecipe, decodeRecipe, recipeDiff, describeRecipeChange, RECIPE_KEYS } from './recipes.js';
-    import qrcode from 'qrcode-generator';
-    import { layoutContactSheet, pagesFor, renderContactSheetPage, contactSheetHeader, normalizeLayoutId, normalizePageId, hasStripLayout, layoutContactSheetStrips, renderContactSheetStripsPage, contactSheetFrameTarget } from './contactSheet.js';
 
     import { convertFrameWithRouter, resolveConversionMode } from '../pipeline/conversionRouter.js';
-    import { convertAdjustedFrame } from '../pipeline/adjustedFrame.js';
-    import { focusPeakingMask, paintFocusPeaking } from './focusPeaking.js';
-    import { convertFrameInWorker, convertPreviewFrameInWorker, convertFullResolutionFrameInWorker, createConversionWorkerClient, createConversionWorkerPool, CONVERSION_FAILED, WORKER_CRASHED, WORKER_TIMEOUT, WORKER_UNAVAILABLE, WORKER_ABORTED, isConversionInputLost, createConversionBandPool, planBandPoolSize, planBandCount, BAND_POOL_MIN_PIXELS, drcPathStats } from './conversionWorkerClient.js';
+    import { convertFrameInWorker, convertPreviewFrameInWorker, convertFullResolutionFrameInWorker, createConversionWorkerClient, createConversionWorkerPool, CONVERSION_FAILED, WORKER_TIMEOUT, WORKER_ABORTED, isConversionInputLost, createConversionBandPool, planBandPoolSize, planBandCount, BAND_POOL_MIN_PIXELS } from './conversionWorkerClient.js';
     import { createBandedExportBridge } from './bandedExportBridge.js';
     import { bandsSupported } from '../pipeline/silverBands.js';
     import { routeCoreConversion, keepsFullPlaneOnDowngrade, fullResolutionIsStale, restoredFrameFlags, viewportRefreshBranch, repairsNeedSettling } from './fullResolutionRouting.js';
     import { poolRepairMask, repoolRepairMaskRect, countPooledCells } from './repairedPreview.js';
-    import {
-      planBatchParallelism, planPng16BandWorkers, runBatchPipeline, planGeometryBandsInFlight, LANE_BYTES_PER_PIXEL, DRC_BYTES_PER_PIXEL,
-      createLearningBarrier, planDecodeAhead, EXPORT_MAX_UNWRITTEN_BYTES, planRollAnalysis, createDecodeSlots, ROLL_ANALYSIS_MIN_RAM_BYTES,
-      rollAnalysisFootprint, ROLL_OPENCV_REALM_BYTES
-    } from './batchExportScheduler.js';
+    import { runBatchPipeline, planGeometryBandsInFlight, LANE_BYTES_PER_PIXEL, DRC_BYTES_PER_PIXEL, createLearningBarrier, planDecodeAhead, EXPORT_MAX_UNWRITTEN_BYTES, rollAnalysisFootprint, ROLL_OPENCV_REALM_BYTES } from './batchExportScheduler.js';
     import {
       displayPreviewSize, resizeDisplayPreview, resizeDisplayPreviewInBands, updateDisplayPreviewRect, noteDisplayFilter,
       displayLevelFactor, displayLevelGeometry, buildDisplayLevelInBands, resampleDisplayLevel, displayTargetFor, isDisplayTarget,
       displaySizeServes, displayFilterOf, adoptDisplayLevel, displayResampleMode
-    } from './displayPreview.js';
+    } from '../render/displayPreview.js';
     import { settledDisplayRoute, step3FrameReference, upscaleReference, frameRectTransform } from './displayCanvas.js';
     import { createCoreReprocessGates, previewDispatchAction, CORE_FULL_REPROCESS_DELAY_MS } from './coreReprocessDispatcher.js';
     import { createPreviewTierController, previewTierMaxPixels, capBackingSize, parsePreviewTierOverride } from './previewTier.js';
     import { describeWebglRenderer, startsReducedReason, formatRenderEnvironmentLine, formatPreviewSessionLine } from './renderEnvironment.js';
-    import {
-      invalidateSilverCoreCache, analyzeSilverCoreFrame, measureSilverCoreLayers, trySilverCoreParams, silverCoreAnalysisKey, silverCorePreparedKey, setDrcExposerFactory, drcPrepFor } from '../pipeline/silverAdapter.js';
+    import { invalidateSilverCoreCache, analyzeSilverCoreFrame, trySilverCoreParams, silverCoreAnalysisKey, silverCorePreparedKey } from '../pipeline/silverAdapter.js';
     import { Engine } from '../silvercore/engine/Engine.js';
-    import { loadProfile } from '../silvercore/engine/EnhancedProfiles.js';
     import { toImageData8 } from '../silvercore/util/image16.js';
-    import { VERTEX_SHADER_100, STEP3_FRAGMENT_SHADER_100 } from '../render/previewShader.js';
     import { createGpuPreviewRenderer, webgl2PrecisionOk } from '../render/gpuPreviewRenderer.js';
     import { createFocusRecoverer, estimateFocus, focusPlan } from '../render/focusRecovery.js';
     import { createFocusStage } from './focusStage.js';
     import { planDetailRegion, detailRegionServes, detailSlotSize, snapPanToDevicePixels, copyRegionRows, buildDetailFrameLevel,
       assertDetailAllocation, assertDetailRoiAllocation, detailSizeAllowed, DETAIL_MAX_NATIVE_PIXELS, DETAIL_MAX_OUTPUT_PIXELS, DETAIL_MAX_DIMENSION, DETAIL_SETTLE_MS,
-      DETAIL_STEP_SETTLE_MS, planDetailBands, planDetailBandCount } from './detailLayer.js';
+      DETAIL_STEP_SETTLE_MS, planDetailBands, planDetailBandCount } from '../render/detailLayer.js';
     import { applyPreviewChain, displayStageUniforms, displayModesSupported, regionFrame } from '../render/previewTables.js';
-    import { buildSelfTestCases, buildDisplayModesCases, displayParity, buildDrcSelfTestCases } from '../render/gpuPreviewSelfTest.js';
+    import { buildDisplayModesCases, displayParity } from '../render/gpuPreviewSelfTest.js';
     import { createBorderUnderlay, photoViewport } from '../render/borderUnderlay.js';
-    import { computeAdjustmentParams } from '../workers/pixelAdjustments.js';
-    import { createGpuPreviewScheduler, GPU_INPUT_RETRY_MS } from './gpuPreviewScheduler.js';
+    import { computeAdjustmentParams } from '../pipeline/pixelAdjustments.js';
+    import { createGpuPreviewScheduler } from './gpuPreviewScheduler.js';
     import { canUseBrowserZipStreaming, ZipStoreWriter, createZipNameDeduper } from './zipStoreWriter.js';
     import {
       createAdjustmentLutScratch,
@@ -155,74 +171,40 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       applyPreparedAdjustmentsToBuffer16,
       applyPreparedAdjustmentsToPlane16,
       areAdjustmentsIdentity
-    } from './adjustmentPipeline.js';
-    import { gainMapInputsMatch, requestExportGainMap } from './exportGainMap.js';
-    import { buildLinearPositive, buildLinearPositiveAsync, encodeLinearDngBlob } from './linearDng.js';
-    import { inpaintWithModel, fetchModelBytes, inpaintBackends, DEFAULT_MODEL_URL, TILE as AI_TILE, CONTEXT as AI_CONTEXT } from './aiInpaint.js';
+    } from '../pipeline/adjustmentPipeline.js';
+    import { requestExportGainMap } from './exportGainMap.js';
+    import { buildLinearPositive, buildLinearPositiveAsync, encodeLinearDngBlob } from '../codecs/linearDng.js';
+    import { inpaintWithModel, fetchModelBytes, inpaintBackends, DEFAULT_MODEL_URL, TILE as AI_TILE, CONTEXT as AI_CONTEXT } from '../inference/aiInpaint.js';
     import { createInpaintSessionInWorker } from './aiInpaintWorkerClient.js';
     import {
       downsampleImageDataForMaxPixels,
       downsampleImageDataForMaxDim,
       cropImageDataRegion
-    } from './imageDataOps.js';
-    import {
-      createImageDataCanvasBlobEncoder
-    } from './canvasBlobEncoder.js';
-    import {
-      DEFAULT_SPROCKET_EDGE_MARKINGS,
-      composeSprocketFrame,
-      composeSprocketFrameAsync,
-      composeFilmStripAsync,
-      composeSprocketFrameBackground,
-      areSprocketFrameFontsReady,
-      ensureSprocketFrameFonts,
-      getSprocketFrameMetrics,
-      getSprocketFrameLayout,
-      neighbourFrameEdges,
-      normalizeSprocketEdgeMarkings
-    } from './sprocketFrame.js';
-    import {
-      EDGE_STYLE_AUTO,
-      EDGE_STYLE_CUSTOM,
-      EDGE_STYLE_COLORS,
-      EDGE_STYLE_LABEL_KEYS,
-      applyEdgeMarkingStyle,
-      edgeFilmFor,
-      edgeFilmValue,
-      edgeMarkingStyle,
-      edgeStyleDx,
-      parseEdgeFilmValue,
-      resolveAutoEdgeStyle
-    } from './edgeMarkingStyles.js';
+    } from '../runtime/imageDataOps.js';
+    import { DEFAULT_SPROCKET_EDGE_MARKINGS, composeSprocketFrame, composeSprocketFrameAsync, composeSprocketFrameBackground, areSprocketFrameFontsReady, ensureSprocketFrameFonts, getSprocketFrameMetrics, getSprocketFrameLayout, normalizeSprocketEdgeMarkings } from './sprocketFrame.js';
     import { renderFileList, setFileListRowDirty } from './fileListView.js';
     import { normalizeFileListSort, orderedFileIndices, selectionRangeIndices } from './fileListOrder.js';
     import { createSprocketFrameCache } from './sprocketFrameCache.js';
-    import { imagePixelsForBatch, imagePixelsWithSiblings, importPixelsForRoll, rememberImageDimensions, knownImageDimensions, resolveHalfDecodeFullSize, rawDecodePlan } from './imageDimensions.js';
+    import { createFullResolutionController } from './fullResolution.js';
+    import { firstEditableRaw } from './interactiveRaw.js';
+    import { imagePixelsWithSiblings, rememberImageDimensions, knownImageDimensions, resolveHalfDecodeFullSize, rawDecodePlan } from '../codecs/imageDimensions.js';
     import {
-      TWO_STAGE_MIN_MP_DEFAULT, twoStageMinPixels, stageTwoStartMode, createExactGeometry, windowEdits, overlayWindowEdits,
+      createExactGeometry, windowEdits, overlayWindowEdits,
       geometryEdits, hasWindowEdits, analysisAreaEdited, confirmedImageArea
     } from './provisionalPhoto.js';
-    import { buildRollAnalysisSample as buildRollAnalysisSampleOf, buildRollSample as buildRollSampleOf, rollSampleSettings } from './rollSample.js';
+    import { buildRollSample as buildRollSampleOf, rollSampleSettings } from '../analysis/rollSample.js';
     import {
       createDustWorkerClient, detectDustInWorker, inpaintDustInWorker, strokeDustInWorker, followDustMaskInWorker,
       pinDustWorker, unpinDustWorker, disposeDustWorker, dustWorker, dustMaskInfo, forgetDustMaskInfo
     } from './dustWorkerClient.js';
     import { applyStrokePatch, applyDustDelta, amendDustDelta, copyImageRect, pasteImageRect, sameFramePixels } from './dustStrokeHistory.js';
-    import { compactDustSteps, rebuildDustSteps, frameDigestSteps, coldDustRecordBytes, runSteps, runStepsInSlices } from './dustColdState.js';
+    import { rebuildDustSteps, frameDigestSteps, coldDustRecordBytes, runStepsInSlices } from './dustColdState.js';
     import { createDustHistoryArchive } from './dustHistoryArchive.js';
-    import { loadLocalLensfunAssets } from './lensfunLoader.js';
-    import {
-      buildLensMaps, lensHandleFor, lensMapBuffers, lensMapRequest, lensMapsMovePixels, lensProfileKey,
-      rememberLensHandle
-    } from './lensMaps.js';
+    import { lensProfileKey } from '../pipeline/lensMaps.js';
     import { createOpenCvLoader } from './opencvLoader.js';
-    import {
-      sampleFilmBase as sampleFilmBaseRobust,
-      sanitizeFilmBaseForSettings
-    } from './filmBaseDetection.js';
-    import { cachedAutoDetectFilmBase, cachedDetectFilmType, carryFilmStats, primeFilmStats } from './filmStatsCache.js';
-    import { createRollFramePool } from './rollFrameWorkerClient.js';
-    import { estimateAutoWhiteBalance } from './autoWhiteBalance.js';
+    import { sampleFilmBase as sampleFilmBaseRobust } from '../analysis/filmBaseDetection.js';
+    import { cachedAutoDetectFilmBase, cachedDetectFilmType, primeFilmStats } from '../analysis/filmStatsCache.js';
+    import { estimateAutoWhiteBalance } from '../silvercore/analysis/autoWhiteBalance.js';
     import {
       isRawLikeFileName,
       isPngFile,
@@ -230,43 +212,16 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       loadRawImageData,
       loadRawImageDataPreview,
       loadStandardImage
-    } from './imageFileLoaders.js';
-    import { IMAGE_IMPORT_ACCEPT } from './importFormats.js';
+    } from '../codecs/imageFileLoaders.js';
+    import { IMAGE_IMPORT_ACCEPT } from '../codecs/importFormats.js';
     import { Histogram } from '../silvercore/ui/Histogram.js';
-    import { loadFilmPresets } from '../silvercore/engine/filmPresetsLoader.js';
     import { detectDust, updateDustStrength, inpaintMasked } from '../silvercore/engine/DustRemoval.js';
     import { applyDustStroke } from '../silvercore/engine/DustBrush.js';
     import { getLoadingOverlay } from '../ui/LoadingOverlay.js';
     import { createPerfTraceFactory, readPerfFlags } from './perfTrace.js';
     import { createCpuPreviewRenderer } from './cpuPreviewRenderer.js';
-    import {
-      workerApplyAdjustments,
-      workerApplyAdjustments16,
-      workerGainMap16,
-      workerAdjust16AndEncode,
-      workerEncodeImage,
-      workerEncodePng16,
-      workerEncodeTiff,
-      workerEncodeLinearDng,
-      isWorkerAvailable,
-      isExportInputLostError,
-      isAbortError,
-      createExportWorkerBridge,
-      createExportWorkerPool,
-      createPng16BandPool,
-      terminateWorker as terminateExportWorker,
-      exportWorkerPendingCount,
-      isExportWorkerAlive,
-      exportWorkerResidentBytes
-    } from '../workers/workerBridge.js';
-    import {
-      markLiveMutableBuffer,
-      markOwnedPlanes,
-      planeBuffersOf,
-      releaseOwnedPlanes,
-      setLiveReferenceProbe,
-      sharesPlaneBuffers
-    } from './planeRelease.js';
+    import { workerApplyAdjustments, workerApplyAdjustments16, workerGainMap16, workerAdjust16AndEncode, workerEncodeImage, workerEncodePng16, workerEncodeTiff, workerEncodeLinearDng, isWorkerAvailable, isExportInputLostError, isAbortError, createExportWorkerBridge, terminateWorker as terminateExportWorker, exportWorkerPendingCount, isExportWorkerAlive, exportWorkerResidentBytes } from '../workers/workerBridge.js';
+    import { markLiveMutableBuffer, markOwnedPlanes, planeBuffersOf, releaseOwnedPlanes, setLiveReferenceProbe } from '../runtime/planeRelease.js';
     import { registerEvictablePlane, evictPlane } from './evictablePlanes.js';
     import { resolvePlatform, applyPlatformClasses } from './platform.js';
 
@@ -276,6 +231,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // the stylesheet shows; `isTauriMobile()` below decides what runs.
     const platformInfo = await resolvePlatform();
     applyPlatformClasses(platformInfo);
+    let desktopUsage = null;
     // AI repair on the GPU in the macOS app, where the system's WebKit allows it.
     allowWebKitGpuInference(webKitGpuInferenceSafe(platformInfo));
     const mobileRecovery = platformInfo.capabilities.sourceRecovery && !platformInfo.simulated
@@ -334,10 +290,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     }
 
 
-    // Vite substitutes this at build time; the hard-coded string it replaced had
-    // been stale for months and was shown in the debug badge and the diagnostics
-    // dump as if it identified the running build.
-    const BUILD_ID = (typeof __BUILD_ID__ === 'string' && __BUILD_ID__) || 'dev';
+    // The page identifies the full Studio build, including the public codecs.
+    // The script can stay cached when only a sidecar changes.
+    const BUILD_ID = document.querySelector('meta[name="nc-build-id"]')?.content || 'dev';
     // The page's realm instantiates the session's compiled OpenCV module
     // through the glue's hook (#252 part 5), as the OpenCV workers do; the
     // glue is the chosen variant's (SIMD or scalar, #292).
@@ -354,57 +309,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         : runAnalysisInWorker(type, payload, transfers),
       ensureOpenCvReady
     });
-    const AUTO_FRAME_MAX_SIDE = 1600;
-    const AUTO_FRAME_SCORE_WEIGHTS = {
-      area: 0.18,
-      rectangularity: 0.20,
-      orthogonality: 0.14,
-      parallelism: 0.10,
-      edgeSupport: 0.18,
-      centerPrior: 0.08,
-      aspect: 0.12
-    };
-    // Must stay in step with PROFILES in silvercore/engine/EnhancedProfiles.js.
-    // 'noritsu' was missing here, so the shipped noritsu.bin and the profile the
-    // "Noritsu Lab" film preset asks for were sanitised away to 'none'.
-    const CORE_ENHANCED_PROFILE_OPTIONS = new Set(['none', 'frontier', 'crystal', 'natural', 'pakon', 'noritsu']);
-    const CORE_COLOR_MODEL_OPTIONS = new Set(['frontier', 'standard', 'warm', 'mono', 'noritsu', 'cine-log', 'cine-rich', 'cine-flat', 'neutral']);
-    const CORE_COLOR_MODEL_MIGRATION_MAP = Object.freeze({});
-    const SPROCKET_EDGE_CONTROL_IDS = Object.freeze({
-      style: 'sprocketStyleSelect',
-      textEnabled: 'sprocketTextEnabledInput',
-      frameNumberEnabled: 'sprocketFrameNumberEnabledInput',
-      dxEnabled: 'sprocketDxEnabledInput',
-      halfFrameMarksEnabled: 'sprocketHalfFrameMarksEnabledInput',
-      overexposedSprockets: 'sprocketOverexposureEnabledInput',
-      neighbourFrames: 'sprocketNeighbourFramesInput',
-      natural: 'sprocketNaturalInput',
-      text: 'sprocketTextInput',
-      frameNumber: 'sprocketFrameNumberInput',
-      frameNumberHole: 'sprocketFrameNumberHoleInput',
-      firstHoleOffsetMm: 'sprocketFirstHoleOffsetInput',
-      dx1: 'sprocketDx1Input',
-      dx2: 'sprocketDx2Input',
-      overexposureStrength: 'sprocketOverexposureStrengthInput',
-      fontStyle: 'sprocketFontStyleSelect',
-      fontFamily: 'sprocketFontFamilyInput',
-      holeColor: 'sprocketHoleColorInput',
-      letteringColor: 'sprocketLetteringColorInput',
-      overexposureColor: 'sprocketGlowColorInput'
-    });
-    // The version "Later" snoozed and when (desktopUpdateSchedule.js).
-    const DESKTOP_UPDATE_DISMISSED_KEY = 'nc_desktop_update_dismissed';
-    const DESKTOP_UPDATE_FETCH_TIMEOUT_MS = 5000;
-    // Only the release bucket serves latest.json (the release workflows upload
-    // it there, scripts/check-updater-manifest.mjs); the site has no copy.
-    const DESKTOP_UPDATE_MANIFEST_URLS = [
-      'https://download.neoanaloglab.com/negative-converter/release/latest.json'
-    ];
-    const DESKTOP_UPDATE_PAGE_URL = 'https://negative-converter.tokugai.com/download.html';
-    const LENSFUN_PACKAGE_VERSION = '0.1.3';
-    const LENSFUN_CDN_BASE = `https://cdn.jsdelivr.net/npm/@neoanaloglabkk/lensfun-wasm@${LENSFUN_PACKAGE_VERSION}/dist`;
-    const lensScriptLoadPromises = new Map();
-    const lensMapCache = new Map();
     // The lens (lensSignatureOf) a source was corrected with, when lens
     // correction did correct it, and the lens each display level carries
     // (null: none). A display proxy whose key names a lens is stored only
@@ -413,13 +317,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // leave a level its key does not describe.
     const lensCorrectedSources = new WeakMap();
     const displayLevelLenses = new WeakMap();
-    const lensfunRuntime = {
-      initPromise: null,
-      client: null,
-      source: null,
-      searchFlags: 2,
-      lastError: ''
-    };
 
     function rgbaToHex(color, fallback = '#ffffff') {
       if (!Array.isArray(color) && !ArrayBuffer.isView(color)) return fallback;
@@ -470,14 +367,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     let expiredAnalysisKey = null;
     let singleExportActive = false;
     let pendingPhotoReactivation = null;
-    const desktopBatchExportState = {
-      active: false,
-      current: 0,
-      total: 0,
-      percent: 0,
-      fileName: '',
-      targetDirectory: ''
-    };
     // The open photo while it is parked in a hidden window (#241 part 2e).
     let parkedPhoto = null;
     let parkingPhoto = false;
@@ -552,155 +441,14 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // neither is retried in a loop.
     const prefetchPreviewAttempts = new WeakMap();
     const prefetchRefused = new WeakSet();
-    const desktopUpdateState = {
-      visible: false,
-      currentVersion: '',
-      latestVersion: '',
-      // From get_desktop_update_capability: whether this build may replace itself.
-      capability: null,
-      installing: false,
-      // This session's checks (desktopUpdateSchedule.js shouldCheckNow).
-      checking: null,
-      lastAttemptAt: null,
-      lastSuccessAt: null
-    };
+    const { updateDesktopUpdateBannerText, mountDesktopUpdateMenuEntry, startDesktopUpdates } = createDesktopUpdates({
+      getLocalizedText, applyTemplate, getLanguage: () => currentLang, isTauriMobile,
+      getInterpolatedText, isTauriRuntime, hasPlatformCapability, safeStorageGet, safeStorageSet
+    });
 
-    // --- In-app modal dialogs -------------------------------------------
-    // window.alert() and window.confirm() are silently ignored inside the
-    // macOS desktop build: WKWebView only shows JavaScript dialogs when the
-    // host app implements the WKUIDelegate panels, and the Tauri runtime here
-    // registers none. An unimplemented alert panel behaves as if OK were
-    // pressed (nothing is shown) and an unimplemented confirm panel returns
-    // false, so export failures were invisible and the auto-frame prompt
-    // always answered "Cancel". These render in the page instead, which
-    // behaves identically on every platform.
-    let appDialogState = null;
-    const appDialogQueue = [];
-
-    function dismissAppDialog(result) {
-      if (!appDialogState) return;
-      const { overlay, resolve, onKeydown, previousFocus } = appDialogState;
-      appDialogState = null;
-      document.removeEventListener('keydown', onKeydown, true);
-      overlay.remove();
-      if (previousFocus && typeof previousFocus.focus === 'function') {
-        try {
-          previousFocus.focus();
-        } catch (err) {
-          // The element may have been removed while the dialog was open.
-        }
-      }
-      resolve(result);
-      presentNextAppDialog();
-    }
-
-    function presentNextAppDialog() {
-      if (appDialogState) return;
-      const next = appDialogQueue.shift();
-      if (!next) return;
-      const { message, showCancel, resolve } = next;
-
-      const overlay = document.createElement('div');
-      overlay.className = 'app-dialog-overlay';
-      overlay.dataset.appDialog = 'true';
-      overlay.style.cssText = [
-        'position:fixed', 'inset:0', 'z-index:10000', 'display:flex',
-        'align-items:center', 'justify-content:center', 'padding:24px',
-        'background:rgba(8,6,20,0.72)'
-      ].join(';');
-
-      const panel = document.createElement('div');
-      panel.setAttribute('role', showCancel ? 'alertdialog' : 'dialog');
-      panel.setAttribute('aria-modal', 'true');
-      panel.style.cssText = [
-        'max-width:min(460px,100%)', 'width:100%',
-        'background:var(--surface,#1a1430)',
-        'border:1px solid var(--border,#3d2f6b)', 'border-radius:10px',
-        'padding:20px', 'box-shadow:0 18px 48px rgba(0,0,0,0.55)',
-        'color:var(--text,#eee)'
-      ].join(';');
-
-      const text = document.createElement('p');
-      text.dataset.appDialogMessage = 'true';
-      text.textContent = String(message == null ? '' : message);
-      text.style.cssText = 'margin:0 0 18px;white-space:pre-wrap;line-height:1.5;font-size:14px';
-      panel.appendChild(text);
-      panel.setAttribute('aria-label', text.textContent);
-
-      const actions = document.createElement('div');
-      actions.style.cssText = 'display:flex;gap:10px;justify-content:flex-end';
-
-      const buttonBase = 'padding:8px 18px;border-radius:6px;font:inherit;font-size:13px;cursor:pointer';
-      let cancelBtn = null;
-      if (showCancel) {
-        cancelBtn = document.createElement('button');
-        cancelBtn.type = 'button';
-        cancelBtn.dataset.appDialogCancel = 'true';
-        cancelBtn.textContent = getLocalizedText('dialogCancel', 'Cancel');
-        cancelBtn.style.cssText = `${buttonBase};background:transparent;color:var(--text-muted,#b0a8c8);border:1px solid var(--border,#3d2f6b)`;
-        cancelBtn.addEventListener('click', () => dismissAppDialog(false));
-        actions.appendChild(cancelBtn);
-      }
-
-      const confirmBtn = document.createElement('button');
-      confirmBtn.type = 'button';
-      confirmBtn.dataset.appDialogConfirm = 'true';
-      confirmBtn.textContent = getLocalizedText('dialogOk', 'OK');
-      confirmBtn.style.cssText = `${buttonBase};background:var(--accent,#d63aa0);color:#fff;border:1px solid var(--accent,#d63aa0)`;
-      confirmBtn.addEventListener('click', () => dismissAppDialog(true));
-      actions.appendChild(confirmBtn);
-
-      panel.appendChild(actions);
-      overlay.appendChild(panel);
-
-      const onKeydown = (event) => {
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          event.stopPropagation();
-          dismissAppDialog(false);
-        } else if (event.key === 'Enter') {
-          event.preventDefault();
-          event.stopPropagation();
-          dismissAppDialog(true);
-        } else if (event.key === 'Tab') {
-          // Keep focus inside the dialog.
-          const focusable = [cancelBtn, confirmBtn].filter(Boolean);
-          if (!focusable.length) return;
-          const first = focusable[0];
-          const last = focusable[focusable.length - 1];
-          const active = document.activeElement;
-          if (event.shiftKey && active === first) {
-            event.preventDefault();
-            last.focus();
-          } else if (!event.shiftKey && active === last) {
-            event.preventDefault();
-            first.focus();
-          }
-        }
-      };
-
-      appDialogState = { overlay, resolve, onKeydown, previousFocus: document.activeElement };
-      document.addEventListener('keydown', onKeydown, true);
-      document.body.appendChild(overlay);
-      confirmBtn.focus();
-    }
-
-    // Dialogs are queued so a burst behaves like the sequential alert() calls
-    // these replaced, instead of the last one hiding the rest.
-    function openAppDialog(message, { showCancel = false } = {}) {
-      return new Promise((resolve) => {
-        appDialogQueue.push({ message, showCancel, resolve });
-        presentNextAppDialog();
-      });
-    }
-
-    function appAlert(message) {
-      return openAppDialog(message, { showCancel: false });
-    }
-
-    function appConfirm(message) {
-      return openAppDialog(message, { showCancel: true });
-    }
+    const { appAlert, appConfirm } = createAppDialogs({
+      getLocalizedText
+    });
 
     function getLocalizedText(key, fallback = '') {
       const dict = i18n[currentLang] || i18n.en || {};
@@ -843,506 +591,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
 	      }
 	    }
 
-    function safeSessionStorageGet(key) {
-      try {
-        return sessionStorage.getItem(key);
-      } catch (err) {
-        return null;
-      }
-    }
-
-    function safeSessionStorageSet(key, value) {
-      try {
-        sessionStorage.setItem(key, value);
-      } catch (err) {
-        // ignore
-      }
-    }
-
-
-
-    function setSectionCollapsed(section, collapsed) {
-      const header = document.querySelector(`.section-header[data-section="${section}"]`);
-      const toggle = header ? header.querySelector('.section-toggle') : null;
-      const content = document.getElementById(section + 'SectionContent')
-        || document.getElementById(section + 'Section');
-      if (toggle) toggle.classList.toggle('collapsed', Boolean(collapsed));
-      if (content) content.classList.toggle('collapsed', Boolean(collapsed));
-    }
-
-
-
-    function isGrayPointGuideAvailable() {
-      if (!stateReady) return false;
-      return state.currentStep >= 3
-        && usesSilverCoreConversion(state)
-        && !isMonochromeFilm(state);
-    }
-
-
-
-
-    async function applyFilmPresetSettingsToState(presetId) {
-      const nextPresetId = String(presetId || 'none');
-      state.coreFilmPreset = nextPresetId;
-      if (nextPresetId === 'none') {
-        syncAllSelectsFromState();
-        return false;
-      }
-
-      const filmPresets = await loadFilmPresets();
-      const preset = filmPresets[nextPresetId];
-      if (!preset || !preset.settings) {
-        syncAllSelectsFromState();
-        return false;
-      }
-
-      const s = preset.settings;
-      if (s.enhancedProfile) {
-        state.coreEnhancedProfile = s.enhancedProfile;
-      }
-      if (s.saturation !== undefined) {
-        state.coreSaturation = s.saturation;
-      }
-      if (s.glow !== undefined) {
-        state.coreGlow = s.glow;
-      }
-      if (s.fade !== undefined) {
-        state.coreFade = s.fade;
-      }
-      if (s.shadows !== undefined) {
-        state.coreShadows = s.shadows;
-      }
-      if (s.highlights !== undefined) {
-        state.coreHighlights = s.highlights;
-      }
-      if (s.blacks !== undefined) {
-        state.coreBlacks = s.blacks;
-      }
-      if (s.whites !== undefined) {
-        state.coreWhites = s.whites;
-      }
-
-      syncAllSelectsFromState();
-      [
-        'coreSaturation',
-        'coreGlow',
-        'coreFade',
-        'coreShadows',
-        'coreHighlights',
-        'coreBlacks',
-        'coreWhites'
-      ].forEach(syncSliderFromState);
-      return true;
-    }
-
-    function updateGrayPointGuideUI() {
-      if (!stateReady) return;
-
-      const show = isGrayPointGuideAvailable();
-      const isActive = state.samplingMode === 'whiteBalance';
-      const headerBtn = document.getElementById('headerGrayPointBtn');
-      const sampleBtn = document.getElementById('sampleWBBtn');
-      const guideSection = document.getElementById('grayPointGuideSection');
-      const guideCard = document.getElementById('grayPointGuideCard');
-      const guideTitle = document.getElementById('grayPointGuideTitle');
-      const guideBody = document.getElementById('grayPointGuideBody');
-      const guideHint = document.getElementById('grayPointGuideHint');
-
-      if (headerBtn) {
-        headerBtn.style.display = show ? 'inline-flex' : 'none';
-        headerBtn.disabled = !state.processedImageData;
-        headerBtn.classList.toggle('active', isActive);
-        headerBtn.classList.toggle('done', !isActive && Boolean(state.grayPointSampled));
-        const labelKey = isActive
-          ? 'grayPointHeaderSampling'
-          : (state.grayPointSampled ? 'grayPointHeaderResample' : 'sampleWB');
-        headerBtn.textContent = getLocalizedText(labelKey, getLocalizedText('sampleWB', 'Sample Gray Point'));
-      }
-
-      if (sampleBtn) {
-        sampleBtn.style.display = show ? 'inline-flex' : 'none';
-        sampleBtn.classList.toggle('active', isActive);
-      }
-
-      if (guideSection) {
-        guideSection.style.display = show ? 'block' : 'none';
-      }
-      if (!show) return;
-
-      // Three resting states: auto WB applied (calm, info tone), manual sample
-      // done, or the default nudge toward clicking a gray point. The active
-      // sampling state overrides all of them.
-      const autoApplied = !state.grayPointSampled && ['high', 'medium'].includes(state.wbAutoConfidence);
-      if (guideCard) {
-        guideCard.classList.toggle('is-active', isActive);
-        guideCard.classList.toggle('is-auto', !isActive && autoApplied);
-      }
-      const stateKey = (suffix, fallbackKey) => {
-        if (isActive) return `grayPointGuideActive${suffix}`;
-        if (autoApplied) return `grayPointGuideAuto${suffix}`;
-        return fallbackKey;
-      };
-      if (guideTitle) {
-        guideTitle.textContent = getLocalizedText(
-          stateKey('Title', 'grayPointGuideTitle'),
-          'Find a neutral gray point'
-        );
-      }
-      if (guideBody) {
-        guideBody.textContent = getLocalizedText(
-          stateKey('Body', 'grayPointGuideBody'),
-          'Sample a neutral gray area to refine white balance.'
-        );
-      }
-      if (guideHint) {
-        guideHint.textContent = getLocalizedText(
-          stateKey('Hint', 'grayPointGuideHint'),
-          'Click the image directly after starting gray-point sampling.'
-        );
-      }
-    }
-
-    function updateSamplingModeUI() {
-      if (!stateReady) return;
-      const sampleBaseBtn = document.getElementById('sampleBaseBtn');
-      if (sampleBaseBtn) {
-        sampleBaseBtn.classList.toggle('active', state.samplingMode === 'filmBase');
-      }
-
-      const cursor = state.samplingMode ? 'crosshair' : '';
-      const canvasEl = document.getElementById('canvas');
-      const glCanvasEl = document.getElementById('glCanvas');
-      if (canvasEl) canvasEl.style.cursor = cursor;
-      if (glCanvasEl) glCanvasEl.style.cursor = cursor;
-      if (!state.samplingMode) {
-        hideLoupe();
-      }
-      updateGrayPointGuideUI();
-      studioWorkspace?.sync();
-    }
-
-    function resetFrontierGuideImageState() {
-      state.frontierGuideAutoAppliedForImage = false;
-      state.frontierGuideStep2ChoiceTouched = false;
-    }
-
-    function startWhiteBalanceSampling() {
-      if (!state.processedImageData) return;
-      exitBeforeAfter();
-      state.samplingMode = 'whiteBalance';
-      updateSamplingModeUI();
-      updateBeforeAfterButtonState();
-    }
-
-
-
-    // ===========================================
-    // SP3000-style correction console
-    // Discrete-step C/M/Y/D keys writing the existing state channels, so the
-    // whole undo/snapshot/batch/export machinery applies unchanged. C/M/Y hit
-    // the legacy pixel channels (kept live under SilverCore on purpose); D
-    // hits coreExposure and reconverts like any other core control.
-    // ===========================================
-    const CONSOLE_MAX_STEPS = 8; // Frontier-style key range: N ± 8
-    const CONSOLE_CHANNELS = {
-      cyan:    { stateKey: 'cyan',         step: 5,  commit: 'pixel', readoutId: 'consoleReadoutCyan' },
-      magenta: { stateKey: 'magenta',      step: 5,  commit: 'pixel', readoutId: 'consoleReadoutMagenta' },
-      yellow:  { stateKey: 'yellow',       step: 5,  commit: 'pixel', readoutId: 'consoleReadoutYellow' },
-      density: { stateKey: 'coreExposure', step: 10, commit: 'core',  readoutId: 'consoleReadoutDensity' },
-    };
-
-    function consoleChannelSteps(channel) {
-      return Math.round((Number(state[channel.stateKey]) || 0) / channel.step);
-    }
-
-    function consoleChannelsEnabled() {
-      return document.body.dataset.photoSwitching !== 'true' && stateReady && Boolean(state.processedImageData);
-    }
-
-    function consoleColorKeysEnabled() {
-      return consoleChannelsEnabled() && !isMonochromeFilm(state);
-    }
-
-    function updateConsoleReadouts() {
-      if (!stateReady) return;
-      const enabled = consoleChannelsEnabled();
-      const colorEnabled = consoleColorKeysEnabled();
-      for (const [name, channel] of Object.entries(CONSOLE_CHANNELS)) {
-        const readout = document.getElementById(channel.readoutId);
-        if (!readout) continue;
-        const steps = consoleChannelSteps(channel);
-        readout.textContent = steps === 0 ? 'N' : (steps > 0 ? `+${steps}` : `−${Math.abs(steps)}`);
-        readout.classList.toggle('is-live', steps !== 0);
-        const channelEnabled = name === 'density' ? enabled : colorEnabled;
-        const column = readout.closest('.console-channel');
-        if (column) column.classList.toggle('disabled', !channelEnabled);
-        document.querySelectorAll(`.console-key[data-channel="${name}"]`).forEach((key) => {
-          key.disabled = !channelEnabled;
-        });
-      }
-      const resetBtn = document.getElementById('consoleResetBtn');
-      if (resetBtn) resetBtn.disabled = !enabled;
-    }
-
-    function commitConsoleChannel(channel) {
-      syncSliderFromState(channel.stateKey);
-      markCurrentFileDirty();
-      schedulePreviewUpdate();
-      if (channel.commit === 'core') {
-        // A key press is a commit: its exact frame leaves at once (#239).
-        scheduleCoreReprocess({ full: false, commit: true });
-      } else {
-        scheduleFullUpdate();
-      }
-    }
-
-    function nudgeConsoleChannel(name, dir) {
-      const channel = CONSOLE_CHANNELS[name];
-      if (!channel) return;
-      const enabled = name === 'density' ? consoleChannelsEnabled() : consoleColorKeysEnabled();
-      if (!enabled) return;
-      const current = consoleChannelSteps(channel);
-      const next = Math.max(-CONSOLE_MAX_STEPS, Math.min(CONSOLE_MAX_STEPS, current + dir));
-      const nextValue = next * channel.step;
-      // Snap: a press lands exactly on a step even if a detail-mode slider
-      // left the value between steps.
-      if (nextValue === state[channel.stateKey]) return;
-      pushUndo(channel.stateKey);
-      state[channel.stateKey] = nextValue;
-      commitConsoleChannel(channel);
-      updateConsoleReadouts();
-    }
-
-    function resetConsoleChannels() {
-      if (!consoleChannelsEnabled()) return;
-      const touched = Object.values(CONSOLE_CHANNELS).filter((c) => (Number(state[c.stateKey]) || 0) !== 0);
-      if (touched.length === 0) return;
-      pushUndo('consoleReset');
-      let coreTouched = false;
-      let pixelTouched = false;
-      for (const channel of touched) {
-        state[channel.stateKey] = 0;
-        syncSliderFromState(channel.stateKey);
-        if (channel.commit === 'core') coreTouched = true; else pixelTouched = true;
-      }
-      markCurrentFileDirty();
-      schedulePreviewUpdate();
-      if (coreTouched) scheduleCoreReprocess({ full: false, commit: true });
-      if (pixelTouched) scheduleFullUpdate();
-      updateConsoleReadouts();
-    }
-
-    document.querySelectorAll('.console-key[data-channel]').forEach((key) => {
-      key.addEventListener('click', () => {
-        nudgeConsoleChannel(key.dataset.channel, key.dataset.dir === '-1' ? -1 : 1);
-      });
-    });
-    document.getElementById('consoleResetBtn')?.addEventListener('click', resetConsoleChannels);
-    // The keys are off while a photo is switching, and the settings of the
-    // photo that arrives are restored during the switch: when it ends, by any
-    // of its exits, the keys follow.
-    if (typeof MutationObserver === 'function') {
-      new MutationObserver(updateConsoleReadouts).observe(document.body, { attributes: true, attributeFilter: ['data-photo-switching'] });
-    }
-
-
-
-
-    document.getElementById('headerGrayPointBtn')?.addEventListener('click', () => {
-      startWhiteBalanceSampling();
-    });
-
-
-    // Feedback popup: posts to the Vercel function that files a GitHub issue.
-    // The desktop webview has a tauri:// origin, so it must hit the site by full URL.
-    // Keep the trailing slash: the site sets `trailingSlash: true` and answers
-    // /api/feedback with a 308, and the desktop's JSON POST is preflighted,
-    // which fails on a redirect (scripts/check-updater-manifest.mjs).
-    const FEEDBACK_ENDPOINT = isTauriRuntime()
-      ? 'https://negative-converter.tokugai.com/api/feedback/'
-      : '/api/feedback/';
-    let feedbackType = 'bug';
-    let feedbackSending = false;
-    const FEEDBACK_MAX_IMAGES = 3;
-    let feedbackImages = []; // JPEG data URLs, compressed client-side
-
-    async function compressFeedbackImage(file) {
-      const bitmap = await createImageBitmap(file);
-      const maxSide = 1600;
-      const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
-      const w = Math.max(1, Math.round(bitmap.width * scale));
-      const h = Math.max(1, Math.round(bitmap.height * scale));
-      const canvas = document.createElement('canvas');
-      canvas.width = w;
-      canvas.height = h;
-      canvas.getContext('2d').drawImage(bitmap, 0, 0, w, h);
-      if (bitmap.close) bitmap.close();
-      let quality = 0.82;
-      let dataUrl = canvas.toDataURL('image/jpeg', quality);
-      // Keep each image comfortably inside the endpoint's per-image cap.
-      while (dataUrl.length > 1200000 && quality > 0.4) {
-        quality -= 0.14;
-        dataUrl = canvas.toDataURL('image/jpeg', quality);
-      }
-      return dataUrl;
-    }
-
-    function renderFeedbackImages() {
-      const list = document.getElementById('feedbackImageList');
-      const attachBtn = document.getElementById('feedbackAttachBtn');
-      const count = document.getElementById('feedbackAttachCount');
-      if (!list) return;
-      list.textContent = '';
-      feedbackImages.forEach((dataUrl, index) => {
-        const thumb = document.createElement('div');
-        thumb.className = 'feedback-image-thumb';
-        const img = document.createElement('img');
-        img.src = dataUrl;
-        img.alt = `feedback image ${index + 1}`;
-        const removeBtn = document.createElement('button');
-        removeBtn.type = 'button';
-        removeBtn.className = 'feedback-image-remove';
-        removeBtn.dataset.index = String(index);
-        removeBtn.textContent = '×';
-        removeBtn.setAttribute('aria-label', getLocalizedText('feedbackRemoveImage', 'Remove'));
-        thumb.appendChild(img);
-        thumb.appendChild(removeBtn);
-        list.appendChild(thumb);
-      });
-      if (attachBtn) attachBtn.disabled = feedbackImages.length >= FEEDBACK_MAX_IMAGES;
-      if (count) {
-        count.hidden = feedbackImages.length === 0;
-        count.textContent = `${feedbackImages.length}/${FEEDBACK_MAX_IMAGES}`;
-      }
-    }
-
-    function setFeedbackStatus(status) {
-      ['Sending', 'Success', 'Error'].forEach((name) => {
-        const el = document.getElementById(`feedbackStatus${name}`);
-        if (el) el.hidden = status !== name.toLowerCase();
-      });
-    }
-
-    function updateFeedbackSubmitState() {
-      const messageEl = document.getElementById('feedbackMessage');
-      const submitBtn = document.getElementById('feedbackSubmitBtn');
-      if (submitBtn) submitBtn.disabled = feedbackSending || !messageEl?.value.trim();
-    }
-
-    function setFeedbackPopupVisible(visible) {
-      const overlay = document.getElementById('feedbackPopupOverlay');
-      if (!overlay) return;
-      overlay.classList.toggle('visible', Boolean(visible));
-      overlay.setAttribute('aria-hidden', visible ? 'false' : 'true');
-      if (visible) {
-        setFeedbackStatus('none');
-        const skippedEl = document.getElementById('feedbackStatusImageSkipped');
-        if (skippedEl) skippedEl.hidden = true;
-        renderFeedbackImages();
-        updateFeedbackSubmitState();
-        document.getElementById('feedbackMessage')?.focus();
-      }
-    }
-
-    function closeFeedbackPopup() {
-      setFeedbackPopupVisible(false);
-    }
-
-    async function submitFeedback() {
-      if (feedbackSending) return;
-      const messageEl = document.getElementById('feedbackMessage');
-      const message = messageEl?.value.trim() || '';
-      if (!message) return;
-      feedbackSending = true;
-      setFeedbackStatus('sending');
-      updateFeedbackSubmitState();
-      try {
-        const res = await fetch(FEEDBACK_ENDPOINT, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            type: feedbackType,
-            message,
-            website: document.getElementById('feedbackWebsite')?.value || '',
-            lang: currentLang,
-            source: isTauriMobile() ? (platformInfo.os || 'mobile') : (isTauriRuntime() ? 'desktop' : 'web'),
-            images: feedbackImages.map((dataUrl) => ({
-              type: 'image/jpeg',
-              data: dataUrl.slice(dataUrl.indexOf(',') + 1)
-            }))
-          })
-        });
-        if (!res.ok) throw new Error(`feedback endpoint returned ${res.status}`);
-        setFeedbackStatus('success');
-        if (messageEl) messageEl.value = '';
-        feedbackImages = [];
-        renderFeedbackImages();
-        setTimeout(() => {
-          if (document.getElementById('feedbackPopupOverlay')?.classList.contains('visible')) {
-            closeFeedbackPopup();
-          }
-        }, 1600);
-      } catch (err) {
-        console.error('Feedback submit failed', err);
-        setFeedbackStatus('error');
-      } finally {
-        feedbackSending = false;
-        updateFeedbackSubmitState();
-      }
-    }
-
-    document.getElementById('feedbackBtn')?.addEventListener('click', () => {
-      setFeedbackPopupVisible(true);
-    });
-    document.getElementById('feedbackCancelBtn')?.addEventListener('click', closeFeedbackPopup);
-    document.getElementById('feedbackPopupOverlay')?.addEventListener('click', (event) => {
-      if (event.target === event.currentTarget) {
-        closeFeedbackPopup();
-      }
-    });
-    document.getElementById('feedbackTypeGroup')?.addEventListener('click', (event) => {
-      const btn = event.target.closest('[data-feedback-type]');
-      if (!btn) return;
-      feedbackType = btn.dataset.feedbackType;
-      document.querySelectorAll('#feedbackTypeGroup .feedback-type-btn').forEach((el) => {
-        const active = el === btn;
-        el.classList.toggle('active', active);
-        el.setAttribute('aria-pressed', active ? 'true' : 'false');
-      });
-    });
-    document.getElementById('feedbackMessage')?.addEventListener('input', updateFeedbackSubmitState);
-    document.getElementById('feedbackAttachBtn')?.addEventListener('click', () => {
-      document.getElementById('feedbackImageInput')?.click();
-    });
-    document.getElementById('feedbackImageInput')?.addEventListener('change', async (event) => {
-      const files = Array.from(event.target.files || []);
-      event.target.value = '';
-      let skipped = false;
-      for (const file of files) {
-        if (feedbackImages.length >= FEEDBACK_MAX_IMAGES) { skipped = true; break; }
-        try {
-          feedbackImages.push(await compressFeedbackImage(file));
-        } catch (err) {
-          console.warn('Feedback image skipped', err);
-          skipped = true;
-        }
-      }
-      const skippedEl = document.getElementById('feedbackStatusImageSkipped');
-      if (skippedEl) skippedEl.hidden = !skipped;
-      renderFeedbackImages();
-    });
-    document.getElementById('feedbackImageList')?.addEventListener('click', (event) => {
-      const btn = event.target.closest('.feedback-image-remove');
-      if (!btn) return;
-      const index = Number(btn.dataset.index);
-      if (!Number.isInteger(index)) return;
-      feedbackImages.splice(index, 1);
-      renderFeedbackImages();
-    });
-    document.getElementById('feedbackForm')?.addEventListener('submit', (event) => {
-      event.preventDefault();
-      submitFeedback();
+    const { closeFeedbackPopup } = mountFeedbackDialog({
+      isTauriRuntime, getLocalizedText, getLanguage: () => currentLang, isTauriMobile, platformInfo
     });
 
 	    function applyTemplate(template, vars = {}) {
@@ -1353,1435 +603,34 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       return output;
     }
 
-    function formatLensLabel(lens) {
-      if (!lens || typeof lens !== 'object') return '';
-      const maker = String(lens.maker || '').trim();
-      const model = String(lens.model || '').trim();
-      return `${maker} ${model}`.trim() || model || maker || '';
-    }
 
-    function sanitizeLensRuntimeError(err) {
-      const raw = String(err?.message || err || '').replace(/\s+/g, ' ').trim();
-      if (!raw) return 'unknown';
-      return raw.slice(0, 180);
-    }
+    startDesktopUpdates();
 
-    async function getLensSourceAssets(source) {
-      if (source === 'local') {
-        const localAssets = await loadLocalLensfunAssets();
-        return {
-          source: 'local',
-          ...localAssets
-        };
-      }
-      return {
-        source: 'cdn',
-        searchFlags: (window.LensfunWasm && Number.isFinite(window.LensfunWasm.LF_SEARCH_SORT_AND_UNIQUIFY))
-          ? window.LensfunWasm.LF_SEARCH_SORT_AND_UNIQUIFY
-          : 2,
-        iifeUrl: `${LENSFUN_CDN_BASE}/umd/index.iife.js`,
-        moduleJsUrl: `${LENSFUN_CDN_BASE}/assets/lensfun-core.js`,
-        wasmUrl: `${LENSFUN_CDN_BASE}/assets/lensfun-core.wasm`,
-        dataUrl: `${LENSFUN_CDN_BASE}/assets/lensfun-core.data`
-      };
-    }
-
-    function loadLensScript(url) {
-      if (lensScriptLoadPromises.has(url)) return lensScriptLoadPromises.get(url);
-
-      const promise = new Promise((resolve, reject) => {
-        const existing = document.querySelector(`script[data-lensfun-src="${url}"]`);
-        if (existing) {
-          existing.addEventListener('load', () => resolve(url), { once: true });
-          existing.addEventListener('error', () => reject(new Error(`failed to load ${url}`)), { once: true });
-          return;
-        }
-
-        const script = document.createElement('script');
-        // A CORS request: the cross-origin isolated page (#264) accepts a
-        // cross-origin classic script only in CORS mode or with a CORP header.
-        script.crossOrigin = 'anonymous';
-        script.src = url;
-        script.async = true;
-        script.dataset.lensfunSrc = url;
-        script.onload = () => resolve(url);
-        script.onerror = () => {
-          // Drop the element: its load/error events have already fired, so a
-          // retry that found it via querySelector would attach listeners that
-          // never run and hang every later lens operation.
-          script.remove();
-          reject(new Error(`failed to load ${url}`));
-        };
-        document.head.appendChild(script);
-      }).catch((err) => {
-        lensScriptLoadPromises.delete(url);
-        throw err;
-      });
-
-      lensScriptLoadPromises.set(url, promise);
-      return promise;
-    }
-
-    async function initLensfunClientFromSource(source) {
-      const assets = await getLensSourceAssets(source);
-      if (source === 'local') {
-        const client = await assets.createLensfun({
-          moduleFactory: assets.moduleFactory,
-          wasmUrl: assets.wasmUrl,
-          dataUrl: assets.dataUrl
-        });
-        return { client, source: assets.source, searchFlags: assets.searchFlags };
-      }
-
-      await loadLensScript(assets.iifeUrl);
-      if (!window.LensfunWasm || typeof window.LensfunWasm.createLensfun !== 'function') {
-        throw new Error('LensfunWasm global is unavailable');
-      }
-      // The IIFE would load the core module with a <script> of its own, without
-      // `crossorigin`; loaded here first, in CORS mode, it defines the global
-      // factory the IIFE then uses. Its wasm and data are CORS fetches.
-      await loadLensScript(assets.moduleJsUrl);
-
-      const client = await window.LensfunWasm.createLensfun({
-        moduleJsUrl: assets.moduleJsUrl,
-        wasmUrl: assets.wasmUrl,
-        dataUrl: assets.dataUrl
-      });
-      return { client, source: assets.source, searchFlags: assets.searchFlags };
-    }
-
-    async function ensureLensfunClient() {
-      if (lensfunRuntime.client) {
-        return {
-          client: lensfunRuntime.client,
-          source: lensfunRuntime.source,
-          searchFlags: lensfunRuntime.searchFlags
-        };
-      }
-      if (lensfunRuntime.initPromise) {
-        return lensfunRuntime.initPromise;
-      }
-
-      lensfunRuntime.initPromise = (async () => {
-        try {
-          const runtime = await initLensfunClientFromSource('local');
-          lensfunRuntime.client = runtime.client;
-          lensfunRuntime.source = runtime.source;
-          lensfunRuntime.searchFlags = runtime.searchFlags;
-          lensfunRuntime.lastError = '';
-          return runtime;
-        } catch (localErr) {
-          if (isTauriRuntime()) {
-            // The desktop build bundles the lensfun assets and is expected to
-            // work offline: do not fall back to a CDN it should never contact.
-            lensfunRuntime.lastError = sanitizeLensRuntimeError(localErr);
-            throw new Error(lensfunRuntime.lastError);
-          }
-          try {
-            const runtime = await initLensfunClientFromSource('cdn');
-            lensfunRuntime.client = runtime.client;
-            lensfunRuntime.source = runtime.source;
-            lensfunRuntime.searchFlags = runtime.searchFlags;
-            lensfunRuntime.lastError = '';
-            return runtime;
-          } catch (cdnErr) {
-            const localReason = sanitizeLensRuntimeError(localErr);
-            const cdnReason = sanitizeLensRuntimeError(cdnErr);
-            lensfunRuntime.lastError = `local: ${localReason}; CDN: ${cdnReason}`;
-            throw new Error(lensfunRuntime.lastError);
-          }
-        }
-      })();
-
-      try {
-        return await lensfunRuntime.initPromise;
-      } finally {
-        if (!lensfunRuntime.client) lensfunRuntime.initPromise = null;
-      }
-    }
-
-    function resolveLensStatusKeyForSource(source) {
-      return source === 'cdn' ? 'lensStatusReadyCdn' : 'lensStatusReadyLocal';
-    }
-
-    function setLensStatus(statusKey, statusVars = {}) {
-      if (!state || !state.lensCorrection) return;
-      state.lensCorrection.statusKey = statusKey || 'lensStatusIdle';
-      state.lensCorrection.statusVars = statusVars && typeof statusVars === 'object'
-        ? { ...statusVars }
-        : {};
-      if (stateReady) updateLensCorrectionUI();
-    }
-
-    // The lens block a frame converts with: its own, or the global one when it
-    // has none (sanitised with `state` as fallback).
-    function resolveLensCorrection(settings) {
-      return sanitizeSettings(settings, {
-        fallbackSettings: state,
-        includeCurvePoints: false,
-        includeCurves: false
-      }).lensCorrection;
-    }
-
-    // Whether applyLensCorrectionWithSettings corrects this frame: enabled, with
-    // a selected lens. Such frames keep their native-resolution tile path (#247).
-    function lensCorrectionActive(settings) {
-      const lensCorrection = resolveLensCorrection(settings);
-      return Boolean(lensCorrection.enabled && lensCorrection.selectedLens);
-    }
-
-    // The error lensCorrectionMaps throws for a saved lens profile the running
-    // lensfun build has no entry for (#278): the frame converts uncorrected
-    // and the lens panel asks for the profile again.
-    function lensProfileMissingError(profile) {
-      const error = new Error(`lensfun has no profile ${formatLensLabel(profile) || 'for this lens'}`);
-      error.code = 'lens-profile-missing';
-      return error;
-    }
-    // The missing profiles already reported: once each a session.
-    const missingLensProfilesWarned = new Set();
-
-    // lensfun's maps for a frame of this size under a resolved lens block
-    // (buildLensMaps: distortion, with TCA and vignetting where the lens has
-    // them), for the lens its saved profile names in the running lensfun
-    // build (lensHandleFor, looked up once a session), cached by what they
-    // are built from (lensMapRequest). `remember: false` (a display-proxy
-    // fill, #278) reads the cache without growing it. The cache keeps the
-    // newest sets within 128 MB (a 60 MP crop's distortion, TCA and
-    // vignetting maps take about 41 MB at step 8), at most 12.
-    function lensCorrectionMaps(runtime, lensCorrection, width, height, { remember = true } = {}) {
-      const lensHandle = lensHandleFor(runtime.client, lensCorrection.selectedLens);
-      if (!lensHandle) throw lensProfileMissingError(lensCorrection.selectedLens);
-      const { key, request } = lensMapRequest(lensCorrection, width, height, lensHandle);
-      let maps = lensMapCache.get(key);
-      if (!maps) {
-        maps = buildLensMaps(runtime.client, request);
-        if (remember) {
-          lensMapCache.set(key, maps);
-          const bytesOf = entry => lensMapBuffers(entry).reduce((sum, buffer) => sum + buffer.byteLength, 0);
-          let bytes = 0;
-          for (const entry of lensMapCache.values()) bytes += bytesOf(entry);
-          for (const [oldestKey, oldest] of lensMapCache) {
-            if (lensMapCache.size <= 1 || (lensMapCache.size <= 12 && bytes <= 128 * 1024 * 1024)) break;
-            lensMapCache.delete(oldestKey);
-            bytes -= bytesOf(oldest);
-          }
-        }
-      }
-      return maps;
-    }
-
-    // `file` (an export's): the photo's own focal length and aperture from its
-    // file's metadata replace values the user did not type (#278), as
-    // restoreSettings does for the editor's photo.
-    // `isCurrent` (#293): the remap stops once it turns false and the call
-    // resolves null; `geometryBands` bounds a batch lane's bands in flight.
-    async function applyLensCorrectionWithSettings(imageData, settings, options = {}) {
-      const { updateUi = false, file = null, isCurrent = () => true, geometryBands = null } = options;
-      const lensCorrection = resolveLensCorrection(settings);
-      const selectedLens = lensCorrection.selectedLens;
-
-      if (!lensCorrection.enabled) {
-        if (updateUi) setLensStatus('lensStatusSkipped');
-        return imageData;
-      }
-
-      if (!selectedLens) {
-        if (updateUi) setLensStatus('lensStatusNeedProfile');
-        return imageData;
-      }
-      if (file) applyShotMetadata(lensCorrection.params, shotMetadataFor(file));
-
-      if (updateUi) setLensStatus('lensStatusLoading');
-
-      let runtime;
-      try {
-        runtime = await ensureLensfunClient();
-      } catch (err) {
-        const reason = sanitizeLensRuntimeError(err);
-        if (updateUi) {
-          state.lensCorrection.lastError = reason;
-          setLensStatus('lensStatusInitFailed', { reason });
-        }
-        return imageData;
-      }
-
-      if (updateUi) {
-        state.lensCorrection.source = runtime.source;
-        setLensStatus(resolveLensStatusKeyForSource(runtime.source));
-      }
-
-      try {
-        const maps = lensCorrectionMaps(runtime, lensCorrection, imageData.width, imageData.height);
-        // The remap in the geometry pool (#293): row bands on its workers,
-        // the bytes of the whole-image remap (applyLensMapsToImage, which
-        // the pool runs itself when it has no workers); null once stale.
-        const corrected = await geometryPool.renderLensRemap(imageData, maps, lensCorrection.modes, {
-          isCurrent, maxInFlight: geometryBands || interactiveGeometryBands({ outWidth: imageData.width, outHeight: imageData.height })
-        });
-        if (!corrected) return null;
-        // Keep the display-to-source map for brush coordinates, when the remap
-        // moves pixels (not for vignetting alone). Non-enumerable metadata
-        // avoids copying the grid into conversion worker messages.
-        if (lensMapsMovePixels(maps, lensCorrection.modes)) {
-          Object.defineProperty(corrected, '__lensMapping', { value: { maps, includeTca: lensCorrection.modes.includeTca } });
-        }
-        Object.defineProperty(corrected, '__lensCorrections', { value: {
-          distortion: Boolean(maps.geometry), tca: Boolean(lensCorrection.modes.includeTca && maps.tca),
-          vignetting: Boolean(lensCorrection.modes.includeVignetting && maps.vignetting)
-        } });
-        // The lens it carries, which a display proxy of it names (#278).
-        lensCorrectedSources.set(corrected, lensSignatureOf(lensCorrection));
-        if (updateUi) {
-          state.lensCorrection.lastError = '';
-          setLensStatus('lensStatusApplied');
-        }
-        return corrected;
-      } catch (err) {
-        const reason = sanitizeLensRuntimeError(err);
-        if (err?.code === 'lens-profile-missing') {
-          // A profile saved with another lensfun build (or database) that this
-          // one does not have: choose it again (#278).
-          if (!missingLensProfilesWarned.has(reason)) {
-            missingLensProfilesWarned.add(reason);
-            console.warn('Lens correction skipped:', reason);
-          }
-          if (updateUi) {
-            state.lensCorrection.lastError = reason;
-            setLensStatus('lensStatusNeedProfile');
-          }
-          return imageData;
-        }
-        if (updateUi) {
-          state.lensCorrection.lastError = reason;
-          setLensStatus('lensStatusApplyFailed', { reason });
-        }
-        return imageData;
-      }
-    }
-
-    // A photo's shot data for lens correction (#278): the focal length and
-    // aperture its file's metadata gives (a RAW file's, extractRawLensMetadata),
-    // by file, recorded by every decode that reads it. Zero or missing values
-    // (a manual lens reports none) are unknown.
-    const shotMetadataByFile = new WeakMap();
-    function rememberShotMetadata(file, metadata) {
-      if (!file || typeof file !== 'object' || !metadata || typeof metadata !== 'object') return;
-      const known = value => (Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : null);
-      const shot = { focal: known(metadata.focal), aperture: known(metadata.aperture) };
-      if (shot.focal !== null || shot.aperture !== null) shotMetadataByFile.set(file, shot);
-    }
-    function shotMetadataFor(file) {
-      return (file && typeof file === 'object' && shotMetadataByFile.get(file)) || null;
-    }
-
-    // A lens block's focal length and aperture are the photo's: what its file's
-    // metadata gives (`shot`, source 'metadata'), unless the user typed the
-    // value for the photo (source 'user'). `replaceUser`: for a new photo's
-    // block taken over from another photo, whose typed values were typed for
-    // that one. Mutates `params`; returns whether anything changed.
-    function applyShotMetadata(params, shot, { replaceUser = false } = {}) {
-      if (!params || !shot) return false;
-      let changed = false;
-      for (const [key, min, max] of [['focal', 1, 10_000], ['aperture', 0.5, 512]]) {
-        const sourceKey = `${key}Source`;
-        if (!Number.isFinite(shot[key]) || shot[key] <= 0 || (params[sourceKey] === 'user' && !replaceUser)) continue;
-        const value = clampBetween(shot[key], min, max);
-        if (params[key] !== value || params[sourceKey] !== 'metadata') changed = true;
-        params[key] = value;
-        params[sourceKey] = 'metadata';
-      }
-      return changed;
-    }
-
-    // A photo's lens block after a copy from another (apply to selected, the
-    // roll reference): its own focal length and aperture stay, from its
-    // file's metadata or as it had them, unless the copied ones were typed.
-    function withReceivingShot(copied, previous, shot) {
-      if (!copied?.params) return copied;
-      const params = { ...copied.params };
-      for (const key of ['focal', 'aperture']) {
-        const sourceKey = `${key}Source`;
-        if (params[sourceKey] === 'user') continue;
-        const own = previous?.params && (previous.params[sourceKey] === 'metadata' || previous.params[sourceKey] === 'user');
-        if (own && Number.isFinite(Number(previous.params[key]))) {
-          params[key] = Number(previous.params[key]);
-          params[sourceKey] = previous.params[sourceKey];
-        }
-      }
-      applyShotMetadata(params, shot);
-      return { ...copied, params };
-    }
-
-    function applyLensMetadataPrefill(metadata) {
-      if (!metadata || typeof metadata !== 'object') return;
-      const search = state.lensCorrection.search;
-      if (!search.lensModel && metadata.lensModel) search.lensModel = metadata.lensModel;
-      if (!search.lensMaker && metadata.lensMaker) search.lensMaker = metadata.lensMaker;
-      if (!search.cameraModel && metadata.cameraModel) search.cameraModel = metadata.cameraModel;
-      if (!search.cameraMaker && metadata.cameraMaker) search.cameraMaker = metadata.cameraMaker;
-      updateLensCorrectionUI();
-    }
-
-    function guessFocalFromLensProfile(lens) {
-      if (!lens || typeof lens !== 'object') return 50;
-      const minFocal = sanitizeNumeric(lens.minFocal, NaN, 0, 10_000);
-      const maxFocal = sanitizeNumeric(lens.maxFocal, NaN, 0, 10_000);
-      if (Number.isFinite(minFocal) && Number.isFinite(maxFocal) && maxFocal >= minFocal && maxFocal > 0) {
-        if (minFocal > 0 && maxFocal > 0) return (minFocal + maxFocal) / 2;
-      }
-      if (Number.isFinite(minFocal) && minFocal > 0) return minFocal;
-      if (Number.isFinite(maxFocal) && maxFocal > 0) return maxFocal;
-      return 50;
-    }
-
-    function syncLensStepInputState() {
-      const stepModeSelect = document.getElementById('lensStepModeSelect');
-      const stepInput = document.getElementById('lensStepInput');
-      if (!stepModeSelect || !stepInput) return;
-      const manual = stepModeSelect.value === 'manual';
-      stepInput.disabled = !manual;
-    }
-
-    function renderLensSearchResults() {
-      const select = document.getElementById('lensResultSelect');
-      if (!select) return;
-      const results = Array.isArray(state.lensCorrection.searchResults)
-        ? state.lensCorrection.searchResults
-        : [];
-      // The selected profile's entry, by its identity without the camera (#278).
-      const entryKey = lens => lensProfileKey(lens ? { ...lens, camera: null } : null);
-      const selectedKey = entryKey(state.lensCorrection.selectedLens);
-
-      select.innerHTML = '';
-      if (!results.length) {
-        const opt = document.createElement('option');
-        opt.value = '';
-        opt.textContent = getLocalizedText('lensNoResult', 'No profiles loaded yet');
-        select.appendChild(opt);
-        select.disabled = true;
-        return;
-      }
-
-      results.forEach((lens, idx) => {
-        const option = document.createElement('option');
-        option.value = String(idx);
-        const maker = String(lens.maker || '').trim();
-        const model = String(lens.model || '').trim();
-        const lensLabel = `${maker} ${model}`.trim() || '-';
-        const score = Number.isFinite(lens.score) ? Number(lens.score).toFixed(3) : '0.000';
-        const minFocal = Number.isFinite(lens.minFocal) ? Number(lens.minFocal).toFixed(1) : '-';
-        const maxFocal = Number.isFinite(lens.maxFocal) ? Number(lens.maxFocal).toFixed(1) : '-';
-        const scoreLabel = getLocalizedText('lensScoreLabel', 'score');
-        const template = getLocalizedText(
-          'lensResultItemTemplate',
-          '{lens} | {scoreLabel} {score} | {minFocal}-{maxFocal}mm'
-        );
-        option.textContent = applyTemplate(template, {
-          lens: lensLabel,
-          scoreLabel,
-          score,
-          minFocal,
-          maxFocal
-        }).trim();
-        if (selectedKey && entryKey(lens) === selectedKey) {
-          option.selected = true;
-        }
-        select.appendChild(option);
-      });
-      select.disabled = false;
-      if (select.selectedIndex < 0) select.selectedIndex = 0;
-    }
-
-    function updateLensCorrectionUI() {
-      const panel = document.getElementById('lensCorrectionPanel');
-      if (!panel) return;
-
-      const enableInput = document.getElementById('lensEnableInput');
-      const lensModelInput = document.getElementById('lensLensModelInput');
-      const lensMakerInput = document.getElementById('lensLensMakerInput');
-      const cameraModelInput = document.getElementById('lensCameraModelInput');
-      const cameraMakerInput = document.getElementById('lensCameraMakerInput');
-      const focalInput = document.getElementById('lensFocalInput');
-      const cropInput = document.getElementById('lensCropInput');
-      const apertureInput = document.getElementById('lensApertureInput');
-      const distanceInput = document.getElementById('lensDistanceInput');
-      const stepModeSelect = document.getElementById('lensStepModeSelect');
-      const stepInput = document.getElementById('lensStepInput');
-      const useSelectedBtn = document.getElementById('lensUseSelectedBtn');
-      const statusBox = document.getElementById('lensStatusBox');
-      const selectedText = document.getElementById('lensSelectedText');
-
-      enableInput.checked = Boolean(state.lensCorrection.enabled);
-      lensModelInput.value = state.lensCorrection.search.lensModel || '';
-      lensMakerInput.value = state.lensCorrection.search.lensMaker || '';
-      cameraModelInput.value = state.lensCorrection.search.cameraModel || '';
-      cameraMakerInput.value = state.lensCorrection.search.cameraMaker || '';
-
-      focalInput.value = String(Number(state.lensCorrection.params.focal).toFixed(2)).replace(/\.00$/, '');
-      cropInput.value = String(Number(state.lensCorrection.params.crop).toFixed(3)).replace(/\.?0+$/, '');
-      apertureInput.value = String(Number(state.lensCorrection.params.aperture).toFixed(2)).replace(/\.00$/, '');
-      distanceInput.value = String(Number(state.lensCorrection.params.distance).toFixed(2)).replace(/\.00$/, '');
-      stepModeSelect.value = state.lensCorrection.params.stepMode === 'manual' ? 'manual' : 'auto';
-      stepInput.value = String(Math.round(state.lensCorrection.params.step || 2));
-      syncLensStepInputState();
-
-      renderLensSearchResults();
-      const hasResults = Array.isArray(state.lensCorrection.searchResults) && state.lensCorrection.searchResults.length > 0;
-      useSelectedBtn.disabled = !hasResults;
-
-      const selectedLens = state.lensCorrection.selectedLens;
-      const statusKey = state.lensCorrection.statusKey || 'lensStatusIdle';
-      panel.classList.toggle(
-        'is-open',
-        Boolean(state.lensCorrection.enabled || selectedLens || hasResults || statusKey !== 'lensStatusIdle')
-      );
-
-      if (selectedLens) {
-        selectedText.textContent = applyTemplate(
-          getLocalizedText('lensSelectedPrefix', 'Selected profile: {lens}'),
-          { lens: formatLensLabel(selectedLens) }
-        );
-      } else {
-        selectedText.textContent = getLocalizedText('lensSelectedNone', 'Selected profile: none');
-      }
-
-      const template = getLocalizedText(statusKey, getLocalizedText('lensStatusIdle', 'Lens correction is optional.'));
-      statusBox.textContent = applyTemplate(template, state.lensCorrection.statusVars || {});
-      statusBox.classList.remove('error', 'ready');
-      if (statusKey === 'lensStatusInitFailed' || statusKey === 'lensStatusApplyFailed') {
-        statusBox.classList.add('error');
-      } else if (statusKey === 'lensStatusReadyCdn' || statusKey === 'lensStatusReadyLocal' || statusKey === 'lensStatusApplied') {
-        statusBox.classList.add('ready');
-      }
-    }
-
-    function updateDesktopUpdateBannerText() {
-      const body = document.getElementById('desktopUpdateBody');
-      if (!body) return;
-      const template = getLocalizedText(
-        'desktopUpdateBody',
-        'Current version {current}, latest version {latest}.'
-      );
-      const current = desktopUpdateState.currentVersion || '0.0.0';
-      const latest = desktopUpdateState.latestVersion || '0.0.0';
-      body.textContent = applyTemplate(template, { current, latest });
-    }
-
-    function showDesktopUpdateBanner(currentVersion, latestVersion) {
-      const banner = document.getElementById('desktopUpdateBanner');
-      if (!banner) return;
-      desktopUpdateState.visible = true;
-      desktopUpdateState.currentVersion = currentVersion;
-      desktopUpdateState.latestVersion = latestVersion;
-      updateDesktopUpdateBannerText();
-      banner.style.display = 'flex';
-    }
-
-    function hideDesktopUpdateBanner() {
-      const banner = document.getElementById('desktopUpdateBanner');
-      if (!banner) return;
-      desktopUpdateState.visible = false;
-      banner.style.display = 'none';
-    }
-
-    async function fetchLatestDesktopVersion() {
-      let lastError = null;
-      for (const url of DESKTOP_UPDATE_MANIFEST_URLS) {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), DESKTOP_UPDATE_FETCH_TIMEOUT_MS);
-        try {
-          const response = await fetch(url, { cache: 'no-store', signal: controller.signal });
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          const payload = await response.json();
-          const fromVersion = typeof payload.version === 'string' ? payload.version : '';
-          const fromTag = typeof payload.tag === 'string' ? payload.tag : '';
-          const parsed = parseVersion(fromVersion) || parseVersion(fromTag);
-          if (!parsed) throw new Error('invalid version in latest.json');
-          return parsed.normalized;
-        } catch (err) {
-          lastError = err;
-        } finally {
-          clearTimeout(timeout);
-        }
-      }
-      throw lastError || new Error('failed to load release manifest');
-    }
-
-    function buildDesktopUpdateDownloadUrl() {
-      const url = new URL(DESKTOP_UPDATE_PAGE_URL);
-      url.searchParams.set('lang', currentLang || 'en');
-      url.searchParams.set('from', 'desktop-update');
-      if (desktopUpdateState.currentVersion) url.searchParams.set('current', desktopUpdateState.currentVersion);
-      if (desktopUpdateState.latestVersion) url.searchParams.set('latest', desktopUpdateState.latestVersion);
-      return url.toString();
-    }
-
-    const SITE_ORIGIN = 'https://negative-converter.tokugai.com/';
-
-    async function openExternalUrl(url) {
-      if (isTauriMobile()) {
-        // The opener plugin's native bridge (UIApplication.open on iOS); the
-        // desktop command below spawns the system browser instead.
-        try {
-          await window.__TAURI__.core.invoke('plugin:opener|open_url', { url, with: null });
-          return;
-        } catch (err) {
-          console.warn('Mobile open_url failed:', err);
-          showToast(getInterpolatedText('externalLinkFailed', { url }, `Could not open the link. Open it manually: ${url}`), 8000);
-          return;
-        }
-      }
-      if (isTauriRuntime()) {
-        try {
-          await window.__TAURI__.core.invoke('open_external_url', { url });
-          return;
-        } catch (err) {
-          console.warn('Desktop open_external_url failed:', err);
-          // window.open opens nothing inside the desktop window (there is no
-          // new-window handler), so the link would just die silently. Show the
-          // address instead — under the App Store sandbox, launching the
-          // browser can be refused.
-          showToast(
-            getInterpolatedText(
-              'externalLinkFailed',
-              { url },
-              `Could not open the link. Open it manually: ${url}`
-            ),
-            8000
-          );
-          return;
-        }
-      }
-      window.open(url, '_blank', 'noopener');
-    }
-
-    async function openDownloadPageForUpdate() {
-      await openExternalUrl(buildDesktopUpdateDownloadUrl());
-    }
-
-    // Inside the desktop window there is no new-window handler and no tab bar,
-    // so a target="_blank" link does nothing at all and a same-window link to
-    // one of the bundled marketing pages replaces the app — silently discarding
-    // the loaded queue, per-file settings, roll reference and undo history with
-    // no way back. Route every outbound link to the system browser instead.
-    function installDesktopExternalLinkHandler() {
-      if (!isTauriRuntime()) return;
-      document.addEventListener('click', (event) => {
-        if (event.defaultPrevented || event.button !== 0) return;
-        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-        const anchor = event.target && event.target.closest ? event.target.closest('a[href]') : null;
-        if (!anchor || anchor.hasAttribute('download')) return;
-
-        const href = anchor.getAttribute('href') || '';
-        if (!href || href.startsWith('#') || href.startsWith('javascript:')) return;
-
-        let resolved;
-        try {
-          resolved = new URL(href, SITE_ORIGIN);
-        } catch (err) {
-          return;
-        }
-        // Upgrade http:// — the Rust side only opens https URLs.
-        if (resolved.protocol === 'http:') resolved.protocol = 'https:';
-        if (resolved.protocol !== 'https:') return;
-
-        event.preventDefault();
-        void openExternalUrl(resolved.toString());
-      });
-    }
-
-    installDesktopExternalLinkHandler();
-
-    // One check: the running version against latest.json. Resolves
-    // { status: 'available' | 'snoozed' | 'up-to-date' | 'failed', current,
-    // latest }; never throws. A manual check (the menu) shows the banner even
-    // for a version "Later" snoozed.
-    function checkDesktopUpdate({ manual = false } = {}) {
-      if (!hasPlatformCapability('updater')) return Promise.resolve({ status: 'failed' });
-      if (desktopUpdateState.checking) return desktopUpdateState.checking;
-      desktopUpdateState.lastAttemptAt = Date.now();
-      const run = (async () => {
-        try {
-          const currentRaw = await window.__TAURI__.core.invoke('get_app_version');
-          const current = parseVersion(String(currentRaw || ''));
-          if (!current) throw new Error(`unreadable app version ${currentRaw}`);
-          const latest = parseVersion(await fetchLatestDesktopVersion());
-          if (!latest) throw new Error('unreadable latest version');
-          desktopUpdateState.lastSuccessAt = Date.now();
-          // The banner is busy with an install that started meanwhile.
-          if (desktopUpdateState.installing) return { status: 'available', current: current.normalized, latest: latest.normalized };
-          const decision = bannerDecision({
-            current,
-            latest,
-            dismissal: parseDismissal(safeStorageGet(DESKTOP_UPDATE_DISMISSED_KEY)),
-            now: Date.now(),
-            manual
-          });
-          if (decision === 'show') showDesktopUpdateBanner(current.normalized, latest.normalized);
-          else if (decision === 'up-to-date' && desktopUpdateState.visible) hideDesktopUpdateBanner();
-          return {
-            status: decision === 'show' ? 'available' : decision,
-            current: current.normalized,
-            latest: latest.normalized
-          };
-        } catch (err) {
-          console.info('Desktop update check failed:', err);
-          return { status: 'failed' };
-        }
-      })();
-      desktopUpdateState.checking = run;
-      return run.finally(() => {
-        if (desktopUpdateState.checking === run) desktopUpdateState.checking = null;
-      });
-    }
-
-    // At start and then whenever the schedule says so: on a timer while the
-    // app is open and when its window comes back. Quiet: the banner is the
-    // only thing it can show.
-    function maybeCheckDesktopUpdate() {
-      if (!shouldCheckNow({
-        now: Date.now(),
-        lastAttemptAt: desktopUpdateState.lastAttemptAt,
-        lastSuccessAt: desktopUpdateState.lastSuccessAt,
-        inFlight: Boolean(desktopUpdateState.checking),
-        installing: desktopUpdateState.installing
-      })) return;
-      void checkDesktopUpdate();
-    }
-
-    // The Studio menu's "Check for updates": the banner when there is one,
-    // otherwise a short notice either way.
-    async function checkDesktopUpdateFromMenu() {
-      if (desktopUpdateState.installing) return;
-      const entry = document.getElementById('studioMenuCheckUpdate');
-      if (entry) entry.disabled = true;
-      const checking = showToast(getLocalizedText('desktopUpdateCheckRunning', 'Checking for updates…'));
-      try {
-        const result = await checkDesktopUpdate({ manual: true });
-        checking?.dismiss();
-        if (result.status === 'available' || result.status === 'snoozed') {
-          // An automatic check in flight decided before the click: show it now.
-          if (!desktopUpdateState.visible && result.status === 'snoozed') showDesktopUpdateBanner(result.current, result.latest);
-          return;
-        }
-        if (result.status === 'up-to-date') {
-          showToast(getInterpolatedText('desktopUpdateUpToDate', { version: result.current }, `You’re up to date (version ${result.current}).`));
-          return;
-        }
-        showToast(getLocalizedText('desktopUpdateCheckFailed', 'Could not check for updates. Check your internet connection and try again.'), 6000);
-      } finally {
-        if (entry) entry.disabled = false;
-      }
-    }
-
-    function mountDesktopUpdateMenuEntry() {
-      const entry = document.getElementById('studioMenuCheckUpdate');
-      if (!entry || !hasPlatformCapability('updater')) return;
-      entry.textContent = getLocalizedText('desktopUpdateCheckMenu', 'Check for updates');
-      entry.hidden = false;
-      entry.addEventListener('click', () => {
-        const menu = document.getElementById('studioMenu');
-        if (menu) menu.open = false;
-        void checkDesktopUpdateFromMenu();
-      });
-    }
-
-    function formatMegabytes(bytes) {
-      return (Math.max(0, Number(bytes) || 0) / (1024 * 1024)).toFixed(1);
-    }
-
-    function setDesktopUpdateBusy(busy) {
-      const actionBtn = document.getElementById('desktopUpdateActionBtn');
-      const laterBtn = document.getElementById('desktopUpdateLaterBtn');
-      const banner = document.getElementById('desktopUpdateBanner');
-      if (actionBtn) actionBtn.disabled = busy;
-      if (laterBtn) laterBtn.disabled = busy;
-      if (banner) banner.setAttribute('aria-busy', busy ? 'true' : 'false');
-    }
-
-    function setDesktopUpdateBody(key, vars, fallback) {
-      const body = document.getElementById('desktopUpdateBody');
-      if (!body) return;
-      body.textContent = applyTemplate(getLocalizedText(key, fallback), vars || {});
-    }
-
-    // The action button installs in place when the running build can, and
-    // opens the download page otherwise: the App Store build, a package the
-    // manifest has no signed entry for, or an in-app attempt that failed.
-    function applyDesktopUpdateActionMode() {
-      const actionBtn = document.getElementById('desktopUpdateActionBtn');
-      if (!actionBtn) return;
-      const inApp = Boolean(desktopUpdateState.capability && desktopUpdateState.capability.inApp);
-      const key = inApp ? 'desktopUpdateInstall' : 'desktopUpdateAction';
-      actionBtn.dataset.i18n = key;
-      actionBtn.textContent = getLocalizedText(key, inApp ? 'Download and install' : 'Download update');
-    }
-
-    async function loadDesktopUpdateCapability() {
-      if (!isTauriRuntime()) return null;
-      try {
-        const capability = await window.__TAURI__.core.invoke('get_desktop_update_capability');
-        desktopUpdateState.capability = capability && typeof capability === 'object' ? capability : null;
-      } catch (err) {
-        console.info('Desktop update capability unavailable:', err);
-        desktopUpdateState.capability = null;
-      }
-      applyDesktopUpdateActionMode();
-      return desktopUpdateState.capability;
-    }
-
-    function describeDesktopUpdateError(err) {
-      if (!err) return 'unknown error';
-      if (typeof err === 'string') return err;
-      if (err.message) return String(err.message);
-      try {
-        return JSON.stringify(err);
-      } catch (e) {
-        return String(err);
-      }
-    }
-
-    // Downloads the signed package for this build through tauri-plugin-updater
-    // and applies it. Resolves false when updater.json has no entry for this
-    // build, so the caller can fall back to the download page.
-    async function runInAppDesktopUpdate() {
-      const updater = window.__TAURI__ && window.__TAURI__.updater;
-      const processApi = window.__TAURI__ && window.__TAURI__.process;
-      if (!updater || typeof updater.check !== 'function') {
-        throw new Error('updater plugin unavailable');
-      }
-      desktopUpdateState.installing = true;
-      setDesktopUpdateBusy(true);
-      setDesktopUpdateBody('desktopUpdateChecking', {}, 'Fetching update package details…');
-      try {
-        const update = await updater.check();
-        if (!update) return false;
-
-        let total = 0;
-        let received = 0;
-        const report = () => {
-          const receivedMb = formatMegabytes(received);
-          if (total > 0) {
-            const percent = Math.min(100, Math.round((received / total) * 100));
-            setDesktopUpdateBody(
-              'desktopUpdateDownloading',
-              { percent, received: receivedMb, total: formatMegabytes(total) },
-              'Downloading update {percent}% ({received} / {total} MB)'
-            );
-          } else {
-            setDesktopUpdateBody(
-              'desktopUpdateDownloadingUnknown',
-              { received: receivedMb },
-              'Downloading update… ({received} MB so far)'
-            );
-          }
-        };
-        report();
-        await update.downloadAndInstall((event) => {
-          if (!event || typeof event !== 'object') return;
-          if (event.event === 'Started') {
-            total = Number(event.data && event.data.contentLength) || 0;
-            report();
-          } else if (event.event === 'Progress') {
-            received += Number(event.data && event.data.chunkLength) || 0;
-            report();
-          } else if (event.event === 'Finished') {
-            setDesktopUpdateBody('desktopUpdateInstalling', {}, 'Installing… the app will restart when done.');
-          }
-        });
-        // On Windows the plugin hands over to the installer and exits the
-        // process before this resolves; macOS and Linux need the relaunch.
-        setDesktopUpdateBody('desktopUpdateRestarting', {}, 'Update installed. Restarting…');
-        if (processApi && typeof processApi.relaunch === 'function') {
-          await processApi.relaunch();
-        }
-        return true;
-      } finally {
-        desktopUpdateState.installing = false;
-        setDesktopUpdateBusy(false);
-      }
-    }
-
-    async function handleDesktopUpdateAction() {
-      if (desktopUpdateState.installing) return;
-      const capability = desktopUpdateState.capability;
-      if (capability && capability.inApp) {
-        try {
-          const installed = await runInAppDesktopUpdate();
-          if (installed) return;
-          updateDesktopUpdateBannerText();
-          showToast(
-            getLocalizedText(
-              'desktopUpdateNoPackage',
-              'No in-app update package for this build. Opening the download page.'
-            ),
-            6000
-          );
-        } catch (err) {
-          console.warn('In-app update failed:', err);
-          updateDesktopUpdateBannerText();
-          const error = describeDesktopUpdateError(err);
-          showToast(
-            getInterpolatedText(
-              'desktopUpdateFailed',
-              { error },
-              `Automatic update failed: ${error}. Opening the download page.`
-            ),
-            8000
-          );
-        }
-        // Retrying the same download would just loop; from here the button
-        // leads to the download page.
-        desktopUpdateState.capability = { ...capability, inApp: false, reason: 'fallback' };
-        applyDesktopUpdateActionMode();
-      }
-      await openDownloadPageForUpdate();
-    }
-
-    function initDesktopUpdateCheck() {
-      const actionBtn = document.getElementById('desktopUpdateActionBtn');
-      const laterBtn = document.getElementById('desktopUpdateLaterBtn');
-      if (actionBtn) {
-        actionBtn.addEventListener('click', () => {
-          handleDesktopUpdateAction().catch((err) => {
-            console.warn('Desktop update action failed:', err);
-          });
-        });
-      }
-      if (laterBtn) {
-        laterBtn.addEventListener('click', () => {
-          // Snoozes this version (a day, across restarts); a newer one shows.
-          if (desktopUpdateState.latestVersion) {
-            safeStorageSet(DESKTOP_UPDATE_DISMISSED_KEY, serializeDismissal(desktopUpdateState.latestVersion, Date.now()));
-          }
-          hideDesktopUpdateBanner();
-        });
-      }
-      // Off the start-up path: the capability and the fetch run in the
-      // background, and every start checks.
-      loadDesktopUpdateCapability().finally(maybeCheckDesktopUpdate);
-      setInterval(maybeCheckDesktopUpdate, SCHEDULE_TICK_MS);
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') maybeCheckDesktopUpdate();
-      });
-      window.addEventListener('focus', maybeCheckDesktopUpdate);
-    }
-
-    // A store app updates through its store: no banner, no manifest fetch (#298).
-    if (hasPlatformCapability('updater')) initDesktopUpdateCheck();
-
-    window.addEventListener('beforeunload', () => {
-      if (lensfunRuntime.client && typeof lensfunRuntime.client.dispose === 'function') {
-        try {
-          lensfunRuntime.client.dispose();
-        } catch (err) {
-          // ignore
-        }
-      }
+    const { state, DEFAULT_FILM_BASE } = createStudioState({
+      mobileRecovery, safeStorageGet, createSprocketEdgeSettings
     });
-
-    // ===========================================
-    // Film Type
-    // ===========================================
-    const PRESET_TYPES = ['color', 'bw', 'positive'];
-
-    function sanitizePresetType(type) {
-      return PRESET_TYPES.includes(type) ? type : 'color';
-    }
-
-    function inferFilmTypeFromLegacyPreset(presetId, fallback = 'color') {
-      const fallbackType = sanitizePresetType(fallback);
-      const normalized = String(presetId || '').trim().toLowerCase();
-      if (!normalized) return fallbackType;
-
-      if (
-        normalized.endsWith('_positive')
-        || normalized.includes('positive')
-        || normalized.includes('provia')
-        || normalized.includes('velvia')
-        || normalized.includes('ektachrome')
-        || normalized.includes('slide')
-      ) {
-        return 'positive';
-      }
-
-      if (
-        normalized.endsWith('_bw')
-        || normalized.includes('bw')
-        || normalized.includes('ilford')
-        || normalized.includes('trix')
-        || normalized.includes('tri-x')
-        || normalized.includes('tmax')
-        || normalized.includes('acros')
-        || normalized.includes('hp5')
-        || normalized.includes('fp4')
-        || normalized.includes('panf')
-        || normalized.includes('delta')
-        || normalized.includes('sfx')
-        || normalized.includes('xp2')
-        || normalized.includes('neopan')
-      ) {
-        return 'bw';
-      }
-
-      return 'color';
-    }
-
-    function sanitizeCoreEnhancedProfile(value, fallback = 'none') {
-      const normalizedFallback = CORE_ENHANCED_PROFILE_OPTIONS.has(fallback) ? fallback : 'none';
-      const normalized = String(value || normalizedFallback);
-      return CORE_ENHANCED_PROFILE_OPTIONS.has(normalized) ? normalized : normalizedFallback;
-    }
-
-    function sanitizeCoreColorModel(value, fallback = 'standard') {
-      const fallbackRaw = String(fallback || 'standard').trim().toLowerCase();
-      const fallbackMigrated = CORE_COLOR_MODEL_MIGRATION_MAP[fallbackRaw] || fallbackRaw;
-      const normalizedFallback = CORE_COLOR_MODEL_OPTIONS.has(fallbackMigrated) ? fallbackMigrated : 'standard';
-
-      const raw = String(value || normalizedFallback).trim().toLowerCase();
-      const migrated = CORE_COLOR_MODEL_MIGRATION_MAP[raw] || raw;
-      return CORE_COLOR_MODEL_OPTIONS.has(migrated) ? migrated : normalizedFallback;
-    }
-
-    function createDefaultLensCorrectionSettings() {
-      return {
-        enabled: false,
-        selectedLens: null,
-        params: {
-          focal: 50,
-          crop: 1,
-          aperture: 8,
-          distance: 1000,
-          stepMode: 'auto',
-          step: 2
-        },
-        modes: {
-          includeTca: true,
-          includeVignetting: true
-        },
-        lastError: ''
-      };
-    }
-
-    function createInitialLensCorrectionState() {
-      const base = createDefaultLensCorrectionSettings();
-      return {
-        enabled: base.enabled,
-        selectedLens: base.selectedLens,
-        params: { ...base.params },
-        modes: { ...base.modes },
-        lastError: base.lastError,
-        search: {
-          lensModel: '',
-          lensMaker: '',
-          cameraModel: '',
-          cameraMaker: ''
-        },
-        searchResults: [],
-        // The camera the search of `searchResults` was narrowed to, which a
-        // profile chosen from them keeps (sanitizeLensSelection).
-        searchCamera: null,
-        statusKey: 'lensStatusIdle',
-        statusVars: {},
-        source: null,
-        // Session-wide: a crop factor, distance or grid step the user typed
-        // is kept when a profile is chosen. A typed focal length or aperture
-        // is the photo's own (params.focalSource / apertureSource 'user').
-        paramTouched: {
-          crop: false,
-          distance: false,
-          stepMode: false,
-          step: false
-        }
-      };
-    }
-
-    // A lens profile as recipes and projects store it (#278): lensfun's maker
-    // and model for the lens, the crop factor its calibration was measured
-    // at, its focal and aperture ranges, and the camera the search that found
-    // it was narrowed to (lensProfileIdentity in lensMaps.js). The running
-    // lensfun build's handle for it is looked up when maps are built
-    // (lensHandleFor): a handle is an address in one build's memory. Recipes
-    // saved before kept the handle besides the name: the name is read, the
-    // handle and the search score dropped. A record without a maker or model
-    // (a handle alone) names no lens: enabled lens correction then asks for a
-    // profile.
-    function sanitizeLensSelection(input, fallback = null) {
-      const source = (input && typeof input === 'object') ? input : fallback;
-      if (!source || typeof source !== 'object') return null;
-      const maker = String(source.maker || '').trim();
-      const model = String(source.model || '').trim();
-      if (!maker && !model) return null;
-      const cameraModel = String(source.camera?.model || '').trim();
-      return {
-        maker,
-        model,
-        minFocal: sanitizeNumeric(source.minFocal, 0, 0, 10_000),
-        maxFocal: sanitizeNumeric(source.maxFocal, 0, 0, 10_000),
-        minAperture: sanitizeNumeric(source.minAperture, 0, 0, 512),
-        maxAperture: sanitizeNumeric(source.maxAperture, 0, 0, 512),
-        cropFactor: sanitizeNumeric(source.cropFactor, 1, 0.1, 10),
-        camera: cameraModel ? { maker: String(source.camera.maker || '').trim(), model: cameraModel } : null
-      };
-    }
-
-    // Where a lens block's focal length or aperture came from (#278): the
-    // photo's file metadata ('metadata') or the user ('user'); null for a
-    // default, a guess or a value of unknown origin. Kept with its value: a
-    // value taken from the fallback brings the fallback's source.
-    function sanitizeLensShotSource(key, sourceParams, fallbackParams) {
-      const value = Number(sourceParams[key]);
-      const from = Number.isFinite(value) ? sourceParams : fallbackParams;
-      const source = from?.[`${key}Source`];
-      return source === 'metadata' || source === 'user' ? source : null;
-    }
-
-    function sanitizeLensCorrection(input, fallback = null) {
-      const fallbackValue = (fallback && typeof fallback === 'object')
-        ? fallback
-        : createDefaultLensCorrectionSettings();
-      const source = (input && typeof input === 'object') ? input : {};
-      const selectedLens = sanitizeLensSelection(source.selectedLens, fallbackValue.selectedLens);
-
-      const fallbackParams = (fallbackValue.params && typeof fallbackValue.params === 'object')
-        ? fallbackValue.params
-        : createDefaultLensCorrectionSettings().params;
-      const sourceParams = (source.params && typeof source.params === 'object') ? source.params : {};
-      const stepMode = sourceParams.stepMode === 'manual'
-        ? 'manual'
-        : (fallbackParams.stepMode === 'manual' ? 'manual' : 'auto');
-
-      const fallbackModes = (fallbackValue.modes && typeof fallbackValue.modes === 'object')
-        ? fallbackValue.modes
-        : createDefaultLensCorrectionSettings().modes;
-      const sourceModes = (source.modes && typeof source.modes === 'object') ? source.modes : {};
-
-      const focalSource = sanitizeLensShotSource('focal', sourceParams, fallbackParams);
-      const apertureSource = sanitizeLensShotSource('aperture', sourceParams, fallbackParams);
-
-      return {
-        enabled: Boolean(source.enabled ?? fallbackValue.enabled),
-        selectedLens,
-        params: {
-          focal: sanitizeNumeric(sourceParams.focal, fallbackParams.focal ?? 50, 1, 10_000),
-          crop: sanitizeNumeric(sourceParams.crop, fallbackParams.crop ?? 1, 0.1, 10),
-          aperture: sanitizeNumeric(sourceParams.aperture, fallbackParams.aperture ?? 8, 0.5, 512),
-          distance: sanitizeNumeric(sourceParams.distance, fallbackParams.distance ?? 1000, 0.1, 100_000),
-          stepMode,
-          step: Math.round(sanitizeNumeric(sourceParams.step, fallbackParams.step ?? 2, 1, 16)),
-          ...(focalSource ? { focalSource } : {}),
-          ...(apertureSource ? { apertureSource } : {})
-        },
-        modes: {
-          includeTca: (sourceModes.includeTca ?? fallbackModes.includeTca) !== false,
-          includeVignetting: (sourceModes.includeVignetting ?? fallbackModes.includeVignetting) !== false
-        },
-        lastError: String(source.lastError || fallbackValue.lastError || '').slice(0, 300)
-      };
-    }
-
-    // Neutral orange-mask estimate used until a real film base is detected or
-    // sampled. Shared so the initial state and the per-file reset cannot drift.
-    const DEFAULT_FILM_BASE = { r: 210, g: 140, b: 90 };
-
-    // ===========================================
-    // Application State
-    // ===========================================
     // A RAW's decode colour is decided with the roll it is in (rawColour.js).
     setRawColourPeers(() => state.fileQueue.map(item => item.file));
-    const state = {
-      // Workflow state
-      currentStep: 1,  // 1=crop, 2=film base, 3=adjust
-
-      // Image data
-      loadedBaseImageData: null,    // File-loaded baseline (never transformed)
-      originalImageData: null,      // Working frame (rotation, mirror); a size-only descriptor beside a crop (#244)
-      croppedImageData: null,       // After cropping (still negative)
-      processedImageData: null,     // After negative conversion
-      displayImageData: null,       // After all adjustments
-      conversionSourceImageData: null, // Lens-corrected source used for core conversion rerender
-      conversionPreviewImageData: null, // Display target of preview-resolution SilverCore: its size and level (#248), or the source itself
-      // The retained display level of conversionSourceImageData (#248): a k x k
-      // box average never smaller than the 4 MP cap (the source itself when k is
-      // 1). The preview worker keeps it and resamples each display target from it.
-      displayLevelImageData: null,
-      // The auto-WB sample of the conversion source (#248), a converted positive
-      // independent of the viewport: { source, image }.
-      autoWbSample: null,
-      previewSourceImageData: null, // Downscaled source for preview renders
-      histogramSourceImageData: null, // Further downscaled source for histogram updates
-      webglSourceImageData: null,   // Downscaled source for WebGL preview renders
-      // A geometry build is running in the pool (#244): the planes above still
-      // hold the previous geometry until geometryReady resolves.
-      geometryPending: false,
-      geometryReady: Promise.resolve(true),
-      // A two-stage RAW import (#255): `provisional` while the loaded base is
-      // the half-size stand-in (and until the full decode's settings are
-      // installed), `fullDecode` the exact decode behind it (see "Two-stage
-      // RAW imports"). `rawDecodePending` is true from the stand-in until the
-      // full base is installed or the photo is left; only the fullDecode
-      // helpers write it.
-      provisional: null,
-      fullDecode: null,
-      rawDecodePending: false,
-      // A photo session restored without its decoded base (#249): the base's
-      // size and geometry id, until ensureBase() decodes it again. Planes the
-      // session dropped are size-only stand-ins ({ width, height, released }).
-      baseDescriptor: null,
-      // A display-resolution session (Tier B, #249): the conversion source's
-      // size and the key of the display proxy it restored, until
-      // ensureSource() rebuilds the source. Previews convert from the proxy.
-      sourcePending: null,
-
-      // 16-bit pipeline (Stage 2+) — full-precision counterparts to the 8-bit fields above.
-      // Shape: { width, height, data: Uint16Array }, RGBA, range [0, 65535].
-      // SilverCore Engine consumes Image16 starting in Stage 3; until then these are dormant.
-
-      // Film settings
-      filmType: 'color',
-      importFilmTypeAuto: true,
-      positiveMode: 'correct',
-      positiveMonochrome: false,
-      filmTypeSource: 'manual',
-      filmTypeConfidence: null,
-      filmTypeReason: null,
-      mirrored: false,
-      filmBase: { ...DEFAULT_FILM_BASE },
-      filmBaseSet: false,
-      grayPointSampled: false,
-      step2Mode: 'border', // 'border' | 'noBorder'
-      frontierGuideAutoAppliedForImage: false,
-      frontierGuideStep2ChoiceTouched: false,
-      lensCorrection: createInitialLensCorrectionState(),
-      rawMetadata: null,
-      // Perforation / DX edge barcode reading for the current file (per-file setting).
-      filmEdge: null,
-      // Whole-roll analysis: the current file's share (per-file setting) ...
-      rollFrame: null,
-
-      // SilverCore conversion controls (for color/bw negatives)
-      coreFilmPreset: 'none',
-      coreColorModel: 'standard',
-      coreEnhancedProfile: 'none',
-      coreProfileStrength: 100,
-      corePreSaturation: 100,
-      coreBorderBuffer: 10,
-      coreBorderBufferBorderValue: 10,
-      coreBrightness: 0,
-      coreExposure: 0,
-      coreContrast: 0,
-      coreHighlights: 0,
-      coreShadows: 0,
-      coreWhites: 0,
-      coreBlacks: 0,
-      coreWbMode: 'auto',
-      coreTemperature: 0,
-      coreTint: 0,
-      // Cyan/red balance: the enlarger's C filtration.
-      coreCyan: 0,
-      // Paper emulation (print character after every colour decision).
-      corePaper: 'none',
-      corePaperToning: 'none',
-      corePaperToningStrength: 100,
-      // Dodge and burn strokes (per-file setting), see localExposure.js.
-      localExposure: null,
-      repairStrokes: [],
-      // Lab-match look (colour setting, see labMatch.js).
-      look: null,
-      // Expired-film rescue (pipeline/expiredRescue.js). The strengths are
-      // colour settings; the analysis is this frame's own measurement.
-      // `expiredSession` is the separate entry: photos added while it is on
-      // start rescued. `colorCorrectRoll` is the roll's choice of the
-      // automatic colour correction (the rescue under its everyday name):
-      // set by "whole roll", it is what photos new to the roll start with.
-      expiredSession: false,
-      colorCorrectRoll: false,
-      ...EXPIRED_RESCUE_DEFAULTS,
-      expiredBrightnessUserOverride: false,
-      expiredContrastUserOverride: false,
-      expiredAnalysis: null,
-      // Dynamic range compression (pipeline/dynamicRange.js): six tone
-      // settings, Amount 0 is off. They travel with Sync color like the core
-      // controls. `drcHintDismissed` is the photo's own: the hint that offers
-      // the compression stays away once dismissed or used.
-      drcAmount: 0,
-      drcDetail: 50,
-      drcShadows: 50,
-      drcHighlights: 50,
-      drcLocalContrast: 50,
-      drcSaturation: 75,
-      drcHintDismissed: false,
-      // Analog metadata: the roll (session-wide) and this frame (per file).
-      rollMetadata: sanitizeRollMetadata({}),
-      frameMetadata: sanitizeFrameMetadata({}),
-      // A recovery copy of the last roll exists in IndexedDB (see rollProject.js).
-      projectRecoveryAvailable: false,
-      mobileRecoveryRestoring: false,
-      mobileRecoveryEnabled: Boolean(mobileRecovery),
-      // Flat field: session registry of gain maps and the current file's choice.
-      flatFields: {},
-      flatFieldActiveId: null,
-      flatFieldId: null,
-      // Control paradigm (UI preference): 'digital' sliders or 'enlarger' head.
-      controlParadigm: 'digital',
-      // Dodge and burn brush UI state (session only).
-      dodgeBurn: { active: false, mode: 'burn', stops: 0.5, size: 12, feather: 50, showOverlay: true },
-      coreSaturation: 100,
-      coreGlow: 0,
-      focusRecovery: 0,     // 0-100: the share of the frame's excess blur to undo (focusRecovery.js); 0 is off
-      coreFade: 0,
-      coreCurvePrecision: 'auto',
-      coreUseWebGL: true,
-
-      // White balance multipliers
-      wbR: 1.0,
-      wbG: 1.0,
-      wbB: 1.0,
-      // Provenance of the current gains: null = defaults / user-owned,
-      // 'high' | 'medium' = set by the automatic gray-point estimator.
-      wbAutoConfidence: null,
-      wbSemanticApplied: false,
-      // True once the user touches the RGB gain sliders directly; the
-      // estimator then keeps its hands off this image.
-      wbUserOverride: false,
-
-      // Tone adjustments
-      exposure: 0,
-      contrast: 0,
-      highlights: 0,
-      shadows: 0,
-
-      // Color adjustments
-      temperature: 0,
-      tint: 0,
-      vibrance: 0,
-      saturation: 0,
-
-      // CMY
-      cyan: 0,
-      magenta: 0,
-      yellow: 0,
-
-      // Curves (256-value lookup tables)
-      curves: { r: null, g: null, b: null },
-      // Control points for each channel [{x, y}, ...] sorted by x
-      curvePoints: {
-        r: [{ x: 0, y: 0 }, { x: 255, y: 255 }],
-        g: [{ x: 0, y: 0 }, { x: 255, y: 255 }],
-        b: [{ x: 0, y: 0 }, { x: 255, y: 255 }]
-      },
-
-      // Zoom/Pan state
-      zoomLevel: 1,
-      panX: 0,
-      panY: 0,
-      isPanning: false,
-      panStartX: 0,
-      panStartY: 0,
-      panStartPanX: 0,
-      panStartPanY: 0,
-
-      // UI state
-      cropping: false,
-      cropStart: null,
-      cropDraft: null,
-      croppingActive: false,
-      samplingMode: null,  // null, 'filmBase', 'whiteBalance'
-      rotationAngle: 0,
-      beforeAfterActive: false,
-      beforeAfterSource: null, // null | 'button' | 'shortcut'
-
-      autoFrame: {
-        enabled: true,
-        onImport: true,
-        marginRatio: 0.02,
-        minConfidence: 0.55,
-        highConfidence: 0.72,
-        autoApplyHighConfidence: true,
-        formatPreference: 'auto', // 'auto' | '135' | '120'
-        allowed120Formats: Object.fromEntries(AUTO_FRAME_DEFAULT_120_FORMATS.map(format => [format, true])),
-        lowConfidenceBehavior: 'suggest', // 'suggest' | 'rotateOnly' | 'ignore'
-        rotate180Default: false,
-        // #251 part 4b (a flagged detector change): the line search reads only
-        // the grey plane of a frame whose own film type is B&W or whose
-        // preview is neutral. Internal kill switch, no UI:
-        // localStorage nc_autoframe_neutral_lines_v1 = 'off'.
-        neutralLineSearch: safeStorageGet('nc_autoframe_neutral_lines_v1') !== 'off',
-        // #251 part 2 (flagged, off until signed off on real rolls and the
-        // macOS build): the detector's preview and its fallback rotations in
-        // integer JS, the same bytes in every engine, instead of a 2D canvas.
-        // localStorage nc_autoframe_js_preview_v1 = 'on'.
-        deterministicPreview: safeStorageGet('nc_autoframe_js_preview_v1') === 'on',
-        lastDiagnostics: null
-      },
-
-      // Batch mode state
-      batchMode: false,
-      batchSessionActive: false,
-      // fileQueue item: {id, file, selected, status, error, settings: null | {...}, isDirty: boolean}
-      // settings = null means use auto-detect for film base
-      fileQueue: [],
-      fileListSort: normalizeFileListSort(safeStorageGet('nc_photo_sort_v1')),
-      currentFileIndex: 0,
-      // Saved crop region for current image (used when saving settings)
-      cropRegion: null,
-
-      // Roll-level reference profile (session scoped)
-      rollReference: {
-        enabled: false,
-        sourceFileId: null,
-        settingsSnapshot: null,
-        applyLock: false,
-        applyCrop: false
-      },
-      // ... and the roll-wide result (session scoped, like the roll reference).
-      rollAnalysis: {
-        id: null,
-        filmBase: null,
-        channelData: null,
-        count: 0,
-        usable: 0,
-        outlierCount: 0,
-        outliers: [],
-        equalize: true
-      },
-
-      // Dust removal
-      dustRemoval: {
-        enabled: false,
-        strength: 3,
-        maxParticleSize: 40,   // px at full resolution; scaled down for preview detection
-        mask: null,          // Uint8Array (h*w)
-        showMask: false,
-        processing: false,
-        particleCount: 0,
-        _state: null,        // Internal state for updateDustStrength
-        inpaintedImageData: null, // ImageData after inpainting
-        // Bumped whenever the mask or the repaired image changes, including
-        // in-place brush patches; staleness checks compare it, not identity.
-        revision: 0,
-        maskTag: null,       // names the mask's content for the dust worker's copy
-        brushSize: 5,
-        ai: true,            // MI-GAN by default; loaded on intent (ensureAiRepairPreload)
-      },
-
-      // Export settings
-      exportFormat: 'png',  // 'png' | 'jpeg' | 'tiff'
-      exportBitDepth: 8,    // 8 | 16
-      jpegQuality: 92,      // 1-100
-      sprocketPreviewEnabled: false,
-      exportSprocketHolesEnabled: false,
-      // A new session follows the film it recognises; until it recognises
-      // one the border looks as it always did.
-      sprocketEdge: createSprocketEdgeSettings({ style: EDGE_STYLE_AUTO, natural: 1, neighbourFrames: true }),
-
-      // Render state
-      processedImageDataIsPreview: false,
-      fullResolutionPending: false,
-      fullResolutionPromise: null
-    };
+    const { usesSilverCoreConversion, sanitizeSettings, buildCoreConversionSettings, dustRemovalOfItem,
+      getEffectiveFilmType } = createSettingsValidation({
+      state
+    });
+    const { syncAllSelectsFromState, syncSliderFromState, setupSlider, setupSelect, setupCheckbox,
+      syncAllSlidersFromState, syncAllCheckboxesFromState, sliderBindingMap, normalizeSliderValue } = createEditorBindings({
+      schedulePreviewUpdate, state, markCurrentFileDirty, scheduleFullUpdate, captureSnapshot,
+      noteManualEdit, commitUndoSnapshot, pushUndo
+    });
+    const { updateConsoleReadouts, nudgeConsoleChannel, resetConsoleChannels } = mountCorrectionConsole({
+      state, syncSliderFromState, markCurrentFileDirty, schedulePreviewUpdate, scheduleCoreReprocess,
+      scheduleFullUpdate, pushUndo
+    });
     stateReady = true;
+    const { updateGrayPointGuideUI, resetFrontierGuideImageState, updateSamplingModeUI,
+      startWhiteBalanceSampling } = mountSamplingGuide({
+      state, usesSilverCoreConversion, getLocalizedText,
+      getWorkspace: () => studioWorkspace, exitBeforeAfter, updateBeforeAfterButtonState,
+      hideLoupe: () => hideLoupe()
+    });
     updateGrayPointGuideUI();
 
     // Dust brush bookkeeping (#259). Tags name mask contents for the dust
@@ -2805,15 +654,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // (keepColdRestoredDust). That conversion replaces the dust state itself,
     // so only a history move, clearDustState and the photo let it go.
     let coldRestoredDust = null;
-    // Compactions of cold entries' dust states in progress, by the pixel
-    // record they fill (startColdDustJob), and the digests of clean sources.
-    const coldDustJobs = new Map();
-    const cleanSourceDigests = new WeakMap();
-    // A record larger than this is not kept: that entry detects again.
-    const COLD_DUST_MAX_BYTES = 96 * 1024 * 1024;
-    // Compactions that filled a record or ended without one, and cold undos
-    // or redos that kept their dust state (?debug=1: __ncMemory.coldDust()).
-    const coldDustDiagnostics = { compacted: 0, failed: 0, kept: 0 };
 
     let fullResolutionRenderTimer = null;
     // The exact render above 16 MP in flight: { controller, token, generation }
@@ -2832,6 +672,21 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // rotation from the base.
     let pendingImportRotation = null;
     const geometryPool = createGeometryPool();
+    const { applyShotMetadata, shotMetadataFor, rememberShotMetadata, withReceivingShot } = createShotMetadata();
+    const { lensfunRuntime, applyLensCorrectionWithSettings, resolveLensCorrection, ensureLensfunClient,
+      lensCorrectionMaps, sanitizeLensRuntimeError, lensMapCache, applyLensMetadataPrefill,
+      formatLensLabel, setLensStatus, resolveLensStatusKeyForSource, lensCorrectionActive } = createLensProcessing({
+      state, sanitizeSettings, applyShotMetadata, shotMetadataFor, geometryPool,
+      interactiveGeometryBands, lensCorrectedSources, lensSignatureOf,
+      updateLensCorrectionUI: () => updateLensCorrectionUI()
+    });
+    window.addEventListener('beforeunload', () => {
+      try {
+        lensfunRuntime.client?.dispose?.();
+      } catch {
+        // The lens runtime may already be closing.
+      }
+    });
     let geometryToken = 0;
     let geometryJob = null;
     let geometryBusyOwner = null;
@@ -2881,136 +736,12 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       return interpolateText(getLocalizedText(key, fallback), replacements);
     }
 
-    function updateDesktopBatchExportUI() {
-      const container = document.getElementById('headerExportProgress');
-      const label = document.getElementById('headerExportProgressLabel');
-      const file = document.getElementById('headerExportProgressFile');
-      const fill = document.getElementById('headerExportProgressFill');
-      if (!container || !label || !file || !fill) return;
-
-      const show = isTauriRuntime() && desktopBatchExportState.active;
-      container.classList.toggle('visible', show);
-      container.setAttribute('aria-hidden', show ? 'false' : 'true');
-
-      if (!show) {
-        fill.style.width = '0%';
-        file.textContent = '';
-        label.textContent = getInterpolatedText(
-          'desktopBatchExportProgress',
-          { current: 0, total: 0 },
-          'Exporting 0 / 0'
-        );
-        return;
-      }
-
-      label.textContent = hiddenJobs.paused ? hiddenJobPausedText() : getInterpolatedText(
-        'desktopBatchExportProgress',
-        {
-          current: desktopBatchExportState.current,
-          total: desktopBatchExportState.total
-        },
-        `Exporting ${desktopBatchExportState.current} / ${desktopBatchExportState.total}`
-      );
-      file.textContent = desktopBatchExportState.fileName || summarizePathForUi(desktopBatchExportState.targetDirectory);
-      fill.style.width = `${Math.max(0, Math.min(100, desktopBatchExportState.percent || 0))}%`;
-    }
-
-    function setDesktopBatchExportState(patch = {}) {
-      const wasActive = desktopBatchExportState.active;
-      Object.assign(desktopBatchExportState, patch);
-      updateDesktopBatchExportUI();
-      if (wasActive !== desktopBatchExportState.active) {
-        updateDesktopBatchExportControlLock();
-      }
-      if (stateReady && typeof updateExportButtons === 'function' && wasActive !== desktopBatchExportState.active) {
-        updateExportButtons();
-      }
-    }
-
-    function resetDesktopBatchExportState() {
-      setDesktopBatchExportState({
-        active: false,
-        current: 0,
-        total: 0,
-        percent: 0,
-        fileName: '',
-        targetDirectory: ''
-      });
-    }
-
-    function setUploadLabelDisabled(label, disabled, inputId) {
-      if (!label) return;
-      label.classList.toggle('is-disabled', Boolean(disabled));
-      label.setAttribute('aria-disabled', disabled ? 'true' : 'false');
-      if (disabled) {
-        label.removeAttribute('for');
-        label.tabIndex = -1;
-        return;
-      }
-      label.setAttribute('for', inputId);
-      label.tabIndex = 0;
-    }
-
-    function isDesktopBatchExportLocked() {
-      return (isTauriRuntime() && desktopBatchExportState.active) || Boolean(state.mobileRecoveryRestoring);
-    }
-
-    function updateDesktopBatchExportControlLock() {
-      const locked = isDesktopBatchExportLocked();
-      [
-        'studioNewSession',
-        'studioRestart',
-        'selectAllBtn',
-        'selectNoneBtn',
-        'addMoreFilesBtn',
-        'addFilesToolbarBtn',
-        'clearFileListBtn',
-        'saveSettingsBtn',
-        'applyToSelectedBtn'
-      ].forEach((id) => {
-        const el = document.getElementById(id);
-        if (el) el.disabled = locked;
-      });
-
-      setUploadLabelDisabled(document.getElementById('uploadBtn'), locked, 'fileInput');
-      if (locked) {
-        setUploadLabelDisabled(document.getElementById('uploadFolderBtn'), true, 'folderInput');
-      } else if (typeof applyFolderPickerAvailability === 'function') {
-        applyFolderPickerAvailability();
-      }
-    }
-
-    function handleSaveResult(result, {
-      cancelledKey,
-      cancelledFallback,
-      savedPathKey,
-      savedPathFallback,
-      savedFileKey,
-      savedFileFallback,
-      browserSuccessKey,
-      browserSuccessFallback,
-      downloadKey,
-      downloadFallback,
-      toastDurationMs = 3500
-    } = {}) {
-      if (!result || !result.saved) {
-        showToast(getLocalizedText(cancelledKey, cancelledFallback), toastDurationMs);
-        return false;
-      }
-
-      if (result.path && savedFileKey) {
-        const name = String(result.path).split(/[\\/]/).pop() || String(result.path);
-        showToast(getInterpolatedText(savedFileKey, { name }, savedFileFallback), toastDurationMs);
-      } else if (result.path && savedPathKey) {
-        void appAlert(getInterpolatedText(savedPathKey, { path: result.path }, savedPathFallback));
-      } else if (result.name && downloadKey) {
-        showToast(getInterpolatedText(downloadKey, { name: result.name }, downloadFallback), toastDurationMs);
-      } else if (browserSuccessKey) {
-        showToast(getLocalizedText(browserSuccessKey, browserSuccessFallback), toastDurationMs);
-      }
-
-      return true;
-    }
+    const { updateDesktopBatchExportUI, isDesktopBatchExportLocked, handleSaveResult,
+      setDesktopBatchExportState, desktopBatchExportState, resetDesktopBatchExportState,
+      updateDesktopBatchExportControlLock } = createExportProgress({
+      isTauriRuntime, getInterpolatedText, hiddenJobs, hiddenJobPausedText, updateExportButtons, state,
+      applyFolderPickerAvailability, getLocalizedText, appAlert
+    });
 
     // ===========================================
     // Undo / Redo System
@@ -3019,100 +750,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     const redoStack = [];
     const MAX_UNDO = 30;
 
-    const undoLabelMap = {
-      zh: {
-        rotation: '旋转', mirror: '镜像', crop: '裁剪', filmType: '胶片类型',
-        curveEdit: '曲线编辑', curvePointDelete: '删除曲线点', curvePreset: '曲线预设',
-        curveReset: '重置曲线', dustBrushStroke: '除尘笔刷', dustToggle: '除尘开关',
-        filmBase: '色罩基准', whiteBalance: '白平衡', autoDetectBase: '自动检测色罩',
-        filmEdgeApply: '应用片边识别', filmEdgeBase: '片边片基', rollAnalysis: '整卷分析',
-        testStrip: '试条', dodgeBurn: '加减光', enlarger: '放大机', flatField: '平场校正', labMatch: '匹配店扫', coreCyan: '青 / 红', corePaper: '相纸', corePaperToning: '调色', corePaperToningStrength: '调色强度',
-        expiredEnabled: '过期卷矫正开关', expiredReset: '过期卷：恢复自动值', expiredAnalyze: '过期卷：重新分析',
-        expiredLevels: '过期卷：去雾与范围', expiredNeutralize: '过期卷：中和偏色', expiredCrossover: '过期卷：交叉偏色',
-        expiredBrightness: '过期卷：亮度补偿', expiredContrast: '过期卷：对比恢复',
-        expiredUnevenFog: '过期卷：不均匀雾化', expiredLocalContrast: '过期卷：局部对比',
-        coreExposure: '曝光', coreContrast: '对比度', coreHighlights: '高光',
-        coreShadows: '阴影', coreWhites: '白色', coreBlacks: '黑色',
-        coreBrightness: '亮度', coreTemperature: '色温', coreTint: '色调',
-        coreSaturation: '饱和度', coreGlow: '辉光', coreFade: '褪色', focusRecovery: '对焦修复', drcAmount: '动态范围压缩', drcDetail: '细节保留', drcShadows: '暗部恢复', drcHighlights: '高光压缩', drcLocalContrast: '局部反差', drcSaturation: '饱和度保护', drcAuto: '动态范围压缩：自动',
-        coreWbMode: '白平衡模式', coreFilmPreset: '胶片预设',
-        coreColorModel: '色彩模型', coreEnhancedProfile: '增强曲线',
-        coreProfileStrength: '曲线强度', corePreSaturation: '预饱和度',
-        coreBorderBuffer: '边框缓冲', coreBorderBufferBorderValue: '边框阈值',
-        coreCurvePrecision: '曲线精度', coreUseWebGL: 'WebGL渲染',
-        exposure: '曝光微调', contrast: '对比度微调', highlights: '高光微调',
-        shadows: '阴影微调', temperature: '色温微调', tint: '色调微调',
-        vibrance: '自然饱和度', saturation: '饱和度微调',
-        cyan: '青色', magenta: '品红', yellow: '黄色',
-        dustStrength: '除尘灵敏度', dustMaxSize: '最大颗粒尺寸', dustBrushSize: '笔刷大小',
-        consoleReset: '校正台重置',
-      },
-      en: {
-        rotation: 'Rotation', mirror: 'Mirror', crop: 'Crop', filmType: 'Film Type',
-        curveEdit: 'Curve Edit', curvePointDelete: 'Delete Curve Point', curvePreset: 'Curve Preset',
-        curveReset: 'Reset Curves', dustBrushStroke: 'Dust Brush', dustToggle: 'Dust Toggle',
-        filmBase: 'Film Base', whiteBalance: 'White Balance', autoDetectBase: 'Auto Detect Base',
-        filmEdgeApply: 'Apply Detected Film', filmEdgeBase: 'Rebate Film Base', rollAnalysis: 'Roll Analysis',
-        testStrip: 'Test Strip', dodgeBurn: 'Dodge and Burn', enlarger: 'Enlarger', flatField: 'Flat Field', labMatch: 'Match Lab Scan', coreCyan: 'Cyan / Red', corePaper: 'Paper', corePaperToning: 'Toning', corePaperToningStrength: 'Toning Strength',
-        expiredEnabled: 'Expired-film rescue', expiredReset: 'Expired film: automatic values', expiredAnalyze: 'Expired film: analyse again',
-        expiredLevels: 'Expired film: fog and range', expiredNeutralize: 'Expired film: neutralise cast', expiredCrossover: 'Expired film: crossover',
-        expiredBrightness: 'Expired film: brightness', expiredContrast: 'Expired film: contrast',
-        expiredUnevenFog: 'Expired film: uneven fog', expiredLocalContrast: 'Expired film: local contrast',
-        coreExposure: 'Exposure', coreContrast: 'Contrast', coreHighlights: 'Highlights',
-        coreShadows: 'Shadows', coreWhites: 'Whites', coreBlacks: 'Blacks',
-        coreBrightness: 'Brightness', coreTemperature: 'Temperature', coreTint: 'Tint',
-        coreSaturation: 'Saturation', coreGlow: 'Glow', coreFade: 'Fade', focusRecovery: 'Focus recovery', drcAmount: 'Dynamic range compression', drcDetail: 'Detail preservation', drcShadows: 'Shadow recovery', drcHighlights: 'Highlight compression', drcLocalContrast: 'Local contrast', drcSaturation: 'Saturation protection', drcAuto: 'Dynamic range compression: auto',
-        coreWbMode: 'WB Mode', coreFilmPreset: 'Film Preset',
-        coreColorModel: 'Color Model', coreEnhancedProfile: 'Enhanced Profile',
-        coreProfileStrength: 'Profile Strength', corePreSaturation: 'Pre-Saturation',
-        coreBorderBuffer: 'Border Buffer', coreBorderBufferBorderValue: 'Border Threshold',
-        coreCurvePrecision: 'Curve Precision', coreUseWebGL: 'WebGL',
-        exposure: 'Exposure Fine', contrast: 'Contrast Fine', highlights: 'Highlights Fine',
-        shadows: 'Shadows Fine', temperature: 'Temperature Fine', tint: 'Tint Fine',
-        vibrance: 'Vibrance', saturation: 'Saturation Fine',
-        cyan: 'Cyan', magenta: 'Magenta', yellow: 'Yellow',
-        dustStrength: 'Dust Sensitivity', dustMaxSize: 'Max Particle Size', dustBrushSize: 'Brush Size',
-        consoleReset: 'Console Reset',
-      },
-      ja: {
-        rotation: '回転', mirror: 'ミラー', crop: 'トリミング', filmType: 'フィルムタイプ',
-        curveEdit: 'カーブ編集', curvePointDelete: 'カーブポイント削除', curvePreset: 'カーブプリセット',
-        curveReset: 'カーブリセット', dustBrushStroke: '除塵ブラシ', dustToggle: '除塵切替',
-        filmBase: 'フィルムベース', whiteBalance: 'ホワイトバランス', autoDetectBase: '自動検出',
-        filmEdgeApply: 'フィルム縁を適用', filmEdgeBase: '縁のベース', rollAnalysis: 'ロール解析',
-        testStrip: 'テストストリップ', dodgeBurn: '覆い焼き・焼き込み', enlarger: '引き伸ばし機', flatField: 'フラットフィールド', labMatch: 'ラボスキャンに合わせる', coreCyan: 'シアン / 赤', corePaper: '印画紙', corePaperToning: '調色', corePaperToningStrength: '調色の強さ',
-        expiredEnabled: '期限切れ補正の切替', expiredReset: '期限切れ：自動値に戻す', expiredAnalyze: '期限切れ：再解析',
-        expiredLevels: '期限切れ：かぶりと階調範囲', expiredNeutralize: '期限切れ：色かぶりの中和', expiredCrossover: '期限切れ：クロスオーバー',
-        expiredBrightness: '期限切れ：明るさ補正', expiredContrast: '期限切れ：コントラスト',
-        expiredUnevenFog: '期限切れ：かぶりのむら', expiredLocalContrast: '期限切れ：局所コントラスト',
-        coreExposure: '露出', coreContrast: 'コントラスト', coreHighlights: 'ハイライト',
-        coreShadows: 'シャドウ', coreWhites: 'ホワイト', coreBlacks: 'ブラック',
-        coreBrightness: '明るさ', coreTemperature: '色温度', coreTint: '色合い',
-        coreSaturation: '彩度', coreGlow: 'グロー', coreFade: 'フェード', focusRecovery: 'ピント補正', drcAmount: 'ダイナミックレンジ圧縮', drcDetail: 'ディテール保持', drcShadows: 'シャドウ回復', drcHighlights: 'ハイライト圧縮', drcLocalContrast: 'ローカルコントラスト', drcSaturation: '彩度保護', drcAuto: 'ダイナミックレンジ圧縮：自動',
-        coreWbMode: 'WBモード', coreFilmPreset: 'フィルムプリセット',
-        coreColorModel: 'カラーモデル', coreEnhancedProfile: '強化プロファイル',
-        coreProfileStrength: 'プロファイル強度', corePreSaturation: 'プリサチュレーション',
-        coreBorderBuffer: 'ボーダーバッファ', coreBorderBufferBorderValue: 'ボーダー閾値',
-        coreCurvePrecision: 'カーブ精度', coreUseWebGL: 'WebGL',
-        exposure: '露出微調整', contrast: 'コントラスト微調整', highlights: 'ハイライト微調整',
-        shadows: 'シャドウ微調整', temperature: '色温度微調整', tint: '色合い微調整',
-        vibrance: '自然な彩度', saturation: '彩度微調整',
-        cyan: 'シアン', magenta: 'マゼンタ', yellow: 'イエロー',
-        dustStrength: '除塵感度', dustMaxSize: '最大粒子サイズ', dustBrushSize: 'ブラシサイズ',
-        consoleReset: 'コンソールリセット',
-      }
-    };
-
-    function getUndoLabel(label) {
-      if (label === 'expiredRoll') return getLocalizedText('expiredRollMatch', 'Match the roll');
-      if (label === 'rollFilmType') return getLocalizedText('applyFilmTypeToRoll', 'Apply film type to roll');
-      if (studioWorkspace && label === 'colorCorrect') return studioWorkspace.text('colorCorrect');
-      if (studioWorkspace && label === 'rollColorCorrect') return studioWorkspace.text('colorCorrectRoll');
-      if (studioWorkspace && label === 'studioStyle') return studioWorkspace.text('look');
-      if (studioWorkspace && label === 'studioReset') return studioWorkspace.text('reset');
-      const map = undoLabelMap[currentLang] || undoLabelMap.en;
-      return map[label] || label;
-    }
+    const { getUndoLabel } = createHistoryLabels({
+      getLocalizedText, getWorkspace: () => studioWorkspace, getLanguage: () => currentLang
+    });
 
     // Snapshot keys for Category A (lightweight, deep-copied)
     const SNAPSHOT_SCALAR_KEYS = [
@@ -3558,244 +1198,16 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     }
 
     // Snapshots hold references to up to eight full-resolution buffers each.
-    // Slider moves share them, but every rotate/crop/dust operation makes new
-    // ones, so a handful of transforms on a large scan can pin gigabytes.
-    // History budgets only the bytes it holds exclusively: buffers live state
-    // holds anyway do not count (#244). Over budget, the oldest entries lose
-    // their pixel references and become cold instead of being dropped; a cold
-    // entry restores its exact scalars and rebuilds its pixels from the base.
-    // The most recent geometry entry stays hot, so undoing the last geometry
-    // edit remains an instant reference swap, and so does redoing the one
-    // just undone.
-    const HISTORY_MEMORY_BUDGET_BYTES = 768 * 1024 * 1024;
-    const GEOMETRY_UNDO_LABELS = new Set(['crop', 'rotation', 'mirror', 'autoFrame', 'restoreFullFrame']);
-
-    function liveHistoryRoots() {
-      return [
-        ...SNAPSHOT_REF_KEYS.map(key => state[key]), state.loadedBaseImageData, state.displayImageData,
-        state.dustRemoval.mask, state.dustRemoval.inpaintedImageData, state.dustRemoval.cleanSource, state.dustRemoval._state
-      ];
-    }
-
-    // Every entry an edit, Undo or Redo pushes is numbered, so history knows
-    // which one holds the state the user left last.
-    function pushHistoryEntry(stack, entry) {
-      let newest = 0;
-      for (const other of undoStack) newest = Math.max(newest, other.pushed || 0);
-      for (const other of redoStack) newest = Math.max(newest, other.pushed || 0);
-      entry.pushed = newest + 1;
-      stack.push(entry);
-      return entry;
-    }
-
-    // The geometry entry pushed last, on either stack: the geometry the last
-    // edit, Undo or Redo left (R1-064). After an edit it is the newest
-    // geometry entry of the undo stack; after an Undo of a geometry edit, the
-    // redo entry of the state just left. Null when it is cold. Entries pushed
-    // without a number tie, and the later one (redo over undo, top over
-    // bottom) wins.
-    function hotGeometrySnapshot() {
-      let hot = null;
-      for (const entry of [...undoStack, ...redoStack]) {
-        if (GEOMETRY_UNDO_LABELS.has(entry.label) && (!hot || (entry.pushed || 0) >= (hot.pushed || 0))) hot = entry;
-      }
-      return hot && !hot.refs.cold ? hot : null;
-    }
-
-    // Bytes reachable only through history, once per ArrayBuffer. `spared`
-    // entries count as owned elsewhere (the hot geometry snapshot).
-    function historyExclusiveBytes(spared = null) {
-      const owned = backingBuffers([liveHistoryRoots(), spared?.refs || null]);
-      let bytes = 0;
-      // A dust-stroke entry (#259) holds its changed bytes and the objects it
-      // patches; live state usually owns the latter.
-      for (const buffer of backingBuffers([...undoStack, ...redoStack].map(entry => entry.dustDelta || entry.refs))) {
-        if (!owned.has(buffer)) bytes += buffer.byteLength;
-      }
-      return bytes;
-    }
-
-    // `limit`: the memory budget's pressure (#258) strips below the history
-    // budget; `stripOnly` keeps every step (no dust-stroke entry is dropped).
-    function pruneHistoryForMemory({ limit = HISTORY_MEMORY_BUDGET_BYTES, stripOnly = false } = {}) {
-      const hot = hotGeometrySnapshot();
-      // An entry that holds nothing but what live state and the hot entry
-      // hold anyway frees nothing when stripped (R1-066): a slider step on
-      // the planes on screen stays hot.
-      const owned = backingBuffers([liveHistoryRoots(), hot?.refs || null]);
-      // Oldest first: the bottom of the undo stack, then the far end of redo
-      // (redoStack[0]; the next redo is its last entry).
-      for (const snapshot of [...undoStack, ...redoStack]) {
-        if (historyExclusiveBytes(hot) <= limit) return;
-        if (snapshot === hot || snapshot.dustDelta) continue;
-        if (!snapshot.refs.cold) {
-          if (![...backingBuffers(snapshot.refs)].some(buffer => !owned.has(buffer))) continue;
-          // Only references are dropped; buffers are never detached, so the
-          // session cache and live state keep theirs. The dust state the
-          // entry settled stays with it (#281).
-          snapshot.refs = coldRefsFor(snapshot.refs);
-        }
-        compactColdDust(snapshot);
-      }
-      if (stripOnly) return;
-      // A dust-stroke entry (#259) patches the objects it holds and cannot go
-      // cold. One that still pins objects live state has let go of is dropped
-      // with everything older on its stack, so undo and redo stay LIFO.
-      for (const stack of [undoStack, redoStack]) {
-        for (let i = 0; i < stack.length; i++) {
-          if (historyExclusiveBytes(hot) <= limit) return;
-          if (!stack[i].dustDelta) continue;
-          stack.splice(0, i + 1);
-          i = -1;
-        }
-      }
-      // The strokes that held a cold entry's mask and repaired image may be
-      // gone now: compact them. Past that, the oldest records go, and their
-      // entries detect dust again as before.
-      for (const snapshot of [...undoStack, ...redoStack]) {
-        if (historyExclusiveBytes(hot) <= limit) return;
-        if (snapshot.refs?.cold) compactColdDust(snapshot);
-      }
-      for (const snapshot of [...undoStack, ...redoStack]) {
-        if (historyExclusiveBytes(hot) <= limit) return;
-        if (snapshot.refs?.cold && snapshot.refs.dust?.pixels?.record) snapshot.refs = { cold: true };
-      }
-    }
-
-    // What a stripped entry keeps (#281): its scalars, and the dust state it
-    // had settled (refs.dustSettled), first by reference. compactColdDust
-    // compacts that once nothing else holds its mask and repaired image.
-    // `stamp` is the committed repair's recipe (#246) without identities, so
-    // the rebuilt image can carry it as a session restore's does; only one
-    // without a lens mapping, whose object a rebuild does not bring back.
-    function coldRefsFor(refs) {
-      if (!refs?.dustSettled || !refs.dustCleanSource || !refs.dustMask) return { cold: true };
-      const recipe = repairStamps.recipeOf(refs.dustInpaintedImageData);
-      const stamp = recipe && recipe.source === refs.dustCleanSource && recipe.lensMapping === null
-        && (!recipe.dustEnabled || recipe.dustMask === refs.dustMask)
-        ? { dustEnabled: recipe.dustEnabled, dustUsedAi: recipe.dustUsedAi, revision: recipe.revision, strokes: recipe.strokes } : null;
-      return { cold: true, dust: { kind: 'objects', cleanSource: refs.dustCleanSource, mask: refs.dustMask,
-        inpaintedImageData: refs.dustInpaintedImageData || null, maskTag: refs.dustMaskTag ?? null,
-        particleCount: refs.dustParticleCount, settled: refs.dustSettled, stamp } };
-    }
-
-    // The masks and repaired images held outside cold entries: by live state,
-    // a restore in progress, a stroke entry or an entry that keeps its
-    // pixels. A cold entry's dust state that names one stays by reference:
-    // its bytes are held anyway, and only the history position that matches
-    // their content (LIFO, as for hot entries) may read them, since strokes
-    // and their undo write into them.
-    function heldDustObjects() {
-      const dust = state.dustRemoval;
-      const held = new Set([dust.mask, dust.inpaintedImageData, state.processedImageData,
-        restoredDust?.mask, restoredDust?.inpaintedImageData]);
-      const restoring = coldRestoredDust?.dust;
-      if (restoring?.kind === 'objects') held.add(restoring.mask).add(restoring.inpaintedImageData);
-      for (const entry of [...undoStack, ...redoStack]) {
-        if (entry.dustDelta) held.add(entry.dustDelta.target).add(entry.dustDelta.mask);
-        else if (!entry.refs?.cold) held.add(entry.refs.dustMask).add(entry.refs.dustInpaintedImageData).add(entry.refs.processedImageData);
-      }
-      held.delete(null);
-      held.delete(undefined);
-      return held;
-    }
-
-    // A cold entry's dust state kept by reference is compacted (#281) once
-    // nothing else holds its mask or repaired image. Then nothing can write
-    // into them any more: every cold entry that names them is compacted here
-    // too (each keeps its own count and inpainter, all share one pixel
-    // record), no stroke or hot entry names them, and only live state can
-    // give them to a stroke. So their content is these entries' and stays so
-    // while the record is filled, off the edit's task.
-    function compactColdDust(entry) {
-      const dust = entry.refs?.dust;
-      if (dust?.kind !== 'objects') return;
-      const held = heldDustObjects();
-      if (held.has(dust.mask) || held.has(dust.inpaintedImageData)) return;
-      const pixels = { pending: true, record: null };
-      for (const other of [...undoStack, ...redoStack]) {
-        const kept = other.refs?.dust;
-        if (kept?.kind === 'objects' && kept.mask === dust.mask && kept.inpaintedImageData === dust.inpaintedImageData
-          && kept.cleanSource === dust.cleanSource) {
-          other.refs.dust = { kind: 'compact', particleCount: kept.particleCount, settled: kept.settled, stamp: kept.stamp, pixels };
-        }
-      }
-      startColdDustJob(pixels, dust);
-    }
-
-    // Fills `pixels.record` from `objects` across tasks (dustColdState.js):
-    // the clean source's digest (once per source), the mask's runs and bytes,
-    // the repaired pixels that differ from the clean source. About 0.5 s of
-    // slices of a few ms at 60 MP; the ledger counts what it holds until it
-    // ends. It stops when no entry (nor a restore in progress) wants the
-    // record any more, or with the photo: `record` stays null, and an undo of
-    // such an entry detects dust again.
-    function startColdDustJob(pixels, { cleanSource, mask, inpaintedImageData }) {
-      const objects = { cleanSource, mask, inpaintedImageData };
-      const job = { pixels, objects, generation: loadGeneration,
-        steps: compactDustSteps(objects, { digest: cleanSourceDigests.get(cleanSource) || null, maxBytes: COLD_DUST_MAX_BYTES }) };
-      coldDustJobs.set(pixels, job);
-      heldJobFrames.add(objects);
-      job.done = (async () => {
-        try {
-          for (;;) {
-            await yieldTaskForJob();
-            if (coldDustJobs.get(pixels) !== job) return;
-            if (!isCurrentLoad(job.generation) || !coldDustWanted(pixels)) { endColdDustJob(job, null); return; }
-            const { done, value } = job.steps.next();
-            if (done) { endColdDustJob(job, value); return; }
-          }
-        } catch (error) {
-          console.warn('Compacting the dust state of a history step failed:', error);
-          endColdDustJob(job, null);
-        }
-      })();
-    }
-
-    function endColdDustJob(job, record) {
-      if (coldDustJobs.get(job.pixels) !== job) return;
-      coldDustJobs.delete(job.pixels);
-      if (heldJobFrames.delete(job.objects)) memoryBudget.poke();
-      if (record) cleanSourceDigests.set(job.objects.cleanSource, record.digest);
-      coldDustDiagnostics[record ? 'compacted' : 'failed']++;
-      job.pixels.pending = false;
-      job.pixels.record = record || null;
-      job.objects = job.steps = null;
-    }
-
-    function coldDustWanted(pixels) {
-      const wants = entry => entry.refs?.dust?.pixels === pixels;
-      return coldRestoredDust?.dust?.pixels === pixels || undoStack.some(wants) || redoStack.some(wants);
-    }
-
-    // Runs compactions to their end in this task, before history goes into a
-    // photo session or the parking archive (which end them with the photo).
-    function finishColdDustJobs() {
-      for (const job of [...coldDustJobs.values()]) {
-        let record = null;
-        try { record = runSteps(job.steps); }
-        catch (error) { console.warn('Compacting the dust state of a history step failed:', error); }
-        endColdDustJob(job, record);
-      }
-    }
-
-    // Above 16 MP, a restored step without repairs or the AI brush converts
-    // the display preview and drops any full-resolution plane (#237). History
-    // keeps the display plane in its place, so no undo or redo step pins a
-    // 60 MP plane that nothing would read. Repairs keep theirs: the dust mask
-    // and the brushes work on that plane.
-    function trimHistorySnapshot(snapshot) {
-      const refs = snapshot?.refs;
-      if (!refs || !snapshot.frame || snapshot.frame.previewOnly) return snapshot;
-      const settings = snapshot.settings || {};
-      const repairs = Boolean(settings.dustRemoval?.enabled || settings.repairStrokes?.length);
-      if (!isLargeImage(refs.conversionSourceImageData) || repairs || isAiBrushEnabled()) return snapshot;
-      const preview = refs.previewSourceImageData;
-      if (!preview || !refs.processedImageData || preview === refs.processedImageData) return snapshot;
-      refs.processedImageData = preview;
-      snapshot.frame = { previewOnly: true, fullResolutionPending: true };
-      return snapshot;
-    }
+    // Charge buffers held between background steps to the same ledger as history.
+    const heldJobFrames = new Set();
+    const repairStamps = createRepairStamps();
+    const { trimHistorySnapshot, pushHistoryEntry, pruneHistoryForMemory, coldDustJobs,
+      cleanSourceDigests, coldDustDiagnostics, finishColdDustJobs, liveHistoryRoots,
+      historyExclusiveBytes, hotGeometrySnapshot } = createHistoryMemory({
+      SNAPSHOT_REF_KEYS, state, undoStack, redoStack, repairStamps, getRestoredDust: () => restoredDust,
+      getColdRestoredDust: () => coldRestoredDust, getLoadGeneration: () => loadGeneration,
+      heldJobFrames, isCurrentLoad, memoryBudget, isAiBrushEnabled
+    });
 
     function commitUndoSnapshot(snapshot) {
       const entry = trimHistorySnapshot(snapshot);
@@ -4045,15 +1457,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     const histogram = new Histogram(histogramCanvas);
     const HISTOGRAM_MAX_SAMPLES = 24_576;
     const HISTOGRAM_UPDATE_INTERVAL_MS = 260;
-    const curveCanvas = document.getElementById('curveCanvas');
-    const curveCtx = curveCanvas.getContext('2d');
-    const loupe = document.getElementById('loupe');
-    const loupeCanvas = document.getElementById('loupeCanvas');
-    const loupeCtx = loupeCanvas.getContext('2d');
-    const loupeInfo = document.getElementById('loupeInfo');
-
-    const loupeSrcCanvas = document.createElement('canvas');
-    const loupeSrcCtx = loupeSrcCanvas.getContext('2d', { willReadFrequently: true });
     // The "before" of the comparison (#242): its own element over the image,
     // so it follows zoom and pan, never resizes #canvas and never enters the
     // pointer mapping. It keeps the last reference put into it; later presses
@@ -4580,258 +1983,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       beforeAfterBtn.setAttribute('aria-pressed', state.beforeAfterActive ? 'true' : 'false');
     }
 
-    function canPreviewSprocketFrame() {
-      if (state.beforeAfterActive || state.cropping || state.samplingMode) return false;
-      return Boolean(
-        (state.currentStep >= 3 && state.processedImageData)
-        || state.croppedImageData
-        || state.originalImageData
-      );
-    }
-
-    function updateSprocketControlsUI() {
-      const previewEnabled = Boolean(state.sprocketPreviewEnabled);
-      if (sprocketPreviewBtn) {
-        sprocketPreviewBtn.disabled = !canPreviewSprocketFrame();
-        sprocketPreviewBtn.classList.toggle('active', previewEnabled);
-        sprocketPreviewBtn.setAttribute('aria-pressed', previewEnabled ? 'true' : 'false');
-      }
-
-      const exportSprocketBtn = document.getElementById('exportSprocketBtn');
-      if (exportSprocketBtn) {
-        exportSprocketBtn.classList.toggle('active', Boolean(state.exportSprocketHolesEnabled));
-        exportSprocketBtn.setAttribute('aria-pressed', state.exportSprocketHolesEnabled ? 'true' : 'false');
-      }
-
-      const sprocketSettingsSection = document.getElementById('sprocketSettingsSection');
-      if (sprocketSettingsSection) {
-        const hasImage = state.originalImageData || state.croppedImageData || state.processedImageData;
-        sprocketSettingsSection.style.display = hasImage ? 'block' : 'none';
-      }
-      syncSprocketEdgeSettingsUI();
-      studioWorkspace?.sync();
-    }
-
-    // Edge text and frame number default to the roll's stock and this frame's
-    // number while the user has not typed their own values. A batch export
-    // passes the edge markings its job started with (#241).
-    function getSprocketFrameComposeOptions(settings = state, position = state.currentFileIndex, sprocketEdge = state.sprocketEdge) {
-      const edge = { ...sprocketEdge, fontLocale: currentLang };
-      const roll = state.rollMetadata || {};
-      const frame = settings === state || !settings ? state.frameMetadata : settings.frameMetadata;
-      if (edge.style === EDGE_STYLE_AUTO) Object.assign(edge, resolveAutoEdgeMarkings(edge, settings));
-      // Films whose rolls print different codes draw one per roll.
-      edge.rollSeed = [roll.rollName, roll.date].filter(Boolean).join('|');
-      if (roll.stock && (!edge.text || edge.text === DEFAULT_SPROCKET_EDGE_MARKINGS.text)) edge.text = roll.stock.toUpperCase();
-      const number = parseInt(frameNumberFor(frame, position), 10);
-      if (Number.isFinite(number) && edge.frameNumber === DEFAULT_SPROCKET_EDGE_MARKINGS.frameNumber) edge.frameNumber = Math.max(0, Math.min(99, number));
-      // The open photo's border preview shows its neighbours as far as they
-      // are rendered; an export renders its own (applySprocketFrameForExport).
-      if (edge.neighbourFrames && settings === state && state.sprocketPreviewEnabled) return { edgeMarkings: edge, neighbourFrames: displayBorderNeighbourFrames() };
-      return { edgeMarkings: edge };
-    }
-
-    // "Auto": the film this photo was found to be (its film edge, then the
-    // roll's stock), drawn in that brand's style with the film's own edge
-    // text, colour and DX number unless the user changed them. A film of a
-    // brand without a style, or no film at all, draws the border as before.
-    // Each photo of a batch resolves on its own settings.
-    function autoEdgeResolution(settings = state) {
-      const filmEdge = (settings && settings !== state ? settings.filmEdge : state.filmEdge) || null;
-      // A clear code on a dense rebate on a colour negative is a border drawn
-      // on a positive (this app's own, say): the film edge reader does not
-      // apply it, and neither does the style.
-      // On a B&W positive, a clear code on B&W film is its reversal edge print.
-      const reversalRead = filmEdge?.filmKind === 'bw' && isMonochromePositive(settings);
-      const read = filmEdge?.found && !(filmEdge.polarity === 'light' && filmEdge.filmKind !== 'positive' && !reversalRead) ? filmEdge : null;
-      const names = [];
-      if (read?.filmName) names.push(read.filmName);
-      if (state.rollMetadata?.stock) names.push(state.rollMetadata.stock);
-      const resolved = resolveAutoEdgeStyle({ filmNames: names, dxNumber: read ? read.dxNumber : null });
-      // The frame number printed beside this photo on the film, when the
-      // reader saw it (the whole frame's code, not a half-frame "A").
-      const printed = (read?.frames || []).filter((f) => !f.halfFrame).map((f) => f.frameNumber).sort((a, b) => a - b);
-      if (resolved && printed.length) resolved.frameNumber = printed[Math.floor(printed.length / 2)];
-      return resolved;
-    }
-
-    function resolveAutoEdgeMarkings(edge, settings = state) {
-      const resolved = autoEdgeResolution(settings);
-      if (!resolved) return { style: EDGE_STYLE_CUSTOM };
-      const style = edgeMarkingStyle(resolved.style);
-      const textUntouched = !edge.text || edge.text === DEFAULT_SPROCKET_EDGE_MARKINGS.text;
-      const colorUntouched = [DEFAULT_SPROCKET_EDGE_MARKINGS.letteringColor, ...EDGE_STYLE_COLORS].includes(String(edge.letteringColor).toLowerCase());
-      const dxUntouched = edge.dx1 === DEFAULT_SPROCKET_EDGE_MARKINGS.dx1 && edge.dx2 === DEFAULT_SPROCKET_EDGE_MARKINGS.dx2;
-      const next = { style: resolved.style };
-      if (textUntouched) next.text = resolved.text;
-      if (colorUntouched) next.letteringColor = resolved.letteringColor;
-      if (resolved.dx) [next.dx1, next.dx2] = resolved.dx;
-      else if (dxUntouched) [next.dx1, next.dx2] = edgeStyleDx(style, next.text ?? edge.text);
-      if (Number.isInteger(resolved.frameNumber) && edge.frameNumber === DEFAULT_SPROCKET_EDGE_MARKINGS.frameNumber) next.frameNumber = resolved.frameNumber;
-      return next;
-    }
-
-    function edgeStyleLabel(id) {
-      return getLocalizedText(EDGE_STYLE_LABEL_KEYS[id] || 'filmEdgeStyleCustom', id);
-    }
-
-    // The film list with "Auto" naming the film it draws for the current
-    // photo (the style, for a film of that brand the list does not have), and
-    // the text field's suggestions for the chosen style.
-    function syncSprocketStyleUI(settings) {
-      const select = document.getElementById('sprocketStyleSelect');
-      if (select) {
-        const auto = select.querySelector(`option[value="${EDGE_STYLE_AUTO}"]`);
-        if (auto) {
-          const resolved = autoEdgeResolution();
-          const target = resolved ? (edgeFilmFor(resolved.style, resolved.text)?.name || edgeStyleLabel(resolved.style)) : getLocalizedText('filmEdgeStyleAutoNone', 'standard');
-          auto.textContent = `${edgeStyleLabel(EDGE_STYLE_AUTO)} · ${target}`;
-        }
-      }
-      const list = document.getElementById('sprocketTextSuggestions');
-      if (list) {
-        const resolvedId = settings.style === EDGE_STYLE_AUTO ? autoEdgeResolution()?.style : settings.style;
-        const stocks = edgeMarkingStyle(resolvedId)?.stocks || [];
-        if (list.dataset.style !== String(resolvedId)) {
-          list.replaceChildren(...stocks.map((stock) => Object.assign(document.createElement('option'), { value: stock })));
-          list.dataset.style = String(resolvedId);
-        }
-      }
-    }
-
-    // The dropdown shows the film the style and edge text are. With a text
-    // of no stock (typed by hand) it keeps the film it shows while that film
-    // is of the same style, otherwise the style's first film.
-    function syncSprocketFilmSelect(settings) {
-      const select = document.getElementById(SPROCKET_EDGE_CONTROL_IDS.style);
-      if (!select || document.activeElement === select) return;
-      if (!edgeFilmFor(settings.style, settings.text) && parseEdgeFilmValue(select.value).style === settings.style && select.selectedIndex >= 0) return;
-      select.value = edgeFilmValue(settings.style, settings.text);
-    }
-
-    function syncSprocketEdgeSettingsUI() {
-      const settings = createSprocketEdgeSettings(state.sprocketEdge);
-      syncSprocketStyleUI(settings);
-      const setChecked = (key, value) => {
-        const el = document.getElementById(SPROCKET_EDGE_CONTROL_IDS[key]);
-        if (el) el.checked = Boolean(value);
-      };
-      const setValue = (key, value) => {
-        const el = document.getElementById(SPROCKET_EDGE_CONTROL_IDS[key]);
-        if (el && document.activeElement !== el) el.value = value;
-      };
-
-      setChecked('textEnabled', settings.textEnabled);
-      setChecked('frameNumberEnabled', settings.frameNumberEnabled);
-      setChecked('dxEnabled', settings.dxEnabled);
-      setChecked('halfFrameMarksEnabled', settings.halfFrameMarksEnabled);
-      setChecked('overexposedSprockets', settings.overexposedSprockets);
-      setChecked('neighbourFrames', settings.neighbourFrames);
-      setChecked('natural', settings.natural > 0);
-      setValue('text', settings.text);
-      setValue('frameNumber', settings.frameNumber);
-      setValue('frameNumberHole', settings.frameNumberHole);
-      setValue('firstHoleOffsetMm', settings.firstHoleOffsetMm);
-      setValue('dx1', settings.dx1);
-      setValue('dx2', settings.dx2);
-      setValue('overexposureStrength', settings.overexposureStrength);
-      setValue('fontStyle', settings.fontStyle);
-      setValue('fontFamily', settings.fontFamily);
-      setValue('holeColor', settings.holeColor);
-      setValue('letteringColor', settings.letteringColor);
-      setValue('overexposureColor', settings.overexposureColor);
-      syncSprocketFilmSelect(settings);
-    }
-
-    function readSprocketEdgeSettingsFromUI() {
-      const getEl = (key) => document.getElementById(SPROCKET_EDGE_CONTROL_IDS[key]);
-      const getChecked = (key) => Boolean(getEl(key)?.checked);
-      const getValue = (key, fallback = '') => {
-        const el = getEl(key);
-        return el ? el.value : fallback;
-      };
-      return createSprocketEdgeSettings({
-        style: getEl('style') ? parseEdgeFilmValue(getEl('style').value).style : (state.sprocketEdge?.style || EDGE_STYLE_CUSTOM),
-        textEnabled: getChecked('textEnabled'),
-        frameNumberEnabled: getChecked('frameNumberEnabled'),
-        dxEnabled: getChecked('dxEnabled'),
-        halfFrameMarksEnabled: getChecked('halfFrameMarksEnabled'),
-        overexposedSprockets: getChecked('overexposedSprockets'),
-        neighbourFrames: getChecked('neighbourFrames'),
-        natural: getChecked('natural') ? 1 : 0,
-        text: getValue('text', DEFAULT_SPROCKET_EDGE_MARKINGS.text),
-        frameNumber: getValue('frameNumber', DEFAULT_SPROCKET_EDGE_MARKINGS.frameNumber),
-        frameNumberHole: getValue('frameNumberHole', DEFAULT_SPROCKET_EDGE_MARKINGS.frameNumberHole),
-        firstHoleOffsetMm: getValue('firstHoleOffsetMm', DEFAULT_SPROCKET_EDGE_MARKINGS.firstHoleOffsetMm),
-        dx1: getValue('dx1', DEFAULT_SPROCKET_EDGE_MARKINGS.dx1),
-        dx2: getValue('dx2', DEFAULT_SPROCKET_EDGE_MARKINGS.dx2),
-        overexposureStrength: getValue('overexposureStrength', DEFAULT_SPROCKET_EDGE_MARKINGS.overexposureStrength),
-        fontStyle: getValue('fontStyle', DEFAULT_SPROCKET_EDGE_MARKINGS.fontStyle),
-        fontFamily: getValue('fontFamily', DEFAULT_SPROCKET_EDGE_MARKINGS.fontFamily),
-        holeColor: getValue('holeColor', DEFAULT_SPROCKET_EDGE_MARKINGS.holeColor),
-        letteringColor: getValue('letteringColor', DEFAULT_SPROCKET_EDGE_MARKINGS.letteringColor),
-        overexposureColor: getValue('overexposureColor', DEFAULT_SPROCKET_EDGE_MARKINGS.overexposureColor)
-      });
-    }
-
-    function refreshSprocketPreviewAfterSettingsChange() {
-      updateSprocketControlsUI();
-      if (!state.sprocketPreviewEnabled) return;
-
-      if (state.currentStep >= 3 && state.processedImageData) {
-        updatePreview();
-        // Overexposed sprockets on the GL display: the smear follows once (#253).
-        refreshGlBorderSmear();
-        return;
-      }
-
-      const sourceData = state.croppedImageData || state.originalImageData;
-      if (sourceData) {
-        displayNegative(sourceData);
-        renderHistogram(sourceData);
-      }
-    }
-
-    function handleSprocketEdgeSettingsChange(event) {
-      const styleSelect = document.getElementById(SPROCKET_EDGE_CONTROL_IDS.style);
-      if (event?.target && event.target === styleSelect) {
-        // Choosing a film puts its style, edge text, colour, DX number and
-        // switches in the controls; changing one of them afterwards keeps
-        // the style.
-        const current = createSprocketEdgeSettings(state.sprocketEdge);
-        const chosen = parseEdgeFilmValue(styleSelect.value);
-        const next = applyEdgeMarkingStyle(current, chosen.style, chosen.text);
-        if (next.style === EDGE_STYLE_AUTO) {
-          next.text = DEFAULT_SPROCKET_EDGE_MARKINGS.text;
-          next.letteringColor = DEFAULT_SPROCKET_EDGE_MARKINGS.letteringColor;
-          next.dx1 = DEFAULT_SPROCKET_EDGE_MARKINGS.dx1;
-          next.dx2 = DEFAULT_SPROCKET_EDGE_MARKINGS.dx2;
-        }
-        state.sprocketEdge = createSprocketEdgeSettings(next);
-        syncSprocketEdgeSettingsUI();
-      } else {
-        const previous = state.sprocketEdge;
-        state.sprocketEdge = readSprocketEdgeSettingsFromUI();
-        // A stock typed or picked in the text field brings its own DX number
-        // (Delta 100, 400 and 3200 differ) while the DX fields still hold the
-        // previous stock's.
-        const style = edgeMarkingStyle(state.sprocketEdge.style);
-        if (event?.target?.id === SPROCKET_EDGE_CONTROL_IDS.text) syncSprocketFilmSelect(state.sprocketEdge);
-        if (style?.dxByStock && event?.target?.id === SPROCKET_EDGE_CONTROL_IDS.text && previous) {
-          const before = edgeStyleDx(style, previous.text), after = edgeStyleDx(style, state.sprocketEdge.text);
-          if (state.sprocketEdge.dx1 === before[0] && state.sprocketEdge.dx2 === before[1] && (after[0] !== before[0] || after[1] !== before[1])) {
-            state.sprocketEdge = createSprocketEdgeSettings({ ...state.sprocketEdge, dx1: after[0], dx2: after[1] });
-            syncSprocketEdgeSettingsUI();
-          }
-        }
-      }
-      // 枠の設定を触ったら、その結果をすぐ見せる。書き出し指定は変更しない。
-      if (canPreviewSprocketFrame() && !state.sprocketPreviewEnabled) {
-        setSprocketPreviewEnabled(true);
-        return;
-      }
-      refreshSprocketPreviewAfterSettingsChange();
-    }
+    const { refreshSprocketPreviewAfterSettingsChange, updateSprocketControlsUI,
+      getSprocketFrameComposeOptions, syncSprocketEdgeSettingsUI, autoEdgeResolution,
+      bindSprocketControls } = createSprocketControls({
+      state, sprocketPreviewBtn, getWorkspace: () => studioWorkspace, getLanguage: () => currentLang,
+      displayBorderNeighbourFrames, getLocalizedText, createSprocketEdgeSettings, updatePreview,
+      refreshGlBorderSmear, displayNegative, renderHistogram, setSprocketPreviewEnabled
+    });
 
     function setSprocketPreviewEnabled(enabled, options = {}) {
       const nextEnabled = Boolean(enabled);
@@ -5079,346 +2237,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
 
     const adjustmentLutScratch = createAdjustmentLutScratch();
 
-    function makeLinearCurveLut() {
-      const curve = new Uint8Array(256);
-      for (let i = 0; i < 256; i++) curve[i] = i;
-      return curve;
-    }
-
-    function makeLinearCurvePoints() {
-      return [{ x: 0, y: 0 }, { x: 255, y: 255 }];
-    }
-
-    function sanitizeNumeric(value, fallback, min = -Infinity, max = Infinity) {
-      const n = Number(value);
-      const base = Number.isFinite(n) ? n : fallback;
-      if (!Number.isFinite(base)) return Number.isFinite(fallback) ? fallback : 0;
-      return clampBetween(base, min, max);
-    }
-
-    function sanitizeFilmBase(input, fallback = null) {
-      return sanitizeFilmBaseForSettings(input, fallback);
-    }
-
-    function sanitizeCurvePointChannel(points, fallbackPoints = null) {
-      const source = Array.isArray(points) ? points : (Array.isArray(fallbackPoints) ? fallbackPoints : null);
-      if (!source || source.length < 2) return makeLinearCurvePoints();
-
-      const normalized = [];
-      source.forEach((point) => {
-        if (!point || typeof point !== 'object') return;
-        const x = sanitizeNumeric(point.x, NaN, 0, 255);
-        const y = sanitizeNumeric(point.y, NaN, 0, 255);
-        if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-        normalized.push({ x: Math.round(x), y: Math.round(y) });
-      });
-      if (normalized.length < 2) return makeLinearCurvePoints();
-
-      normalized.sort((a, b) => a.x - b.x);
-      const deduped = [];
-      normalized.forEach((point) => {
-        if (!deduped.length) {
-          deduped.push(point);
-          return;
-        }
-        const last = deduped[deduped.length - 1];
-        if (point.x === last.x) {
-          last.y = point.y;
-        } else {
-          deduped.push(point);
-        }
-      });
-      if (deduped.length < 2) return makeLinearCurvePoints();
-
-      if (deduped[0].x !== 0) {
-        deduped.unshift({ x: 0, y: deduped[0].y });
-      } else {
-        deduped[0].y = Math.round(sanitizeNumeric(deduped[0].y, 0, 0, 255));
-      }
-
-      const tail = deduped[deduped.length - 1];
-      if (tail.x !== 255) {
-        deduped.push({ x: 255, y: tail.y });
-      } else {
-        tail.y = Math.round(sanitizeNumeric(tail.y, 255, 0, 255));
-      }
-
-      if (deduped.length < 2 || deduped[0].x !== 0 || deduped[deduped.length - 1].x !== 255) {
-        return makeLinearCurvePoints();
-      }
-      return deduped;
-    }
-
-    function buildCurveLutFromPoints(points) {
-      const safePoints = sanitizeCurvePointChannel(points, null);
-      const curve = new Uint8Array(256);
-      let spline = null;
-      try {
-        spline = computeSpline(safePoints);
-      } catch (err) {
-        spline = null;
-      }
-      if (!spline) return makeLinearCurveLut();
-
-      for (let i = 0; i < 256; i++) {
-        const value = Math.round(spline(i));
-        curve[i] = clampBetween(value, 0, 255);
-      }
-      return curve;
-    }
-
-    function sanitizeCurveLut(channelCurve, fallbackCurve = null) {
-      if (channelCurve instanceof Uint8Array && channelCurve.length >= 256) {
-        return channelCurve;
-      }
-      const source = (channelCurve && typeof channelCurve.length === 'number' && channelCurve.length >= 256)
-        ? channelCurve
-        : ((fallbackCurve && typeof fallbackCurve.length === 'number' && fallbackCurve.length >= 256)
-          ? fallbackCurve
-          : null);
-      if (!source) return null;
-
-      const next = new Uint8Array(256);
-      for (let i = 0; i < 256; i++) {
-        const value = Number(source[i]);
-        if (!Number.isFinite(value)) return null;
-        next[i] = clampBetween(Math.round(value), 0, 255);
-      }
-      return next;
-    }
-
-    // A photo's dust removal: whether it is on, and what counts as dust.
-    function sanitizeDustRemoval(dust) {
-      const number = (value, low, high, fallback) => (value !== null && value !== undefined && Number.isFinite(Number(value))
-        ? Math.min(high, Math.max(low, Math.round(Number(value)))) : fallback);
-      return { enabled: Boolean(dust?.enabled), strength: number(dust?.strength, 1, 10, 3), maxParticleSize: number(dust?.maxParticleSize, 6, 80, 40) };
-    }
-    // The dust removal of a photo in the queue: the editor's for the open
-    // photo, else its recipe's, or what is waiting for a photo without one.
-    function dustRemovalOfItem(item) {
-      if (item && item.file === state.loadedFile && state.originalImageData) return sanitizeDustRemoval(state.dustRemoval);
-      return sanitizeDustRemoval(item?.settings ? item.settings.dustRemoval : item?.pendingEdits?.dustRemoval);
-    }
-
-    function sanitizeSettings(rawSettings, options = {}) {
-      const fallbackSettings = (options.fallbackSettings && typeof options.fallbackSettings === 'object')
-        ? options.fallbackSettings
-        : state;
-      const source = (rawSettings && typeof rawSettings === 'object') ? rawSettings : {};
-      const includeCurvePoints = options.includeCurvePoints !== false;
-      const includeCurves = options.includeCurves !== false;
-
-      const fallbackType = sanitizePresetType(fallbackSettings.filmType || 'color');
-      const inferredType = inferFilmTypeFromLegacyPreset(source.filmPreset, fallbackType);
-      const filmType = sanitizePresetType(source.filmType || inferredType || fallbackType);
-      const sourceMeta = source === state ? state.autoFrame.lastDiagnostics : source.autoFrameMeta;
-      const fallbackMeta = fallbackSettings === state ? state.autoFrame.lastDiagnostics : fallbackSettings.autoFrameMeta;
-
-      const safe = {
-        cropRegion: source.cropRegion ? { ...source.cropRegion } : (fallbackSettings.cropRegion ? { ...fallbackSettings.cropRegion } : null),
-        rotationAngle: normalizeAngleDegrees(sanitizeNumeric(source.rotationAngle, fallbackSettings.rotationAngle || 0, -3600, 3600)),
-        mirrored: Boolean('mirrored' in source ? source.mirrored : fallbackSettings.mirrored),
-        autoFrameMeta: sourceMeta ? structuredClone(sourceMeta) : ((source === state || Object.hasOwn(source, 'autoFrameMeta')) ? null : (fallbackMeta ? structuredClone(fallbackMeta) : null)),
-        semanticMap: sanitizeSemanticMap(source.semanticMap),
-        learnedDefaults: source.learnedDefaults && typeof source.learnedDefaults.key === 'string' ? { key: source.learnedDefaults.key.slice(0, 500), n: Math.max(0, Math.min(32, Number(source.learnedDefaults.n) || 0)) } : null,
-        reviewed: Boolean(source.reviewed),
-        wbUserOverride: Boolean(source.wbUserOverride),
-        wbSemanticApplied: Boolean(source.wbSemanticApplied),
-        filmType,
-        positiveMode: source.positiveMode === 'edit' ? 'edit' : 'correct',
-        ...(filmType === 'positive' ? { positiveMonochrome: source.positiveMonochrome === true } : {}),
-        filmTypeSource: source.filmTypeSource === 'auto' ? 'auto' : 'manual',
-        filmTypeConfidence: ['high', 'medium', 'low'].includes(source.filmTypeConfidence) ? source.filmTypeConfidence : null,
-        filmTypeReason: typeof source.filmTypeReason === 'string' ? source.filmTypeReason : null,
-        filmBase: sanitizeFilmBase(source.filmBase, fallbackSettings.filmBase),
-        // Per-file like the crop: never inherited from the fallback frame.
-        filmEdge: sanitizeFilmEdgeForSettings(source === state ? state.filmEdge : source.filmEdge),
-        rollFrame: sanitizeRollFrameForSettings(source === state ? state.rollFrame : source.rollFrame),
-        lensCorrection: sanitizeLensCorrection(source.lensCorrection, fallbackSettings.lensCorrection),
-        coreFilmPreset: String(source.coreFilmPreset || fallbackSettings.coreFilmPreset || 'none'),
-        coreColorModel: sanitizeCoreColorModel(
-          source.coreColorModel,
-          sanitizeCoreColorModel(fallbackSettings.coreColorModel, 'standard')
-        ),
-        coreEnhancedProfile: sanitizeCoreEnhancedProfile(source.coreEnhancedProfile, sanitizeCoreEnhancedProfile(fallbackSettings.coreEnhancedProfile, 'none')),
-        coreProfileStrength: sanitizeNumeric(source.coreProfileStrength, fallbackSettings.coreProfileStrength ?? 100, 0, 200),
-        corePreSaturation: sanitizeNumeric(source.corePreSaturation, fallbackSettings.corePreSaturation ?? 100, 0, 200),
-        coreBorderBuffer: sanitizeNumeric(source.coreBorderBuffer, fallbackSettings.coreBorderBuffer ?? 10, 0, 30),
-        coreBorderBufferBorderValue: sanitizeNumeric(
-          source.coreBorderBufferBorderValue,
-          source.coreBorderBuffer ?? fallbackSettings.coreBorderBufferBorderValue ?? fallbackSettings.coreBorderBuffer ?? 10,
-          0,
-          30
-        ),
-        coreBrightness: sanitizeNumeric(source.coreBrightness, fallbackSettings.coreBrightness ?? 0, -100, 100),
-        coreExposure: sanitizeNumeric(source.coreExposure, fallbackSettings.coreExposure ?? 0, -300, 300),
-        coreContrast: sanitizeNumeric(source.coreContrast, fallbackSettings.coreContrast ?? 0, -100, 100),
-        coreHighlights: sanitizeNumeric(source.coreHighlights, fallbackSettings.coreHighlights ?? 0, -100, 100),
-        coreShadows: sanitizeNumeric(source.coreShadows, fallbackSettings.coreShadows ?? 0, -100, 100),
-        coreWhites: sanitizeNumeric(source.coreWhites, fallbackSettings.coreWhites ?? 0, -100, 100),
-        coreBlacks: sanitizeNumeric(source.coreBlacks, fallbackSettings.coreBlacks ?? 0, -100, 100),
-        coreWbMode: String(source.coreWbMode || fallbackSettings.coreWbMode || 'auto'),
-        coreTemperature: sanitizeNumeric(source.coreTemperature, fallbackSettings.coreTemperature ?? 0, -100, 100),
-        coreTint: sanitizeNumeric(source.coreTint, fallbackSettings.coreTint ?? 0, -100, 100),
-        coreCyan: sanitizeNumeric(source.coreCyan, fallbackSettings.coreCyan ?? 0, -100, 100),
-        corePaper: normalizePaperId(source.corePaper ?? fallbackSettings.corePaper),
-        corePaperToning: normalizeToningId(source.corePaperToning ?? fallbackSettings.corePaperToning),
-        corePaperToningStrength: sanitizeNumeric(source.corePaperToningStrength, fallbackSettings.corePaperToningStrength ?? 100, 0, 100),
-        // Per-file like the crop: strokes are never inherited from the fallback frame.
-        localExposure: sanitizeLocalExposureForSettings(source === state ? state.localExposure : source.localExposure),
-        repairStrokes: sanitizeRepairStrokes(source.repairStrokes),
-        // Dust removal is the photo's own switch. A recipe that does not name
-        // it (a partial patch, a project saved before the switch was per
-        // photo) takes the fallback's: the editor's when that is the live
-        // state, off for another photo (perPhotoSettingsFallback).
-        dustRemoval: (({ enabled, strength, maxParticleSize } = {}) => ({
-          enabled: Boolean(enabled),
-          strength: Number.isFinite(Number(strength)) && strength !== null ? Math.min(10, Math.max(1, Math.round(Number(strength)))) : 3,
-          maxParticleSize: Number.isFinite(Number(maxParticleSize)) && maxParticleSize !== null ? Math.min(80, Math.max(6, Math.round(Number(maxParticleSize)))) : 40
-        }))((source === state || !Object.hasOwn(source, 'dustRemoval') ? (source === state ? state : fallbackSettings).dustRemoval : source.dustRemoval) || undefined),
-        // A colour setting like the curves: copied with the look, inherited from the fallback frame.
-        look: sanitizeLookForSettings(source === state ? state.look : (Object.hasOwn(source, 'look') ? source.look : fallbackSettings.look)),
-        // Expired-film rescue: the strengths are colour settings and inherit like
-        // the look; the analysis is this frame's own measurement, never inherited.
-        ...sanitizeExpiredRescueParams(source, fallbackSettings),
-        expiredBrightnessUserOverride: Boolean(source.expiredBrightnessUserOverride),
-        expiredContrastUserOverride: Boolean(source.expiredContrastUserOverride),
-        expiredAnalysis: sanitizeExpiredAnalysis(source === state ? state.expiredAnalysis : source.expiredAnalysis),
-        // Dynamic range compression (pipeline/dynamicRange.js): tone settings,
-        // inherited like the core controls; 0-100, Amount 0 is off.
-        drcAmount: Math.round(sanitizeNumeric(source.drcAmount, fallbackSettings.drcAmount ?? 0, 0, 100)),
-        drcDetail: Math.round(sanitizeNumeric(source.drcDetail, fallbackSettings.drcDetail ?? 50, 0, 100)),
-        drcShadows: Math.round(sanitizeNumeric(source.drcShadows, fallbackSettings.drcShadows ?? 50, 0, 100)),
-        drcHighlights: Math.round(sanitizeNumeric(source.drcHighlights, fallbackSettings.drcHighlights ?? 50, 0, 100)),
-        drcLocalContrast: Math.round(sanitizeNumeric(source.drcLocalContrast, fallbackSettings.drcLocalContrast ?? 50, 0, 100)),
-        drcSaturation: Math.round(sanitizeNumeric(source.drcSaturation, fallbackSettings.drcSaturation ?? 75, 0, 100)),
-        // The hint's dismissal is the photo's own (never the fallback frame's).
-        drcHintDismissed: Boolean(source === state ? state.drcHintDismissed : source.drcHintDismissed),
-        frameMetadata: sanitizeFrameMetadata(source === state ? state.frameMetadata : (Object.hasOwn(source, 'frameMetadata') ? source.frameMetadata : fallbackSettings.frameMetadata)),
-        // Roll-level like the film base: a new file inherits the roll's flat
-        // field when that is a blank frame's. One measured from the roll
-        // (rollFlatField.js) belongs to the frames of its sitting, and its
-        // being switched off to one photo: neither is inherited.
-        flatFieldId: typeof source.flatFieldId === 'string' ? source.flatFieldId.slice(0, 64)
-          : typeof fallbackSettings.flatFieldId === 'string' && !declinedFlatFieldId(fallbackSettings.flatFieldId)
-            && !state.flatFields[fallbackSettings.flatFieldId]?.stats?.roll ? fallbackSettings.flatFieldId.slice(0, 64) : null,
-        coreSaturation: sanitizeNumeric(source.coreSaturation, fallbackSettings.coreSaturation ?? 100, 0, 200),
-        coreGlow: sanitizeNumeric(source.coreGlow, fallbackSettings.coreGlow ?? 0, 0, 100),
-        // Focus recovery is the photo's own, like its dust removal: the blur it undoes is that frame's.
-        focusRecovery: sanitizeNumeric(source.focusRecovery, fallbackSettings.focusRecovery ?? 0, 0, 100),
-        coreFade: sanitizeNumeric(source.coreFade, fallbackSettings.coreFade ?? 0, 0, 100),
-        coreCurvePrecision: String(source.coreCurvePrecision || fallbackSettings.coreCurvePrecision || 'auto'),
-        coreUseWebGL: typeof source.coreUseWebGL === 'boolean'
-          ? source.coreUseWebGL
-          : (typeof fallbackSettings.coreUseWebGL === 'boolean' ? fallbackSettings.coreUseWebGL : true),
-        exposure: sanitizeNumeric(source.exposure, fallbackSettings.exposure ?? 0, -3, 3),
-        contrast: sanitizeNumeric(source.contrast, fallbackSettings.contrast ?? 0, -100, 100),
-        highlights: sanitizeNumeric(source.highlights, fallbackSettings.highlights ?? 0, -100, 100),
-        shadows: sanitizeNumeric(source.shadows, fallbackSettings.shadows ?? 0, -100, 100),
-        temperature: sanitizeNumeric(source.temperature, fallbackSettings.temperature ?? 0, -100, 100),
-        tint: sanitizeNumeric(source.tint, fallbackSettings.tint ?? 0, -100, 100),
-        vibrance: sanitizeNumeric(source.vibrance, fallbackSettings.vibrance ?? 0, -100, 100),
-        saturation: sanitizeNumeric(source.saturation, fallbackSettings.saturation ?? 0, -100, 100),
-        cyan: sanitizeNumeric(source.cyan, fallbackSettings.cyan ?? 0, -100, 100),
-        magenta: sanitizeNumeric(source.magenta, fallbackSettings.magenta ?? 0, -100, 100),
-        yellow: sanitizeNumeric(source.yellow, fallbackSettings.yellow ?? 0, -100, 100),
-        wbR: sanitizeNumeric(source.wbR, fallbackSettings.wbR ?? 1, 0.5, 2),
-        wbG: sanitizeNumeric(source.wbG, fallbackSettings.wbG ?? 1, 0.5, 2),
-        wbB: sanitizeNumeric(source.wbB, fallbackSettings.wbB ?? 1, 0.5, 2),
-        wbAutoConfidence: (['high', 'medium', 'low'].includes(source.wbAutoConfidence))
-          ? source.wbAutoConfidence
-          : null,
-        grayPointSampled: typeof source.grayPointSampled === 'boolean'
-          ? source.grayPointSampled
-          : Boolean(fallbackSettings.grayPointSampled)
-      };
-
-      if (includeCurvePoints) {
-        const fallbackPoints = fallbackSettings.curvePoints || {};
-        const sourcePoints = source.curvePoints || {};
-        safe.curvePoints = {
-          r: sanitizeCurvePointChannel(sourcePoints.r, fallbackPoints.r),
-          g: sanitizeCurvePointChannel(sourcePoints.g, fallbackPoints.g),
-          b: sanitizeCurvePointChannel(sourcePoints.b, fallbackPoints.b)
-        };
-      }
-
-      if (includeCurves) {
-        const sourceCurves = source.curves || {};
-        const fallbackCurves = fallbackSettings.curves || {};
-        let rCurve = sanitizeCurveLut(sourceCurves.r, fallbackCurves.r);
-        let gCurve = sanitizeCurveLut(sourceCurves.g, fallbackCurves.g);
-        let bCurve = sanitizeCurveLut(sourceCurves.b, fallbackCurves.b);
-
-        if (!rCurve || !gCurve || !bCurve) {
-          const curvePoints = safe.curvePoints || {
-            r: sanitizeCurvePointChannel((source.curvePoints || {}).r, (fallbackSettings.curvePoints || {}).r),
-            g: sanitizeCurvePointChannel((source.curvePoints || {}).g, (fallbackSettings.curvePoints || {}).g),
-            b: sanitizeCurvePointChannel((source.curvePoints || {}).b, (fallbackSettings.curvePoints || {}).b)
-          };
-          if (!rCurve) rCurve = buildCurveLutFromPoints(curvePoints.r);
-          if (!gCurve) gCurve = buildCurveLutFromPoints(curvePoints.g);
-          if (!bCurve) bCurve = buildCurveLutFromPoints(curvePoints.b);
-        }
-
-        safe.curves = { r: rCurve, g: gCurve, b: bCurve };
-      }
-
-      return safe;
-    }
-
-    function getEffectiveFilmType(settings = state) {
-      return sanitizePresetType(settings.filmType || 'color');
-    }
-
-    function usesSilverCoreConversion(settings = state) {
-      const type = getEffectiveFilmType(settings);
-      return type === 'color' || type === 'bw' || type === 'positive';
-    }
-
-    function buildCoreConversionSettings(settings = state) {
-      const safe = sanitizeSettings(settings, {
-        fallbackSettings: state,
-        includeCurvePoints: false,
-        includeCurves: false
-      });
-
-      return {
-        ...safe,
-        filmPreset: safe.coreFilmPreset || 'none',
-        colorModel: safe.coreColorModel,
-        enhancedProfile: safe.coreEnhancedProfile,
-        profileStrength: safe.coreProfileStrength,
-        preSaturation: safe.corePreSaturation,
-        borderBuffer: safe.coreBorderBuffer,
-        // Roll analysis: shared histogram levels for every locked frame and the
-        // per-frame density offset folded into the exposure the engine sees.
-        // With the colour correction on, an aged roll's layer curves and the
-        // levels measured under them (layerCurves.js).
-        analysisOverride: safe.rollFrame?.locked ? (rollFrameLayers(safe.rollFrame, safe.expiredEnabled)?.channelData || safe.rollFrame.channelData) : null,
-        layerCurves: rollFrameLayers(safe.rollFrame, safe.expiredEnabled)?.curves || null,
-        brightness: safe.coreBrightness,
-        exposure: Math.max(-300, Math.min(300, safe.coreExposure + rollFrameExposureUnits(safe.rollFrame))),
-        contrast: safe.coreContrast,
-        highlights: safe.coreHighlights,
-        shadows: safe.coreShadows,
-        whites: safe.coreWhites,
-        blacks: safe.coreBlacks,
-        wbMode: safe.coreWbMode,
-        temperature: safe.coreTemperature,
-        tint: safe.coreTint,
-        colorCyan: safe.coreCyan,
-        paper: safe.corePaper,
-        paperToning: safe.corePaperToning,
-        paperToningStrength: safe.corePaperToningStrength,
-        localExposure: safe.localExposure,
-        saturation: safe.coreSaturation,
-        glow: safe.coreGlow,
-        fade: safe.coreFade,
-        curvePrecision: safe.coreCurvePrecision,
-        useWebGL: safe.coreUseWebGL
-      };
-    }
 
     function buildRouterSettings(settings = state, source = baseSizeSource()) {
       const router = usesSilverCoreConversion(settings)
@@ -5831,14 +2649,14 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // source it was asked for and does nothing once that has been replaced: a
     // new source (photo switch, rotate, crop) builds its own display preview,
     // and the old one must not be resampled on the main thread meanwhile.
-    function scheduleDisplayPreviewResize() {
+    function scheduleDisplayPreviewResize(delay = 100) {
       if (displayPreviewResizeTimer) clearTimeout(displayPreviewResizeTimer);
       const source = state.conversionSourceImageData;
       displayPreviewResizeTimer = setTimeout(() => {
         displayPreviewResizeTimer = null;
         if (state.conversionSourceImageData !== source) return;
         refreshDisplayPreviewForViewport();
-      }, 100);
+      }, delay);
     }
 
     // A window resize or DPR change needs display planes of another size, never
@@ -6184,321 +3002,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       else schedulePreviewUpdate();
     }
 
-    // ===========================================
-    // Curve Editor (Lightroom-style with control points)
-    // ===========================================
-    let currentCurveChannel = 'r';
-    let draggingPoint = null;
-    let hoveredPoint = null;
-
-    // Update the 256-value curve from control points (math in curveMath.js)
-    function updateCurveFromPoints(channel) {
-      const lut = buildCurveLut(state.curvePoints[channel]);
-      const curve = state.curves[channel];
-      for (let i = 0; i < 256; i++) curve[i] = lut[i];
-
-      if (webglState.gl) webglState.curveDirty = true;
-    }
-
-    // The curve canvas's CSS size, kept by the layout observer (Window Resize
-    // section). Draws read it instead of layout, and reallocate the backing
-    // store only when it changed.
-    const curveLayout = { observed: false, width: 0, height: 0 };
-    // The canvas's client rect for the rest of a drag; dropped on resize and
-    // on any scroll.
-    let curveDragRect = null;
-
-    function renderCurve() {
-      const width = curveLayout.observed ? curveLayout.width : curveCanvas.offsetWidth;
-      const height = curveLayout.observed ? curveLayout.height : curveCanvas.offsetHeight;
-      // Hidden (closed drawer, other tab): nothing to draw. The observer draws
-      // it when it is revealed.
-      if (curveLayout.observed && !(width > 0 && height > 0)) return;
-      const cw = width * 2;
-      const ch = height * 2;
-      if (curveCanvas.width !== cw || curveCanvas.height !== ch) {
-        curveCanvas.width = cw;
-        curveCanvas.height = ch;
-        uiDebugCounters.curveCanvasResizes++;
-      } else {
-        curveCtx.clearRect(0, 0, cw, ch);
-      }
-
-      curveCtx.fillStyle = '#111';
-      curveCtx.fillRect(0, 0, cw, ch);
-
-      // Grid lines
-      curveCtx.strokeStyle = '#333';
-      curveCtx.lineWidth = 1;
-      for (let i = 0; i <= 4; i++) {
-        const x = (i / 4) * cw;
-        const y = (i / 4) * ch;
-        curveCtx.beginPath();
-        curveCtx.moveTo(x, 0);
-        curveCtx.lineTo(x, ch);
-        curveCtx.stroke();
-        curveCtx.beginPath();
-        curveCtx.moveTo(0, y);
-        curveCtx.lineTo(cw, y);
-        curveCtx.stroke();
-      }
-
-      // Diagonal reference line
-      curveCtx.strokeStyle = '#444';
-      curveCtx.beginPath();
-      curveCtx.moveTo(0, ch);
-      curveCtx.lineTo(cw, 0);
-      curveCtx.stroke();
-
-      // Draw the curve
-      const colors = { r: '#ff6b6b', g: '#69db7c', b: '#74c0fc' };
-      curveCtx.strokeStyle = colors[currentCurveChannel];
-      curveCtx.lineWidth = 2;
-      curveCtx.beginPath();
-
-      const curve = state.curves[currentCurveChannel];
-      for (let i = 0; i < 256; i++) {
-        const x = (i / 255) * cw;
-        const y = ch - (curve[i] / 255) * ch;
-        if (i === 0) curveCtx.moveTo(x, y);
-        else curveCtx.lineTo(x, y);
-      }
-      curveCtx.stroke();
-
-      // Draw control points
-      const points = state.curvePoints[currentCurveChannel];
-      points.forEach((point, index) => {
-        const px = (point.x / 255) * cw;
-        const py = ch - (point.y / 255) * ch;
-        const isHovered = hoveredPoint === index;
-        const isDragging = draggingPoint === index;
-
-        // Point circle
-        curveCtx.beginPath();
-        curveCtx.arc(px, py, isHovered || isDragging ? 8 : 6, 0, Math.PI * 2);
-        curveCtx.fillStyle = isDragging ? '#fff' : (isHovered ? colors[currentCurveChannel] : '#222');
-        curveCtx.fill();
-        curveCtx.strokeStyle = colors[currentCurveChannel];
-        curveCtx.lineWidth = 2;
-        curveCtx.stroke();
-      });
-    }
-
-    function setCurvePreset(preset) {
-      pushUndo('curvePreset');
-      state.curvePoints[currentCurveChannel] = getCurvePresetPoints(preset);
-      updateCurveFromPoints(currentCurveChannel);
-      renderCurve();
-      markCurrentFileDirty();
-      scheduleFullUpdate();
-    }
-
-    document.querySelectorAll('.curve-tab').forEach(tab => {
-      tab.addEventListener('click', () => {
-        document.querySelectorAll('.curve-tab').forEach(t => t.classList.remove('active'));
-        tab.classList.add('active');
-        currentCurveChannel = tab.dataset.channel;
-        draggingPoint = null;
-        hoveredPoint = null;
-        renderCurve();
-      });
-    });
-
-    document.querySelectorAll('.curve-preset-btn').forEach(btn => {
-      btn.addEventListener('click', () => setCurvePreset(btn.dataset.preset));
-    });
-
-    document.getElementById('resetCurveBtn').addEventListener('click', () => {
-      pushUndo('curveReset');
-      // Reset ALL channels, not just the current one
-      ['r', 'g', 'b'].forEach(channel => {
-        state.curvePoints[channel] = [{ x: 0, y: 0 }, { x: 255, y: 255 }];
-        updateCurveFromPoints(channel);
-      });
-      renderCurve();
-      markCurrentFileDirty();
-      scheduleFullUpdate();
-    });
-
-    // Get canvas position from mouse event
-    function getCurvePosition(e) {
-      const rect = curveDragRect || curveCanvas.getBoundingClientRect();
-      const scaleX = curveCanvas.width / rect.width;
-      const scaleY = curveCanvas.height / rect.height;
-      const canvasX = (e.clientX - rect.left) * scaleX;
-      const canvasY = (e.clientY - rect.top) * scaleY;
-      return {
-        x: Math.max(0, Math.min(255, Math.round((canvasX / curveCanvas.width) * 255))),
-        y: Math.max(0, Math.min(255, 255 - Math.round((canvasY / curveCanvas.height) * 255))),
-        canvasX,
-        canvasY
-      };
-    }
-
-    // Find point near position
-    function findNearPoint(canvasX, canvasY, threshold = 15) {
-      return findNearPointIndex(
-        state.curvePoints[currentCurveChannel],
-        canvasX, canvasY,
-        curveCanvas.width, curveCanvas.height,
-        threshold
-      );
-    }
-
-    let curvePreUndoSnapshot = null;
-
-    curveCanvas.addEventListener('mousedown', (e) => {
-      beginPreviewTierSession('curve');
-      curvePreUndoSnapshot = captureSnapshot('curveEdit');
-      curveDragRect = curveCanvas.getBoundingClientRect();
-      const pos = getCurvePosition(e);
-      const nearPoint = findNearPoint(pos.canvasX, pos.canvasY);
-
-      if (nearPoint >= 0) {
-        // Start dragging existing point
-        draggingPoint = nearPoint;
-      } else {
-        // Add new point in sorted order
-        draggingPoint = insertCurvePoint(state.curvePoints[currentCurveChannel], pos.x, pos.y);
-        updateCurveFromPoints(currentCurveChannel);
-        markCurrentFileDirty();
-      }
-      renderCurve();
-    });
-
-    curveCanvas.addEventListener('mousemove', (e) => {
-      const pos = getCurvePosition(e);
-
-      if (draggingPoint !== null) {
-        touchPreviewTierSession('curve');
-        moveCurvePoint(state.curvePoints[currentCurveChannel], draggingPoint, pos.x, pos.y);
-        updateCurveFromPoints(currentCurveChannel);
-        renderCurve();
-        markCurrentFileDirty();
-        schedulePreviewUpdate();
-      } else {
-        // Update hover state
-        const nearPoint = findNearPoint(pos.canvasX, pos.canvasY);
-        if (nearPoint !== hoveredPoint) {
-          hoveredPoint = nearPoint;
-          renderCurve();
-        }
-        curveCanvas.style.cursor = nearPoint >= 0 ? 'grab' : 'crosshair';
-      }
-    });
-
-    curveCanvas.addEventListener('mouseup', () => {
-      endPreviewTierSession('mouseup', 'curve');
-      curveDragRect = null;
-      if (draggingPoint !== null) {
-        if (curvePreUndoSnapshot) {
-          commitUndoSnapshot(curvePreUndoSnapshot);
-          curvePreUndoSnapshot = null;
-          updateUndoRedoButtons();
-        }
-        draggingPoint = null;
-        scheduleFullUpdate();
-      }
-    });
-
-    curveCanvas.addEventListener('mouseleave', () => {
-      endPreviewTierSession('mouseleave', 'curve');
-      curveDragRect = null;
-      if (draggingPoint !== null) {
-        if (curvePreUndoSnapshot) {
-          commitUndoSnapshot(curvePreUndoSnapshot);
-          curvePreUndoSnapshot = null;
-          updateUndoRedoButtons();
-        }
-        draggingPoint = null;
-        scheduleFullUpdate();
-      }
-      hoveredPoint = null;
-      renderCurve();
-    });
-
-    // Double-click to remove point (except endpoints)
-    curveCanvas.addEventListener('dblclick', (e) => {
-      const pos = getCurvePosition(e);
-      const nearPoint = findNearPoint(pos.canvasX, pos.canvasY);
-
-      if (nearPoint > 0 && nearPoint < state.curvePoints[currentCurveChannel].length - 1) {
-        pushUndo('curvePointDelete');
-        state.curvePoints[currentCurveChannel].splice(nearPoint, 1);
-        updateCurveFromPoints(currentCurveChannel);
-        renderCurve();
-        markCurrentFileDirty();
-        scheduleFullUpdate();
-      }
-    });
-
-    // Touch-friendly pointer support for iOS Safari. Keep mouse path above unchanged for PC.
-    let activeCurvePointerId = null;
-
-    curveCanvas.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse') return;
-      e.preventDefault();
-      beginPreviewTierSession('curve');
-      curvePreUndoSnapshot = captureSnapshot('curveEdit');
-      curveDragRect = curveCanvas.getBoundingClientRect();
-
-      const pos = getCurvePosition(e);
-      const nearPoint = findNearPoint(pos.canvasX, pos.canvasY);
-
-      if (nearPoint >= 0) {
-        draggingPoint = nearPoint;
-      } else {
-        draggingPoint = insertCurvePoint(state.curvePoints[currentCurveChannel], pos.x, pos.y);
-        updateCurveFromPoints(currentCurveChannel);
-        markCurrentFileDirty();
-      }
-
-      activeCurvePointerId = e.pointerId;
-      curveCanvas.setPointerCapture(e.pointerId);
-      renderCurve();
-    }, { passive: false });
-
-    curveCanvas.addEventListener('pointermove', (e) => {
-      if (e.pointerType === 'mouse') return;
-      if (activeCurvePointerId !== e.pointerId || draggingPoint === null) return;
-      e.preventDefault();
-      touchPreviewTierSession('curve');
-
-      const pos = getCurvePosition(e);
-      moveCurvePoint(state.curvePoints[currentCurveChannel], draggingPoint, pos.x, pos.y);
-      updateCurveFromPoints(currentCurveChannel);
-      renderCurve();
-      markCurrentFileDirty();
-      schedulePreviewUpdate();
-    }, { passive: false });
-
-    function finishCurvePointerDrag(pointerId) {
-      if (activeCurvePointerId !== pointerId) return;
-      endPreviewTierSession('pointerup', 'curve');
-      curveDragRect = null;
-      if (draggingPoint !== null) {
-        if (curvePreUndoSnapshot) {
-          commitUndoSnapshot(curvePreUndoSnapshot);
-          curvePreUndoSnapshot = null;
-          updateUndoRedoButtons();
-        }
-        draggingPoint = null;
-        scheduleFullUpdate();
-      }
-      if (curveCanvas.hasPointerCapture(pointerId)) {
-        curveCanvas.releasePointerCapture(pointerId);
-      }
-      activeCurvePointerId = null;
-    }
-
-    curveCanvas.addEventListener('pointerup', (e) => {
-      if (e.pointerType === 'mouse') return;
-      finishCurvePointerDrag(e.pointerId);
-    });
-
-    curveCanvas.addEventListener('pointercancel', (e) => {
-      if (e.pointerType === 'mouse') return;
-      finishCurvePointerDrag(e.pointerId);
+    const { renderCurve, updateCurveFromPoints, curveCanvas, curveLayout, invalidateCurveBounds } = mountCurveEditor({
+      state, uiDebugCounters, pushUndo, markCurrentFileDirty, scheduleFullUpdate,
+      beginPreviewTierSession, captureSnapshot, touchPreviewTierSession, schedulePreviewUpdate,
+      endPreviewTierSession, commitUndoSnapshot, updateUndoRedoButtons,
+      invalidateCurveTexture: () => { if (webglState.gl) webglState.curveDirty = true; }
     });
 
     // ===========================================
@@ -6592,211 +3100,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       }, 15_000);
     }
 
-    function disableWebGLByError(err) {
-      const message = err && err.message ? err.message : String(err);
-      if (!webglState.disabledByError) {
-        console.error('WebGL render failed. Falling back to CPU preview:', message, err);
-      }
-      webglState.disabledByError = true;
-      webglState.lastError = message;
-      updateCanvasVisibility();
-    }
-
-    function compileShader(gl, type, source) {
-      const shader = gl.createShader(type);
-      gl.shaderSource(shader, source);
-      gl.compileShader(shader);
-      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-        const info = gl.getShaderInfoLog(shader) || 'Unknown shader compile error';
-        gl.deleteShader(shader);
-        throw new Error(info);
-      }
-      return shader;
-    }
-
-    function createProgram(gl, vsSource, fsSource) {
-      const vs = compileShader(gl, gl.VERTEX_SHADER, vsSource);
-      const fs = compileShader(gl, gl.FRAGMENT_SHADER, fsSource);
-      const program = gl.createProgram();
-      gl.attachShader(program, vs);
-      gl.attachShader(program, fs);
-      gl.linkProgram(program);
-      gl.deleteShader(vs);
-      gl.deleteShader(fs);
-      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-        const info = gl.getProgramInfoLog(program) || 'Unknown program link error';
-        gl.deleteProgram(program);
-        throw new Error(info);
-      }
-      return program;
-    }
-
-    // Everything a lost or restored context leaves behind: nothing. The next render
-    // creates the renderer again; a GPU frame on screen settles into its exact frame.
-    function resetWebGLState() {
-      webglState.gl = null;
-      webglState.webgl2 = false;
-      webglState.renderer2 = null;
-      webglState.modesReady = false;
-      webglState.borderUnderlay = null;
-      glBorder.photo = null;
-      webglState.program = null;
-      webglState.quadBuffer = null;
-      webglState.sourceTex = null;
-      webglState.curveTex = null;
-      webglState.sourceSize = { w: 0, h: 0 };
-      webglState.maxTextureSize = 0;
-      webglState.curveDirty = true;
-      webglState.sourceDirty = true;
-      webglState.lastError = null;
-      resetGpuPreview();
-      resetDisplayModes();
-    }
-
-    function attachWebGLContextHandlers() {
-      if (webglState.handlersAttached) return;
-      glCanvas.addEventListener('webglcontextlost', (e) => {
-        e.preventDefault();
-        // Mark renderer as unavailable; fall back to CPU.
-        resetWebGLState();
-        updateCanvasVisibility();
-        schedulePreviewUpdate();
-      }, false);
-
-      glCanvas.addEventListener('webglcontextrestored', () => {
-        // Resources are lost; re-init lazily on next render.
-        resetWebGLState();
-        schedulePreviewUpdate();
-      }, false);
-
-      webglState.handlersAttached = true;
-    }
-
-    function initWebGLRenderer() {
-      // The "WebGL Acceleration" checkbox was plumbed all the way to the engine
-      // and read by nothing. Honour it here and in isWebGLActive: unchecking it
-      // now genuinely falls back to the CPU preview path.
-      if (state.coreUseWebGL === false) return false;
-      if (webglState.disabledByError) return false;
-      if (webglState.gl) return true;
-
-      const attributes = {
-        alpha: false,
-        depth: false,
-        stencil: false,
-        antialias: false,
-        preserveDrawingBuffer: false,
-        premultipliedAlpha: false
-      };
-      // A canvas keeps the first context type it was given, so WebGL2 is asked for
-      // first; WebGL1 remains the fallback where it does not exist.
-      let gl = null;
-      if (GPU_PREVIEW_MODE !== 'webgl1') {
-        try {
-          gl = glCanvas.getContext('webgl2', attributes);
-        } catch {
-          gl = null;
-        }
-      }
-      const webgl2 = Boolean(gl);
-      if (!gl) {
-        try {
-          gl = glCanvas.getContext('webgl', attributes);
-        } catch {
-          gl = null;
-        }
-      }
-
-      if (!gl) {
-        if (!renderEnvironment.rendererKnown) noteWebglRenderer(null);
-        return false;
-      }
-      attachWebGLContextHandlers();
-
-      if (webgl2) {
-        if (gl.isContextLost()) return false;
-        try {
-          webglState.renderer2 = createGpuPreviewRenderer(gl);
-        } catch (err) {
-          // The canvas is a WebGL2 canvas now: the CPU display is the fallback.
-          disableWebGLByError(err);
-          return false;
-        }
-        webglState.gl = gl;
-        webglState.webgl2 = true;
-        webglState.maxTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 0;
-        webglState.curveDirty = true;
-        webglState.sourceDirty = true;
-        webglState.sourceSize = { w: 0, h: 0 };
-        webglState.lastError = null;
-        noteWebglRenderer(gl);
-        return true;
-      }
-
-      try {
-        webglState.program = createProgram(gl, VERTEX_SHADER_100, STEP3_FRAGMENT_SHADER_100);
-      } catch (err) {
-        console.warn('WebGL shader init failed:', err);
-        return false;
-      }
-
-      webglState.gl = gl;
-      webglState.maxTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 0;
-
-      // Full-screen quad
-      webglState.quadBuffer = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, webglState.quadBuffer);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
-        -1, -1,
-         1, -1,
-        -1,  1,
-         1,  1
-      ]), gl.STATIC_DRAW);
-
-      gl.useProgram(webglState.program);
-
-      webglState.locations.aPos = gl.getAttribLocation(webglState.program, 'a_pos');
-      webglState.locations.uImage = gl.getUniformLocation(webglState.program, 'u_image');
-      webglState.locations.uCurve = gl.getUniformLocation(webglState.program, 'u_curve');
-      webglState.locations.uWb = gl.getUniformLocation(webglState.program, 'u_wb');
-      webglState.locations.uVib = gl.getUniformLocation(webglState.program, 'u_vib');
-      webglState.locations.uCmy = gl.getUniformLocation(webglState.program, 'u_cmy');
-
-      // Textures
-      webglState.sourceTex = gl.createTexture();
-      // A new texture has no storage yet: the first upload must allocate it.
-      webglState.sourceSize = { w: 0, h: 0 };
-      gl.bindTexture(gl.TEXTURE_2D, webglState.sourceTex);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-
-      webglState.curveTex = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, webglState.curveTex);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-
-      // Bind samplers
-      gl.uniform1i(webglState.locations.uImage, 0);
-      gl.uniform1i(webglState.locations.uCurve, 1);
-
-      // Unpack state is per context and never changes after this.
-      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-
-      gl.disable(gl.DEPTH_TEST);
-      gl.disable(gl.BLEND);
-
-      webglState.curveDirty = true;
-      webglState.sourceDirty = true;
-      webglState.lastError = null;
-      noteWebglRenderer(gl);
-
-      return true;
-    }
+    const { disableWebGLByError, initWebGLRenderer } = createDisplayContext({
+      webglState, updateCanvasVisibility, glBorder, resetGpuPreview: () => resetGpuPreview(), resetDisplayModes, glCanvas,
+      schedulePreviewUpdate, state, GPU_PREVIEW_MODE, renderEnvironment, noteWebglRenderer
+    });
 
     // Whether the display needs the mode programs: a look, or a rescue with an
     // analysis (#253).
@@ -8480,259 +4787,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       fitStep3CanvasBox();
     }
 
-    // Automatic gray point: estimate WB gains from the freshly converted
-    // positive so most images never need a manual gray-point click. Runs only
-    // when a NEW positive is produced (processNegative) — never on preview
-    // re-renders, core-control tweaks, dust updates, or undo restores — and
-    // never once the user has sampled a gray point or touched the RGB gain
-    // sliders. Low-confidence estimates apply nothing and leave the existing
-    // gray-point guide nudging toward the manual click instead. Returns
-    // whether it estimated.
-    function automaticWhiteBalanceResult(processed, settings, context = null) {
-      if (!usesSilverCoreConversion(settings)) return null;
-      if (sanitizePresetType(settings.filmType || 'color') !== 'color') return null;
-      // The expired-film rescue balances per tonal band; a global gain on top
-      // would fight it.
-      if (settings.expiredEnabled) return null;
-      if (settings.grayPointSampled || settings.wbUserOverride || settings.wbSemanticApplied) return null;
-      const meta = context ? context.meta : state.autoFrame.lastDiagnostics;
-      if (meta?.analysisNeedsReview) return null;
-      const reference = processed?.__analysisPreview;
-      // The viewport-independent sample of this source (#248): the display
-      // preview it replaces followed the window size, DPR and zoom.
-      const wbSample = context ? context.wbSample : autoWbSampleFor(autoWbSampleKey());
-      const positive = wbSample || (context ? processed : state.previewSourceImageData || state.processedImageData);
-      const source = reference || positive;
-      if (!source) return null;
-      const roi = resolveAnalysisRegion({ ...settings, autoFrameMeta: meta }, context ? context.base : baseSizeSource());
-      const estimate = settings.semanticMap ? estimateAutoWhiteBalance(wbSample || processed, { anchors: settings.semanticMap })
-        : estimateAutoWhiteBalance(source, reference ? {} : analysisRegionSample(source, roi));
-      if (estimate.confidence === 'low') {
-        // Only clear a previous auto estimate; user-owned gains stay put.
-        return settings.wbAutoConfidence && settings.wbAutoConfidence !== 'low'
-          ? { wbR: 1, wbG: 1, wbB: 1, wbAutoConfidence: 'low', wbSemanticApplied: false }
-          : { wbAutoConfidence: 'low' };
-      }
-      return { wbR: estimate.wbR, wbG: estimate.wbG, wbB: estimate.wbB, wbAutoConfidence: estimate.confidence };
-    }
-
-    async function maybeAutoWhiteBalance(processed, settings = state, isCurrent = () => true, measurement = null) {
-      if (!isCurrent()) return;
-      const context = { meta: settings === state ? state.autoFrame.lastDiagnostics : settings.autoFrameMeta,
-        base: baseSizeSource(), wbSample: processed?.__wbSample || null };
-      const result = automaticWhiteBalanceResult(processed, settings, context);
-      // Keep the shared full-source event and its dispatch recipe. Historical
-      // WB converts its own interpretation and inputs without adopting pixels.
-      const detection = cropDetection;
-      const event = detection?.whiteBalanceMeasurement || (state.provisional?.swapped && state.provisional.fullBaseWhiteBalanceToken === geometryToken
-        ? state.provisional.fullBaseWhiteBalance : state.fullBaseFrameEdit?.whiteBalance);
-      const before = event?.pending && !event.measurement ? event.before : detection?.whiteBalance;
-      const eventHit = event?.hit;
-      const hit = detection?.token.hit || (eventHit && isCurrentLoad(eventHit.generation)
-        && effectiveGeometryAngle(state.rotationAngle) === effectiveGeometryAngle(eventHit.geometry.rotationAngle)
-        && Boolean(state.mirrored) === Boolean(eventHit.geometry.mirrored) && sameCropRect(state.cropRegion, eventHit.geometry.cropRegion)
-        ? eventHit : null);
-      const ownsHit = () => isCurrent() && (detection ? cropDetection === detection && detection.token.hit === hit
-        : event === (state.provisional?.swapped && state.provisional.fullBaseWhiteBalanceToken === geometryToken
-          ? state.provisional.fullBaseWhiteBalance : state.fullBaseFrameEdit?.whiteBalance));
-      if (hit && before && (!hit.whiteBalance || event?.pending && !event.measurement) && frameWantsAutoWhiteBalance(before)) {
-        const historySettings = { ...settings, ...before,
-          filmBase: detection?.settings ? detection.settings.filmBase : settings.filmBase,
-          semanticMap: detection?.settings ? detection.settings.semanticMap : settings.semanticMap,
-          rollFrame: detection?.settings ? detection.settings.rollFrame : settings.rollFrame, autoFrameMeta: context.meta };
-        const matching = Object.keys(before).every(key => settings[key] === before[key])
-          && cropMeasurementInputsMatch(settings, historySettings);
-        const recipe = measurement ? { ...measurement.settings, ...before, ...cropMeasurementInputs(historySettings) }
-          : provisionalUnits() ? whiteBalanceMeasurementSettings(historySettings) : null;
-        const measured = measurement?.geometry ? { ...measurement, settings: recipe } : provisionalWhiteBalanceMeasurement(historySettings, recipe);
-        let historical;
-        try {
-          const historyResult = matching ? result : automaticWhiteBalanceResult(
-            historical = await convertFromCurrentSource(historySettings, { preview: true, wbSample: true }), historySettings,
-            { ...context, wbSample: historical?.__wbSample || null });
-          if (historyResult && ownsHit()) {
-            const wb = { before, inputs: cropMeasurementInputs(historySettings), result: historyResult, ...(measured ? { measurement: measured } : {}) };
-            if (!hit.whiteBalance) hit.whiteBalance = wb;
-            else (hit.whiteBalances ||= []).push(wb);
-            if (event?.pending && !event.measurement) event.measurement = measured || {
-              settings: recipe, intent: event.intent, settled: event.settled
-            };
-          }
-        } finally {
-          releaseOwnedPlanes(historical, historical?.__wbSample, historical?.__analysisPreview);
-        }
-      }
-      if (result && hit && detection && ownsHit()) {
-        const before = Object.fromEntries(Object.keys(detection.whiteBalance).map(key => [key, settings[key]]));
-        const measured = measurement || provisionalWhiteBalanceMeasurement(settings);
-        (hit.whiteBalances ||= []).push({ before, inputs: cropMeasurementInputs(settings), result, ...(measured ? { measurement: measured } : {}) });
-      }
-      // Entries captured between two pending edits can have no conversion
-      // at completion. Measure each compatible WB/input recipe on this hit,
-      // retaining dispatch controls and no historical pixel ownership.
-      if (hit && detection && ownsHit()) {
-        const attempted = new Set();
-        for (;;) {
-          const entry = [...undoStack, ...redoStack].find(entry => {
-            const saved = entry.settings;
-            if (saved?.cropDetectionToken !== detection.token || !detection.isFrame(saved)
-              || !frameWantsAutoWhiteBalance(saved) || cropWhiteBalanceFor(saved, hit)) return false;
-            const before = Object.fromEntries(Object.keys(detection.whiteBalance).map(key => [key, saved[key]]));
-            return !attempted.has(JSON.stringify([before, cropMeasurementInputs(saved)]));
-          });
-          if (!entry || !ownsHit()) break;
-          const before = Object.fromEntries(Object.keys(detection.whiteBalance).map(key => [key, entry.settings[key]]));
-          const inputs = cropMeasurementInputs(entry.settings);
-          attempted.add(JSON.stringify([before, inputs]));
-          const historicalSettings = { ...settings, ...before, ...inputs, autoFrameMeta: context.meta };
-          const recipe = measurement ? { ...measurement.settings, ...before, ...inputs }
-            : provisionalUnits() ? whiteBalanceMeasurementSettings(historicalSettings) : null;
-          const measured = measurement?.geometry ? { ...measurement, settings: recipe }
-            : provisionalWhiteBalanceMeasurement(historicalSettings, recipe);
-          const matching = Object.keys(before).every(key => settings[key] === before[key])
-            && cropMeasurementInputsMatch(settings, historicalSettings);
-          let historical;
-          try {
-            const historicalResult = matching ? result : automaticWhiteBalanceResult(
-              historical = await convertFromCurrentSource(historicalSettings, { preview: true, wbSample: true }), historicalSettings,
-              { ...context, wbSample: historical?.__wbSample || null });
-            if (historicalResult && ownsHit()) (hit.whiteBalances ||= []).push({ before, inputs, result: historicalResult,
-              ...(measured ? { measurement: measured } : {}) });
-          } finally {
-            releaseOwnedPlanes(historical, historical?.__wbSample, historical?.__analysisPreview);
-          }
-        }
-      }
-      if (!result || !isCurrent() || filmInterpretationChanged(state, settings) || state.expiredEnabled !== settings.expiredEnabled
-        || !cropMeasurementInputsMatch(state, settings) || state.grayPointSampled || state.wbUserOverride || state.wbSemanticApplied) return;
-      if (provisionalUnits()) state.provisional.whiteBalanceMeasurement = measurement || provisionalWhiteBalanceMeasurement(settings);
-      Object.assign(state, result);
-      updateWBSliders();
-      updateGrayPointGuideUI();
-      if (result.wbAutoConfidence !== 'low') markCurrentFileDirty();
-      return true;
-    }
-
-    function cropWhiteBalanceFor(settings, hit) {
-      return [hit?.whiteBalance, ...(hit?.whiteBalances || [])].find(wb => wb
-        && Object.keys(wb.before).every(key => settings[key] === wb.before[key])
-        && (!wb.inputs || cropMeasurementInputsMatch(settings, wb.inputs)));
-    }
-
-    function cropMeasurementInputs(settings) {
-      return Object.fromEntries(['filmBase', 'semanticMap', 'rollFrame'].map(key => [key, settings[key] ? structuredClone(settings[key]) : null]));
-    }
-
-    function cropMeasurementInputsMatch(a, b) {
-      return ['filmBase', 'semanticMap', 'rollFrame'].every(key => JSON.stringify(a[key] || null) === JSON.stringify(b[key] || null));
-    }
-
-    // Auto WB runs on import/Apply, not core slider renders. Its recipe can
-    // therefore differ from a history entry's: a late crop hit may measure
-    // after an exposure edit, while a completed hit measured before it.
-    // Keep that event's immutable recipe, geometry and frame intent, without
-    // retaining any provisional pixels or recursively capturing history.
-    function whiteBalanceMeasurementSettings(settings) {
-      const recipe = extractCurrentSettings();
-      if (settings !== state) for (const key of Object.keys(recipe)) {
-        if (Object.hasOwn(settings, key)) recipe[key] = structuredClone(settings[key]);
-      }
-      if (provisionalUnits()) Object.assign(recipe, state.provisional.geometry.toExact({ ...liveGeometry(),
-        ...Object.fromEntries(['rotationAngle', 'mirrored', 'cropRegion'].filter(key => Object.hasOwn(settings, key)).map(key => [key, settings[key]])) }));
-      for (const key of ['wbR', 'wbG', 'wbB', 'wbAutoConfidence', 'filmType', 'positiveMode', 'positiveMonochrome', 'expiredEnabled',
-        'grayPointSampled', 'wbUserOverride', 'wbSemanticApplied']) recipe[key] = settings[key];
-      delete recipe.provisionalWhiteBalanceMeasurement;
-      delete recipe.cropDetectionToken;
-      delete recipe.fullBaseFrameEdit;
-      return recipe;
-    }
-
-    function provisionalWhiteBalanceMeasurement(settings, capturedRecipe = null) {
-      if (!provisionalUnits()) return null;
-      const recipe = capturedRecipe || whiteBalanceMeasurementSettings(settings);
-      return {
-        settings: recipe, geometry: state.provisional.geometry.save(), live: liveGeometry(),
-        intent: windowFrameIntent(state.provisional.settledSnapshot, recipe)
-      };
-    }
-
-    function promoteWhiteBalanceMeasurement(measurement, provisional, base, settled) {
-      if (!measurement) return null;
-      if (measurement.pending) {
-        if (measurement.measurement) return promoteWhiteBalanceMeasurement(measurement.measurement, provisional, base, settled);
-        // Every matching live/history recipe shares the unresolved event.
-        // The full-base hit supplies its actual recipe, even after a slider
-        // edit; cancellation must not turn it into the preceding WB event.
-        return measurement.fullBase ||= { pending: true, before: measurement.before, intent: measurement.intent, settled,
-          previous: promoteWhiteBalanceMeasurement(measurement.previous, provisional, base, settled) };
-      }
-      const geometry = createExactGeometry({ size: provisional.size, fullSize: provisional.fullSize });
-      geometry.restore(measurement.geometry, measurement.live);
-      const edits = windowEdits(provisional.settledSnapshot, measurement.settings);
-      if ('cropRegion' in edits) Object.assign(edits, geometry.rebase(base, measurement.live));
-      // An event keeps the interpretation it measured, even when the full
-      // import or a later window edit has chosen another one.
-      const settings = overlayWindowEdits(settled, { ...edits,
-        filmType: measurement.settings.filmType, positiveMode: measurement.settings.positiveMode,
-        positiveMonochrome: isMonochromePositive(measurement.settings) });
-      return { settings, intent: measurement.intent, settled };
-    }
-
-    // Reproduce the measurement on the full base without installing its
-    // older controls or pixels. Usually its geometry is already installed;
-    // another geometry is rendered off-state, with the same router/sample
-    // path. The restore/swap barrier includes this work. User WB wins.
-    async function restorePromotedWhiteBalance(measurement, isCurrent) {
-      while (measurement?.pending) measurement = measurement.measurement || measurement.previous;
-      if (!measurement) return;
-      if (!isCurrent() || state.wbUserOverride || state.grayPointSampled || state.wbSemanticApplied
-        || filmInterpretationChanged(state, measurement.settings) || state.expiredEnabled !== measurement.settings.expiredEnabled) return;
-      // The event may precede this entry's controls. Its recipe stays its own;
-      // adoption belongs to the entry that starts replay, unless its inputs
-      // change during the off-state work and a newer measurement takes over.
-      const inputs = cropMeasurementInputs(state);
-      const ownsInputs = () => isCurrent() && cropMeasurementInputsMatch(state, inputs);
-      const base = state.loadedBaseImageData;
-      if (!base) return;
-      const sameFrame = effectiveGeometryAngle(state.rotationAngle) === effectiveGeometryAngle(measurement.settings.rotationAngle)
-        && Boolean(state.mirrored) === Boolean(measurement.settings.mirrored)
-        && sameCropRect(state.cropRegion, measurement.settings.cropRegion);
-      const settings = sameFrame ? { ...measurement.settings, autoFrameMeta: state.autoFrame.lastDiagnostics }
-        : await resolvePendingFrameEdits({ settings: measurement.settings, pendingFrameEdit: { intent: measurement.intent } },
-          measurement.settled, base, { isCurrent });
-      if (!ownsInputs()) return;
-      let processed, pixels, source;
-      try {
-        if (sameFrame) processed = await convertFromCurrentSource(settings, { preview: true, wbSample: true });
-        else {
-          pixels = await renderGeometryChain(base, settings, { isCurrent });
-          if (!ownsInputs()) return;
-          source = await applyLensCorrectionWithSettings(pixels, settings.lensCorrection, { isCurrent: ownsInputs });
-          if (!ownsInputs()) return;
-          processed = await convertFrameOffMainThread({ imageData: source, settings: buildRouterSettings(settings, base),
-            options: { preview: false, forceFullProcess: true, includeAnalysisPreview: true, analysisImageData: getColorAnalysisSample(settings, base) },
-            wbSample: { fromSource: true, geometry: { sourceWidth: source.width, sourceHeight: source.height, k: 1 } } });
-        }
-        if (!ownsInputs() || state.wbUserOverride || state.grayPointSampled || state.wbSemanticApplied
-          || filmInterpretationChanged(state, measurement.settings) || state.expiredEnabled !== measurement.settings.expiredEnabled) return;
-        const result = automaticWhiteBalanceResult(processed, settings, {
-          meta: settings.autoFrameMeta, base, wbSample: processed?.__wbSample
-        });
-        if (!result) return;
-        // A low estimate with no earlier auto estimate returns confidence
-        // only. Retain this measurement's starting gains, not a newer auto
-        // result the full swap may have measured at different core settings.
-        Object.assign(state, { wbR: settings.wbR, wbG: settings.wbG, wbB: settings.wbB }, result);
-        updateWBSliders();
-        updateGrayPointGuideUI();
-        updatePreview();
-        scheduleFullUpdate();
-      } finally {
-        releaseOwnedPlanes(processed, processed?.__wbSample, processed?.__analysisPreview);
-        if (source !== base) releaseOwnedPlanes(source);
-        if (pixels !== base && pixels !== source) releaseOwnedPlanes(pixels);
-      }
-    }
 
     // What the auto-WB sample is keyed by: the conversion source, or the
     // display level of a Tier B session whose source is pending (#249).
@@ -8966,7 +5020,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (preview) {
         const target = getDisplayPreviewSize(conversionSourceSize(), undefined, 'normal');
         if (!displaySizeServes(preview, target)) {
-          if (previewTier === 'normal') scheduleDisplayPreviewResize();
+          if (previewTier === 'normal' && !displayPreviewResizeTimer) scheduleDisplayPreviewResize(0);
           return false;
         }
       }
@@ -9073,234 +5127,18 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       lastHistogramUpdateTime = now;
     }
 
-    function gpuProfileReady(name) {
-      if (!gpuProfileLoaded(name)) return false;
-      gpuPreview.engine.enhancedLut = !name || name === 'none' ? null : gpuPreview.profile.lut;
-      return true;
-    }
-
-    // Whether the GPU has the 3D profile `name`; when not, its load starts, or
-    // starts again GPU_INPUT_RETRY_MS after a failure (the worker's own load
-    // tries again on every conversion).
-    function gpuProfileLoaded(name) {
-      if (!name || name === 'none') return true;
-      const profile = gpuPreview.profile;
-      if (profile.name === name && profile.lut) return true;
-      const failedAt = profile.failed.get(name);
-      if (profile.loading !== name && (failedAt === undefined || performance.now() - failedAt >= GPU_INPUT_RETRY_MS)) {
-        // Fetch and bake off the input event; the next draw uses it.
-        profile.failed.delete(name);
-        profile.loading = name;
-        loadProfile(name).then((lut) => {
-          if (profile.loading === name) profile.loading = null;
-          profile.name = name;
-          profile.lut = lut;
-          gpuPreviewScheduler.redraw();
-        }, (err) => {
-          if (profile.loading === name) profile.loading = null;
-          // The worker then converts with no profile; the GPU stays out of it
-          // until a retry loads it.
-          profile.failed.set(name, performance.now());
-          console.warn('GPU preview profile failed to load:', err?.message || err);
-        });
-      }
-      return false;
-    }
-
-    // Asks the preview worker for the prepared negative of the frame on screen and
-    // uploads it once. Main keeps no copy: for a display target (#248) the worker
-    // sends its resampled negative when no film-base or flat-field compensation
-    // makes another one; a source shown whole uploads its own planes (8-bit
-    // sources as RGBA8UI).
-    function requestGpuPrepare() {
-      const renderer = webglState.renderer2;
-      const preview = state.conversionPreviewImageData;
-      if (!renderer || gpuPreview.status !== 'ready' || !preview) return;
-      const settings = buildRouterSettings(state);
-      const mode = resolveConversionMode(settings);
-      const tag = gpuPreparedTag(settings, mode);
-      if (gpuPreview.prepared?.tag === tag || gpuPreview.prepareFlight?.tag === tag) return;
-      const generation = coreReprocessGeneration;
-      const flight = { tag };
-      gpuPreview.prepareFlight = flight;
-      convertPreviewFrameInWorker.prepare({
-        ...previewRequestImage(preview),
-        settings,
-        options: {
-          preview: preview !== state.conversionSourceImageData,
-          analysisImageData: getColorAnalysisSample(state),
-          histogramSamples: HISTOGRAM_MAX_SAMPLES
-        }
-      }).then((reply) => {
-        if (gpuPreview.prepareFlight !== flight) return;
-        gpuPreview.prepareFlight = null;
-        if (generation !== coreReprocessGeneration || state.conversionPreviewImageData !== preview
-          || webglState.renderer2 !== renderer || gpuPreview.status !== 'ready') return;
-        const source16 = preview.__image16?.data instanceof Uint16Array ? preview.__image16 : null;
-        const plane = reply.pristine
-          ? { width: reply.width, height: reply.height, data16: reply.pristine }
-          : source16 ? { width: preview.width, height: preview.height, data16: source16.data }
-            : { width: preview.width, height: preview.height, data8: preview.data };
-        try {
-          if (!renderer.uploadPrepared(plane) || !renderer.uploadStops(reply.stops, reply.width, reply.height)) return;
-        } catch (err) {
-          failGpuPreview(`prepared upload: ${err?.message || err}`);
-          return;
-        }
-        // Identities only: a stale display preview must not stay alive through this.
-        gpuPreview.prepared = { tag, previewId: gpuObjectId(preview), generation, width: reply.width, height: reply.height, histogram: reply.histogram };
-        scheduleGpuPreviewWarmup();
-      }).catch((err) => {
-        if (gpuPreview.prepareFlight === flight) gpuPreview.prepareFlight = null;
-        console.warn('GPU preview prepare failed:', err?.message || err);
-      });
-    }
-
-    // The worker's analysis for the current settings, newest wins: one request in
-    // flight, the latest state asked again when it lands.
-    function requestGpuAnalyze() {
-      if (gpuPreview.analyzeFlight) {
-        gpuPreview.analysisWanted = true;
-        return;
-      }
-      const preview = state.conversionPreviewImageData;
-      if (!preview || gpuPreview.status !== 'ready') return;
-      const settings = buildRouterSettings(state);
-      const mode = resolveConversionMode(settings);
-      const params = trySilverCoreParams(mode, settings);
-      if (!params) return;
-      const reference = getColorAnalysisSample(state);
-      const key = silverCoreAnalysisKey(mode, params, settings, preview, reference);
-      if (gpuPreview.analysis?.key === key) return;
-      const failed = gpuPreview.analysisFailed;
-      if (failed?.key === key && performance.now() - failed.at < GPU_INPUT_RETRY_MS) return;
-      const generation = coreReprocessGeneration;
-      gpuPreview.analyzeFlight = true;
-      gpuPreview.analysisWanted = false;
-      convertPreviewFrameInWorker.analyze({
-        ...previewRequestImage(preview),
-        settings,
-        options: { preview: preview !== state.conversionSourceImageData, analysisImageData: reference }
-      }, key).then((reply) => {
-        if (generation !== coreReprocessGeneration || state.conversionPreviewImageData !== preview) return;
-        gpuPreview.analysis = { key, mode, previewId: gpuObjectId(preview), generation, data: reply };
-        gpuPreviewScheduler.redraw();
-      }, (err) => {
-        gpuPreview.analysisFailed = { key, at: performance.now() };
-        console.warn('GPU preview analysis failed:', err?.message || err);
-      }).finally(() => {
-        gpuPreview.analyzeFlight = false;
-        if (gpuPreview.analysisWanted) {
-          gpuPreview.analysisWanted = false;
-          requestGpuAnalyze();
-        }
-      });
-    }
-
-    function failGpuPreview(reason, status = 'failed') {
-      gpuPreview.status = status;
-      gpuPreview.reason = reason;
-      gpuPreview.prepared = null;
-      webglState.renderer2?.dropPrepared();
-      if (gpuPreviewScheduler.isAhead()) gpuPreviewScheduler.settleNow();
-      console.info('GPU preview of SilverCore controls is off:', reason);
-    }
-
-    // A lost or restored context: the textures are gone. A GPU frame on screen
-    // settles into its exact frame; the next warm-up starts from scratch.
-    function resetGpuPreview() {
-      if (gpuPreviewScheduler.isAhead()) gpuPreviewScheduler.settleNow();
-      gpuPreview.renderer = null;
-      gpuPreview.status = 'none';
-      gpuPreview.reason = null;
-      gpuPreview.prepared = null;
-      gpuPreview.prepareFlight = null;
-      gpuPreview.lastDraw = null;
-      gpuPreview.lastFrame = null;
-    }
-
+    const { scheduleGpuPreviewWarmup, resetGpuPreview, requestGpuPrepare, requestGpuAnalyze,
+      gpuProfileLoaded, gpuProfileReady } = createGpuPreviewInputs({
+      gpuPreview, gpuPreviewScheduler, webglState, state, buildRouterSettings, gpuPreparedTag,
+      getGeneration: () => coreReprocessGeneration, previewRequestImage, getColorAnalysisSample,
+      HISTOGRAM_MAX_SAMPLES, gpuObjectId, GPU_PREVIEW_MODE, gpuPreviewCanTake, runWhenIdle,
+      gpuApplyUsable
+    });
     function runWhenIdle(task) {
       if (typeof requestIdleCallback === 'function') requestIdleCallback(task, { timeout: 500 });
       else setTimeout(task, 50);
     }
 
-    // Compile, self-test and upload off the interaction path, after an exact frame
-    // is on screen: then the prepared negative, the analysis and the preset's
-    // profile for it. Idempotent; each step runs in its own idle slot.
-    function scheduleGpuPreviewWarmup() {
-      if (GPU_PREVIEW_MODE === 'off' || gpuPreview.warmupQueued) return;
-      if (!webglState.webgl2 || !webglState.renderer2 || webglState.disabledByError) return;
-      if (state.currentStep < 3 || !state.conversionPreviewImageData) return;
-      if (gpuPreview.status === 'failed' || gpuPreview.status === 'unsupported') return;
-      // In place for this frame already (a Step-3 drag redraws every frame): a draw
-      // that finds something else stale asks for it itself.
-      if (gpuPreviewCanTake()) return;
-      gpuPreview.warmupQueued = true;
-      runWhenIdle(() => {
-        gpuPreview.warmupQueued = false;
-        warmUpGpuPreview();
-      });
-    }
-
-    function warmUpGpuPreview() {
-      const renderer = webglState.renderer2;
-      if (!renderer || webglState.disabledByError) return;
-      if (gpuPreview.renderer !== renderer) {
-        resetGpuPreview();
-        gpuPreview.renderer = renderer;
-      }
-      if (gpuPreview.status === 'none') {
-        const environment = describeWebglRenderer(renderer.gl);
-        gpuPreview.environment = environment;
-        if (!webgl2PrecisionOk(renderer.gl)) return failGpuPreview('highp precision', 'unsupported');
-        // A software rasteriser is slower than the worker (#263).
-        if (environment.software && GPU_PREVIEW_MODE !== 'force') {
-          return failGpuPreview(`software renderer ${environment.renderer}`, 'unsupported');
-        }
-        renderer.startApplyCompile();
-        gpuPreview.status = 'compiling';
-      }
-      if (gpuPreview.status === 'compiling') {
-        const linked = renderer.applyStatus();
-        if (linked === 'pending') {
-          requestAnimationFrame(scheduleGpuPreviewWarmup);
-          return;
-        }
-        if (linked !== 'linked') return failGpuPreview(`applyProgram: ${renderer.applyError()}`);
-        gpuPreview.status = 'testing';
-        scheduleGpuPreviewWarmup();
-        return;
-      }
-      if (gpuPreview.status === 'testing') {
-        // The CPU reference in one idle slot, the draws and the readback in the next.
-        if (!gpuPreview.selfTestCases) {
-          gpuPreview.selfTestCases = buildSelfTestCases();
-          scheduleGpuPreviewWarmup();
-          return;
-        }
-        const result = renderer.selfTest(gpuPreview.selfTestCases, { corrupt: GPU_PREVIEW_MODE === 'selftest-fail' });
-        gpuPreview.selfTestCases = null;
-        gpuPreview.selfTest = result;
-        if (!result.ok) return failGpuPreview(`self-test ${JSON.stringify(result)}`);
-        // Dynamic range compression's stage on its own: where it does not draw
-        // as the CPU chain does, compressed photos stay on the preview worker.
-        try {
-          gpuPreview.drcSelfTest = renderer.selfTest(buildDrcSelfTestCases());
-        } catch (error) {
-          gpuPreview.drcSelfTest = { ok: false, error: String(error?.message || error) };
-        }
-        gpuPreview.status = 'ready';
-      }
-      // Inputs only for a frame the GPU may draw: an excluded mode (crop,
-      // repairs, a look or rescue before the mode programs are ready, ...) asks
-      // again with its next exact frame once it ends.
-      if (gpuPreview.status !== 'ready' || !gpuApplyUsable()) return;
-      const settings = buildRouterSettings(state);
-      const params = trySilverCoreParams(resolveConversionMode(settings), settings);
-      if (params) gpuProfileReady(params.enhancedProfile);
-      requestGpuPrepare();
-      requestGpuAnalyze();
-    }
 
     // ===========================================
     // Display modes on the GPU (#253)
@@ -10777,7 +6615,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           // estimate (dynamicRangeHint.js), never in the way of opening it.
           if (automatic) {
             // Conveniences: nothing about them may stop a photo from opening.
-            try { scheduleDrcHintEstimate(); scheduleDrcWarm(); } catch { /* no hint for this photo */ }
+            try { scheduleDrcBackground(); } catch { /* no hint for this photo */ }
           }
           if (automatic) {
             maybeAnalyzeExpiredRescue(processed);
@@ -10816,6 +6654,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
             previewFirst: hasPreviewSource,
             outputPixels: getImageDataPixelCount(processed)
           });
+          // A provisional render may become the final image without a second
+          // pass. Count this first usable conversion, never the embedded JPEG.
+          if (desktopUsage && isCurrentConversion()) desktopUsage.mark('develop');
           // The overlay hides in this task; its CSS delay keeps a fast
           // conversion from flashing it at all.
           // Auto-run dust detection if enabled
@@ -10858,7 +6699,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // The last dust pass as the blocks it changed (repairReuse.js), and the
     // recipes of committed repairs that export can reuse (#246).
     let dustPassCache = null;
-    const repairStamps = createRepairStamps();
 
     function getDustSource() {
       return state.dustRemoval.cleanSource || state.processedImageData;
@@ -13063,9 +8903,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     }
 
     // ---- The ledger ----------------------------------------------------------
-    // Frames a job keeps between its items (the blank-frame search's best
-    // candidate) and the roll-analysis sample stores in use.
-    const heldJobFrames = new Set();
     const liveSampleStores = new Set();
     // Long-lived workers: { residentBytes(), idle(), release() }. Workers a
     // lane owns are inside its reservation while a frame is in flight;
@@ -15099,7 +10936,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           // One plan from the header (#255), read before any decode can
           // detach the buffer: the whole file is in hand, so an IFD0 at its
           // end is found too.
-          const plan = await rawDecodePlan(file, { buffer: arrayBuffer, minPixels: twoStageMinPixelsSetting() });
+          const plan = await rawDecodePlan(file, {
+            buffer: arrayBuffer, minPixels: twoStageMinPixelsSetting(), memory: memoryBudget.snapshot(),
+          });
           if (signal?.aborted || !isCurrentLoad(generation)) return { status: 'stale' };
           noteTwoStagePlan(file, plan);
           // A photo without settings gets createDefaultSettings right after
@@ -15116,39 +10955,30 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
             fullDecode = createFullDecode({ file, fileName, generation, signal, filmStats, plan });
             if (fullDecode.mode === 'concurrent') fullDecode.start();
             const record = fullDecode;
-            try {
-              imageData = await loadRawImageDataPreview(arrayBuffer, fileName, {
+            const first = await firstEditableRaw({
+              record, signal, reconcile: reconcileHalfSizeImage,
+              preview: (previewSignal, released) => loadRawImageDataPreview(arrayBuffer, fileName, {
                 halfSize: true,
+                compactPreview: true,
                 knownFullSize: knownImageDimensions(file),
                 outputBps: 16,
                 suppressSensorDefects: false,
+                requireSensor: Boolean(record.plan?.photometric),
                 sourceBlob: file,
                 filmStats,
-                signal,
+                signal: previewSignal,
                 sharedPlanes: sharedPlanesAvailable(),
                 reserveDecode,
                 ramBytes: memoryRuntime.ramBytes,
-                // Sequential devices: stage 2 once stage 1's LibRaw heap is gone.
-                onLibRawReleased: () => record.start(),
+                onLibRawReleased: released,
                 onMetadata(meta) {
-                  extractedRawMeta = meta;
+                  if (!previewSignal.aborted) extractedRawMeta = meta;
                 }
-              });
-              // Stage 2 may have proved the size while stage 1 was in flight.
-              reconcileHalfSizeImage(file, imageData);
-              if (imageData.__halfSizeUncertain) {
-                // Stage 2 already owns the full retry; an ambiguous stand-in
-                // must not establish crop units while waiting for it.
-                fullDecode = null;
-                imageData = await record.decoded();
-                extractedRawMeta = record.rawMetadata || extractedRawMeta;
-              }
-            } catch (err) {
-              if (err?.name === 'AbortError' || signal?.aborted) throw err;
-              // Without a stand-in the full decode is this load.
-              console.warn('[RAW] half-size stand-in failed; waiting for the full decode:', err?.message || err);
+              }),
+            });
+            imageData = first.image;
+            if (first.exact) {
               fullDecode = null;
-              imageData = await record.decoded();
               extractedRawMeta = record.rawMetadata || extractedRawMeta;
             }
             if (!isCurrentLoad(generation)) return { status: 'stale' };
@@ -15339,60 +11169,26 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     }
 
     // ===========================================
-    // Two-stage RAW imports (#255)
-    // ===========================================
-    // A RAW the decode plan (rawDecodePlan) sends to two stages opens from a
-    // half-size 16-bit LibRaw decode without the sensor-defect pass (stage 1)
-    // while the exact full decode runs behind it (stage 2): together with
-    // stage 1 where two LibRaw heaps fit (Chromium reporting 8 GB and 6
-    // threads), otherwise as soon as stage 1's LibRaw worker is gone. Until
-    // settleProvisionalPhoto has installed the full decode, the photo is
-    // provisional:
-    // - live geometry is in the stand-in's units and every settings object in
-    //   full-resolution units: restoreSettings, extractCurrentSettings and the
-    //   history convert at that boundary (state.provisional.geometry,
-    //   provisionalPhoto.js);
-    // - the stand-in's automatic analyses are held back (never persisted,
-    //   learned or voted into the roll; no roll date, no semantic colour) and
-    //   computed again on the full decode, where what the user changed in the
-    //   window wins and everything else takes the full decode's values;
-    // - exact consumers (exports, repairs, the flat field, roll analysis,
-    //   settings sync) await ensureFullDecode(), which never hands them the
-    //   stand-in; sessions and roll samples refuse it.
-    // Leaving the photo aborts stage 2 with the activation (#243).
-    const TWO_STAGE_MIN_MP_KEY = 'nc_two_stage_min_mp';
-    const twoStageDiagnostics = { plans: [], stage1: [], stage2: [], swaps: 0, failures: 0, retries: 0, abandoned: 0, leftEarly: 0 };
-    // ?debug=1 only (smoke): hold full decodes before they read the file, and
-    // fail the next N of them.
-    let fullDecodeHold = null;
-    let failNextFullDecodes = 0;
+    // The controller owns the full decode, including retries shared by
+    // roll and export operations. Promotion below applies the user's edits.
+    const {
+      twoStageDiagnostics, twoStageMinPixelsSetting, noteTwoStagePlan, createFullDecode, noteFullDecodeChange,
+      beginProvisionalPhoto, abandonFullDecode, currentPhotoExact, ensureFullDecode, ensureFullDecodeWithNotice,
+      startProvisionalSettle, rawDecodeControls
+    } = createFullResolutionController({
+      state, safeStorageGet, createPerfTrace, DEBUG_UI, getLocalizedText,
+      isCurrentLoad, settleProvisionalPhoto, acceptFullMetadata,
+      memory: { memoryBudget, createFrameClaim, decodeReservationBytes, memoryRuntime }
+    });
 
-    function twoStageMinPixelsSetting() {
-      const params = new URLSearchParams(window.location.search);
-      if (params.has('twoStageMinMp')) return twoStageMinPixels(params.get('twoStageMinMp'));
-      return twoStageMinPixels(safeStorageGet(TWO_STAGE_MIN_MP_KEY) ?? TWO_STAGE_MIN_MP_DEFAULT);
-    }
-
-    function stageTwoMode() {
-      return stageTwoStartMode({
-        deviceMemory: navigator.deviceMemory,
-        hardwareConcurrency: navigator.hardwareConcurrency,
-        override: new URLSearchParams(window.location.search).get('twoStageMode')
-      });
-    }
-
-    function noteTwoStagePlan(file, plan) {
-      twoStageDiagnostics.plans.push({ file: file.name, ...plan });
-      if (twoStageDiagnostics.plans.length > 64) twoStageDiagnostics.plans.shift();
-      // A perf mark (?perf=1) per RAW open: which files take two stages.
-      createPerfTrace('rawDecodePlan', { file: file.name, width: plan.width || 0, height: plan.height || 0 }).end({ stages: plan.stages });
-      if (DEBUG_UI) console.info('[RAW] decode plan', file.name, plan);
-    }
-
-    function noteTwoStageEvent(list, entry) {
-      list.push(entry);
-      if (list.length > 64) list.shift();
-      return entry;
+    // The exact worker can return metadata before the stand-in opens.
+    // Only the active photo can change the lens controls.
+    function acceptFullMetadata(record, meta) {
+      rememberShotMetadata(record.file, meta);
+      if (state.fullDecode !== record || !meta || state.rawMetadata) return;
+      state.rawMetadata = meta;
+      applyLensMetadataPrefill(meta);
+      if (applyShotMetadata(state.lensCorrection.params, shotMetadataFor(record.file))) updateLensCorrectionUI();
     }
 
     // Live geometry, in the units of the installed base.
@@ -15405,258 +11201,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       return Boolean(state.provisional && !state.provisional.swapped);
     }
 
-    // The exact decode of a two-stage import. `start()` begins it once (at
-    // once where both stages fit, else on stage 1's LibRaw release);
-    // `decoded()` is the current attempt. Its controller follows the
-    // activation, so leaving the photo, or abandoning the record, disposes
-    // its LibRaw and post-decode workers.
-    function createFullDecode({ file, fileName, generation, signal, filmStats, plan }) {
-      const abort = new AbortController();
-      if (signal?.aborted) abort.abort(signal.reason);
-      else signal?.addEventListener?.('abort', () => abort.abort(signal.reason), { once: true });
-      const record = {
-        file, fileName, generation, plan, filmStats, abort, mode: stageTwoMode(),
-        status: 'waiting', started: false, attempt: null, error: null, rawMetadata: null,
-        // The decoded full base from its return to the swap: no plane holds
-        // it yet, so the memory ledger counts it with the open photo (#258).
-        decodedImage: null,
-        settle: null, urgent: false, wake: null, waiters: []
-      };
-      record.start = () => {
-        if (record.started || abort.signal.aborted) return;
-        record.started = true;
-        beginFullDecodeAttempt(record);
-      };
-      record.decoded = () => {
-        record.start();
-        return record.attempt || Promise.reject(abort.signal.reason || new DOMException('The full decode was abandoned', 'AbortError'));
-      };
-      return record;
-    }
-
-    function beginFullDecodeAttempt(record) {
-      record.status = 'running';
-      record.error = null;
-      record.decodedImage = null;
-      const started = performance.now();
-      const entry = noteTwoStageEvent(twoStageDiagnostics.stage2, { file: record.file.name, mode: record.mode, ms: null, failed: false });
-      const attempt = (async () => {
-        const signal = record.abort.signal;
-        if (DEBUG_UI && fullDecodeHold) await fullDecodeHold.promise;
-        if (signal.aborted) throw signal.reason;
-        if (DEBUG_UI && failNextFullDecodes > 0) {
-          failNextFullDecodes--;
-          await new Promise(resolve => setTimeout(resolve, 50));
-          throw new Error('Full decode failed (debug)');
-        }
-        // A second read of the file: nothing is copied on the main thread and
-        // no buffer stays pinned in state.
-        const buffer = await record.file.arrayBuffer();
-        if (signal.aborted) throw signal.reason;
-        // A foreground reservation of its own (#258), until the decode returns.
-        const memoryClaim = createFrameClaim(record.file, {
-          priority: 'foreground', signal, label: `full-resolution ${record.fileName}`, bytesFor: decodeReservationBytes
-        });
-        let image;
-        try {
-          image = await loadRawImageData(buffer, record.fileName, {
-            sourceBlob: record.file,
-            filmStats: record.filmStats,
-            signal,
-            sharedPlanes: sharedPlanesAvailable(),
-            reserveDecode: size => memoryClaim.atDecode(size),
-            ramBytes: memoryRuntime.ramBytes,
-            onMetadata(meta) {
-              record.rawMetadata = meta;
-              rememberShotMetadata(record.file, meta);
-              if (state.fullDecode === record && meta && !state.rawMetadata) {
-                state.rawMetadata = meta;
-                applyLensMetadataPrefill(meta);
-                // The photo's own focal length and aperture, now known (#278).
-                if (applyShotMetadata(state.lensCorrection.params, shotMetadataFor(record.file))) updateLensCorrectionUI();
-              }
-            }
-          });
-          // The ledger counts the full base from its return, before this
-          // reservation goes: releasing it admits the requests waiting in the
-          // budget at once, against the ledger as it is then (#255 review
-          // R2-057).
-          if (image && record.attempt === attempt && record.status === 'running' && !signal.aborted) record.decodedImage = image;
-        } finally {
-          memoryClaim.release();
-        }
-        if (!image) throw new Error('The full decode returned no pixels');
-        // Its decoded size seeds roll-analysis planning for header-less RAWs
-        // of the same import (#252).
-        rememberImageDimensions(record.file, image);
-        return image;
-      })();
-      record.attempt = attempt;
-      attempt.then(image => {
-        if (record.attempt !== attempt || record.status !== 'running') return;
-        entry.ms = Math.round(performance.now() - started);
-        record.status = 'decoded';
-        record.decodedImage = image;
-        noteFullDecodeChange(record);
-      }, error => {
-        if (record.attempt !== attempt) return;
-        entry.failed = true;
-        if (record.abort.signal.aborted) return;
-        failFullDecode(record, error, attempt);
-      });
-      return attempt;
-    }
-
-    function noteFullDecodeChange(record) {
-      for (const resolve of record.waiters.splice(0)) resolve();
-    }
-
-    function nextFullDecodeChange(record) {
-      return new Promise(resolve => record.waiters.push(resolve));
-    }
-
-    // Stage 2 failed (or its settings could not be installed): the photo stays
-    // provisional, and the next exact consumer decodes again (ensureFullDecode).
-    // `attempt` is the decode the failure belongs to; a newer one wins. A
-    // concurrent stage 2 can fail before its stand-in is on screen (the
-    // record is not state.fullDecode yet): the record keeps the failure and
-    // beginProvisionalPhoto reports it. Dropped, it left the photo 'running'
-    // for good, and an export waited forever.
-    function failFullDecode(record, error, attempt = record.attempt) {
-      if (record.attempt !== attempt || record.abort.signal.aborted) return;
-      if (['abandoned', 'installed', 'failed'].includes(record.status)) return;
-      record.status = 'failed';
-      record.error = error;
-      twoStageDiagnostics.failures++;
-      console.warn('[RAW] full-resolution decode failed; the photo stays provisional:', error?.message || error);
-      if (state.fullDecode === record) reportFullDecodeFailure();
-      noteFullDecodeChange(record);
-    }
-
-    function reportFullDecodeFailure() {
-      showToast(getLocalizedText('fullResolutionFailed', 'Full resolution could not be loaded; export will retry'), 6000);
-    }
-
-    function retryFullDecode(record) {
-      twoStageDiagnostics.retries++;
-      record.started = true;
-      beginFullDecodeAttempt(record);
-      startProvisionalSettle(record);
-    }
-
-    // loadFile, once the stand-in (or a single-stage decode, record null) is
-    // the loaded base.
-    function beginProvisionalPhoto(record, stageOne, generation, item) {
-      state.fullDecode = record;
-      state.rawDecodePending = Boolean(record);
-      state.provisional = null;
-      if (!record) return;
-      const size = { width: stageOne.width, height: stageOne.height };
-      // The loader has proved these units against an earlier full decode or
-      // independent raw evidence. The planning header must not infer them
-      // again. An unshrunk stand-in still needs stage 2's defect pass.
-      const fullSize = stageOne.__fullSize ? { ...stageOne.__fullSize } : size;
-      if (!stageOne.__decodeScale) console.info('[RAW] the stand-in came back at full size; the full decode still runs:', record.fileName);
-      noteTwoStageEvent(twoStageDiagnostics.stage1, { file: record.file.name, width: size.width, height: size.height, scale: stageOne.__decodeScale || 1, mode: record.mode });
-      const geometry = createExactGeometry({ size, fullSize });
-      geometry.installed({ cropRegion: null, rotationAngle: 0, mirrored: false });
-      state.provisional = {
-        generation, item, record, size, fullSize, geometry,
-        // The provisional pass's inputs and result (prepareStudioPhoto).
-        start: null, settledSnapshot: null, passDone: null,
-        // After the swap, until the conversion of the full decode lands.
-        swapped: false, swapEdits: null, swapBaseline: null
-      };
-      // A concurrent stage 2 that failed while the stand-in decoded.
-      if (record.status === 'failed') reportFullDecodeFailure();
-    }
-
-    // The photo is left (invalidatePhotoActivation) or replaced: its stage 2
-    // is aborted and anyone waiting for it is released.
-    function abandonFullDecode() {
-      const record = state.fullDecode;
-      state.fullDecode = null;
-      state.provisional = null;
-      state.rawDecodePending = false;
-      if (!record || record.status === 'installed') return;
-      record.status = 'abandoned';
-      record.decodedImage = null;
-      twoStageDiagnostics.abandoned++;
-      record.abort.abort(new DOMException('The photo was left', 'AbortError'));
-      noteFullDecodeChange(record);
-    }
-
-    // The photo on screen is exact: no stand-in, or its full decode installed
-    // and converted.
-    function currentPhotoExact() {
-      return !state.fullDecode || state.fullDecode.status === 'installed';
-    }
-
-    /**
-     * The barrier of every exact consumer: resolves true once the photo on
-     * screen is its exact full decode, converted; false when the photo was
-     * left meanwhile. A failed stage 2 is decoded once more (in the
-     * foreground, behind the caller's overlay); a second failure throws. The
-     * stand-in is never handed out.
-     */
-    async function ensureFullDecode({ reason = 'export' } = {}) {
-      const record = state.fullDecode;
-      if (!record || record.status === 'installed') return true;
-      let retried = false;
-      for (;;) {
-        if (state.fullDecode !== record || record.status === 'abandoned') return false;
-        if (record.status === 'installed') return true;
-        if (record.status === 'failed') {
-          if (retried) {
-            const error = new Error(getLocalizedText('fullResolutionFailed', 'Full resolution could not be loaded; export will retry'));
-            error.code = 'FULL_DECODE_FAILED';
-            error.cause = record.error;
-            throw error;
-          }
-          retried = true;
-          retryFullDecode(record);
-        }
-        if (DEBUG_UI) console.info('[RAW] waiting for the full decode:', reason);
-        // Someone waits: the swap no longer waits for the input to go quiet.
-        record.urgent = true;
-        record.wake?.();
-        record.start();
-        startProvisionalSettle(record);
-        await nextFullDecodeChange(record);
-      }
-    }
-
-    // Exact consumers that act on the photo directly (brushes, flat field)
-    // say why they wait.
-    async function ensureFullDecodeWithNotice(reason) {
-      if (currentPhotoExact()) return true;
-      showToast(getLocalizedText('preparingFullResolution', 'Preparing full resolution…'), 2500);
-      try {
-        return await ensureFullDecode({ reason });
-      } catch (error) {
-        showToast(error?.message || String(error), 4000);
-        return false;
-      }
-    }
-
     function whenCropModeClosed() {
       if (!state.cropping) return Promise.resolve();
       return new Promise(resolve => cropModeWaiters.push(resolve));
-    }
-
-    function startProvisionalSettle(record) {
-      if (!record || state.fullDecode !== record || !state.provisional || state.provisional.record !== record) return null;
-      if (record.settle) return record.settle;
-      const generation = record.generation;
-      const settle = settleProvisionalPhoto(record, generation).catch(error => {
-        if (error?.name === 'AbortError' || state.fullDecode !== record || !isCurrentLoad(generation)) return;
-        console.error('[RAW] could not install the full decode:', error);
-        failFullDecode(record, error);
-      }).finally(() => {
-        if (record.settle === settle && record.status !== 'installed') record.settle = null;
-      });
-      record.settle = settle;
-      return settle;
     }
 
     // Waits until the swap can land without cutting into an interaction: the
@@ -15714,11 +11261,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         // A decode again reserves like stage 2 (#258).
         const reload = () => loadFileToImageData(record.file, { signal, priority: 'foreground', label: `full-resolution ${record.fileName}`, sharedPlanes: true });
         const analysed = await runImportDetections(image, {
-          frame: start.detectFrame, filmEdge: start.readEdge, owned: true, reload, silent: true,
+          frame: start.detectFrame, filmEdge: start.readEdge, owned: true, borrowRawMirror: true, reload, silent: true,
           autoFrame: start.autoFrame, filmType: snapshot.filmType, frameFilmType: autoFrameDetectionFilmType(image, item, snapshot), signal
         });
         if (!analysed.image) throw analysed.detection?.error || new Error('The full decode was lost');
         image = analysed.image;
+        if (record.abort.signal.aborted) throw record.abort.signal.reason;
+        record.decodedImage = image;
         const framed = start.detectFrame
           ? await analyzeStudioImportFrame(image, snapshot, {
             allowCrop: start.fresh, silent: true, autoFrame: start.autoFrame, filmType: snapshot.filmType, signal, detection: analysed.detection
@@ -16087,17 +11636,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
             pendingFrameEdit: item.pendingFrameEdit ? structuredClone(item.pendingFrameEdit) : null,
             automatic: Boolean(item.automaticSettings)
           })),
-          failNextFullDecodes: (count = 1) => { failNextFullDecodes = Math.max(0, count | 0); },
-          holdFullDecodes: () => {
-            if (fullDecodeHold) return;
-            let release;
-            fullDecodeHold = { promise: new Promise(resolve => { release = resolve; }), release: () => release() };
-          },
-          releaseFullDecodes: () => {
-            const hold = fullDecodeHold;
-            fullDecodeHold = null;
-            hold?.release();
-          }
+          ...rawDecodeControls
         } : {})
       };
     }
@@ -16206,9 +11745,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       return true;
     }
 
-
-
-
     function updateFilmModeUI() {
       const filmBaseControls = document.getElementById('filmBaseControls');
       const positiveFilmInfo = document.getElementById('positiveFilmInfo');
@@ -16232,11 +11768,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const detectionStatus = document.getElementById('filmTypeDetectionStatus');
       if (detectionStatus) {
         const automatic = state.filmTypeSource === 'auto' && state.filmTypeConfidence;
-        // The monochrome line says the photo is treated as a B&W negative:
-        // a recipe saved before #231 kept such a frame positive with the same
-        // reason (#229 review R1-019).
         const key = !automatic ? 'filmTypeManual' : state.filmTypeConfidence === 'low'
-          ? (state.filmTypeReason === 'monochrome' && state.filmType === 'bw' ? 'filmTypeMonochrome' : 'filmTypeUncertain')
+          ? uncertainFilmStatus(state)
           : state.filmTypeReason === ROLL_MONOCHROME.reason ? 'filmTypeRollMonochrome'
           : state.filmTypeConfidence === 'high' ? 'filmTypeDetected' : 'filmTypeSuggested';
         detectionStatus.dataset.i18n = key;
@@ -16362,198 +11895,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       void processNegative();
     });
 
-    function readLensSearchInputsFromUI() {
-      const lensModelInput = document.getElementById('lensLensModelInput');
-      const lensMakerInput = document.getElementById('lensLensMakerInput');
-      const cameraModelInput = document.getElementById('lensCameraModelInput');
-      const cameraMakerInput = document.getElementById('lensCameraMakerInput');
-      state.lensCorrection.search = {
-        lensModel: String(lensModelInput?.value || '').trim(),
-        lensMaker: String(lensMakerInput?.value || '').trim(),
-        cameraModel: String(cameraModelInput?.value || '').trim(),
-        cameraMaker: String(cameraMakerInput?.value || '').trim()
-      };
-      return state.lensCorrection.search;
-    }
-
-    // A profile chosen from the search results sets the lens, not the shot
-    // (#278): the photo's focal length and aperture stay what its file's
-    // metadata gives or the user typed. Only a focal length neither gave is
-    // guessed from the profile (a prime's own). The profile is stored by its
-    // identity, with the camera the search was narrowed to; the handle the
-    // search returned is the running build's for it.
-    function applyLensProfileSelection(lens) {
-      const selected = sanitizeLensSelection({ ...lens, camera: state.lensCorrection.searchCamera || null }, null);
-      if (!selected) return false;
-      if (lensfunRuntime.client) rememberLensHandle(lensfunRuntime.client, selected, Number(lens?.handle));
-      state.lensCorrection.selectedLens = selected;
-      state.lensCorrection.enabled = true;
-      state.lensCorrection.search.lensModel = selected.model || state.lensCorrection.search.lensModel;
-      state.lensCorrection.search.lensMaker = selected.maker || state.lensCorrection.search.lensMaker;
-      const params = state.lensCorrection.params;
-      if (!state.lensCorrection.paramTouched.crop && Number.isFinite(selected.cropFactor) && selected.cropFactor > 0) {
-        params.crop = clampBetween(selected.cropFactor, 0.1, 10);
-      }
-      applyShotMetadata(params, shotMetadataFor(state.loadedFile));
-      if (!params.focalSource) {
-        params.focal = clampBetween(guessFocalFromLensProfile(selected), 1, 10_000);
-      }
-      state.lensCorrection.lastError = '';
-      setLensStatus('lensStatusSelected', { lens: formatLensLabel(selected) });
-      updateLensCorrectionUI();
-      markCurrentFileDirty();
-      return true;
-    }
-
-    async function runLensProfileSearch() {
-      const searchBtn = document.getElementById('lensSearchBtn');
-      const query = readLensSearchInputsFromUI();
-      if (!query.lensModel) {
-        setLensStatus('lensStatusNeedModel');
-        updateLensCorrectionUI();
-        return;
-      }
-
-      const previousText = searchBtn.textContent;
-      searchBtn.disabled = true;
-      setLensStatus('lensStatusLoading');
-      updateLensCorrectionUI();
-
-      try {
-        const runtime = await ensureLensfunClient();
-        state.lensCorrection.source = runtime.source;
-        setLensStatus(resolveLensStatusKeyForSource(runtime.source));
-
-        const searchFlags = Number.isFinite(runtime.searchFlags) ? runtime.searchFlags : 2;
-        const results = runtime.client.searchLenses({
-          lensModel: query.lensModel,
-          lensMaker: query.lensMaker || undefined,
-          cameraMaker: query.cameraMaker || undefined,
-          cameraModel: query.cameraModel || undefined,
-          searchFlags
-        });
-
-        state.lensCorrection.searchResults = Array.isArray(results) ? results.slice(0, 200) : [];
-        // lensfun narrows a search to a camera only by its model.
-        state.lensCorrection.searchCamera = query.cameraModel ? { maker: query.cameraMaker, model: query.cameraModel } : null;
-        renderLensSearchResults();
-
-        if (!state.lensCorrection.searchResults.length) {
-          setLensStatus('lensStatusNoResult');
-          updateLensCorrectionUI();
-          return;
-        }
-
-        setLensStatus('lensStatusSearchCount', {
-          count: state.lensCorrection.searchResults.length
-        });
-        updateLensCorrectionUI();
-      } catch (err) {
-        const reason = sanitizeLensRuntimeError(err);
-        state.lensCorrection.lastError = reason;
-        setLensStatus('lensStatusInitFailed', { reason });
-        updateLensCorrectionUI();
-      } finally {
-        searchBtn.disabled = false;
-        if (previousText) searchBtn.textContent = previousText;
-      }
-    }
-
-    document.getElementById('lensEnableInput').addEventListener('change', (e) => {
-      state.lensCorrection.enabled = Boolean(e.target.checked);
-      if (state.lensCorrection.enabled && !state.lensCorrection.selectedLens) {
-        setLensStatus('lensStatusNeedProfile');
-      } else if (!state.lensCorrection.enabled) {
-        setLensStatus('lensStatusSkipped');
-      } else if (state.lensCorrection.selectedLens) {
-        // The photo's own focal length and aperture (#278).
-        applyShotMetadata(state.lensCorrection.params, shotMetadataFor(state.loadedFile));
-        setLensStatus('lensStatusSelected', {
-          lens: formatLensLabel(state.lensCorrection.selectedLens)
-        });
-      }
-      updateLensCorrectionUI();
-      markCurrentFileDirty();
+    const { updateLensCorrectionUI } = mountLensControls({
+      sanitizeNumeric, state, getLocalizedText, applyTemplate, formatLensLabel, sanitizeLensSelection,
+      lensfunRuntime, clampBetween, applyShotMetadata, shotMetadataFor, setLensStatus,
+      markCurrentFileDirty, ensureLensfunClient, resolveLensStatusKeyForSource, sanitizeLensRuntimeError
     });
-
-    document.getElementById('lensSkipBtn').addEventListener('click', () => {
-      state.lensCorrection.enabled = false;
-      setLensStatus('lensStatusSkipped');
-      updateLensCorrectionUI();
-      markCurrentFileDirty();
-    });
-
-    document.getElementById('lensSearchBtn').addEventListener('click', () => {
-      void runLensProfileSearch();
-    });
-
-    document.getElementById('lensUseSelectedBtn').addEventListener('click', () => {
-      const select = document.getElementById('lensResultSelect');
-      const idx = Number(select.value);
-      if (!Number.isFinite(idx) || idx < 0 || idx >= state.lensCorrection.searchResults.length) {
-        setLensStatus('lensStatusNeedProfile');
-        updateLensCorrectionUI();
-        return;
-      }
-      applyLensProfileSelection(state.lensCorrection.searchResults[idx]);
-    });
-
-    document.getElementById('lensResultSelect').addEventListener('change', (e) => {
-      const idx = Number(e.target.value);
-      if (!Number.isFinite(idx) || idx < 0 || idx >= state.lensCorrection.searchResults.length) return;
-      const candidate = state.lensCorrection.searchResults[idx];
-      setLensStatus('lensStatusSelected', { lens: formatLensLabel(candidate) || `#${candidate.handle}` });
-      updateLensCorrectionUI();
-    });
-
-    const lensTextInputs = ['lensLensModelInput', 'lensLensMakerInput', 'lensCameraModelInput', 'lensCameraMakerInput'];
-    lensTextInputs.forEach((id) => {
-      const input = document.getElementById(id);
-      if (!input) return;
-      input.addEventListener('input', () => {
-        readLensSearchInputsFromUI();
-      });
-    });
-
-    function bindLensNumericParamInput(id, key, min, max, decimals = 3) {
-      const input = document.getElementById(id);
-      if (!input) return;
-      const handler = () => {
-        const previous = state.lensCorrection.params[key];
-        const value = sanitizeNumeric(input.value, previous, min, max);
-        const shot = key === 'focal' || key === 'aperture';
-        // A focal length or aperture left as the field shows it (rounded) is
-        // not typed: the photo's own value stays, unrounded (#278).
-        if (shot && value === Number(Number(previous).toFixed(decimals))) return;
-        state.lensCorrection.params[key] = value;
-        input.value = String(Number(value.toFixed(decimals)));
-        if (shot) {
-          // The photo's shot, as the user typed it: kept over its file's
-          // metadata and profile choices.
-          state.lensCorrection.params[`${key}Source`] = 'user';
-        } else {
-          state.lensCorrection.paramTouched[key] = true;
-        }
-        markCurrentFileDirty();
-      };
-      input.addEventListener('change', handler);
-      input.addEventListener('blur', handler);
-    }
-
-    bindLensNumericParamInput('lensFocalInput', 'focal', 1, 10_000, 2);
-    bindLensNumericParamInput('lensCropInput', 'crop', 0.1, 10, 3);
-    bindLensNumericParamInput('lensApertureInput', 'aperture', 0.5, 512, 2);
-    bindLensNumericParamInput('lensDistanceInput', 'distance', 0.1, 100_000, 2);
-    bindLensNumericParamInput('lensStepInput', 'step', 1, 16, 0);
-
-    document.getElementById('lensStepModeSelect').addEventListener('change', (e) => {
-      state.lensCorrection.params.stepMode = e.target.value === 'manual' ? 'manual' : 'auto';
-      state.lensCorrection.paramTouched.stepMode = true;
-      syncLensStepInputState();
-      markCurrentFileDirty();
-    });
-
-    updateLensCorrectionUI();
 
     // ===========================================
     // White Balance Sampling
@@ -16562,198 +11908,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       startWhiteBalanceSampling();
     });
 
-    // ===========================================
-    // Sampling Loupe (Magnifier)
-    // ===========================================
-    const LOUPE_PATCH_SIZE = 31;
-    const LOUPE_HALF = (LOUPE_PATCH_SIZE - 1) / 2;
-    const loupePatchData = new Uint8ClampedArray(LOUPE_PATCH_SIZE * LOUPE_PATCH_SIZE * 4);
-    const loupePatch = new ImageData(loupePatchData, LOUPE_PATCH_SIZE, LOUPE_PATCH_SIZE);
-    const loupePatchAdjustedData = new Uint8ClampedArray(LOUPE_PATCH_SIZE * LOUPE_PATCH_SIZE * 4);
-    const loupePatchAdjusted = new ImageData(loupePatchAdjustedData, LOUPE_PATCH_SIZE, LOUPE_PATCH_SIZE);
-
-    loupeSrcCanvas.width = LOUPE_PATCH_SIZE;
-    loupeSrcCanvas.height = LOUPE_PATCH_SIZE;
-
-    let loupeRaf = 0;
-    let loupePending = null;
-
-    function clampBetween(v, min, max) {
-      if (v < min) return min;
-      if (v > max) return max;
-      return v;
-    }
-
-    function showLoupe() {
-      loupe.style.display = 'block';
-    }
-
-    function hideLoupe() {
-      if (loupeRaf) cancelAnimationFrame(loupeRaf);
-      loupeRaf = 0;
-      loupePending = null;
-      loupe.style.display = 'none';
-      loupeInfo.textContent = '';
-    }
-
-    function positionLoupe(clientX, clientY) {
-      const containerRect = canvasContainer.getBoundingClientRect();
-      const loupeRect = loupe.getBoundingClientRect();
-
-      const offset = 18;
-      const margin = 6;
-      let left = clientX - containerRect.left + offset;
-      let top = clientY - containerRect.top + offset;
-
-      if (left + loupeRect.width + margin > containerRect.width) {
-        left = clientX - containerRect.left - loupeRect.width - offset;
-      }
-      if (top + loupeRect.height + margin > containerRect.height) {
-        top = clientY - containerRect.top - loupeRect.height - offset;
-      }
-
-      const maxLeft = Math.max(margin, containerRect.width - loupeRect.width - margin);
-      const maxTop = Math.max(margin, containerRect.height - loupeRect.height - margin);
-      loupe.style.left = clampBetween(left, margin, maxLeft) + 'px';
-      loupe.style.top = clampBetween(top, margin, maxTop) + 'px';
-    }
-
-    function fillLoupePatchFromSource(sourceData, cx, cy) {
-      const { width, height, data } = sourceData;
-      let dstIdx = 0;
-      for (let py = 0; py < LOUPE_PATCH_SIZE; py++) {
-        const sy = clampBetween(cy + py - LOUPE_HALF, 0, height - 1);
-        const row = sy * width * 4;
-        for (let px = 0; px < LOUPE_PATCH_SIZE; px++) {
-          const sx = clampBetween(cx + px - LOUPE_HALF, 0, width - 1);
-          const srcIdx = row + sx * 4;
-          loupePatchData[dstIdx] = data[srcIdx];
-          loupePatchData[dstIdx + 1] = data[srcIdx + 1];
-          loupePatchData[dstIdx + 2] = data[srcIdx + 2];
-          loupePatchData[dstIdx + 3] = 255;
-          dstIdx += 4;
-        }
-      }
-    }
-
-    function drawLoupeOverlay() {
-      const pixelSize = loupeCanvas.width / LOUPE_PATCH_SIZE;
-      const center = LOUPE_HALF * pixelSize + pixelSize / 2;
-      const centerPixel = LOUPE_HALF * pixelSize;
-
-	      // Center pixel outline
-	      loupeCtx.lineWidth = 2;
-	      loupeCtx.strokeStyle = 'rgba(0, 0, 0, 0.9)';
-	      loupeCtx.strokeRect(centerPixel, centerPixel, pixelSize, pixelSize);
-	      loupeCtx.lineWidth = 1;
-	      loupeCtx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
-	      loupeCtx.strokeRect(centerPixel + 0.5, centerPixel + 0.5, pixelSize - 1, pixelSize - 1);
-
-      // Crosshair (with outline for contrast)
-      loupeCtx.lineCap = 'butt';
-      loupeCtx.beginPath();
-      loupeCtx.lineWidth = 3;
-      loupeCtx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
-      loupeCtx.moveTo(center, 0);
-      loupeCtx.lineTo(center, loupeCanvas.height);
-      loupeCtx.moveTo(0, center);
-      loupeCtx.lineTo(loupeCanvas.width, center);
-      loupeCtx.stroke();
-
-      loupeCtx.beginPath();
-      loupeCtx.lineWidth = 1;
-      loupeCtx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
-      loupeCtx.moveTo(center, 0);
-      loupeCtx.lineTo(center, loupeCanvas.height);
-      loupeCtx.moveTo(0, center);
-      loupeCtx.lineTo(loupeCanvas.width, center);
-      loupeCtx.stroke();
-    }
-
-    function updateLoupe() {
-      loupeRaf = 0;
-      const pending = loupePending;
-      loupePending = null;
-
-      if (!pending || !state.samplingMode || state.cropping) {
-        hideLoupe();
-        return;
-      }
-
-      const target = pending.target;
-      const rect = target.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) {
-        hideLoupe();
-        return;
-      }
-
-      const relX = (pending.clientX - rect.left) / rect.width;
-      const relY = (pending.clientY - rect.top) / rect.height;
-      if (relX < 0 || relX > 1 || relY < 0 || relY > 1) {
-        hideLoupe();
-        return;
-      }
-
-      let sourceData = null;
-      const showAdjusted = state.samplingMode === 'whiteBalance';
-      if (state.samplingMode === 'filmBase') {
-        sourceData = state.geometryPending ? null : state.croppedImageData || state.originalImageData;
-      } else if (state.samplingMode === 'whiteBalance') {
-        sourceData = state.processedImageData;
-      }
-      if (!sourceData) {
-        hideLoupe();
-        return;
-      }
-
-      const cx = clampBetween(Math.floor(relX * sourceData.width), 0, sourceData.width - 1);
-      const cy = clampBetween(Math.floor(relY * sourceData.height), 0, sourceData.height - 1);
-
-      fillLoupePatchFromSource(sourceData, cx, cy);
-
-      let centerR = 0, centerG = 0, centerB = 0;
-      const centerIdx = (LOUPE_HALF * LOUPE_PATCH_SIZE + LOUPE_HALF) * 4;
-
-      if (showAdjusted) {
-        applyAdjustmentsToBuffer(loupePatch, state, loupePatchAdjusted, 'full');
-        loupeSrcCtx.putImageData(loupePatchAdjusted, 0, 0);
-        centerR = loupePatchAdjustedData[centerIdx];
-        centerG = loupePatchAdjustedData[centerIdx + 1];
-        centerB = loupePatchAdjustedData[centerIdx + 2];
-      } else {
-        loupeSrcCtx.putImageData(loupePatch, 0, 0);
-        centerR = loupePatchData[centerIdx];
-        centerG = loupePatchData[centerIdx + 1];
-        centerB = loupePatchData[centerIdx + 2];
-      }
-
-      loupeCtx.imageSmoothingEnabled = false;
-      loupeCtx.clearRect(0, 0, loupeCanvas.width, loupeCanvas.height);
-      loupeCtx.drawImage(loupeSrcCanvas, 0, 0, loupeCanvas.width, loupeCanvas.height);
-      drawLoupeOverlay();
-
-      loupeInfo.textContent = `x ${cx}  y ${cy}   RGB ${centerR} ${centerG} ${centerB}`;
-
-      showLoupe();
-      positionLoupe(pending.clientX, pending.clientY);
-    }
-
-    function handleLoupePointer(e) {
-      if (!state.samplingMode || state.cropping) {
-        hideLoupe();
-        return;
-      }
-
-      loupePending = {
-        clientX: e.clientX,
-        clientY: e.clientY,
-        target: e.currentTarget
-      };
-
-      if (!loupeRaf) {
-        loupeRaf = requestAnimationFrame(updateLoupe);
-      }
-    }
+    const { hideLoupe, handleLoupePointer } = createSamplingLoupe({
+      canvasContainer, clampBetween, state, applyAdjustmentsToBuffer
+    });
 
     [canvas, glCanvas].forEach(el => {
       el.addEventListener('pointermove', handleLoupePointer);
@@ -16991,196 +12148,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     });
     setFilmTypeButtons(state.filmType);
 
-    // ===========================================
-    // Slider Controls
-    // ===========================================
-    const sliderBindings = [];
-    const sliderBindingMap = new Map();
-    const selectBindings = [];
-    const checkboxBindings = [];
-
-    function getStepDecimals(step) {
-      const text = String(step);
-      if (text.includes('e-')) {
-        const exp = Number.parseInt(text.split('e-')[1], 10);
-        return Number.isFinite(exp) ? exp : 0;
-      }
-      const dotIndex = text.indexOf('.');
-      return dotIndex >= 0 ? (text.length - dotIndex - 1) : 0;
-    }
-
-    function normalizeSliderValue(value, min, max, step, decimals) {
-      if (!Number.isFinite(value)) return min;
-
-      let nextValue = Math.min(max, Math.max(min, value));
-      if (Number.isFinite(step) && step > 0) {
-        nextValue = min + (Math.round((nextValue - min) / step) * step);
-      }
-      return Number(nextValue.toFixed(decimals));
-    }
-
-    function formatSliderValue(value, decimals) {
-      return decimals > 0 ? value.toFixed(decimals) : String(Math.round(value));
-    }
-
-    function setupSlider(id, stateKey, options = {}) {
-      const slider = document.getElementById(id);
-      const valueInput = document.getElementById(id + 'Value');
-      if (!slider || !valueInput) return;
-
-      const min = Number.parseFloat(slider.min);
-      const max = Number.parseFloat(slider.max);
-      const step = Number.parseFloat(slider.step || '1');
-      const decimals = Number.isInteger(options.decimals) ? options.decimals : getStepDecimals(step);
-      const format = options.format || ((value) => formatSliderValue(value, decimals));
-      const normalize = (rawValue) => normalizeSliderValue(rawValue, min, max, step, decimals);
-      const onInput = typeof options.onInput === 'function' ? options.onInput : null;
-      const onCommit = typeof options.onCommit === 'function' ? options.onCommit : null;
-
-      const syncUI = (value) => {
-        slider.value = String(value);
-        valueInput.value = format(value);
-      };
-
-      // The value the input handler last asked for. A commit (`change`, or
-      // value-box Enter/blur) repeats it; asking again would queue a duplicate
-      // conversion of the frame already shown.
-      const binding = { id, stateKey, slider, valueInput, normalize, format, lastInputValue: null, onSync: typeof options.onSync === 'function' ? options.onSync : null };
-      const handleInput = (value) => {
-        if (onInput) onInput(value);
-        else schedulePreviewUpdate();
-        binding.lastInputValue = value;
-      };
-
-      const applyValue = (rawValue, commitFull = false) => {
-        const value = normalize(rawValue);
-        const unchanged = commitFull && value === binding.lastInputValue && state[stateKey] === value;
-        state[stateKey] = value;
-        syncUI(value);
-        markCurrentFileDirty();
-        if (!unchanged) handleInput(value);
-        if (commitFull) {
-          if (onCommit) onCommit(value);
-          else scheduleFullUpdate();
-        }
-      };
-
-      const edit = numericEdit({
-        read: () => state[stateKey], owner: () => state.loadedFile,
-        capture: () => captureSnapshot(stateKey),
-        commit: snapshot => { noteManualEdit(stateKey); commitUndoSnapshot(snapshot); }
-      });
-      slider.addEventListener('input', () => {
-        const value = normalize(Number.parseFloat(slider.value));
-        edit.begin(value);
-        applyValue(value, false);
-      });
-      slider.addEventListener('change', () => {
-        const value = normalize(Number.parseFloat(slider.value));
-        edit.begin(value);
-        edit.finish(value);
-        applyValue(value, true);
-      });
-      valueInput.addEventListener('input', () => {
-        const parsed = Number.parseFloat(valueInput.value);
-        if (!Number.isFinite(parsed)) return;
-        const value = normalize(parsed);
-        edit.begin(value);
-        state[stateKey] = value;
-        slider.value = String(value);
-        markCurrentFileDirty();
-        handleInput(value);
-      });
-
-      const commitFromInput = () => {
-        const parsed = Number.parseFloat(valueInput.value);
-        const value = Number.isFinite(parsed) ? normalize(parsed) : state[stateKey];
-        edit.begin(value);
-        if (edit.finish(value)) applyValue(value, true);
-        else syncUI(value);
-      };
-
-      valueInput.addEventListener('blur', commitFromInput);
-      valueInput.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter') {
-          event.preventDefault();
-          commitFromInput();
-        }
-      });
-
-      sliderBindings.push(binding);
-      sliderBindingMap.set(id, binding);
-      syncUI(normalize(state[stateKey]));
-    }
-
-    function syncSliderFromState(id) {
-      const binding = sliderBindingMap.get(id);
-      if (!binding) return;
-      const value = binding.normalize(Number.parseFloat(state[binding.stateKey]));
-      state[binding.stateKey] = value;
-      binding.slider.value = String(value);
-      binding.valueInput.value = binding.format(value);
-      // State set from outside the slider was not asked for by its input
-      // handler, so the next commit of this value must not be skipped.
-      binding.lastInputValue = null;
-      if (binding.onSync) binding.onSync(value);
-    }
-
-    function syncAllSlidersFromState() {
-      sliderBindings.forEach(binding => syncSliderFromState(binding.id));
-    }
-
-    function setupSelect(id, stateKey, options = {}) {
-      const select = document.getElementById(id);
-      if (!select) return;
-      const onChange = typeof options.onChange === 'function' ? options.onChange : null;
-
-      if (typeof state[stateKey] === 'string' && select.value !== state[stateKey]) {
-        select.value = state[stateKey];
-      }
-
-      select.addEventListener('change', () => {
-        if (state[stateKey] === select.value) return;
-        pushUndo(stateKey);
-        state[stateKey] = select.value;
-        markCurrentFileDirty();
-        if (onChange) onChange(select.value);
-        else scheduleFullUpdate();
-      });
-
-      selectBindings.push({ id, stateKey, select });
-    }
-
-    function setupCheckbox(id, stateKey, options = {}) {
-      const checkbox = document.getElementById(id);
-      if (!checkbox) return;
-      const onChange = typeof options.onChange === 'function' ? options.onChange : null;
-
-      checkbox.checked = Boolean(state[stateKey]);
-      checkbox.addEventListener('change', () => {
-        pushUndo(stateKey);
-        state[stateKey] = Boolean(checkbox.checked);
-        markCurrentFileDirty();
-        if (onChange) onChange(state[stateKey]);
-        else schedulePreviewUpdate();
-      });
-
-      checkboxBindings.push({ id, stateKey, checkbox });
-    }
-
-    function syncAllSelectsFromState() {
-      selectBindings.forEach(({ select, stateKey }) => {
-        const value = String(state[stateKey] ?? '');
-        if (select.value !== value) select.value = value;
-      });
-    }
-
-    function syncAllCheckboxesFromState() {
-      checkboxBindings.forEach(({ checkbox, stateKey }) => {
-        checkbox.checked = Boolean(state[stateKey]);
-      });
-    }
-
     function updateWBSliders() {
       ['wbR', 'wbG', 'wbB'].forEach(syncSliderFromState);
     }
@@ -17238,14 +12205,27 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
 
     function handleCoreColorModelChange() {
       state.frontierGuideStep2ChoiceTouched = true;
+      if (state.coreColorModel === 'neutral-axis' && state.filmType === 'color'
+        && !state.wbUserOverride && !state.grayPointSampled) dropAutomaticGrayPoint();
       scheduleSilverSourceRefresh({ commit: true });
     }
 
+    const selectFilmPreset = createFilmPresetSelection({
+      frameGeneration: () => loadGeneration, editRevision: () => manualEditRevision,
+      restoreSelection: syncAllSelectsFromState,
+      onFailure: () => showToast(getLocalizedText('filmPresetLoadFailed', 'Could not load the film preset. Please try again.'))
+    });
+
     function handleFilmPresetChange(presetId) {
-      state.frontierGuideStep2ChoiceTouched = true;
-      // A profile that failed to load gets another try with the new preset.
-      gpuPreview.profile.failed.clear();
-      void applyFilmPresetSettingsToState(presetId).then(() => {
+      return selectFilmPreset(presetId, patch => {
+        if (state.coreFilmPreset === patch.coreFilmPreset) return;
+        pushUndo('coreFilmPreset');
+        state.frontierGuideStep2ChoiceTouched = true;
+        gpuPreview.profile.failed.clear();
+        Object.assign(state, patch);
+        markCurrentFileDirty();
+        syncAllSelectsFromState();
+        for (const key of Object.keys(patch)) syncSliderFromState(key);
         scheduleSilverSourceRefresh({ commit: true });
       });
     }
@@ -17263,6 +12243,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     setupSlider('coreTemperature', 'coreTemperature', coreReprocessHandlersFor('coreTemperature'));
     setupSlider('coreTint', 'coreTint', coreReprocessHandlersFor('coreTint'));
     setupSlider('coreCyan', 'coreCyan', coreReprocessHandlersFor('coreCyan'));
+    const { updateEnlargerUI, updatePaperUI, populateTestStripAxes, populatePaperOptions,
+      setEnlargerInput } = mountPrintControls({
+      state, safeStorageSet, getEffectiveFilmType, syncSliderFromState, markCurrentFileDirty,
+      scheduleCoreReprocess, captureSnapshot, commitUndoSnapshot, settleCoreInput, pushUndo,
+      safeStorageGet, getLocalizedText, usesSilverCoreConversion, baseSizeSource, buildRouterSettings,
+      applyAdjustmentsToBuffer, getInterpolatedText
+    });
     populatePaperOptions();
     setupSelect('corePaper', 'corePaper', {
       onChange: () => { updatePaperUI(); scheduleCoreReprocess({ full: false, commit: true }); }
@@ -17278,7 +12265,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       onChange: handleCoreColorModelChange
     });
     setupSelect('filmPreset', 'coreFilmPreset', {
-      onChange: handleFilmPresetChange
+      onSelect: handleFilmPresetChange
     });
     setupSelect('coreEnhancedProfile', 'coreEnhancedProfile', {
       onChange: () => scheduleCoreReprocess({ full: true })
@@ -17354,170 +12341,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // Rotation
     // ===========================================
 
-    let autoFrameAnalyzerPromise = null;
-
-    function getAutoFrameAnalyzer() {
-      if (!autoFrameAnalyzerPromise) {
-        autoFrameAnalyzerPromise = import('./autoFrameAnalyzer.js').catch((err) => {
-          autoFrameAnalyzerPromise = null;
-          throw err;
-        });
-      }
-      return autoFrameAnalyzerPromise;
-    }
-
-    function inferConfidenceLevel(confidence) {
-      const high = Number.isFinite(state.autoFrame.highConfidence) ? state.autoFrame.highConfidence : 0.72;
-      const min = Number.isFinite(state.autoFrame.minConfidence) ? state.autoFrame.minConfidence : 0.55;
-      if (confidence >= high) return 'high';
-      if (confidence >= min) return 'medium';
-      return 'low';
-    }
-
-    // Foreground detections on three workers (#252 part 4): the shared
-    // auto-frame worker and two helpers. Off with nc_autoframe_helpers_v1 =
-    // 'off' (support), and on machines with fewer than four cores.
-    function detectionHelpersEnabled() {
-      const cores = Number(navigator.hardwareConcurrency);
-      return safeStorageGet('nc_autoframe_helpers_v1') !== 'off' && !(cores > 0 && cores < 4);
-    }
-
-    // The analyzer options of a detection. `filmType` chooses the density
-    // scoring profile (the import passes its snapshot's, the roll its
-    // decision); `frameFilmType` is the frame's own type, which may send the
-    // line search to the grey plane only (#251, state.autoFrame
-    // .neutralLineSearch). `rotatedOutput: 'none'` asks for the rotated
-    // frame's size only.
-    function autoFrameAnalyzerOptions({ autoFrame = state.autoFrame, filmType = state.filmType, frameFilmType = null, rotatedOutput = 'full' } = {}) {
-      return {
-        settings: {
-          ...autoFrame,
-          filmType
-        },
-        maxSide: AUTO_FRAME_MAX_SIDE,
-        formatRatios: AUTO_FRAME_FORMAT_RATIOS,
-        default120Formats: AUTO_FRAME_DEFAULT_120_FORMATS,
-        scoreWeights: AUTO_FRAME_SCORE_WEIGHTS,
-        rotatedOutput,
-        frameFilmType
-      };
-    }
-
-    // The detector on this thread (no worker, or the worker failed).
-    async function analyzeFrameOnMainThread(source, config) {
-      const { detectFrameAndRotation: analyzeFrameAndRotation } = await getAutoFrameAnalyzer();
-      return analyzeFrameAndRotation(source, {
-        ...config,
-        rotateImageData: (image, angle) => {
-          if (image === source) geometryDiagnostics.mainRotations++;
-          return applyRotationToImageData(image, angle);
-        },
-        sanitizeCropRegion: sanitizeCropRegionForImage
-      });
-    }
-
-    // The blocking "Detecting frame" overlay around `run`, unless `silent`
-    // (background roll analysis must not cover the editor) or another
-    // overlay is already up.
-    async function withDetectionOverlay(silent, run) {
-      const overlay = getLoadingOverlay();
-      const ownsOverlay = !silent && !overlay.isVisible;
-      if (ownsOverlay) {
-        await overlay.show({ title: studioWorkspace.text('detectingFrame'), indeterminate: true });
-        // Paint the overlay while visible; a hidden window never fires rAF.
-        await yieldForJob();
-      }
-      try {
-        return await run();
-      } finally {
-        if (ownsOverlay) overlay.hide();
-      }
-    }
-
-    // The Auto Frame button's detection: both planes go to the worker and
-    // the rotated planes come back (`rotatedImageData`), because the button
-    // installs them as the working frame. `analyzeInWorker` picks a worker
-    // other than the shared one.
-    async function detectFrameAndRotation(imageData, {
-      silent = false, analyzeInWorker = analyzeFrameInWorker,
-      autoFrame = state.autoFrame, filmType = state.filmType, frameFilmType = state.filmType, signal = null
-    } = {}) {
-      if (!imageData) return null;
-      // The shared worker spreads the detection over its helpers (#252).
-      if (analyzeInWorker === analyzeFrameInWorker && detectionHelpersEnabled()) void warmUpAutoFrameWorker({ helpers: true });
-      return withDetectionOverlay(silent, async () => {
-        const options = autoFrameAnalyzerOptions({ autoFrame, filmType, frameFilmType });
-        let mainThread = false;
-        const result = await detectFrameWithFallback(imageData, options, {
-          workerSupported: typeof Worker === 'function' && typeof OffscreenCanvas === 'function',
-          analyzeInWorker: signal ? (image, config) => analyzeInWorker(image, config, 'analyze-frame', { signal }) : analyzeInWorker,
-          ensureOpenCvReady,
-          onWorkerError: err => console.warn('Auto-frame worker unavailable, using fallback:', err),
-          analyzeOnMainThread: (source, config) => {
-            mainThread = true;
-            return analyzeFrameOnMainThread(source, config);
-          }
-        });
-        // The debug count of full-resolution rotations (#244): the worker
-        // returns its rotated frame for every non-zero angle it applies.
-        if (!mainThread && result?.rotatedImageData && result.rotatedImageData.width !== imageData.width) {
-          geometryDiagnostics.workerRotations++;
-        }
-        return result;
-      });
-    }
-
-    // The import analyses of one decoded frame (#251): the frame detection
-    // (sizes only) and the film-edge read in one worker request on one
-    // buffer, each falling back to this thread as it always did. `owned` (a
-    // decode nothing else references: a batch file's or this selected-file
-    // loop's). A roll lane's base can be adopted by the foreground and held
-    // by sessions or the prefetch, so it must use owned: false. owned: true
-    // transfers the 8-bit plane instead of copying it; the result's `image`
-    // is then the frame to use from now on, and `reload` decodes it again if
-    // a failed worker kept its planes. Resolves { image, detection, read }
-    // (see runImportAnalyses).
-    async function runImportDetections(source, {
-      frame = true, filmEdge = false, owned = false, reload = null, analyzer = analyzeFrameInWorker,
-      silent = false, autoFrame = state.autoFrame, filmType = state.filmType, frameFilmType = null, signal = null
-    } = {}) {
-      const run = () => runImportAnalyses(source, {
-        frame: frame ? autoFrameAnalyzerOptions({ autoFrame, filmType, frameFilmType, rotatedOutput: 'none' }) : null,
-        filmEdge, owned, signal
-      }, {
-        frameWorkerSupported: typeof Worker === 'function' && typeof OffscreenCanvas === 'function',
-        edgeWorkerSupported: typeof Worker === 'function',
-        analyzeImport: (image, options) => analyzer.analyzeImport(image, options),
-        ensureOpenCvReady,
-        analyzeOnMainThread: analyzeFrameOnMainThread,
-        readOnMainThread: image => readFilmEdge(image, {}),
-        reload,
-        onWorkerError: err => console.warn('Auto-frame worker unavailable, using fallback:', err),
-        onReadError: err => console.warn('Film edge worker unavailable, reading on the main thread:', err)
-      });
-      const outcome = frame ? await withDetectionOverlay(silent, run) : await run();
-      if (frame && autoFrame.onImport && outcome.image && !outcome.detection?.error
-          && (frameFilmType || filmType) === 'color') {
-        const result = refineGate(outcome.image, outcome.detection?.result);
-        if (result) outcome.detection = { result };
-      }
-      // The frame came back over the same bytes: its cached film statistics
-      // stay valid. (A new decode after a lost frame has its own.)
-      if (owned && outcome.image && outcome.image !== source && !outcome.reloaded) carryFilmStats(source, outcome.image);
-      return outcome;
-    }
-
-    function formatAutoFrameDetail(result) {
-      const detailTemplate = i18n[currentLang].autoFramePreviewDetail
-        || 'Rotate {angle}°, crop to {width}x{height}, confidence {confidence}';
-      const base = detailTemplate
-        .replace('{angle}', String(result.angle))
-        .replace('{width}', String(result.cropRegion.width))
-        .replace('{height}', String(result.cropRegion.height))
-        .replace('{confidence}', String(result.confidence.toFixed(2)));
-      const formatPart = result.detectedFormat ? `\nformat: ${result.detectedFormat}` : '';
-      return `${base}${formatPart}`;
-    }
+    const { detectionHelpersEnabled, runImportDetections, inferConfidenceLevel, detectFrameAndRotation,
+      formatAutoFrameDetail, autoFrameAnalyzerOptions } = createFrameDetection({
+      state, safeStorageGet, geometryDiagnostics, sanitizeCropRegionForImage,
+      getWorkspace: () => studioWorkspace, ensureOpenCvReady, getLanguage: () => currentLang
+    });
 
     function autoFrameEffectiveAngle(angle) {
       const base = normalizeAngleDegrees(angle || 0);
@@ -18781,17 +13609,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       });
     }
 
-    Object.values(SPROCKET_EDGE_CONTROL_IDS).forEach((id) => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      const eventName = (
-        el.tagName === 'SELECT'
-        || el.type === 'checkbox'
-        || el.type === 'color'
-      ) ? 'change' : 'input';
-      el.addEventListener(eventName, handleSprocketEdgeSettingsChange);
-    });
-    syncSprocketEdgeSettingsUI();
+    bindSprocketControls();
 
     // Keyboard: SP3000 console keys. c/m/y/d = +1 step, Shift+key = -1,
     // n = reset all four channels. Guarded like the other global shortcuts.
@@ -19754,288 +14572,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       }
     }
 
-    function getCropPointerPosition(clientX, clientY) {
-      const draft = state.cropDraft;
-      const imageData = draft?.rotatedSize;
-      if (!imageData) return null;
-
-      const { scaleX, scaleY } = getCropDisplayScale();
-      const local = screenToWrapperLocal(clientX, clientY);
-      return {
-        x: clampCropValue(local.x * scaleX, 0, imageData.width),
-        y: clampCropValue(local.y * scaleY, 0, imageData.height)
-      };
-    }
-
-    function hitTestCropDraft(position) {
-      const draft = state.cropDraft;
-      const rect = draft?.rect;
-      if (!position || !rect) return 'draw';
-
-      const { scaleX, scaleY } = getCropDisplayScale();
-      const edgeX = CROP_EDGE_TARGET_PX * scaleX;
-      const edgeY = CROP_EDGE_TARGET_PX * scaleY;
-      const handleX = CROP_HIT_TARGET_PX * scaleX;
-      const handleY = CROP_HIT_TARGET_PX * scaleY;
-      const right = rect.left + rect.width;
-      const bottom = rect.top + rect.height;
-      const withinX = position.x >= rect.left - edgeX && position.x <= right + edgeX;
-      const withinY = position.y >= rect.top - edgeY && position.y <= bottom + edgeY;
-      const nearLeft = Math.abs(position.x - rect.left) <= handleX && withinY;
-      const nearRight = Math.abs(position.x - right) <= handleX && withinY;
-      const nearTop = Math.abs(position.y - rect.top) <= handleY && withinX;
-      const nearBottom = Math.abs(position.y - bottom) <= handleY && withinX;
-
-      if (nearLeft && nearTop) return 'nw';
-      if (nearRight && nearTop) return 'ne';
-      if (nearRight && nearBottom) return 'se';
-      if (nearLeft && nearBottom) return 'sw';
-      if (nearTop) return 'n';
-      if (nearRight) return 'e';
-      if (nearBottom) return 's';
-      if (nearLeft) return 'w';
-      if (position.x >= rect.left && position.x <= right && position.y >= rect.top && position.y <= bottom) {
-        return 'move';
-      }
-      return 'draw';
-    }
-
-    function getCropCursor(hit) {
-      switch (hit) {
-        case 'move': return 'move';
-        case 'n':
-        case 's': return 'ns-resize';
-        case 'e':
-        case 'w': return 'ew-resize';
-        case 'ne':
-        case 'sw': return 'nesw-resize';
-        case 'nw':
-        case 'se': return 'nwse-resize';
-        default: return 'crosshair';
-      }
-    }
-
-    function getCropMinSize(imageData) {
-      const { scaleX, scaleY } = getCropDisplayScale();
-      return {
-        width: Math.max(1, Math.min(imageData.width, CROP_MIN_DISPLAY_PX * scaleX)),
-        height: Math.max(1, Math.min(imageData.height, CROP_MIN_DISPLAY_PX * scaleY))
-      };
-    }
-
-    function resizeDraftRect(startRect, mode, position) {
-      const draft = state.cropDraft;
-      const imageData = draft?.rotatedSize;
-      if (!imageData || !startRect) return null;
-
-      const minSize = getCropMinSize(imageData);
-      const lock = getCropRatioLock();
-      const locked = lock && resizeRectWithRatio(startRect, mode, position, lock.ratio, imageData, minSize, { orientation: lock.orientation });
-      if (locked) return locked;
-
-      let left = startRect.left;
-      let top = startRect.top;
-      let right = startRect.left + startRect.width;
-      let bottom = startRect.top + startRect.height;
-
-      if (mode.includes('w')) left = position.x;
-      if (mode.includes('e')) right = position.x;
-      if (mode.includes('n')) top = position.y;
-      if (mode.includes('s')) bottom = position.y;
-
-      if (right - left < minSize.width) {
-        if (mode.includes('w')) left = right - minSize.width;
-        else right = left + minSize.width;
-      }
-      if (bottom - top < minSize.height) {
-        if (mode.includes('n')) top = bottom - minSize.height;
-        else bottom = top + minSize.height;
-      }
-
-      left = clampCropValue(left, 0, imageData.width - minSize.width);
-      top = clampCropValue(top, 0, imageData.height - minSize.height);
-      right = clampCropValue(right, left + minSize.width, imageData.width);
-      bottom = clampCropValue(bottom, top + minSize.height, imageData.height);
-
-      return {
-        left,
-        top,
-        width: right - left,
-        height: bottom - top
-      };
-    }
-
-    function drawDraftRect(start, position) {
-      const draft = state.cropDraft;
-      const imageData = draft?.rotatedSize;
-      if (!imageData || !start || !position) return null;
-
-      const lock = getCropRatioLock();
-      const locked = lock && drawRectWithRatio(start, position, lock.ratio, imageData, getCropMinSize(imageData), { orientation: lock.orientation });
-      if (locked) return locked;
-
-      return sanitizeDraftCropRect({
-        left: Math.min(start.x, position.x),
-        top: Math.min(start.y, position.y),
-        width: Math.abs(position.x - start.x),
-        height: Math.abs(position.y - start.y)
-      }, imageData);
-    }
-
-    function positionStraightenGuideLine(line) {
-      if (!straightenGuideLine || !line) return;
-
-      const { scaleX, scaleY } = getCropDisplayScale();
-      const x1 = line.start.x / scaleX;
-      const y1 = line.start.y / scaleY;
-      const x2 = line.current.x / scaleX;
-      const y2 = line.current.y / scaleY;
-      const dx = x2 - x1;
-      const dy = y2 - y1;
-      const length = Math.hypot(dx, dy);
-      const angle = Math.atan2(dy, dx) * 180 / Math.PI;
-
-      straightenGuideLine.style.display = 'block';
-      straightenGuideLine.style.left = x1 + 'px';
-      straightenGuideLine.style.top = y1 + 'px';
-      straightenGuideLine.style.width = Math.max(1, length) + 'px';
-      straightenGuideLine.style.transform = `rotate(${angle}deg)`;
-    }
-
-    function hideStraightenGuideLine() {
-      if (!straightenGuideLine) return;
-      straightenGuideLine.style.display = 'none';
-    }
-
-    function getNearestAxisCorrection(lineAngle) {
-      const candidates = [0, 90, -90, 180, -180]
-        .map(target => normalizeAngleDegrees(target - lineAngle));
-      const best = candidates.reduce((closest, candidate) => (
-        Math.abs(candidate) < Math.abs(closest) ? candidate : closest
-      ), candidates[0]);
-      return clampCropValue(best, -45, 45);
-    }
-
-    function averageCropAngles(angles) {
-      if (!angles.length) return 0;
-      const base = angles[0];
-      const avgDelta = angles.reduce((sum, angle) => (
-        sum + normalizeAngleDegrees(angle - base)
-      ), 0) / angles.length;
-      return normalizeAngleDegrees(base + avgDelta);
-    }
-
-    function finishStraightenLine(interaction) {
-      const draft = state.cropDraft;
-      if (!draft || !interaction?.start || !interaction?.current) return;
-
-      const { scaleX, scaleY } = getCropDisplayScale();
-      const dx = interaction.current.x - interaction.start.x;
-      const dy = interaction.current.y - interaction.start.y;
-      const displayLength = Math.hypot(dx / scaleX, dy / scaleY);
-      if (displayLength < STRAIGHTEN_LINE_MIN_DISPLAY_PX) return;
-
-      const lineAngle = Math.atan2(dy, dx) * 180 / Math.PI;
-      const correction = getNearestAxisCorrection(lineAngle);
-      const targetAngle = normalizeAngleDegrees((interaction.startAngle || 0) + correction);
-      draft.straightenLineAngles = [...(draft.straightenLineAngles || []), targetAngle].slice(-2);
-      setCropDraftTotalAngle(averageCropAngles(draft.straightenLineAngles), { keepLineSamples: true });
-    }
-
-    function startCropDrag(clientX, clientY, options = {}) {
-      const draft = state.cropDraft;
-      if (!state.cropping || !draft) return;
-
-      const position = getCropPointerPosition(clientX, clientY);
-      if (!position) return;
-      const startStraightenLine = Boolean(options.straightenLine);
-      if (startStraightenLine) {
-        draft.interaction = {
-          mode: 'straighten-line',
-          start: position,
-          current: position,
-          startAngle: getCropDraftTotalAngle()
-        };
-        state.cropStart = position;
-        state.croppingActive = true;
-        positionStraightenGuideLine(draft.interaction);
-        canvasContainer.style.cursor = 'crosshair';
-        return;
-      }
-
-      const mode = hitTestCropDraft(position);
-
-      draft.interaction = {
-        mode,
-        start: position,
-        startRect: draft.rect ? { ...draft.rect } : null
-      };
-
-      if (mode === 'draw') draft.rect = drawDraftRect(position, position);
-
-      state.cropStart = position;
-      state.croppingActive = true;
-      canvasContainer.style.cursor = getCropCursor(mode);
-      updateCropOverlayFromDraft();
-    }
-
-    function updateCropDrag(clientX, clientY) {
-      const draft = state.cropDraft;
-      const imageData = draft?.rotatedSize;
-      const interaction = draft?.interaction;
-      if (!state.cropping || !state.croppingActive || !interaction || !imageData) return;
-
-      const position = getCropPointerPosition(clientX, clientY);
-      if (!position) return;
-
-      if (interaction.mode === 'straighten-line') {
-        interaction.current = position;
-        positionStraightenGuideLine(interaction);
-      } else if (interaction.mode === 'move') {
-        const startRect = interaction.startRect;
-        const dx = position.x - interaction.start.x;
-        const dy = position.y - interaction.start.y;
-        draft.rect = sanitizeDraftCropRect({
-          left: startRect.left + dx,
-          top: startRect.top + dy,
-          width: startRect.width,
-          height: startRect.height
-        }, imageData);
-      } else if (interaction.mode === 'draw') {
-        draft.rect = drawDraftRect(interaction.start, position);
-      } else {
-        draft.rect = resizeDraftRect(interaction.startRect, interaction.mode, position);
-      }
-
-      updateCropOverlayFromDraft();
-    }
-
-    function finishCropDrag() {
-      if (!state.cropping) return;
-      const interaction = state.cropDraft?.interaction;
-      state.croppingActive = false;
-      if (interaction?.mode === 'straighten-line') {
-        finishStraightenLine(interaction);
-        hideStraightenGuideLine();
-      }
-      if (state.cropDraft) state.cropDraft.interaction = null;
-      canvasContainer.style.cursor = 'crosshair';
-      updateCropOverlayFromDraft();
-    }
-
-    function updateCropHoverCursor(clientX, clientY, options = {}) {
-      if (!state.cropping || state.croppingActive) return;
-      if (options.straightenLine) {
-        canvasContainer.style.cursor = 'crosshair';
-        return;
-      }
-      const position = getCropPointerPosition(clientX, clientY);
-      canvasContainer.style.cursor = getCropCursor(hitTestCropDraft(position));
-    }
-
-    function shouldStartStraightenLine(event) {
-      return Boolean(event.metaKey || event.ctrlKey);
-    }
+    const { getCropMinSize, startCropDrag, shouldStartStraightenLine, updateCropDrag,
+      updateCropHoverCursor, finishCropDrag } = createCropHandles({
+      state, getCropDisplayScale, screenToWrapperLocal, clampCropValue, CROP_EDGE_TARGET_PX,
+      CROP_HIT_TARGET_PX, CROP_MIN_DISPLAY_PX, getCropRatioLock, sanitizeDraftCropRect,
+      straightenGuideLine, STRAIGHTEN_LINE_MIN_DISPLAY_PX, setCropDraftTotalAngle,
+      getCropDraftTotalAngle, canvasContainer, updateCropOverlayFromDraft
+    });
 
     canvasContainer.addEventListener('mousedown', (e) => {
       if (state.cropping) {
@@ -20562,52 +15105,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       cancelGeometryJob();
       const ready = rebuildingGeometry ? applyGeometryFromBase() : null;
       // Reset adjustments only
-      state.coreFilmPreset = 'none';
-      state.coreColorModel = 'standard';
-      state.coreEnhancedProfile = 'none';
-      state.coreProfileStrength = 100;
-      state.corePreSaturation = 100;
-      state.coreBorderBuffer = 10;
-      state.coreBorderBufferBorderValue = 10;
-      state.coreBrightness = 0;
-      state.coreExposure = 0;
-      state.coreContrast = 0;
-      state.coreHighlights = 0;
-      state.coreShadows = 0;
-      state.coreWhites = 0;
-      state.coreBlacks = 0;
-      state.coreWbMode = 'auto';
-      state.coreTemperature = 0;
-      state.coreTint = 0;
-      state.coreCyan = 0;
-      state.corePaper = 'none';
-      state.corePaperToning = 'none';
-      state.corePaperToningStrength = 100;
+      Object.assign(state, DEFAULT_ADJUSTMENTS);
       state.look = null;
       resetExpiredStrengthsInState();
-      Object.assign(state, { drcAmount: 0, drcDetail: 50, drcShadows: 50, drcHighlights: 50, drcLocalContrast: 50, drcSaturation: 75 });
-      state.coreSaturation = 100;
-      state.coreGlow = 0;
-      state.coreFade = 0;
-      state.coreCurvePrecision = 'auto';
-      state.coreUseWebGL = true;
-
-      state.exposure = 0;
-      state.contrast = 0;
-      state.highlights = 0;
-      state.shadows = 0;
-      state.temperature = 0;
-      state.tint = 0;
-      state.vibrance = 0;
-      state.saturation = 0;
-      state.cyan = 0;
-      state.magenta = 0;
-      state.yellow = 0;
-      state.wbR = 1;
-      state.wbG = 1;
-      state.wbB = 1;
-      state.grayPointSampled = false;
-      state.wbAutoConfidence = null; state.wbSemanticApplied = false;
+      state.wbAutoConfidence = null;
+      state.wbSemanticApplied = false;
       state.wbUserOverride = false;
 
       updateSlidersFromState();
@@ -20908,137 +15410,16 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       return isTauriRuntime() && platformInfo.shell === 'tauri' && platformInfo.mobile === true;
     }
 
-    function downloadBlobInBrowser(blob, fileName) {
-      const link = document.createElement('a');
-      link.download = fileName;
-      link.href = URL.createObjectURL(blob);
-      link.click();
-      URL.revokeObjectURL(link.href);
-    }
+    const { pickDesktopSavePath, writeBlobToDesktopPath, saveBlob, createBrowserZipWritable,
+      isBrowserSavePickerCancel, pickDesktopExportDirectory, writeBlobToDesktopDirectory } = createExportDestinations({
+      appAlert, platformInfo, getLocalizedText, isTauriRuntime
+    });
 
+    const { png16EncodeSettings, imageDataToBlob, createOperationPng16Pool, exportMetadataFor } = createExportEncoder({
+      safeStorageGet, getExportInfo, state, defaultExportWorkers, createPerfTrace,
+      getImageDataPixelCount, startExportGainMap
+    });
 
-    function normalizeExportBlob(blob, mimeType = 'application/octet-stream') {
-      if (!(blob instanceof Blob)) {
-        throw new Error('Export payload is not a Blob.');
-      }
-      return blob.type ? blob : new Blob([blob], { type: mimeType });
-    }
-
-    function normalizeSaveResult(result) {
-      return {
-        saved: Boolean(result && result.saved),
-        path: result && result.path ? result.path : null
-      };
-    }
-
-    // Told before the picker reopens: Windows names its own setting, since
-    // the refusal there is Controlled folder access far more often than a
-    // read-only folder.
-    function explainBlockedExportDestination() {
-      return appAlert(platformInfo.os === 'windows'
-        ? getLocalizedText('exportDestinationBlockedWindows', 'Windows blocked Negative Converter from saving to this folder. Choose another folder, or allow the app in Windows Security > Virus & threat protection > Ransomware protection > Allow an app through Controlled folder access.')
-        : getLocalizedText('exportDestinationBlocked', 'Files cannot be saved to this folder. Choose another folder.'));
-    }
-
-    async function pickDesktopSavePath(fileName) {
-      if (!isTauriRuntime()) return null;
-      const { invoke } = window.__TAURI__.core;
-      return pickWritableDestination(async () => {
-        const path = await invoke('pick_export_file_path', { suggestedName: fileName });
-        return typeof path === 'string' && path ? path : null;
-      }, (path) => invoke('check_export_destination', { path }), explainBlockedExportDestination);
-    }
-
-    async function pickDesktopExportDirectory() {
-      if (!isTauriRuntime()) return null;
-      const { invoke } = window.__TAURI__.core;
-      return pickWritableDestination(async () => {
-        const path = await invoke('pick_export_directory');
-        return typeof path === 'string' && path ? path : null;
-      }, (directory) => invoke('check_export_destination', { directory }), explainBlockedExportDestination);
-    }
-
-    async function writeBlobToDesktopPath(blob, targetPath, mimeType = 'application/octet-stream', { onProgress = null, signal = null } = {}) {
-      if (!isTauriRuntime()) {
-        throw new Error('Desktop path writes require the Tauri runtime.');
-      }
-
-      const normalizedBlob = normalizeExportBlob(blob, mimeType);
-      const result = await writeDesktopBlob(normalizedBlob, { path: targetPath }, window.__TAURI__.core.invoke, { onProgress, signal });
-      return normalizeSaveResult(result);
-    }
-
-    async function writeBlobToDesktopDirectory(blob, directory, fileName, mimeType = 'application/octet-stream') {
-      if (!isTauriRuntime()) {
-        throw new Error('Desktop directory writes require the Tauri runtime.');
-      }
-
-      const normalizedBlob = normalizeExportBlob(blob, mimeType);
-      const result = await writeDesktopBlob(normalizedBlob, { directory, suggestedName: fileName }, window.__TAURI__.core.invoke);
-      return normalizeSaveResult(result);
-    }
-
-    async function saveBlob(blob, fileName, mimeType = 'application/octet-stream') {
-      const normalizedBlob = normalizeExportBlob(blob, mimeType);
-      if (isTauriRuntime()) {
-        const path = await pickDesktopSavePath(fileName);
-        if (!path) return { saved: false, path: null };
-        return writeBlobToDesktopPath(normalizedBlob, path, mimeType);
-      }
-
-      downloadBlobInBrowser(normalizedBlob, fileName);
-      // The browser takes the download from here: `name` is what it was offered as.
-      return { saved: true, path: null, name: fileName };
-    }
-
-    function isBrowserSavePickerCancel(err) {
-      return Boolean(err && (
-        err.name === 'AbortError'
-        || err.code === 20
-      ));
-    }
-
-    async function createBrowserZipWritable(zipFileName) {
-      if (!canUseBrowserZipStreaming(window)) {
-        return null;
-      }
-
-      const handle = await window.showSaveFilePicker({
-        suggestedName: zipFileName,
-        types: [{
-          description: 'ZIP archive',
-          accept: { 'application/zip': ['.zip'] }
-        }]
-      });
-      if (!handle || typeof handle.createWritable !== 'function') {
-        return null;
-      }
-
-      return {
-        fileName: handle.name || zipFileName,
-        writable: await handle.createWritable()
-      };
-    }
-
-    const imageDataToCanvasBlob = createImageDataCanvasBlobEncoder();
-
-    let exportImageEncodersPromise = null;
-
-    function getExportImageEncoders() {
-      if (!exportImageEncodersPromise) {
-        exportImageEncodersPromise = import('./exportImageEncoders.js').catch((err) => {
-          exportImageEncodersPromise = null;
-          throw err;
-        });
-      }
-      return exportImageEncodersPromise;
-    }
-
-    const hdrGainInput = document.getElementById('exportHdrGainMap');
-    if (hdrGainInput) {
-      hdrGainInput.checked = safeStorageGet('nc_hdr_gain_map_v1') !== 'off';
-      hdrGainInput.addEventListener('change', () => safeStorageSet('nc_hdr_gain_map_v1', hdrGainInput.checked ? 'on' : 'off'));
-    }
     function getEffectiveExportBitDepth(format = state.exportFormat, requestedBitDepth = state.exportBitDepth) {
       if (format === 'jpeg') return 8;
       if (format === 'dng') return 16;
@@ -21054,10 +15435,14 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (normalizedFormat === 'dng') {
         return { format: normalizedFormat, bitDepth: 16, extension: '.dng', mimeType: 'image/x-adobe-dng' };
       }
+      // Snapshot the choice with the job. A later menu change must never
+      // change the profile half way through a batch or a resumed export.
+      const space = state.exportColorSpace;
+      const profile = bitDepth === 16 && (space === 'display-p3' || space === 'adobe-rgb') ? { colorSpace: space } : {};
       if (normalizedFormat === 'tiff') {
-        return { format: normalizedFormat, bitDepth, extension: '.tiff', mimeType: 'image/tiff' };
+        return { format: normalizedFormat, bitDepth, ...profile, extension: '.tiff', mimeType: 'image/tiff' };
       }
-      return { format: 'png', bitDepth, extension: '.png', mimeType: 'image/png' };
+      return { format: 'png', bitDepth, ...profile, extension: '.png', mimeType: 'image/png' };
     }
 
     // A 16-bit export carries real 16-bit samples whenever the conversion
@@ -21108,211 +15493,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // border was one task of five seconds, during which nothing on the
       // page moved.
       return markOwnedPlanes(await composeSprocketFrameAsync(imageData, options));
-    }
-
-    // ===========================================
-    // Film border: the neighbouring frames
-    // ===========================================
-    // "Show the edges of the neighbouring frames" widens the border by the
-    // film between two frames and a sliver of the photo before and the photo
-    // after in the roll (sprocketFrame.js, NEIGHBOUR_FRAME_SLIVER_MM), each in
-    // its own recipe. A neighbour is rendered small, through the path of the
-    // Studio's next-photo preview (a half-size RAW decode where its recipe
-    // allows), and only the two ends of its long side are kept
-    // (neighbourFrameEdges): a few MB a photo, never a second full frame. The
-    // compose scales them to the film. The display uses 1200 px renders (the
-    // next-photo preview itself when it is current); an export renders
-    // BORDER_NEIGHBOUR_EXPORT_MAX px. One that cannot be made leaves film on
-    // its side, and never fails an export.
-    const BORDER_NEIGHBOUR_DISPLAY_MAX = 1200;
-    const BORDER_NEIGHBOUR_EXPORT_MAX = 4800;
-    const BORDER_NEIGHBOUR_CACHE_BYTES = 64 * 1024 * 1024;
-    // { item, maxSize, key, edges, bytes, promise }, least recently used first.
-    const borderNeighbourCache = [];
-    // What a photo's export measures on its own full-size positive and a
-    // reduced render would measure on itself instead: the expired-film
-    // analysis (which the export then keeps in the recipe) and, for a photo
-    // nobody opened, the automatic gray point. Per photo, the recipe it was
-    // measured for and the settings with the measurements: { recipe, settings }.
-    const borderNeighbourMeasured = new Map();
-
-    function exportMeasuresAgain(item) {
-      const settings = item.settings;
-      if (!settings || item.pendingFrameEdit) return true;
-      if (settings.expiredEnabled && !settings.expiredAnalysis) return true;
-      return Boolean(item.automaticSettings) && frameWantsAutoWhiteBalance(settings);
-    }
-
-    // An export's own measurements of `item`, kept for its neighbours (Export
-    // All hands over each frame's, so a photo measured already is not again).
-    function noteExportMeasurements(item, settings) {
-      if (item && settings && state.fileQueue.includes(item)) borderNeighbourMeasured.set(item, { recipe: item.settings, settings: cloneSettings(settings) });
-    }
-
-    // The recipe a neighbour is drawn with: the one its own export would use.
-    // Where the export measures something on the full-size frame, the
-    // export's own stages run once (as the export would: the expired-film
-    // analysis is kept in the recipe as the export keeps it), so the
-    // neighbour and the photo's own export never differ by a measurement,
-    // and the photo's export afterwards is the one it would have been.
-    async function borderNeighbourRecipe(item, { convert = null, covered = false, priority = 'user', isCurrent = null, dustRemoval = null } = {}) {
-      const index = state.fileQueue.indexOf(item);
-      if (!exportMeasuresAgain(item)) return { settings: getSettingsForExport(index, item), measured: false };
-      const known = borderNeighbourMeasured.get(item);
-      if (known && known.recipe === item.settings && item.settings) return { settings: cloneSettings(known.settings), measured: true };
-      const planes = [];
-      const claim = covered ? coveredMemoryClaim() : createFrameClaim(item.file, { priority, label: `border neighbour ${item.file.name}` });
-      try {
-        const { settings } = await processFileWithSettings(item.file, getSettingsForExport(index, item), {
-          stage: 'processed', silent: true, releaseEarly: true, ownedPlanes: planes, memoryClaim: claim,
-          ...(convert ? { convert } : {}), ...(dustRemoval ? { dustRemoval } : {}), ...(isCurrent ? { isCurrent } : {})
-        });
-        noteExportMeasurements(item, settings);
-        return { settings: cloneSettings(settings), measured: true };
-      } finally {
-        releaseOwnedPlanes(...planes);
-        claim.release();
-      }
-    }
-
-    function borderNeighbourCacheEvict() {
-      let bytes = borderNeighbourCache.reduce((sum, entry) => sum + entry.bytes, 0);
-      for (let i = 0; i < borderNeighbourCache.length && bytes > BORDER_NEIGHBOUR_CACHE_BYTES;) {
-        const entry = borderNeighbourCache[i];
-        if (!entry.edges) { i++; continue; }
-        borderNeighbourCache.splice(i, 1);
-        bytes -= entry.bytes;
-      }
-    }
-
-    // `item`'s edges at `maxSize`, rendered once per recipe (the photo before
-    // the next one in a batch is the photo after the one before). `convert`,
-    // `analyzers`: the caller's workers; `covered`: memory the caller already
-    // reserved (an Export All lane, before its own frame is decoded).
-    function borderNeighbourEdgesOf(item, maxSize, { convert = null, analyzers = null, covered = false, priority = 'user', isCurrent = null, dustRemoval = null, measure = true } = {}) {
-      const key = photoSettingsKey(item);
-      const at = borderNeighbourCache.findIndex(entry => entry.item === item && entry.maxSize === maxSize);
-      if (at >= 0) {
-        const [entry] = borderNeighbourCache.splice(at, 1);
-        if (entry.key === key) {
-          borderNeighbourCache.push(entry);
-          return entry.edges ? Promise.resolve(entry.edges) : entry.promise;
-        }
-      }
-      const entry = { item, maxSize, key, edges: null, bytes: 0, promise: null };
-      entry.promise = (async () => {
-        // The next-photo preview of this very recipe, when the display asks.
-        const preview = !measure ? photoPreviews.peek(item) : null;
-        if (preview?.key === key && preview.image?.data) return neighbourFrameEdges(preview.image);
-        // An export's neighbour is drawn with its export's measurements; the
-        // preview's measures on itself as the light table does, unless they
-        // are known.
-        const known = borderNeighbourMeasured.get(item);
-        const recipe = measure ? await borderNeighbourRecipe(item, { convert, covered, priority, isCurrent, dustRemoval })
-          : known && known.recipe === item.settings && item.settings ? { settings: cloneSettings(known.settings), measured: true }
-            : { settings: getSettingsForExport(state.fileQueue.indexOf(item), item), measured: false };
-        // The recipe as it stands now (the measurement may have added to it).
-        entry.key = photoSettingsKey(item);
-        const planes = [];
-        const claim = covered ? coveredMemoryClaim() : createFrameClaim(item.file, { priority, label: `border neighbour ${item.file.name}` });
-        try {
-          const image = await processFileWithSettings(item.file, recipe.settings, {
-            previewMaxDimension: maxSize, halfSizeDecode: true, updateItemSettings: false, silent: true,
-            ownedPlanes: planes, memoryClaim: claim, measuredWhiteBalance: recipe.measured,
-            ...(convert ? { convert } : {}), ...(analyzers ? { analyzers } : {}), ...(isCurrent ? { isCurrent } : {})
-          });
-          return neighbourFrameEdges(image);
-        } finally {
-          releaseOwnedPlanes(...planes);
-          claim.release();
-        }
-      })().then((edges) => {
-        entry.edges = edges;
-        entry.bytes = edges.parts.reduce((sum, part) => sum + part.imageData.data.byteLength, 0);
-        borderNeighbourCacheEvict();
-        return edges;
-      }, (error) => {
-        const index = borderNeighbourCache.indexOf(entry);
-        if (index >= 0) borderNeighbourCache.splice(index, 1);
-        throw error;
-      });
-      borderNeighbourCache.push(entry);
-      return entry.promise;
-    }
-
-    // The photos either side of `item` in the order the Studio shows the
-    // roll (`[previous, next]`, null at an end), earlier first whichever way
-    // it is sorted. On the film the lower number comes first: where the
-    // photos' own frame numbers are known (typed, or read from the film
-    // edge) and run the other way, as on a roll scanned from its end, the
-    // two change sides.
-    function rollNeighboursOf(item) {
-      const index = item ? state.fileQueue.indexOf(item) : -1;
-      if (index < 0) return [null, null];
-      const order = getFileListOrder();
-      const at = order.indexOf(index);
-      if (at < 0) return [null, null];
-      const descending = normalizeFileListSort(state.fileListSort).endsWith('-desc');
-      const before = state.fileQueue[order[descending ? at + 1 : at - 1]] || null;
-      const after = state.fileQueue[order[descending ? at - 1 : at + 1]] || null;
-      const own = knownFrameNumberOf(item);
-      const [a, b] = [before, after].map(side => (side ? knownFrameNumberOf(side) : null));
-      const reversed = a !== null && b !== null ? a > b
-        : own !== null && (a !== null ? a > own : b !== null && b < own);
-      return reversed ? [after, before] : [before, after];
-    }
-
-    // The frame number a photo carries: typed in its frame data, else the
-    // one its film edge shows; null when neither says.
-    function knownFrameNumberOf(item) {
-      const settings = item === getCurrentQueueItem() ? state : item.settings;
-      if (!settings) return null;
-      const typed = parseInt(sanitizeFrameMetadata(settings.frameMetadata || {}).frameNumber, 10);
-      if (Number.isFinite(typed)) return typed;
-      const read = autoEdgeResolution(settings)?.frameNumber;
-      return Number.isInteger(read) ? read : null;
-    }
-
-    // The photos before and after `item` in the roll as the compose's
-    // neighbourFrames, null where there is none or it could not be made.
-    async function borderNeighbourFrames(item, maxSize, options = {}) {
-      const frames = { previous: null, next: null };
-      const [before, after] = rollNeighboursOf(item);
-      for (const [side, neighbour] of [['previous', before], ['next', after]]) {
-        if (!neighbour?.file) continue;
-        try {
-          frames[side] = await borderNeighbourEdgesOf(neighbour, maxSize, options);
-        } catch (error) {
-          if (error?.name !== 'AbortError') console.warn('Border neighbour could not be rendered:', neighbour.file.name, error);
-        }
-      }
-      return frames;
-    }
-
-    if (typeof window !== 'undefined') {
-      // Smoke and support: one photo's neighbour edges rendered afresh (as
-      // an export renders them), summarised, and what the cache holds.
-      window.__ncBorderNeighbours = {
-        render: async (name, maxSize = BORDER_NEIGHBOUR_EXPORT_MAX) => {
-          const item = state.fileQueue.find(entry => entry.file.name === name);
-          if (!item) return null;
-          for (let i = borderNeighbourCache.length - 1; i >= 0; i--) if (borderNeighbourCache[i].item === item && borderNeighbourCache[i].maxSize === maxSize) borderNeighbourCache.splice(i, 1);
-          // `measuredFirst`: its export would have measured something itself;
-          // `matchesExport`: afterwards the neighbour holds what its export uses.
-          const recipe = { settings: Boolean(item.settings), settled: tileRecipeSettled(item.settings), automatic: Boolean(item.automaticSettings), measuredFirst: exportMeasuresAgain(item) };
-          const edges = await borderNeighbourEdgesOf(item, maxSize);
-          const known = borderNeighbourMeasured.get(item);
-          recipe.matchesExport = !exportMeasuresAgain(item) || Boolean(known && item.settings && known.recipe === item.settings);
-          const summary = (data) => {
-            let h = 2166136261, sum = 0;
-            for (let i = 0; i < data.length; i++) { h = Math.imul(h ^ data[i], 16777619); if ((i & 3) !== 3) sum += data[i]; }
-            return { hash: (h >>> 0).toString(16), mean: Math.round(sum / (data.length * 0.75) * 100) / 100 };
-          };
-          return { ...recipe, width: edges.width, height: edges.height, parts: edges.parts.map(part => ({ left: part.left, top: part.top, width: part.imageData.width, height: part.imageData.height, ...summary(part.imageData.data) })) };
-        },
-        cached: () => borderNeighbourCache.map(entry => ({ name: entry.item.file.name, maxSize: entry.maxSize, ready: Boolean(entry.edges) })),
-        clear: () => { borderNeighbourCache.length = 0; }
-      };
     }
 
     // The open photo's neighbours for the border preview: what is rendered
@@ -21581,6 +15761,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       });
       const blob = await exportWorkers.workerAdjust16AndEncode(source, adjustmentSettings, {
         format: exportInfo.format,
+        colorSpace: exportInfo.colorSpace,
         metadata: exportInfo.format === 'tiff' ? metadata : null,
         // PNG16: the band encoder's settings, so the file matches the other paths.
         ...(exportInfo.format === 'png' ? png16EncodeSettings() : {}),
@@ -21590,7 +15771,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       });
       if (!blob) return null;
       trace.end({ bytes: blob.size || 0, worker: true });
-      return exportInfo.format === 'png' ? attachMetadataToBlob(blob, 'png', metadata) : blob;
+      return exportInfo.format === 'png' ? attachMetadataToBlob(blob, 'png', metadata, exportInfo.colorSpace) : blob;
     }
 
     // Render and encode the open photo with `bridge`. `transferPlanes` lets
@@ -21625,7 +15806,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const outputImageData = await applySprocketFrameForExport(imageData, exportInfo, state, state.currentFileIndex, null, neighbours);
       if (outputImageData !== imageData) ownedPlanes.push(outputImageData);
       onEncoding?.();
-      return imageDataToBlob(outputImageData, exportInfo.format, state.jpegQuality, exportInfo.bitDepth, onProgress, metadata, { bridge, png16Pool, signal, transferPlane: transferPlanes });
+      return imageDataToBlob(outputImageData, exportInfo.format, state.jpegQuality, exportInfo.bitDepth, onProgress, metadata, { bridge, png16Pool, signal, transferPlane: transferPlanes, colorSpace: exportInfo.colorSpace });
     }
 
     // The export-time full-resolution conversion of a frame over 16 MP, and
@@ -21854,7 +16035,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         overlay.hide();
       }
 
-      if (result?.saved) await learnFromExport(currentItem);
+      if (result?.saved) {
+        desktopUsage?.mark('export');
+        await learnFromExport(currentItem);
+      }
       return result;
     }
 
@@ -21911,80 +16095,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       }
     });
 
-    // Format toggle buttons
-    document.querySelectorAll('.format-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.format-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        state.exportFormat = btn.dataset.format;
-        updateExportUI();
-      });
+    const updateExportUI = mountExportControls({
+      state, safeStorageGet, safeStorageSet, isTauriRuntime, getLocalizedText,
+      sync() {
+        updateSprocketControlsUI();
+        studioWorkspace?.sync();
+      }
     });
-
-    // Bit depth toggle buttons
-    document.querySelectorAll('.bitdepth-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        if (btn.classList.contains('disabled')) return;
-        document.querySelectorAll('.bitdepth-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        state.exportBitDepth = parseInt(btn.dataset.bitdepth, 10) === 16 ? 16 : 8;
-        updateExportUI();
-      });
-    });
-
-    // Quality slider
-    document.getElementById('exportQualitySlider').addEventListener('input', (e) => {
-      state.jpegQuality = parseInt(e.target.value);
-      document.getElementById('exportQualityValue').textContent = state.jpegQuality + '%';
-    });
-
-    function updateDesktopExportMenuUI() {
-      const zipBtn = document.getElementById('exportZipBtn');
-      const exportAllBtn = document.getElementById('exportAllBtn');
-      if (!zipBtn || !exportAllBtn) return;
-
-      const desktop = isTauriRuntime();
-      zipBtn.style.display = desktop ? 'none' : '';
-      const exportAllKey = desktop ? 'exportIndividualDesktop' : 'exportIndividual';
-      exportAllBtn.textContent = getLocalizedText(exportAllKey, exportAllBtn.textContent || 'Export All Individually');
-      exportAllBtn.setAttribute('data-i18n', exportAllKey);
-    }
-
-    function updateExportUI() {
-      updateDesktopExportMenuUI();
-      const format = state.exportFormat;
-      const isJpeg = format === 'jpeg';
-      const isDng = format === 'dng';
-      if (isJpeg) state.exportBitDepth = 8;
-      const hdrSection = document.getElementById('exportHdrGainMapSection');
-      if (hdrSection) hdrSection.hidden = !isJpeg;
-      const bitDepthSection = document.getElementById('exportBitDepthSection');
-      if (bitDepthSection) bitDepthSection.style.display = isDng ? 'none' : '';
-      const dngNote = document.getElementById('exportDngNote');
-      if (dngNote) dngNote.classList.toggle('show', isDng);
-      const qualitySection = document.getElementById('exportQualitySection');
-      qualitySection.classList.toggle('show', isJpeg);
-
-      const bitDepthNote = document.getElementById('exportBitDepthNote');
-      bitDepthNote.classList.toggle('show', isJpeg);
-
-      document.querySelectorAll('.bitdepth-btn').forEach(btn => {
-        const depth = parseInt(btn.dataset.bitdepth, 10) === 16 ? 16 : 8;
-        const disabled = isJpeg && depth === 16;
-        btn.classList.toggle('disabled', disabled);
-        btn.classList.toggle('active', depth === state.exportBitDepth);
-      });
-
-      // Studio's sync owns the labels of exportBtn, exportSprocketBtn and
-      // exportSingleBtn, and the disabled state of the first two.
-      const bitDepthButtons = document.querySelectorAll('.bitdepth-btn');
-      bitDepthButtons.forEach((btn) => {
-        const depth = parseInt(btn.dataset.bitdepth, 10) === 16 ? 16 : 8;
-        btn.textContent = depth === 16 ? '16-bit' : '8-bit';
-      });
-      updateSprocketControlsUI();
-      studioWorkspace?.sync();
-    }
 
     updateExportUI();
 
@@ -22483,7 +16600,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     function reconcileHalfSizeImage(file, image) {
       const knownFullSize = knownImageDimensions(file);
       if (!image || !knownFullSize) return image;
-      const full = resolveHalfDecodeFullSize(image.width, image.height, { knownFullSize });
+      const decoded = image.__previewSourceSize || image;
+      const full = resolveHalfDecodeFullSize(decoded.width, decoded.height, { knownFullSize });
       const tag = image.held ? 'fullSize' : '__fullSize';
       const uncertain = image.held ? 'halfSizeUncertain' : '__halfSizeUncertain';
       delete image[tag];
@@ -22492,7 +16610,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (!full) image[uncertain] = true;
       else if (full.width !== image.width || full.height !== image.height) {
         image[tag] = full;
-        if (!image.held) image.__decodeScale = 0.5;
+        if (!image.held) image.__decodeScale = (full.width === decoded.width ? 1 : 0.5) * (decoded === image ? 1 : 0.5);
       }
       return image;
     }
@@ -22560,149 +16678,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       return image;
     }
 
-    // PNG16 compression settings. Level 6 and the default strategy always;
-    // `nc_png16_rle_v1 = on` (support/benchmarks only, no UI) switches to the
-    // run-length strategy: still lossless, about +4 % size, much faster.
-    function png16EncodeSettings() {
-      return safeStorageGet('nc_png16_rle_v1') === 'on' ? { level: 6, strategy: 3 } : { level: 6, strategy: 0 };
-    }
-
-    // One PNG16 band pool per export operation. A batch creates its own (or
-    // none with three or more lanes); every other export gets one for the
-    // encode and releases it right after.
-    function createOperationPng16Pool(lanes = 1) {
-      const size = planPng16BandWorkers({ lanes, hardwareConcurrency: navigator.hardwareConcurrency });
-      return size > 0 && typeof Worker === 'function' ? createPng16BandPool({ size }) : null;
-    }
-
-    // `transferPlane` (#250): the worker may take the frame's planes when this
-    // export owns them (the bridge checks the stamp and refuses editor
-    // planes); the call may then reject with ExportInputLostError.
-    async function imageDataToBlob(imageData, format = null, quality = null, bitDepth = null, onProgress = null, metadata = null, { bridge = null, png16Pool = null, signal = null, transferPlane = false } = {}) {
-      const exportInfo = getExportInfo(format || state.exportFormat, bitDepth ?? state.exportBitDepth);
-      const jpegQuality = quality !== null ? quality : state.jpegQuality;
-      const exportWorkers = bridge || defaultExportWorkers;
-      const trace = createPerfTrace('imageDataToBlob', {
-        format: exportInfo.format,
-        bitDepth: exportInfo.bitDepth,
-        pixels: getImageDataPixelCount(imageData)
-      });
-      let blob = null;
-      // A transferred 8-bit frame that the worker hands back is a new ImageData.
-      let frame = imageData;
-      const onRestore = (restored) => { frame = restored; };
-
-      if (exportInfo.format === 'tiff') {
-        // Try Worker first for TIFF encoding
-        if (exportWorkers.isWorkerAvailable()) {
-          blob = await exportWorkers.workerEncodeTiff(frame, exportInfo.bitDepth, { onProgress, signal, transferPlane, onRestore }, metadata);
-          if (blob) {
-            trace.end({ bytes: blob.size || 0, worker: true });
-            return blob;
-          }
-        }
-        const { encodeTiffBlob } = await getExportImageEncoders();
-        blob = encodeTiffBlob(frame, exportInfo.bitDepth, metadata);
-        trace.end({ bytes: blob.size || 0, worker: false });
-        return blob;
-      }
-      if (exportInfo.format === 'png' && exportInfo.bitDepth === 16) {
-        // The row bands go to the band pool; if it cannot run them, one
-        // export worker encodes them in turn, then the main thread. All three
-        // write the same bytes. The pool copies its bands; the single worker
-        // may take the frame's plane (#250).
-        const settings = png16EncodeSettings();
-        const ownPool = !png16Pool && !bridge ? createOperationPng16Pool(1) : null;
-        const pool = png16Pool || ownPool;
-        let bands = 0;
-        let deflate = null;
-        try {
-          if (pool) {
-            blob = await pool.encode(frame, { ...settings, onProgress, signal });
-            if (blob) {
-              bands = pool.size;
-              deflate = pool.lastDeflate;
-            }
-          }
-          if (!blob && exportWorkers.isWorkerAvailable()) {
-            blob = await exportWorkers.workerEncodePng16(frame, { ...settings, onProgress, signal, transferPlane, onRestore });
-            if (blob) bands = 1;
-          }
-        } finally {
-          if (ownPool) ownPool.dispose();
-        }
-        if (blob) {
-          trace.end({ bytes: blob.size || 0, worker: true, bandWorkers: bands, deflate });
-          return attachMetadataToBlob(blob, 'png', metadata);
-        }
-        const { encodePng16Blob, png16DeflateVariant } = await getExportImageEncoders();
-        blob = encodePng16Blob(frame, settings);
-        trace.end({ bytes: blob.size || 0, worker: false, deflate: png16DeflateVariant() });
-        return attachMetadataToBlob(blob, 'png', metadata);
-      }
-
-      // PNG8 and JPEG (#250): OffscreenCanvas in the export worker, with the
-      // JPEG gain map in the same request; the main thread keeps only the
-      // Blob-level work (metadata, gain-map container).
-      const jpeg = exportInfo.format === 'jpeg';
-      const mimeType = jpeg ? 'image/jpeg' : 'image/png';
-      const canvasQuality = jpeg ? jpegQuality / 100 : undefined;
-      const wantsGainMap = jpeg && safeStorageGet('nc_hdr_gain_map_v1') !== 'off';
-      // `__gainMapSource`: the unadjusted plane and the recipe captured at the
-      // adjust stage (a map only when they match the frame, as before). A
-      // caller that attaches only an adjusted plane gets its map from it.
-      const gainSource = wantsGainMap ? frame.__gainMapSource || null : null;
-      const gainRequest = gainSource
-        ? (gainMapInputsMatch(gainSource.processed, frame)
-          ? { source: gainSource.processed, settings: gainSource.adjustmentSettings, transferPlane: Boolean(gainSource.transferPlane) }
-          : null)
-        : (wantsGainMap && frame.__image16 ? { plane16: frame.__image16, settings: null } : null);
-      if (exportWorkers.isWorkerAvailable() && typeof exportWorkers.workerEncodeImage === 'function') {
-        const encoded = await exportWorkers.workerEncodeImage(frame, { mimeType, quality: canvasQuality, gainMap: gainRequest, transferPlane, onRestore, onProgress, signal });
-        if (encoded) {
-          trace.end({ bytes: encoded.blob.size || 0, worker: true });
-          blob = await attachMetadataToBlob(encoded.blob, jpeg ? 'jpeg' : 'png', metadata);
-          if (jpeg && encoded.gain) {
-            const { packGainMapJpeg } = await import('./gainMapJpeg.js');
-            blob = await packGainMapJpeg(blob, encoded.gain.blob, encoded.gain);
-          }
-          return blob;
-        }
-      }
-
-      // Main-thread canvas encode. The gain map's own worker pass starts first
-      // so it still overlaps the canvas encode. It ends with the export:
-      // Cancel (`signal`) reaches it, and when the encode fails, the single
-      // export disposes of its bridge in its `finally`, which cancels the map
-      // (its copies stop; it never falls back or starts a worker for a file
-      // that is not written). It is not aborted here: an aborted request
-      // terminates its worker, and a batch frame's map shares a pool lane with
-      // other frames' requests. It runs on unread there until it ends or the
-      // batch disposes of the pool.
-      const pendingMap = gainRequest && gainRequest.source
-        ? startExportGainMap(gainRequest.source, frame, gainRequest.settings, { bridge, transferPlane: gainRequest.transferPlane, signal })
-        : null;
-      blob = await imageDataToCanvasBlob(frame, mimeType, canvasQuality);
-      trace.end({ bytes: blob.size || 0, worker: false });
-      blob = await attachMetadataToBlob(blob, jpeg ? 'jpeg' : 'png', metadata);
-      if (gainRequest) {
-        const { computeGainMap, packGainMapJpeg } = await import('./gainMapJpeg.js');
-        const map = pendingMap ? await pendingMap : computeGainMap(frame, gainRequest.plane16);
-        if (map) {
-          const gain = await imageDataToCanvasBlob(new ImageData(map.data, map.width, map.height), 'image/jpeg', 0.85);
-          blob = await packGainMapJpeg(blob, gain, map);
-        }
-      }
-      return blob;
-    }
-
-    // Analog metadata for one exported frame: the roll fields plus this file's
-    // frame fields; `position` is the frame's place in the export order and
-    // numbers frames that carry no number of their own.
-    function exportMetadataFor(settings, position) {
-      const frame = settings === state || !settings ? state.frameMetadata : settings.frameMetadata;
-      return buildExportMetadata({ roll: state.rollMetadata, frame, index: position });
-    }
 
     function updateBatchProgress(current, total, fileName) {
       const percent = Math.round((current / total) * 100);
@@ -22715,7 +16690,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       document.getElementById('batchProgressOverlay').style.display = show ? 'flex' : 'none';
     }
 
-    // Process a single file with given settings (streaming - no memory accumulation)
     // Get selected files for batch processing
     function getSelectedFiles() {
       return getFileListOrder()
@@ -22730,744 +16704,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // inherit the same values, otherwise pressing "Convert positive" and then
     // Export All returns every unviewed slide inverted as a colour negative,
     // and a B&W roll comes back tinted by an orange-mask compensation.
-    // The border buffer new-photo defaults detect the film base with. A RAW
-    // decode that will need defaults asks its worker for the statistics at
-    // this buffer, so createDefaultSettings finds them cached.
-    function defaultFilmBaseBuffer() {
-      return sanitizeNumeric(state.coreBorderBuffer, 10, 0, 30);
-    }
+    const { defaultFilmBaseBuffer, createDefaultSettings, defaultSettingsInputs } = createImportDefaults({
+      state, createPerfTrace, getImageDataPixelCount, autoDetectFilmBase, applyShotMetadata,
+      shotMetadataFor, startsColorCorrected
+    });
 
-    // What createDefaultSettings reads from the state besides the pixels. A
-    // two-stage import (#255) captures them when the stand-in's pass begins
-    // and measures the full decode with the same inputs.
-    function defaultSettingsInputs(item = null) {
-      const choice = sanitizeFilmTypeOverride(item?.filmTypeOverride);
-      return {
-        automatic: !choice && state.importFilmTypeAuto,
-        filmType: choice?.filmType || state.filmType,
-        positiveMode: choice?.positiveMode || state.positiveMode,
-        positiveMonochrome: choice ? isMonochromePositive(choice) : isMonochromePositive(state),
-        borderBuffer: defaultFilmBaseBuffer()
-      };
-    }
-
-    const CAMERA_COLOUR_SATURATION = 140;
-    function startingSaturationOf(item) {
-      return item?.file && rawColourOf(item.file) === RAW_COLOUR_CAMERA ? CAMERA_COLOUR_SATURATION : 100;
-    }
-
-    function scanCellDefaults(cell) {
-      return {
-        autoFrameMeta: {
-          confidence: 1, confidenceLevel: 'high', detectedFormat: 'unknown', method: 'scan-cell', appliedMode: 'none',
-          rotateOnly: false, frameIncomplete: false, imageArea: null
-        }
-      };
-    }
-
-    function createDefaultSettings(imageData, item = null, inputs = defaultSettingsInputs(item)) {
-      const trace = createPerfTrace('createDefaultSettings', { pixels: getImageDataPixelCount(imageData) });
-      const importSettings = detectedImportSettings(imageData, { automatic: inputs.automatic, filmType: inputs.filmType, positiveMode: inputs.positiveMode, positiveMonochrome: inputs.positiveMonochrome, detect: cachedDetectFilmType });
-      const borderBuffer = inputs.borderBuffer;
-      const borderBufferBorderValue = sanitizeNumeric(state.coreBorderBufferBorderValue, 10, 0, 30);
-      const filmBase = autoDetectFilmBase(imageData, borderBuffer);
-      // The editor's lens block carries over to the next photo of the roll,
-      // with the photo's own focal length and aperture where its file gives
-      // them, over values carried from another photo, typed ones too (#278).
-      const lensCorrection = state.lensCorrection
-        ? sanitizeLensCorrection(state.lensCorrection, createDefaultLensCorrectionSettings())
-        : createDefaultLensCorrectionSettings();
-      if (item?.file) applyShotMetadata(lensCorrection.params, shotMetadataFor(item.file), { replaceUser: true });
-      trace.end();
-      return {
-        cropRegion: null,
-        rotationAngle: 0,
-        mirrored: false,
-        autoFrameMeta: null,
-        // Off until it is switched on for the photo; the sensitivity carries over.
-        dustRemoval: { ...sanitizeDustRemoval(state.dustRemoval), enabled: false },
-        focusRecovery: 0,
-        ...importSettings,
-        filmBase: filmBase,
-        // A picture cut from a scan (splitSelectedScans) is the picture and
-        // nothing else: there is no frame to look for.
-        ...(item?.scanCell ? scanCellDefaults(item.scanCell) : {}),
-        filmEdge: null,
-        rollFrame: null,
-        lensCorrection,
-        coreFilmPreset: 'none',
-        coreColorModel: 'standard',
-        coreEnhancedProfile: 'none',
-        coreProfileStrength: 100,
-        corePreSaturation: 100,
-        coreBorderBuffer: borderBuffer,
-        coreBorderBufferBorderValue: borderBufferBorderValue,
-        coreBrightness: 0,
-        coreExposure: 0,
-        coreContrast: 0,
-        coreHighlights: 0,
-        coreShadows: 0,
-        coreWhites: 0,
-        coreBlacks: 0,
-        coreWbMode: 'auto',
-        coreTemperature: 0,
-        coreTint: 0,
-        coreCyan: 0,
-        corePaper: 'none',
-        corePaperToning: 'none',
-        corePaperToningStrength: 100,
-        localExposure: null,
-        repairStrokes: [],
-        look: null,
-        ...EXPIRED_RESCUE_DEFAULTS,
-        // The automatic colour correction is the user's choice: off until
-        // they press "One-click color correction" for the photo, or for the
-        // whole roll, whose photos then start corrected, like the photos of
-        // the expired-roll session (startsColorCorrected). A photo that
-        // starts corrected is measured once per conversion source by
-        // maybeAnalyzeExpiredRescue, with no undo step.
-        expiredEnabled: startsColorCorrected() && !item?.scanCell?.develop,
-        expiredAnalysis: null,
-        expiredBrightnessUserOverride: false,
-        expiredContrastUserOverride: false,
-        // Off for a new photo; the hint may offer it once the photo is converted.
-        drcAmount: 0, drcDetail: 50, drcShadows: 50, drcHighlights: 50, drcLocalContrast: 50, drcSaturation: 75,
-        drcHintDismissed: false,
-        frameMetadata: sanitizeFrameMetadata({}),
-        // A picture cut from a scan had the scan's light taken out at the cut.
-        flatFieldId: item?.scanCell ? null : state.flatFieldId || null,
-        // A decode in the camera's own colour (rawColour.js) has no matrix
-        // to spread its primaries: its colours start fuller.
-        coreSaturation: startingSaturationOf(item),
-        coreGlow: 0,
-        coreFade: 0,
-        coreCurvePrecision: 'auto',
-        coreUseWebGL: true,
-        exposure: 0,
-        contrast: 0,
-        highlights: 0,
-        shadows: 0,
-        temperature: 0,
-        tint: 0,
-        vibrance: 0,
-        saturation: 0,
-        cyan: 0,
-        magenta: 0,
-        yellow: 0,
-        wbR: 1,
-        wbG: 1,
-        wbB: 1,
-        grayPointSampled: false,
-        curvePoints: {
-          r: [{ x: 0, y: 0 }, { x: 255, y: 255 }],
-          g: [{ x: 0, y: 0 }, { x: 255, y: 255 }],
-          b: [{ x: 0, y: 0 }, { x: 255, y: 255 }]
-        },
-        curves: {
-          r: makeLinearCurveLut(),
-          g: makeLinearCurveLut(),
-          b: makeLinearCurveLut()
-        }
-      };
-    }
-
-    // Process a file with its own settings or auto-detect.
-    //
-    // Planes (#250): this function is shared with the thumbnail lane (which
-    // borrows a photo session's base), the contact sheet and the watch folder,
-    // so it never transfers or frees a plane itself. It stamps the planes it
-    // allocates as export-owned and, when the caller passes
-    // `options.ownedPlanes` (an array), pushes them there for the caller to
-    // release after its last use. `stage: 'processed'` stops before the
-    // adjustment stage and returns `{ processed, settings }`.
-    // Dust removal on a converted frame. `scaleFrom`, the short side of the
-    // full-resolution working frame, scales the particle size to a
-    // preview-size frame (never below three pixels).
-    async function removeFrameDust(processed, { dustRemoval, settings = state, scaleFrom = 0, isCurrent = () => true, dustWorker = null, own = plane => plane, trace = null, requireAi = false, onMask = null, savedMask = null, filterMask = null }) {
-      const strength = Number.isFinite(dustRemoval.strength) ? dustRemoval.strength : state.dustRemoval.strength;
-      let maxParticleSize = Number.isFinite(dustRemoval.maxParticleSize)
-        ? dustRemoval.maxParticleSize
-        : state.dustRemoval.maxParticleSize;
-      const processedShortSide = Math.min(processed.width, processed.height);
-      if (scaleFrom && processedShortSide > 0 && processedShortSide < scaleFrom) {
-        maxParticleSize = Math.max(3, Math.round(maxParticleSize * processedShortSide / scaleFrom));
-      }
-      // A batch job's snapshot carries its AI flag (#241); others read the live one.
-      const ai = typeof dustRemoval.ai === 'boolean' ? dustRemoval.ai : state.dustRemoval.ai;
-      // Dust is bright on a negative's frame and dark on a positive's.
-      const polarity = settings?.filmType === 'positive' ? 'dark' : 'bright';
-      let { mask, particleCount } = savedMask && savedMask.width === processed.width && savedMask.height === processed.height
-        ? savedMask : await detectDustOffMainThread(processed, { strength, maxParticleSize, polarity }, null, isCurrent, dustWorker);
-      if (filterMask) {
-        mask = filterMask(mask, processed, settings);
-        particleCount = mask.some(Boolean) ? 1 : 0;
-      }
-      onMask?.(mask, processed);
-      let result = processed;
-      // Batch lanes and thumbnails reuse the open photo's tiles but never
-      // evict them (lookups only).
-      if (particleCount > 0) result = own(await withAiRepairTurn(() => inpaintForCommit(processed, mask, isCurrent, dustWorker, { memoInsert: false, ai, ...(requireAi && ai ? { requireAi } : {}) })), processed);
-      trace?.mark('dustRemoval', {
-        pixels: getImageDataPixelCount(result)
-      });
-      return result;
-    }
-
-    // The automatic gray point applies unless the recipe owns its white
-    // balance (settings only; callers add whose recipe it is).
-    function frameWantsAutoWhiteBalance(settings) {
-      return !settings.wbUserOverride
-        && !settings.wbSemanticApplied
-        && usesSilverCoreConversion(settings)
-        && sanitizePresetType(settings.filmType || 'color') === 'color'
-        && !settings.grayPointSampled
-        && !settings.expiredEnabled;
-    }
-
-    // Bakes the frame's automatic gray point into `settings`. `base` is read
-    // for its size only (the analysis region).
-    function applyFrameAutoWhiteBalance(processed, settings, base, trace = null) {
-      const roi = resolveAnalysisRegion(settings, base);
-      const estimate = settings.autoFrameMeta?.analysisNeedsReview ? { confidence: 'low' }
-        : settings.semanticMap ? estimateAutoWhiteBalance(processed, { anchors: settings.semanticMap })
-        : processed.__analysisPreview ? estimateAutoWhiteBalance(processed.__analysisPreview)
-        : estimateAutoWhiteBalance(processed, analysisRegionSample(processed, roi));
-      if (estimate.confidence !== 'low') {
-        settings.wbR = estimate.wbR;
-        settings.wbG = estimate.wbG;
-        settings.wbB = estimate.wbB;
-      } else if (settings.wbAutoConfidence && settings.wbAutoConfidence !== 'low') {
-        settings.wbR = settings.wbG = settings.wbB = 1;
-        settings.wbSemanticApplied = false;
-      }
-      settings.wbAutoConfidence = estimate.confidence;
-      trace?.mark('autoWhiteBalance', { confidence: estimate.confidence });
-    }
-
-    // A viewed photo's automatic gains pass through its two-decimal sliders.
-    // Replacing a provisional recipe off-state must settle to that same WB.
-    function normalizeViewedWhiteBalance(settings) {
-      for (const key of ['wbR', 'wbG', 'wbB']) settings[key] = normalizeSliderValue(settings[key], 0.5, 2, 0.01, 2);
-    }
-
-    // The expired-film measurement of a frame nobody opened, from its own
-    // positive. `base` is read for its size only (the analysis region).
-    async function applyFrameExpiredAnalysis(processed, settings, base, trace = null, item = null) {
-      const analysis = await measureExpiredAnalysisForExport(processed, settings, base);
-      if (analysis) applyExpiredAnalysisDefaults(settings, analysis, { item });
-      trace?.mark('expiredRescue', { analysed: Boolean(analysis), spatial: Boolean(analysis?.spatial) });
-    }
-
-    function adoptFrameExpiredAnalysis(item, settings, options) {
-      if (!item?.settings || !settings.expiredAnalysis || options.updateItemSettings === false) return;
-      // Contact sheets and reduced previews cannot install a measurement for
-      // later full-resolution exports.
-      if (options.tileMaxDimension || options.previewMaxDimension || options.halfSizeDecode) return;
-      if (!state.fileQueue.includes(item)) return;
-      const current = cloneSettings(item.settings);
-      const measured = cloneSettings(settings);
-      // A copy/retype may have left a saved recipe awaiting measurement.
-      // Adopt only this frame's corresponding result; a newer recipe wins.
-      if (current.expiredAnalysis || !copiedFrameAnalysisMatches(current, measured)) return;
-      applyExpiredAnalysisDefaults(current, measured.expiredAnalysis);
-      item.settings = cloneSettings(current);
-    }
-
-    // The small 16-bit analysis reference a tile is converted with away from
-    // its base (#247): roll samples and retained tile sources carry it.
-    function tileAnalysisReference(settings, base) {
-      const area = settings.autoFrameMeta?.imageArea || settings.autoFrameMeta?.analysisArea;
-      return area ? sampleAnalysisArea(base, area, TILE_ANALYSIS_REFERENCE_PIXELS) : null;
-    }
-
-    // One renderer for every preview-size tile (#247 2a): the lane's renders,
-    // tiles from roll samples and re-renders from a retained tile source.
-    // `working` is the geometry-applied frame at tile scale. Stages that read
-    // the base read only its size (`baseSize`), or the analysis reference
-    // (`analysisImageData`) the conversion's levels come from, so no
-    // full-resolution plane is needed. It bakes the automatic gray point and
-    // the expired-film measurement into `settings` as the export stages do,
-    // and never writes item.settings.
-    async function renderPreviewFromWorkingImage(working, settings, ctx) {
-      const {
-        baseSize, analysisImageData = null, maxSize, fullWorkingShortSide = Math.min(working.width, working.height),
-        preview = true, lensMapping = null, convert = convertFrameOffMainThread, sourceRole = 'derived',
-        isCurrent = () => true, dustRemoval = state.dustRemoval, dustWorker = null, automaticWhiteBalance = false, viewedWhiteBalance = false,
-        own = plane => plane, trace = null
-      } = ctx;
-      let processed = own(await convert({
-        imageData: working,
-        settings: buildRouterSettings(settings, baseSize),
-        options: { preview, forceFullProcess: true, analysisImageData },
-        sourceRole
-      }), working);
-      assertRepairCurrent(isCurrent);
-      trace?.mark('convert', {
-        pixels: getImageDataPixelCount(processed)
-      });
-      let heavyRepair = false;
-      if (dustRemoval && dustRemoval.enabled && processed) {
-        processed = await removeFrameDust(processed, { dustRemoval, settings, scaleFrom: fullWorkingShortSide, isCurrent, dustWorker, own, trace,
-          onMask: mask => { heavyRepair = largeRepair(mask); } });
-      }
-      if (settings.repairStrokes?.length) {
-        const brushSource = processed;
-        processed = own(await withAiRepairTurn(() => inpaintManualBrush(brushSource, settings, baseSize, lensMapping, isCurrent, { memoInsert: false })), brushSource);
-      }
-      if (automaticWhiteBalance && processed && frameWantsAutoWhiteBalance(settings)) {
-        applyFrameAutoWhiteBalance(processed, settings, baseSize, trace);
-        if (viewedWhiteBalance) normalizeViewedWhiteBalance(settings);
-      }
-      if (settings.expiredEnabled && !settings.expiredAnalysis && processed) {
-        await applyFrameExpiredAnalysis(processed, settings, baseSize, trace, ctx.item);
-      }
-      assertRepairCurrent(isCurrent);
-      const adjusted = createAdjustedPhotoPreview(processed, buildAdjustmentSettings(settings), { maxSize });
-      if (heavyRepair) adjusted.largeRepair = true;
-      trace?.mark('adjustments', {
-        pixels: getImageDataPixelCount(adjusted)
-      });
-      return adjusted;
-    }
-
-    async function processFileWithSettings(file, savedSettings, options = {}) {
-      const isCurrent = options.isCurrent || (() => true);
-      const previewMax = Math.max(0, Number(options.previewMaxDimension) || 0);
-      // Contact-sheet cells (#247 part 3): geometry and lens correction as for
-      // an export, then conversion and 8-bit adjustments at the cell's size.
-      const tileMax = previewMax ? 0 : Math.max(0, Number(options.tileMaxDimension) || 0);
-      // Batch jobs run without the blocking "Detecting frame" overlay and its
-      // frame wait: they must keep going in a hidden window (#241). Detection
-      // inputs, thresholds and geometry are the same either way.
-      const silent = options.silent ?? Boolean(previewMax);
-      const ownedPlanes = Array.isArray(options.ownedPlanes) ? options.ownedPlanes : null;
-      // `releaseEarly` (batch export, #256 Part 1.1): the planes this call
-      // made before the conversion are released as soon as it resolves.
-      const earlyPlanes = options.releaseEarly ? [] : null;
-      // A plane this call allocated: stamped, and exposed to the caller.
-      const own = (plane, input = null) => {
-        if (!plane || plane === input) return plane;
-        if (input) {
-          const inputBuffers = planeBuffersOf(input);
-          if (planeBuffersOf(plane).some((buffer) => inputBuffers.includes(buffer))) return plane;
-        }
-        markOwnedPlanes(plane);
-        ownedPlanes?.push(plane);
-        earlyPlanes?.push(plane);
-        return plane;
-      };
-      const trace = createPerfTrace('processFileWithSettings', {
-        file: file?.name || '',
-        bytes: file?.size || 0
-      });
-      // Load the image. A light-table tile of a frame with a recipe may take a
-      // half-size decode (#247 1b); `baseSize` is then the full size its
-      // recipe's crop, strokes and analysis area refer to.
-      const queuedItem = state.fileQueue.find(item => item.file === file) || null;
-      const pendingFrame = queuedItem?.pendingFrameEdit || null;
-      const baselineSettings = pendingFrame ? pendingFrame.baseline : savedSettings;
-      const halfSize = Boolean(!pendingFrame && options.halfSizeDecode && savedSettings && previewMax && !options.sourceImageData
-        && tileRecipeSettled(savedSettings) && !lensCorrectionActive(savedSettings));
-      // The caller's memory claim (#258): a lane's covers the decode, a
-      // frame job's is held until it drops the frame.
-      const claim = options.memoryClaim ? { claim: options.memoryClaim } : {};
-      // A base decoded ahead for this call (`sourceOwned`, #256 decode-ahead)
-      // belongs to it like one it decodes itself. Any other base passed in (a
-      // lane's shared decode, a session) is only read.
-      let baseOwned = !options.sourceImageData || Boolean(options.sourceOwned);
-      let imageData = options.sourceImageData || own(await loadFileToImageData(file, { filmStats: !savedSettings, halfSize, ...claim }));
-      if (options.sourceImageData && options.sourceOwned) {
-        own(imageData);
-        // Handed over: without the caller's handle, releasing the base below
-        // leaves it unreachable.
-        options.sourceImageData = null;
-      }
-      // Shared/session bases bypass the loader, but their tile geometry must
-      // still use an earlier full decode rather than a stale or absent tag.
-      if (previewMax && isRawLikeFileName(file.name.toLowerCase())) {
-        reconcileHalfSizeImage(file, imageData);
-        if (imageData.__halfSizeUncertain) {
-          imageData = own(await loadFileToImageData(file, { filmStats: !savedSettings, ...claim }));
-          baseOwned = true;
-        }
-      }
-      let baseSize = previewMax && imageData.__fullSize ? imageData.__fullSize : imageData;
-      assertRepairCurrent(isCurrent);
-      options.onDecoded?.(imageData);
-      // The base exists: a batch lets the next frame start decoding (#256).
-      options.onBaseReady?.();
-      trace.mark('load', {
-        pixels: getImageDataPixelCount(imageData)
-      });
-
-      // Use saved settings or create default with auto-detect.
-      // Geometry is per-file and must never leak in from whichever frame
-      // happens to be on screen: sanitizeSettings substitutes the fallback
-      // whenever cropRegion / autoFrameMeta are null, which is exactly what a
-      // never-cropped file carries, so the live crop would be stamped onto
-      // every other frame in the roll.
-      const studioColors = state.fileQueue.find(item => item.file === file)?.studioColors;
-      // A photo left inside a two-stage window (#255) computes its automatic
-      // fields as a fresh file, its user's geometry before the detections and
-      // the other edits on top.
-      const pendingItem = !savedSettings || pendingFrame ? queuedItem : null;
-      const userGeometry = pendingFrame ? null : pendingGeometryEdits(pendingItem);
-      let initialSettings = baselineSettings || mergeStudioColors(createDefaultSettings(imageData, queuedItem), studioColors || {});
-      if (userGeometry) initialSettings = { ...initialSettings, ...userGeometry };
-      // Background lanes (#243) pause before each main-thread-heavy step
-      // while the foreground is busy (`beforeHeavyStep`, capped), and bring
-      // their own frame analyzers so they never queue on the foreground's.
-      const analyzers = options.analyzers || null;
-      const detectFrame = !userGeometry && !initialSettings.autoFrameMeta && !initialSettings.cropRegion
-        && !expiredImportKeepsFullFrame(initialSettings) && state.autoFrame.enabled;
-      const readEdge = !initialSettings.filmEdge?.checked;
-      if (detectFrame || readEdge) {
-        if (options.beforeHeavyStep) { await options.beforeHeavyStep('autoFrame'); assertRepairCurrent(isCurrent); }
-        // Frame and film edge in one worker request (#251). A decode this
-        // call made itself, which nothing else has seen, goes there without
-        // a copy and comes back as a new ImageData over the same buffer. A
-        // base passed in (a lane's shared decode, #243) is copied.
-        const owned = baseOwned && !options.onDecoded;
-        const analysed = await runImportDetections(imageData, {
-          frame: detectFrame, filmEdge: readEdge, owned, silent,
-          frameFilmType: autoFrameDetectionFilmType(imageData, state.fileQueue.find(item => item.file === file), initialSettings),
-          reload: owned ? () => loadFileToImageData(file, { filmStats: !savedSettings, halfSize, ...claim }) : null,
-          ...(analyzers ? { analyzer: analyzers } : {})
-        });
-        if (!analysed.image) throw analysed.detection?.error || new Error('The frame could not be decoded again');
-        if (analysed.image !== imageData) {
-          const stamped = ownedPlanes ? ownedPlanes.indexOf(imageData) : -1;
-          if (stamped >= 0) ownedPlanes.splice(stamped, 1);
-          imageData = own(analysed.image);
-          baseSize = previewMax && imageData.__fullSize ? imageData.__fullSize : imageData;
-        }
-        assertRepairCurrent(isCurrent);
-        if (detectFrame) {
-          initialSettings = await analyzeStudioImportFrame(imageData, initialSettings, { allowCrop: !baselineSettings, detection: analysed.detection });
-        }
-        if (readEdge) {
-          const edge = await mergeImportFilmEdge(imageData, initialSettings, analysed.read, { applyDefaults: !baselineSettings && state.importFilmTypeAuto });
-          if (edge) initialSettings = edge.settings;
-        }
-      }
-      if (!baselineSettings) {
-        // A batch keeps a one-lane batch's order of learned defaults (#256):
-        // the records are read once every earlier frame that learns from its
-        // export has been written.
-        if (options.learningBarrier) await options.learningBarrier();
-        const queued = state.fileQueue.find(item => item.file === file);
-        initialSettings = await learnedImportSettings(settleImportFilmType(queued, initialSettings), queued);
-      }
-      initialSettings = pendingFrame ? await resolvePendingFrameEdits(pendingItem, initialSettings, imageData, { isCurrent })
-        : withPendingEdits(pendingItem, initialSettings);
-      assertRepairCurrent(isCurrent);
-      const settings = sanitizeSettings(initialSettings, { fallbackSettings: perPhotoSettingsFallback() });
-      if (options.enableDust) settings.dustRemoval.enabled = true;
-      options.configureRecipe?.(settings);
-      if (options.stage === 'settings') { trace.end({ settingsOnly: true }); return { settings }; }
-      // Dust removal by the file's own recipe (its switch and sensitivity);
-      // the job, or the editor, gives the AI switch. A recipe from before the
-      // switch was per photo does not name it: the job's or the editor's
-      // dust removal applies to it whole, as it did then.
-      const jobDustRemoval = options.dustRemoval || state.dustRemoval;
-      const fileDustRemoval = options.enableDust || (initialSettings && Object.hasOwn(initialSettings, 'dustRemoval') && initialSettings.dustRemoval)
-        ? { ai: jobDustRemoval?.ai, ...settings.dustRemoval } : jobDustRemoval;
-
-      // Geometry chain (base -> rotation -> mirror -> crop). One pass that
-      // only resamples the cropped window: rotating a whole 24 MP scan to keep
-      // a 5 MP frame of it was the largest main-thread block per file.
-      const geometry = {
-        rotationAngle: Number.isFinite(settings.rotationAngle) ? settings.rotationAngle : 0,
-        mirrored: Boolean(settings.mirrored),
-        cropRegion: settings.cropRegion || null
-      };
-      // A light-table tile without active lens correction never builds the
-      // full-resolution frame (#247 part 1): the post-geometry size is known
-      // from the base size, and the working image is taken at the step the
-      // preview downsample would have applied to that frame. A render without
-      // a recipe prepares one, with the gray point and the expired rescue
-      // measured on its tile, and exports reuse them: where the reduced image
-      // is not exactly the chain's (an 8-bit source at a non-right angle), it
-      // takes the full chain and the downsample, as 1703835 did (#229 review,
-      // R1-081).
-      const tileGeometry = Boolean(previewMax) && !options.stage && !lensCorrectionActive(settings);
-      const reducedGeometry = tileGeometry && (Boolean(savedSettings)
-        || reducedGeometryExact(imageData, geometry, { fullWidth: baseSize.width, fullHeight: baseSize.height }));
-      let workingData;
-      let fullWorkingShortSide;
-      if (reducedGeometry) {
-        const frame = reducedTileGeometry(baseSize, geometry, previewMax, { sanitizeCrop: sanitizeCropRegionForImage });
-        workingData = own(renderReducedGeometry(imageData, geometry, {
-          step: frame.step, fullWidth: baseSize.width, fullHeight: baseSize.height
-        }), imageData);
-        fullWorkingShortSide = Math.min(frame.width, frame.height);
-      } else {
-        if (options.beforeHeavyStep) { await options.beforeHeavyStep('geometry'); assertRepairCurrent(isCurrent); }
-        // In the geometry pool: batch lanes, the contact sheet and the thumbnail
-        // lane no longer queue on the main thread for this step (#244). The
-        // auto-frame worker sends no rotated frame back (#251), so this is the
-        // file's one rotation. A batch frame without lens correction reads
-        // only the 16-bit plane of it (the conversion; #256 Part 1.4).
-        const planes = options.releaseEarly && !previewMax && !tileMax && options.stage !== 'source'
-          && !lensCorrectionActive(settings) ? '16' : null;
-        workingData = own(await renderGeometryChain(imageData, geometry, { isCurrent, maxInFlight: options.geometryBands, planes }), imageData);
-        workingData = own(await applyLensCorrectionWithSettings(workingData, settings, { updateUi: false, file, isCurrent, geometryBands: options.geometryBands }), workingData);
-        assertRepairCurrent(isCurrent);
-        fullWorkingShortSide = Math.min(workingData.width, workingData.height);
-      }
-      // Lensfun's repair mapping is expressed in native working pixels.
-      // Downsampling drops that map; reusing it unscaled would also misplace
-      // strokes. Keep this combination native until repair, then shrink only
-      // the final adjusted thumbnail. Other previews retain the small path.
-      const nativeMappedRepair = Boolean(workingData.__lensMapping && settings.repairStrokes?.length);
-      const reducedPreview = Boolean(previewMax && !nativeMappedRepair);
-      if (reducedPreview && !reducedGeometry) workingData = downsampleImageDataForMaxDim(workingData, previewMax);
-      // A contact-sheet cell converts at its own size, under the same
-      // exception (#247 part 3).
-      const reducedTile = Boolean(tileMax && !nativeMappedRepair);
-      if (reducedTile) workingData = own(downsampleImageDataForMaxDim(workingData, tileMax), workingData);
-      trace.mark('transform', {
-        pixels: getImageDataPixelCount(workingData)
-      });
-      // The linear DNG wants the geometry-applied negative, not the conversion.
-      if (options.stage === 'source') {
-        // A provisional photo was already viewed. Even a first DNG export
-        // settles its automatic WB before the pending recipe is committed.
-        if (pendingFrame && frameWantsAutoWhiteBalance(settings)) {
-          const reference = getColorAnalysisSample(settings, imageData);
-          if (reference) {
-            const positive = own(await convertFrameOffMainThread({
-              imageData: reference, settings: buildRouterSettings(settings, imageData),
-              options: { scratch: true, forceFullProcess: true, analysisImageData: reference }
-            }), reference);
-            assertRepairCurrent(isCurrent);
-            applyFrameAutoWhiteBalance(positive, settings, imageData, trace);
-            normalizeViewedWhiteBalance(settings);
-          }
-        }
-        trace.end({ outputPixels: getImageDataPixelCount(workingData) });
-        if (!savedSettings || pendingFrame) {
-          const item = state.fileQueue.find((entry) => entry.file === file);
-          if (item && options.updateItemSettings !== false) {
-            item.settings = cloneSettings(settings);
-            delete item.pendingFrameEdit;
-            if (pendingFrame) { delete item.pendingEdits; delete item.automaticSettings; }
-          }
-        }
-        return { source: workingData, settings };
-      }
-
-      // Convert negative/positive via unified conversion router (in a worker
-      // when available — keeps batch export from freezing the page).
-      // Every batch file is a new source, so it needs its own histogram
-      // analysis. Without forceFullProcess the adapter reuses the cached
-      // engine whenever the dimensions match and rebuilds the LUTs from the
-      // PREVIOUS frame's black/white points, so a thin negative in a roll of
-      // same-size scans is levelled against its neighbour.
-      // A batch export brings its own pooled workers (options.convert).
-      const convert = typeof options.convert === 'function' ? options.convert : convertFrameOffMainThread;
-      // `sourceRole` states what happens to the working plane afterwards
-      // (#250): 'base' is read again below (analysis region, brush mapping,
-      // expired rescue); 'derived' (a geometry or lens output) is not, only
-      // its dimensions and `__lensMapping` are. A batch export's convert may
-      // lend the one and hand over the other; every other convert ignores it.
-      const sourceRole = workingData !== imageData && !sharesPlaneBuffers(workingData, imageData) ? 'derived' : 'base';
-
-      // Every preview-size render goes through the one tile renderer (#247
-      // 2a). A tile's working image (reduced, or the full chain downsampled)
-      // is also what a later recipe change re-renders the tile from
-      // (`onTileSource`, 2d).
-      if (previewMax) {
-        const tileSource = tileGeometry && typeof options.onTileSource === 'function' ? {
-          working: workingData, baseSize, geometryKey: tileGeometryKey(settings, baseSize),
-          reference: tileAnalysisReference(settings, imageData)
-        } : null;
-        const adjusted = await renderPreviewFromWorkingImage(workingData, settings, {
-          item: queuedItem, baseSize,
-          analysisImageData: getColorAnalysisSample(settings, imageData),
-          maxSize: previewMax,
-          fullWorkingShortSide,
-          preview: reducedPreview,
-          lensMapping: workingData.__lensMapping || null,
-          convert,
-          sourceRole,
-          isCurrent,
-          dustRemoval: fileDustRemoval,
-          dustWorker: options.dustWorker,
-          // A border neighbour brings the gains its export measured (`measuredWhiteBalance`).
-          automaticWhiteBalance: !options.measuredWhiteBalance
-            && (!savedSettings || Boolean(pendingFrame) || Boolean(state.fileQueue.find(item => item.file === file)?.automaticSettings)),
-          viewedWhiteBalance: Boolean(pendingFrame),
-          own,
-          trace
-        });
-        trace.end({
-          outputPixels: getImageDataPixelCount(adjusted)
-        });
-        assertRepairCurrent(isCurrent);
-        if (tileSource) options.onTileSource(tileSource);
-        options.onPreparedSettings?.(settings);
-        if ((!savedSettings || pendingFrame) && options.updateItemSettings !== false) {
-          const item = state.fileQueue.find(item => item.file === file);
-          if (item) {
-            item.settings = cloneSettings(settings); delete item.pendingFrameEdit;
-            if (pendingFrame) { delete item.pendingEdits; delete item.automaticSettings; }
-          }
-        }
-        return adjusted;
-      }
-
-      const conversion = {
-        settings: buildRouterSettings(settings, imageData),
-        options: { preview: reducedPreview, forceFullProcess: true, analysisImageData: getColorAnalysisSample(settings, imageData) }
-      };
-      // `bandResident` (batch export, #256 Part 5): a frame whose steps after
-      // the conversion read no pixels (no dust or repair, no expired
-      // measurement, an auto white balance from the analysis preview or
-      // none) may keep its converted bands in the band pool; the caller then
-      // runs Step 3 there. Any convert may ignore it.
-      const dustEnabled = !tileMax && Boolean(fileDustRemoval?.enabled);
-      const automaticWb = Boolean(!savedSettings || pendingFrame || state.fileQueue.find(item => item.file === file)?.automaticSettings)
-        && frameWantsAutoWhiteBalance(settings);
-      // Focus recovery reads the whole repaired frame on the page's GPU.
-      const focusStrength = !tileMax && !previewMax ? Number(settings.focusRecovery) || 0 : 0;
-      const resident = Boolean(options.bandResident) && !dustEnabled && !settings.repairStrokes?.length && !(focusStrength > 0)
-        && !(settings.expiredEnabled && !settings.expiredAnalysis)
-        && (!automaticWb || Boolean(settings.autoFrameMeta?.analysisNeedsReview)
-          || (!settings.semanticMap && Boolean(conversion.options.analysisImageData)));
-      let converted;
-      try {
-        converted = await convert({ imageData: workingData, ...conversion, sourceRole, ...(resident ? { resident: true } : {}) });
-      } catch (err) {
-        // The lane (or band pool) lost the geometry or lens output it was
-        // handed (#250, #256). The decoded base is still here (#256 Part
-        // 1.2): rebuild the working plane from it with the same chain and
-        // convert that the way a failed lane falls back, instead of decoding
-        // the file again. A lost base is the caller's to re-render.
-        if (sourceRole !== 'derived' || reducedGeometry || reducedPreview || reducedTile || !isConversionInputLost(err)) throw err;
-        console.warn(`The conversion lost the working plane of ${file?.name || 'a frame'}; rebuilding it from the decoded base:`, err?.message || err);
-        let rebuilt = own(await renderGeometryChain(imageData, geometry, {
-          isCurrent, maxInFlight: options.geometryBands,
-          planes: options.releaseEarly && !lensCorrectionActive(settings) ? '16' : null
-        }), imageData);
-        rebuilt = own(await applyLensCorrectionWithSettings(rebuilt, settings, { updateUi: false, file, isCurrent, geometryBands: options.geometryBands }), rebuilt);
-        assertRepairCurrent(isCurrent);
-        workingData = rebuilt;
-        rebuilt = null;
-        const fallback = typeof options.convertFallback === 'function' ? options.convertFallback : convertFrameWithRouter;
-        converted = await fallback({ imageData: workingData, ...conversion });
-      }
-      const beforeConversion = earlyPlanes ? earlyPlanes.splice(0) : null;
-      let processed = own(converted, workingData);
-      converted = null;
-      assertRepairCurrent(isCurrent);
-      trace.mark('convert', {
-        pixels: getImageDataPixelCount(processed)
-      });
-      if (earlyPlanes) {
-        // Converted: from here on the base and the working plane are read for
-        // their size (and the lens mapping) only (#256 Part 1.1). Release the
-        // ones this call owns now instead of after the encode, so the next
-        // frame's decode fits beside this frame's later stages. A base that
-        // was passed in without `sourceOwned` is never among them.
-        const lensMapping = workingData.__lensMapping || null;
-        const early = beforeConversion.filter((plane) => !sharesPlaneBuffers(plane, processed));
-        imageData = { width: imageData.width, height: imageData.height };
-        baseSize = imageData;
-        workingData = { width: workingData.width, height: workingData.height, __lensMapping: lensMapping };
-        // A suspended async frame keeps its registers, loop variables
-        // included: walk the list in a callback and empty it afterwards.
-        if (ownedPlanes) {
-          early.forEach((plane) => {
-            const at = ownedPlanes.indexOf(plane);
-            if (at >= 0) ownedPlanes.splice(at, 1);
-          });
-        }
-        releaseOwnedPlanes(...early);
-        early.length = 0;
-        beforeConversion.length = 0;
-      }
-
-      // Apply dust removal if enabled (full resolution for export). A contact
-      // sheet leaves it out (a flagged proof-sheet approximation, #247).
-      const dustRemoval = fileDustRemoval;
-      if (!tileMax && dustRemoval && dustRemoval.enabled && processed) {
-        processed = await removeFrameDust(processed, { dustRemoval, settings, savedMask: options.savedMask, filterMask: options.filterMask, onMask: options.onMask, isCurrent, dustWorker: options.dustWorker, own, trace, requireAi: true });
-      }
-
-      if (settings.repairStrokes?.length) {
-        const brushSource = processed;
-        processed = own(await withAiRepairTurn(() => inpaintManualBrush(brushSource, settings, imageData, workingData.__lensMapping, isCurrent, { memoInsert: false })), brushSource);
-      }
-
-      // Never-viewed batch files carry default settings — give them the same
-      // automatic gray point a viewed file would get, baked into the settings
-      // BEFORE the adjustment stage (which may run in the export worker).
-      // Saved settings are always respected as-is: they already hold manual,
-      // auto, or roll-applied gains.
-      if ((!savedSettings || pendingFrame || state.fileQueue.find(item => item.file === file)?.automaticSettings)
-        && processed && frameWantsAutoWhiteBalance(settings)) {
-        applyFrameAutoWhiteBalance(processed, settings, imageData, trace);
-        if (pendingFrame) normalizeViewedWhiteBalance(settings);
-      }
-
-      // Expired-film rescue: a frame the user never opened carries no
-      // measurement yet, so take it from this frame's own positive (with the
-      // OpenCV fog map when OpenCV is available).
-      if (settings.expiredEnabled && !settings.expiredAnalysis && processed) {
-        await applyFrameExpiredAnalysis(processed, settings, imageData, trace, queuedItem);
-        assertRepairCurrent(isCurrent);
-        adoptFrameExpiredAnalysis(queuedItem, settings, options);
-      }
-
-      // Focus recovery: after the repairs and the measurements (they read the
-      // frame as converted), before Step 3. Full-size frames only: a reduced
-      // tile or preview has no blur left to undo.
-      if (focusStrength > 0 && processed) {
-        const recovered = await focusStage.recoverFrame(processed, focusStrength, { isCurrent });
-        assertRepairCurrent(isCurrent);
-        if (recovered !== processed) processed = own(recovered, processed);
-        trace.mark('focusRecovery', { pixels: getImageDataPixelCount(processed) });
-      }
-
-      // A batch export adjusts, composes and encodes the frame itself (#250),
-      // so it can hand its planes to the worker without a copy.
-      if (options.stage === 'processed') {
-        assertRepairCurrent(isCurrent);
-        trace.end({ outputPixels: getImageDataPixelCount(processed) });
-        options.onPreparedSettings?.(settings);
-        if ((!savedSettings || pendingFrame) && options.updateItemSettings !== false) {
-          const item = state.fileQueue.find(item => item.file === file);
-          if (item) {
-            item.settings = cloneSettings(settings); delete item.pendingFrameEdit;
-            if (pendingFrame) { delete item.pendingEdits; delete item.automaticSettings; }
-          }
-        }
-        return { processed, settings };
-      }
-
-      // Apply adjustments (at 16 bits when the export asks for it). A contact
-      // sheet's reduced cell stays under 1 MP, so it runs here at full quality.
-      assertRepairCurrent(isCurrent);
-      const adjusted = await applyAdjustmentsWithSettings(processed, settings, { bitDepth: options.bitDepth === 16 ? 16 : 8, bridge: options.bridge });
-      ownedPlanes?.push(adjusted);
-      trace.mark('adjustments', {
-        pixels: getImageDataPixelCount(adjusted)
-      });
-      trace.end({
-        outputPixels: getImageDataPixelCount(adjusted)
-      });
-      assertRepairCurrent(isCurrent);
-      options.onPreparedSettings?.(settings);
-      if ((!savedSettings || pendingFrame) && options.updateItemSettings !== false) {
-        const item = state.fileQueue.find(item => item.file === file);
-        if (item) {
-          item.settings = cloneSettings(settings); delete item.pendingFrameEdit;
-          if (pendingFrame) { delete item.pendingEdits; delete item.automaticSettings; }
-        }
-      }
-      return adjusted;
-    }
 
     function showBrowserZipStreamSummary({ zipFileName, successCount, failCount, total }) {
       const key = failCount > 0 ? 'zipStreamingPartial' : 'zipStreamingSaved';
@@ -23494,632 +16735,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // pools, and hands the encoded results to the sink in the original order
     // (ZIP entries, folder writes and downloads keep the roll's sequence).
 
-    // `nc_batch_lanes_v1` is a 1-4 lane ceiling for support/benchmarks; cores,
-    // device memory and the largest decoded frame may require fewer lanes.
-    async function planBatchLaneBudget(files) {
-      const pinned = Number.parseInt(safeStorageGet('nc_batch_lanes_v1') || '', 10);
-      // Read a bounded header at a time so a long roll cannot flood IO either.
-      let pixelsPerFile = 0;
-      for (const file of files) pixelsPerFile = Math.max(pixelsPerFile, await pixelsForMemory(file));
-      // Planned in bytes against the machine's RAM when known (#258); the
-      // budget's reservations admit fewer lanes when the plan is optimistic.
-      const lanes = planBatchParallelism({
-        hardwareConcurrency: navigator.hardwareConcurrency,
-        deviceMemory: navigator.deviceMemory,
-        ramBytes: memoryRuntime.ramBytes,
-        pixelsPerFile,
-        fileCount: files.length,
-        maxParallel: Number.isInteger(pinned) && pinned >= 1 && pinned <= 4 ? pinned : 4
-      });
-      return { lanes, pixelsPerFile };
-    }
-
-    async function planBatchLanes(files) {
-      return (await planBatchLaneBudget(files)).lanes;
-    }
-
-    // The machine's RAM (#252 part 1), as the memory budget resolves it
-    // (#258): `nc_memory_ram_gib_v1` (benchmarks and the two-lane parity
-    // run), else the desktop app's get_memory_info (every WebView), else
-    // navigator.deviceMemory (Chrome 147+ reports up to 32 GB); NaN when
-    // unknown.
-    async function machineRamBytes() {
-      await desktopMemoryInfoReady;
-      return memoryRuntime.ramBytes > 0 ? memoryRuntime.ramBytes : NaN;
-    }
-
-    // Roll analysis lanes (#252 part 1): `framesInFlight` lanes sharing
-    // `decodeSlots` decoders. Without a known RAM above 8 GiB it is exactly
-    // the export planner's lanes for these files; above, the analysis
-    // footprint within a quarter of the RAM, never below those lanes, which
-    // count the RAM too (#258) where the analysis plan's own floor does not:
-    // if the analysis plan would run fewer frames or decoders, those lanes
-    // run, each with a decoder of its own (#229 review R2-013). They also run
-    // where the roll-frame worker cannot (no OffscreenCanvas in workers, as
-    // in Catalina's WebKit): every frame is then decoded and measured on the
-    // page, which the analysis footprint does not describe (R2-014). A
-    // header-less RAW takes the size of a decoded file of the same import and
-    // extension (`siblings`), not the unknown-size worst case.
-    async function planRollAnalysisLanes(files, siblings = files) {
-      const ramBytes = await machineRamBytes();
-      // Today's lanes, each with a decoder of its own: the slots do not
-      // limit them.
-      const lanes = await planBatchLanes(files);
-      const today = { decodeSlots: lanes, framesInFlight: lanes, slotBytes: Infinity };
-      if (!(ramBytes > ROLL_ANALYSIS_MIN_RAM_BYTES) || !rollFrameWorkerUsable()) return today;
-      const pinned = Number.parseInt(safeStorageGet('nc_batch_lanes_v1') || '', 10);
-      const plan = planRollAnalysis({
-        pixels: await importPixelsForRoll(files, { siblings }),
-        ramBytes,
-        hardwareConcurrency: navigator.hardwareConcurrency,
-        deviceMemory: navigator.deviceMemory,
-        fileCount: files.length,
-        maxParallel: Number.isInteger(pinned) && pinned >= 1 && pinned <= 4 ? pinned : 4
-      });
-      if (plan.decodeSlots < lanes || plan.framesInFlight < lanes) return today;
-      // A frame larger than planned waits at its decode checkpoint.
-      return { ...plan, slotBytes: plan.decodeSlots * plan.decodeBytes };
-    }
-
-    // The roll-frame worker path needs workers with OffscreenCanvas (the
-    // detector's preview), as the auto-frame worker does.
-    function rollFrameWorkerUsable() {
-      return typeof Worker === 'function' && typeof OffscreenCanvas === 'function';
-    }
-
-    // #252 part 6, a quality trade-off, off by default: roll analysis decodes
-    // RAWs at half size (LibRaw halfSize, 2.0 s instead of 5.1 s at 60 MP).
-    // It changes the automatic film base (up to 23 levels in the reviewers'
-    // check) and the 900 px sample grid, and through the roll median, the
-    // outliers and channelData the exported pixels. Hidden setting, for the
-    // recorded 151-frame comparison the issue requires before it may ship:
-    // localStorage nc_roll_analysis_half_v1 = 'on'.
-    function rollAnalysisHalfSize() {
-      return safeStorageGet('nc_roll_analysis_half_v1') === 'on';
-    }
-
-    // A crop the detector found on a half-size decode, on the full frame
-    // rotated by `angle` (x2, kept inside that frame).
-    function scaleHalfSizeCrop(cropRegion, fullSize, angle) {
-      const frame = Math.abs(angle) >= 0.001 ? rotatedDimensions(fullSize.width, fullSize.height, angle) : fullSize;
-      const left = Math.min(frame.width - 1, Math.max(0, Math.round(cropRegion.left * 2)));
-      const top = Math.min(frame.height - 1, Math.max(0, Math.round(cropRegion.top * 2)));
-      return {
-        left, top,
-        width: Math.max(1, Math.min(frame.width - left, Math.round(cropRegion.width * 2))),
-        height: Math.max(1, Math.min(frame.height - top, Math.round(cropRegion.height * 2)))
-      };
-    }
-
-    // Files LibRaw decodes (TIFF scans take the UTIF path and stay on the page).
-    function rollFrameDecodable(file) {
-      const name = String(file?.name || '').toLowerCase();
-      return isRawLikeFileName(name) && !/\.tiff?$/.test(name);
-    }
-
-    // The workers of one automatic roll analysis (#252): created once per
-    // roll, re-planned per attempt, disposed when the roll ends. While they
-    // live, the shared auto-frame worker keeps its OpenCV realm through idle
-    // periods, so a cold switch to a frame the roll has not reached finds it
-    // warm.
-    function createRollAnalysisWorkers(plan, { warm = false } = {}) {
-      const frames = createRollFramePool({ size: plan.framesInFlight });
-      const slots = createDecodeSlots({ slots: plan.decodeSlots, budgetBytes: plan.slotBytes });
-      // A roll of LibRaw files on a host with the roll-frame worker; a roll
-      // of scans, or any roll without that worker, never uses it.
-      const workerFrames = warm && rollFrameWorkerUsable();
-      // Frames measured on the page: every frame of a roll of scans or of a
-      // host without the roll-frame worker, one lane's analyzer each as
-      // before #252; only the odd fallback of a RAW roll otherwise (one
-      // analyzer then keeps the OpenCV realms at the frames in flight plus
-      // the foreground's).
-      const analyzers = createAutoFrameWorkerPool({ size: workerFrames ? 1 : plan.framesInFlight });
-      const releaseIdleHold = analyzeFrameInWorker.holdIdle();
-      let disposed = false;
-      // A lane claim covers an acquired worker. Its idle realm stays alive
-      // between frames and during import retries, when no claim covers it.
-      workerResidents.set(frames, {
-        residentBytes: () => frames.idleResidentBytes + analyzers.idleResidentBytes,
-        idle: () => false,
-        release: () => {}
-      });
-      // Such a roll starts its workers (and OpenCV) ahead of the first frame.
-      if (workerFrames) frames.warm(plan.framesInFlight);
-      return {
-        frames, slots, analyzers,
-        configure(next) {
-          frames.resize(next.framesInFlight);
-          slots.configure({ slots: next.decodeSlots, budgetBytes: next.slotBytes });
-        },
-        dispose() {
-          if (disposed) return;
-          disposed = true;
-          workerResidents.delete(frames);
-          frames.dispose();
-          analyzers.dispose();
-          releaseIdleHold();
-        }
-      };
-    }
-
-    function planBatchExportLanes(jobs) {
-      return planBatchLaneBudget(jobs.map(job => job.file));
-    }
-
-    // Workers one batch shares and releases when it ends: `lanes` conversion
-    // workers kept alive across frames (no per-file restart), as many export
-    // workers for the adjustment/encode stages, and for a 16-bit PNG batch of
-    // one or two lanes the PNG16 band pool. One lane is an export pool of one
-    // too, so its worker ends with the batch instead of living on in the
-    // module-level bridge (#250).
-    //
-    // `convertHandoff` also hands the frame's 16-bit source to the lane
-    // (#250): the base is lent and comes back, a geometry/lens output is
-    // given up. Both release the lane's cached planes after each frame. A
-    // source lost with its lane is never converted on the main thread: the
-    // frame is rendered again from decode.
-    //
-    // A one-lane batch of frames over 4 MP (every frame from 45 MP up) also
-    // gets the conversion band pool (#256 Part 5): its frames convert in row
-    // bands on the cores the lane leaves idle, and so does their Step 3 (the
-    // export bridge is wrapped). A geometry output is released once it has
-    // been sliced; the base stays until the conversion resolves. A frame
-    // whose later steps need no pixels keeps its converted bands in the pool
-    // (`resident`), and its Step 3 runs there. If the pool fails, the lane's
-    // single worker converts the frame (`convertFallback`), with the same
-    // pixels, and later frames skip the pool.
-    function createBatchExportWorkers(lanes, { pixelsPerFile = 0, exportInfo = null, mode = 'default', decodesInFlight = () => 0 } = {}) {
-      const dust = createDustWorkerClient();
-      // The lanes share the geometry pool; each keeps few enough bands in
-      // flight that their transient copies stay within the band budget.
-      const geometryBands = planGeometryBandsInFlight({
-        lanes, pixelsPerFile, poolSize: geometryPool.size, deviceMemory: navigator.deviceMemory
-      });
-      const pool = !conversionWorkerBroken && usesSilverCoreConversion(state)
-        ? createConversionWorkerPool({ size: lanes })
-        : null;
-      const bridge = createExportWorkerPool({ size: lanes });
-      const png16Pool = exportInfo && exportInfo.format === 'png' && exportInfo.bitDepth === 16
-        ? createOperationPng16Pool(lanes)
-        : null;
-      const convertWith = (handoff) => async (request) => {
-        const laneRequest = { ...request, releaseAfter: true };
-        if (handoff) laneRequest.handoff = request.sourceRole === 'derived' ? 'consume' : 'lend';
-        try {
-          return await pool(laneRequest);
-        } catch (err) {
-          if (isConversionInputLost(err)) throw err;
-          // Same policy as convertFrameOffMainThread: the frame still exports.
-          console.warn('Batch conversion worker failed, converting on the main thread:', err?.message || err);
-          return convertFrameWithRouter(request);
-        }
-      };
-      const bandPoolSize = planBandPoolSize(navigator.hardwareConcurrency);
-      const bandPool = pool && mode !== 'serial' && lanes === 1 && bandPoolSize >= 2 && pixelsPerFile >= BAND_POOL_MIN_PIXELS
-        && typeof Worker === 'function'
-        ? createConversionBandPool({ size: bandPoolSize })
-        : null;
-      // Bands per frame (#256): cores − 2 − decodes in flight, 2 while the
-      // user gives input to the desktop editor.
-      const bandCount = () => planBandCount({
-        hardwareConcurrency: navigator.hardwareConcurrency,
-        activeDecodes: decodesInFlight(),
-        inputRecently: isTauriRuntime() && backgroundGate.inputRecently(),
-        poolSize: bandPool ? bandPool.size : 1
-      });
-      const convertInBands = bandPool ? async (request) => {
-        const pixels = request.imageData ? request.imageData.width * request.imageData.height : 0;
-        if (bandPool.available && pixels >= BAND_POOL_MIN_PIXELS && bandsSupported(request)) {
-          try {
-            return await bandPool.convert(request, {
-              bands: bandCount(),
-              releaseSource: request.sourceRole === 'derived',
-              keepResident: Boolean(request.resident)
-            });
-          } catch (err) {
-            // A released geometry output: processFileWithSettings rebuilds it
-            // from the base and converts it with `convertFallback`.
-            if (isConversionInputLost(err)) throw err;
-            console.warn('Band conversion failed, converting in the lane:', err?.message || err);
-          }
-        }
-        return convertWith(true)(request);
-      } : null;
-      return {
-        convert: pool ? convertWith(false) : null,
-        convertHandoff: convertInBands || (pool ? convertWith(true) : null),
-        // After a lost working plane was rebuilt from the base (#256 Part 1.2).
-        convertFallback: pool ? (request) => {
-          batchPipelineDiagnostics.rebuilds += 1;
-          return convertWith(false)(request);
-        } : null,
-        bridge: bandPool
-          ? createBandedExportBridge(bridge, bandPool, { bands: bandCount, stats: batchPipelineDiagnostics.bandBridge, minPixels: BAND_POOL_MIN_PIXELS })
-          : bridge,
-        bandPool,
-        png16Pool,
-        dust,
-        geometryBands,
-        dispose() {
-          dust.dispose();
-          if (pool) pool.dispose();
-          bridge.dispose();
-          if (png16Pool) png16Pool.dispose();
-          if (bandPool) {
-            batchPipelineDiagnostics.bands = { ...bandPool.stats, size: bandPool.size, shared: bandPool.shared };
-            bandPool.dispose();
-          }
-        }
-      };
-    }
-
-    // One frame: the per-file pipeline plus the sprocket border and encoder.
-    //
-    // Planes (#250): every plane of the frame belongs to this call, so each
-    // stage hands its input to the worker without a copy (`transferPlanes`):
-    // the source to the conversion lane, the processed frame to the adjust
-    // stage, the adjusted frame and the gain map's plane to the encoder, and a
-    // 16-bit TIFF/PNG goes through one fused request. Whatever is left is
-    // released once the file is encoded. If a worker dies holding a plane, the
-    // frame is rendered once more, from decode, with copies.
-    //
-    // Stages (#256): a base decoded ahead (`context.prepared`) is handed over
-    // once, so a second render decodes the file again; `onBaseReady` lets the
-    // next frame's decode start once this one has its base; the learning
-    // barrier keeps the learned defaults in a one-lane batch's order. The
-    // base and the working plane are released as soon as the frame is
-    // converted (`releaseEarly`), and an 8-bit output drops the unadjusted
-    // 16-bit plane before the adjustment stage.
-    async function renderBatchExportFile(job, position, context, { transferPlanes = true } = {}) {
-      // `options`: the job's export options, fixed when it started (#241); a
-      // caller without them gets the live controls.
-      const { exportInfo, workers, options = null } = context;
-      const dustRemoval = options?.dustRemoval || null;
-      const jpegQuality = options?.jpegQuality ?? state.jpegQuality;
-      const { file, settings } = job;
-      const stages = {
-        onBaseReady: context.onBaseReady || null,
-        learningBarrier: context.learningBarrier || null
-      };
-      // The base decoded ahead goes into the options object only, which
-      // processFileWithSettings empties once it owns the base: no local of
-      // this suspended frame keeps it alive after its early release.
-      const handOver = (options) => {
-        if (context.prepared) {
-          options.sourceImageData = context.prepared;
-          options.sourceOwned = true;
-          context.prepared = null;
-        }
-        return options;
-      };
-      if (exportInfo.format === 'dng') {
-        // The source's planes belong to this frame (#250): the lane's export
-        // worker takes the negative's plane without a copy (#293), and what
-        // is left is released once the file is encoded.
-        const ownedPlanes = [];
-        try {
-          const { source, settings: usedSettings } = await processFileWithSettings(file, settings, handOver({
-            stage: 'source', convert: workers.convert, geometryBands: workers.geometryBands, silent: true,
-            memoryClaim: coveredMemoryClaim(), ownedPlanes, ...stages
-          }));
-          return await renderLinearDngBlobForBatch(source, usedSettings, position, { bridge: workers.bridge, transferPlane: transferPlanes });
-        } catch (err) {
-          if (transferPlanes && isExportInputLostError(err)) {
-            console.warn(`A plane of ${file.name} was lost with its worker; rendering the frame again:`, err?.message || err);
-            releaseOwnedPlanes(...ownedPlanes.splice(0));
-            return await renderBatchExportFile(job, position, context, { transferPlanes: false });
-          }
-          throw err;
-        } finally {
-          releaseOwnedPlanes(...ownedPlanes);
-        }
-      }
-      const sprocket = options?.sprocket ?? state.exportSprocketHolesEnabled;
-      const metadata = exportMetadataFor(settings, position);
-      const ownedPlanes = [];
-      try {
-        // A border with the neighbouring frames renders them first, small,
-        // inside this lane's reservation and before this frame's planes exist.
-        const neighbours = sprocket && (options?.sprocketEdge || state.sprocketEdge).neighbourFrames
-          ? { item: job.item, neighbours: await borderNeighbourFrames(job.item, BORDER_NEIGHBOUR_EXPORT_MAX, { convert: workers.convert, covered: true, dustRemoval }) }
-          : {};
-        // Formats whose Step 3 and encode can run from resident bands (#256):
-        // every one but a JPEG with its gain map, which reads the unadjusted
-        // plane.
-        const residentFormat = exportInfo.format === 'tiff' || exportInfo.format === 'png'
-          || (exportInfo.format === 'jpeg' && (sprocket || safeStorageGet('nc_hdr_gain_map_v1') === 'off'));
-        const { processed, settings: used } = await processFileWithSettings(file, settings, handOver({
-          stage: 'processed',
-          silent: true,
-          // The lane's reservation covers the decode (runBatchExport).
-          memoryClaim: coveredMemoryClaim(),
-          dustRemoval,
-          dustWorker: workers.dust,
-          savedMask: job.savedMask,
-          convert: (transferPlanes && workers.convertHandoff) || workers.convert,
-          convertFallback: workers.convertFallback || null,
-          geometryBands: workers.geometryBands,
-          ownedPlanes,
-          releaseEarly: true,
-          bandResident: transferPlanes && Boolean(workers.bandPool) && residentFormat,
-          ...stages
-        }));
-        const adjustmentSettings = buildAdjustmentSettings(used);
-        // This frame's own measurements, for the photos beside it.
-        if (neighbours.neighbours) noteExportMeasurements(job.item, used);
-        const wants16 = exportInfo.bitDepth === 16;
-        if (processed.__bands) {
-          return await encodeResidentFrame(processed, adjustmentSettings, { exportInfo, workers, metadata, sprocket, settings, position, ownedPlanes, options, jpegQuality, neighbours });
-        }
-
-        // 16-bit TIFF/PNG without the sprocket frame: adjust and encode in one
-        // worker request; the adjusted plane never comes to this thread. A
-        // PNG16 band pool (#257) encodes in parallel instead: the adjusted
-        // plane comes back by transfer and the pool takes its bands.
-        if (wants16 && !sprocket && (exportInfo.format === 'tiff' || !workers.png16Pool)) {
-          const blob = await encodeFused16(processed, adjustmentSettings, exportInfo, { bridge: workers.bridge, metadata, transferPlane: transferPlanes });
-          if (blob) return blob;
-        }
-
-        // The sprocket frame drops the map, so only a plain JPEG asks for one.
-        const gainMap = exportInfo.format === 'jpeg'
-          && safeStorageGet('nc_hdr_gain_map_v1') !== 'off'
-          && !sprocket
-          && Boolean(processed.__image16);
-        // An 8-bit output reads no 16-bit pixel from here on: the 8-bit
-        // adjustment works on `processed.data`, and 8-bit encoders ignore the
-        // plane (#256 Part 1.3; the expired measurement has run by now).
-        // Drop it before the adjustment and encode instead of after them.
-        if (!wants16 && !gainMap && processed.__image16
-          && (exportInfo.format === 'png' || exportInfo.format === 'tiff' || exportInfo.format === 'jpeg')) {
-          const plane = processed.__image16;
-          processed.__image16 = null;
-          releaseOwnedPlanes(plane);
-          batchPipelineDiagnostics.droppedPlanes16 += 1;
-        }
-        // The adjust stage may take its input unless the gain map still needs
-        // the unadjusted plane (the 8-bit pass only takes `processed.data`).
-        const adjusted = await applyPreparedAdjustmentsWithWorkers(processed, adjustmentSettings, {
-          bitDepth: wants16 ? 16 : 8,
-          bridge: workers.bridge,
-          planeOnly: wants16 && !sprocket,
-          transferPlane: transferPlanes
-        });
-        ownedPlanes.push(adjusted);
-        if (gainMap) {
-          // The map reads the unadjusted plane. An identity recipe shares that
-          // plane with `adjusted`: drop the alias, so the transfer list never
-          // names a buffer twice and the frame never encodes a detached view.
-          if (adjusted.__image16 === processed.__image16) adjusted.__image16 = null;
-          adjusted.__gainMapSource = { processed, adjustmentSettings, transferPlane: transferPlanes };
-        }
-        const outputImageData = await applySprocketFrameForExport(adjusted, exportInfo, settings, position, options, neighbours);
-        if (outputImageData !== adjusted) ownedPlanes.push(outputImageData);
-        return await imageDataToBlob(
-          outputImageData,
-          exportInfo.format,
-          jpegQuality,
-          exportInfo.bitDepth,
-          null,
-          metadata,
-          { bridge: workers.bridge, png16Pool: workers.png16Pool, transferPlane: transferPlanes }
-        );
-      } catch (err) {
-        // A worker died holding one of this frame's planes. Render the frame
-        // once more with copied planes so the file does not depend on the
-        // failure. That render decodes the file again: the failed attempt's
-        // planes (its base, when the conversion lost a geometry output) are
-        // released first instead of staying under it until it ends.
-        if (transferPlanes && (isExportInputLostError(err) || isConversionInputLost(err))) {
-          console.warn(`A plane of ${file.name} was lost with its worker; rendering the frame again:`, err?.message || err);
-          releaseOwnedPlanes(...ownedPlanes.splice(0));
-          return await renderBatchExportFile(job, position, context, { transferPlanes: false });
-        }
-        throw err;
-      } finally {
-        // Encoders own their inputs by now (canvas toBlob snapshots at the call).
-        releaseOwnedPlanes(...ownedPlanes);
-      }
-    }
-
-    // `nc_batch_pipeline_v1` (support and benchmarks, no UI): 'serial' runs
-    // a batch as before #256 (a lane held until its own write, no
-    // decode-ahead, no conversion band pool): the parity oracle for the
-    // default on the same build. 'substages' also starts the next frame's
-    // decoder while the previous one is in its post-decode pass (#256 Part 4,
-    // off until the #230 harness shows the decode stage still bounds a batch).
-    function batchPipelineMode() {
-      const mode = safeStorageGet('nc_batch_pipeline_v1');
-      return mode === 'serial' || mode === 'substages' ? mode : 'default';
-    }
-
-    // What the batch stages did, for the acceptance runs and the smoke test
-    // (window.__ncBatchPipeline). `residentFrames` (frames whose Step 3 ran
-    // on their resident bands), `bands` (the band pool's counters) and
-    // `last` are the last batch's; the other counters add up.
-    const batchPipelineDiagnostics = {
-      batches: 0, lastMode: null, lastLanes: 0, droppedPlanes16: 0, rebuilds: 0, residentFrames: 0,
-      bandBridge: {}, bands: null, singleExport: null, lastZip: null,
-      decodeAhead: { admitted: 0, refused: { ceiling: 0, 'low-memory': 0, engine: 0, hidden: 0, foreground: 0, format: 0 }, lastEstimate: 0 },
-      last: null
-    };
-    if (typeof window !== 'undefined') window.__ncBatchPipeline = { diagnostics: batchPipelineDiagnostics };
-
-    // Decode-ahead for a batch export (#256 Part 3): while a lane processes
-    // frame N, frame N+1 is decoded (one decoder at a time, one frame ahead;
-    // two sub-stages in 'substages' mode), admitted by estimated bytes. RAW
-    // and PNG decodes run off this thread; other formats decode in their lane
-    // as before. The prepared base is the same decode the lane would make.
-    //
-    // The ceiling is the memory budget's (#258), and the estimate counts its
-    // ledger and its outstanding reservations other than the batch's own
-    // lanes (`ownReservedBytes`; their frames and payloads are counted
-    // apart). The offer is provisional: after the idle wait and file read,
-    // the loader gate waits for foreground ownership and synchronously takes
-    // a non-waiting reservation. A prepare never queues for lane-held bytes:
-    // a refused dispatch returns no base and its lane decodes the file. It
-    // refuses every frame on WebKit engines until the #230 harness has
-    // measured a lane, and while a foreground reservation (a photo being
-    // opened, ensureBase) is out. A decoded frame waiting for its lane is
-    // counted by the ledger (heldJobFrames) until a lane takes it or the
-    // batch drops it.
-    function batchDecodeAhead(mode, { pixelsPerFile, compressing = false, convertsInBands = () => false, ownReservedBytes = () => 0, reservationCredit = () => 0 }) {
-      if (mode === 'serial') return null;
-      const decodesOffThread = (file) => isRawLikeFileName(String(file?.name || '').toLowerCase()) || isPngFile(file);
-      const subStages = mode === 'substages';
-      let running = 0;
-      const pixels = new Map();
-      const pixelsOf = async (file) => {
-        if (!pixels.has(file)) pixels.set(file, await imagePixelsForBatch(file));
-        return pixels.get(file);
-      };
-      return {
-        // Decodes in flight, which the band pool leaves a core each (#256).
-        running: () => running,
-        prepareDepth: subStages ? 2 : 1,
-        admitPrepare: async ({ job, prepared, unwrittenBytes, processing }) => {
-          if (!decodesOffThread(job.file)) {
-            batchPipelineDiagnostics.decodeAhead.refused.format += 1;
-            return false;
-          }
-          // A frame that is ready waits for its lane in the ledger.
-          const decodingPixels = [];
-          for (const entry of prepared) if (entry.stage !== 'ready') decodingPixels.push(await pixelsOf(entry.job.file));
-          const hidden = hiddenJobs.status();
-          // Read at each admission: the desktop's engine arrives after boot,
-          // and the budget's holders change during a batch.
-          const plan = planDecodeAhead({
-            candidatePixels: await pixelsOf(job.file),
-            decodingPixels,
-            processingPixels: Array.from({ length: processing }, () => pixelsPerFile),
-            processingInBands: convertsInBands(),
-            compressing,
-            unwrittenBytes,
-            residentBytes: hiddenResidentBytes(),
-            reservedBytes: Math.max(0, memoryBudget.reserved - ownReservedBytes()),
-            foregroundOutstanding: memoryBudget.foregroundOutstanding,
-            deviceMemory: navigator.deviceMemory,
-            engine: memoryRuntime.engine,
-            hiddenLimited: hidden.safeMode || (hidden.hidden && hidden.limited),
-            ceilingBytes: memoryBudget.budget
-          });
-          batchPipelineDiagnostics.decodeAhead.lastEstimate = plan.bytes;
-          if (plan.admit) batchPipelineDiagnostics.decodeAhead.admitted += 1;
-          else batchPipelineDiagnostics.decodeAhead.refused[plan.reason] += 1;
-          return plan.admit;
-        },
-        prepare: async (job, { signal, stage }) => {
-          // Editing goes first on the desktop, where the editor stays live
-          // during a batch: wait for input quiet and for a photo switch or a
-          // foreground decode or conversion to end, at most 2 s. The batch's
-          // own export lock never holds it (foregroundOnly).
-          if (isTauriRuntime()) await backgroundGate.idle({ signal, maxWaitMs: BACKGROUND_STEP_WAIT_CAP_MS, foregroundOnly: true });
-          const headerPixels = await pixelsOf(job.file);
-          const controller = new AbortController();
-          const abort = () => controller.abort(signal.reason);
-          if (signal.aborted) abort();
-          else signal.addEventListener('abort', abort, { once: true });
-          let handle = null;
-          let refused = false;
-          const claim = {
-            fixed: false,
-            async atDecode({ kind = 'raw', width = 0, height = 0, estimatedBytes = null } = {}) {
-              // This runs after the actual loader's read/open/metadata waits,
-              // including every fallback dispatch. Foreground never depends
-              // on the lane's reservation, so waiting for it cannot deadlock.
-              while (memoryBudget.foregroundOutstanding) await memoryBudget.whenForegroundIdle({ signal: controller.signal });
-              if (controller.signal.aborted) throw controller.signal.reason;
-              const pixels = width * height || headerPixels;
-              const bytes = decodeReservationBytes({ pixels, decodeBytes: estimatedBytes, kind });
-              handle?.release();
-              handle = null;
-              const hidden = hiddenJobs.status();
-              const plan = planDecodeAhead({
-                candidatePixels: pixels, deviceMemory: navigator.deviceMemory, engine: memoryRuntime.engine,
-                hiddenLimited: hidden.safeMode || (hidden.hidden && hidden.limited), ceilingBytes: memoryBudget.budget
-              });
-              if (plan.admit) handle = memoryBudget.tryReserve(bytes, {
-                priority: 'user', label: `export prepare ${job.file.name}`, signal: controller.signal,
-                creditBytes: reservationCredit()
-              });
-              if (!handle) {
-                refused = true;
-                batchPipelineDiagnostics.decodeAhead.refused[plan.admit ? 'ceiling' : plan.reason] += 1;
-                controller.abort(new DOMException('Decode-ahead admission changed', 'AbortError'));
-                throw controller.signal.reason;
-              }
-            }
-          };
-          running += 1;
-          try {
-            const base = markOwnedPlanes(await loadFileToImageData(job.file, {
-              filmStats: !job.settings, signal: controller.signal, claim, ...(subStages ? { onStage: stage } : {})
-            }));
-            heldJobFrames.add(base);
-            return base;
-          } catch (error) {
-            if (refused && !signal.aborted) return null;
-            throw error;
-          } finally {
-            signal.removeEventListener('abort', abort);
-            // A startup failure can settle a worker while its gate still
-            // waits. Withdraw every late gate before releasing the claim.
-            controller.abort();
-            // The base is now in the ledger, or the decoder has failed. A
-            // ready prepare holds no reservation its consuming lane needs.
-            handle?.release();
-            running -= 1;
-          }
-        },
-        // A lane takes the frame (its reservation covers it from then on).
-        take: (base) => {
-          if (heldJobFrames.delete(base)) memoryBudget.poke();
-        },
-        // A frame decoded ahead of a cancelled batch is never processed.
-        disposePrepared: (base) => {
-          if (!base) return;
-          if (heldJobFrames.delete(base)) memoryBudget.poke();
-          releaseOwnedPlanes(base);
-        }
-      };
-    }
-
-    // Frames whose export records what the user changed (learnFromExport).
-    function mayLearnFromExport(item) {
-      return Boolean(item && !item.savedSettings && !state.rollReference.applyLock && item.touchedKeys?.size);
-    }
-
-    // Step 3 and the encode of a batch frame whose converted bands stayed in
-    // the band pool (#256 Part 5): the adjustment runs there on the bands,
-    // with the frame's size and each band's start row, and only the adjusted
-    // planes come back; the processed frame is never assembled here. The same
-    // planes, sprocket frame and encoder as the other path, so the same bytes.
-    // The bands are released whatever happens; if a band worker died, the
-    // frame is rendered again (INPUT_LOST).
-    async function encodeResidentFrame(frame, adjustmentSettings, { exportInfo, workers, metadata, sprocket, settings, position, ownedPlanes, options = null, jpegQuality = state.jpegQuality, neighbours = {} }) {
-      const { width, height } = frame;
-      const bands = frame.__bands;
-      batchPipelineDiagnostics.residentFrames += 1;
-      try {
-        let adjusted;
-        if (exportInfo.bitDepth === 16) {
-          const { data16, data8 } = await bands.adjust(adjustmentSettings, { bits16: true, mirror8: sprocket });
-          const plane = { width, height, data: markOwnedPlanes(data16) };
-          adjusted = sprocket ? new ImageData(markOwnedPlanes(data8), width, height) : { width, height };
-          adjusted.__image16 = plane;
-        } else {
-          const { data8 } = await bands.adjust(adjustmentSettings, { bits8: true });
-          adjusted = new ImageData(markOwnedPlanes(data8), width, height);
-        }
-        ownedPlanes.push(adjusted);
-        const output = await applySprocketFrameForExport(adjusted, exportInfo, settings, position, options, neighbours);
-        if (output !== adjusted) ownedPlanes.push(output);
-        return await imageDataToBlob(output, exportInfo.format, jpegQuality, exportInfo.bitDepth, null, metadata,
-          { bridge: workers.bridge, png16Pool: workers.png16Pool, transferPlane: true });
-      } finally {
-        bands.release();
-      }
-    }
+    const { planBatchExportLanes, planRollAnalysisLanes, createRollAnalysisWorkers, rollFrameDecodable,
+      rollAnalysisHalfSize, scaleHalfSizeCrop, rollFrameWorkerUsable } = createBatchPlanning({
+      safeStorageGet, pixelsForMemory, memoryRuntime, desktopMemoryInfoReady, workerResidents
+    });
 
     // Runs `jobs` through the pipeline, keeps the file-list statuses current
     // and releases the workers afterwards. `sink` writes one encoded frame and
@@ -24510,6 +17129,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           learnsInSink: true,
           sink: async (job, blob) => {
             const saved = await writeBlobToDesktopDirectory(blob, targetDirectory, job.outputName, exportInfo.mimeType);
+            if (saved?.saved) desktopUsage?.mark('export');
             // Recorded only once the native write returned (after its rename
             // or copy and sync), so a recorded file is complete. The recovery
             // copy then carries the recipe this frame was exported with.
@@ -24703,6 +17323,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         state.photoSwitchPhase = null;
         delete document.body.dataset.photoSwitching;
         delete document.body.dataset.studioBusy;
+        updateBeforeAfterButtonState();
       }
       photoSessions.retainKeys(state.fileQueue);
       photoPreviews.retainKeys(state.fileQueue);
@@ -25055,6 +17676,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           state.photoSwitchPhase = null;
           delete document.body.dataset.photoSwitching;
           delete document.body.dataset.studioBusy;
+          // The display negative can finish before the switch unlocks.
+          // Its ready callback saw the lock and left Compare disabled.
+          updateBeforeAfterButtonState();
           updateFileListUI();
           studioWorkspace?.sync();
           // A failed target can leave the outgoing photo active too.
@@ -25299,7 +17923,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           || Math.abs(safe.wbB - 1) > 0.01
         ))
       );
-      state.frontierGuideStep2ChoiceTouched = state.coreColorModel !== 'standard' || state.coreFilmPreset !== 'none';
+      state.frontierGuideStep2ChoiceTouched = state.coreColorModel !== DEFAULT_COLOR_MODEL || state.coreFilmPreset !== 'none';
       state.frontierGuideAutoAppliedForImage = state.frontierGuideStep2ChoiceTouched;
 
       // Restore curves
@@ -25351,122 +17975,12 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       studioWorkspace?.sync();
     }
 
-    function normalizeAutoFrame120Options() {
-      const map = state.autoFrame.allowed120Formats || {};
-      const anyEnabled = AUTO_FRAME_DEFAULT_120_FORMATS.some(fmt => map[fmt] !== false);
-      if (!anyEnabled) {
-        map['6x6'] = true;
-      }
-      AUTO_FRAME_DEFAULT_120_FORMATS.forEach(fmt => {
-        if (typeof map[fmt] !== 'boolean') {
-          map[fmt] = true;
-        }
-      });
-      state.autoFrame.allowed120Formats = map;
-    }
-
-    function updateAutoFrameConfigUI() {
-      const enabledInput = document.getElementById('autoFrameEnabledInput');
-      const autoApplyInput = document.getElementById('autoFrameAutoApplyInput');
-      const formatSelect = document.getElementById('autoFrameFormatSelect');
-      const lowSelect = document.getElementById('autoFrameLowConfidenceSelect');
-      const optionsContainer = document.getElementById('autoFrame120Options');
-      if (!enabledInput || !autoApplyInput || !formatSelect || !lowSelect) return;
-
-      normalizeAutoFrame120Options();
-      enabledInput.checked = Boolean(state.autoFrame.enabled);
-      autoApplyInput.checked = Boolean(state.autoFrame.autoApplyHighConfidence);
-      const rotate180Input = document.getElementById('autoFrameRotate180Input');
-      if (rotate180Input) rotate180Input.checked = Boolean(state.autoFrame.rotate180Default);
-      formatSelect.value = state.autoFrame.formatPreference || 'auto';
-      lowSelect.value = state.autoFrame.lowConfidenceBehavior || 'suggest';
-      AUTO_FRAME_DEFAULT_120_FORMATS.forEach(format => {
-        const option = document.getElementById('autoFrame120_' + format.replace(/\D/g, ''));
-        if (option) option.checked = state.autoFrame.allowed120Formats[format] !== false;
-      });
-      if (optionsContainer) {
-        optionsContainer.style.opacity = formatSelect.value === '135' ? '0.55' : '1';
-      }
-    }
-
-    function formatDetectedFormatLabel(formatKey) {
-      if (!formatKey || formatKey === 'unknown') return 'unknown';
-      if (formatKey === '135') return '135';
-      if (String(formatKey).startsWith('120-')) return formatKey.replace('120-', '120 ');
-      return String(formatKey);
-    }
-
-    function formatAppliedModeLabel(mode) {
-      const normalized = mode === 'crop' || mode === 'rotateOnly' ? mode : 'none';
-      if (normalized === 'crop') {
-        return getLocalizedText('autoFrameModeCrop', 'Crop');
-      }
-      if (normalized === 'rotateOnly') {
-        return getLocalizedText('autoFrameModeRotateOnly', 'Rotate only');
-      }
-      return getLocalizedText('autoFrameModeNone', 'None');
-    }
-
-    function updateAutoFrameDiagnosticsUI() {
-      const box = document.getElementById('autoFrameDiagnosticsBox');
-      if (!box) return;
-      const diag = state.autoFrame.lastDiagnostics;
-      if (!diag) {
-        box.style.display = 'none';
-        box.textContent = '';
-        return;
-      }
-      const template = i18n[currentLang].autoFrameDiagnostics
-        || 'Detection: method {method} | format {format} | confidence {confidence}';
-      const appliedMode = diag.appliedMode || (diag.rotateOnly ? 'rotateOnly' : 'none');
-      box.textContent = template
-        .replace('{method}', String(diag.method || 'unknown'))
-        .replace('{format}', formatDetectedFormatLabel(diag.detectedFormat))
-        .replace('{confidence}', Number.isFinite(diag.confidence) ? diag.confidence.toFixed(2) : '0.00')
-        .replace('{mode}', formatAppliedModeLabel(appliedMode));
-      box.style.display = 'block';
-      box.dataset.angle = String(state.rotationAngle || 0);
-    }
-
-    function applyAutoFrameConfigFromUI() {
-      const enabledInput = document.getElementById('autoFrameEnabledInput');
-      const autoApplyInput = document.getElementById('autoFrameAutoApplyInput');
-      const formatSelect = document.getElementById('autoFrameFormatSelect');
-      const lowSelect = document.getElementById('autoFrameLowConfidenceSelect');
-
-      if (enabledInput) state.autoFrame.enabled = Boolean(enabledInput.checked);
-      if (autoApplyInput) state.autoFrame.autoApplyHighConfidence = Boolean(autoApplyInput.checked);
-      const rotate180Input = document.getElementById('autoFrameRotate180Input');
-      if (rotate180Input) state.autoFrame.rotate180Default = Boolean(rotate180Input.checked);
-      if (formatSelect) state.autoFrame.formatPreference = ['135', '120', '135-standard'].includes(formatSelect.value) || Object.hasOwn(AUTO_FRAME_FORMAT_RATIOS, formatSelect.value) ? formatSelect.value : 'auto';
-      if (lowSelect) {
-        const value = lowSelect.value;
-        state.autoFrame.lowConfidenceBehavior = (value === 'rotateOnly' || value === 'ignore') ? value : 'suggest';
-      }
-
-      state.autoFrame.allowed120Formats = Object.fromEntries(AUTO_FRAME_DEFAULT_120_FORMATS.map(format => [
-        format, document.getElementById('autoFrame120_' + format.replace(/\D/g, ''))?.checked !== false
-      ]));
-      normalizeAutoFrame120Options();
-      updateAutoFrameConfigUI();
-      updateAutoFrameButtons();
-      studioWorkspace?.sync();
-    }
-
-    function updateAutoFrameButtons() {
-      const currentBtn = document.getElementById('autoFrameBtn');
-      const selectedBtn = document.getElementById('autoFrameSelectedBtn');
-      if (!currentBtn || !selectedBtn) return;
-
-      const stepReady = !state.cropping && !document.body.dataset.studioBusy && !isDesktopBatchExportLocked();
-      currentBtn.disabled = !state.originalImageData || !state.autoFrame.enabled || !stepReady;
-      const selectedCount = state.fileQueue.filter(f => f.selected).length;
-      selectedBtn.disabled = !state.autoFrame.enabled || selectedCount < 1 || !stepReady;
-      updateAutoFrameConfigUI();
-      updateRollAnalysisUI();
-      updateFlatFieldUI();
-      updateLabMatchUI();
-    }
+    const { updateAutoFrameConfigUI, updateAutoFrameDiagnosticsUI, updateAutoFrameButtons,
+      applyAutoFrameConfigFromUI } = createDetectionControls({
+      state, getLocalizedText, getLanguage: () => currentLang, getWorkspace: () => studioWorkspace,
+      isDesktopBatchExportLocked, updateRollAnalysisUI, updateFlatFieldUI,
+      updateLabMatchUI: () => updateLabMatchUI()
+    });
 
     function showBatchUI(show, reason) {
       setFileListVisible(show, reason || 'showBatchUI');
@@ -25740,7 +18254,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const now = getPerfNow();
       if (now - importWarmUpAt < IMPORT_WARM_UP_INTERVAL_MS) return;
       importWarmUpAt = now;
-      void import('./rawFileLoader.js').catch(() => {});
+      void import('../codecs/rawFileLoader.js').catch(() => {});
       if (state.autoFrame.enabled) void warmUpAutoFrameWorker();
       void convertPreviewFrameInWorker.warmUp();
     }
@@ -25905,7 +18419,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // that texture, and draw only if the buffer does not match it (the draw
     // then resizes and fills it in one go). The display preview follows at
     // the new size once the resize settles.
-    function refitCanvasToContainer() {
+    function refitCanvasToContainer({ delay } = {}) {
       const texture = webglState.sourceSize;
       if (state.cropping) {
         // The crop canvas follows the display: resized and redrawn next frame.
@@ -25920,7 +18434,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       } else {
         refitMainCanvasBox();
       }
-      scheduleDisplayPreviewResize();
+      scheduleDisplayPreviewResize(delay);
     }
 
     // One observer for everything whose size the page draws to: the viewer,
@@ -25948,7 +18462,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (curve) {
         curveLayout.width = curveCanvas.offsetWidth;
         curveLayout.height = curveCanvas.offsetHeight;
-        curveDragRect = null;
+        invalidateCurveBounds();
       }
       if (container) {
         refitCanvasToContainer();
@@ -25983,25 +18497,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       });
     }
     // A drag keeps the curve's client rect only while nothing scrolls.
-    document.addEventListener('scroll', () => { curveDragRect = null; }, { capture: true, passive: true });
+    document.addEventListener('scroll', () => { invalidateCurveBounds(); }, { capture: true, passive: true });
 
-    // devicePixelRatio changes (moving the window to another display) resize
-    // the display preview. The query matches one ratio, so re-arm each time.
-    function watchDevicePixelRatio() {
-      if (typeof window.matchMedia !== 'function') return;
-      const query = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx), (-webkit-device-pixel-ratio: ${window.devicePixelRatio || 1})`);
-      const onChange = () => {
-        if (query.removeEventListener) query.removeEventListener('change', onChange);
-        else query.removeListener?.(onChange);
-        watchDevicePixelRatio();
-        invalidateCanvasDisplayFit();
-        refitCanvasToContainer();
-        syncBrushTools({ resize: true });
-      };
-      if (query.addEventListener) query.addEventListener('change', onChange);
-      else query.addListener?.(onChange);
-    }
-    watchDevicePixelRatio();
+    watchDisplayScale({ invalidateCanvasDisplayFit, refitCanvasToContainer, syncBrushTools });
 
     let automaticRollImportRunning = false;
     let automaticRollAnalysisRunning = false;
@@ -27289,15 +19787,18 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         const snapshot = extractCurrentSettings();
         const detectFrame = !userGeometry && !item?.settings?.autoFrameMeta && !state.cropRegion && state.autoFrame.enabled && !expiredImportKeepsFullFrame(snapshot);
         // Read the rebate once per file: perforations, DX edge barcode, film base.
-        const readEdge = !snapshot.filmEdge?.checked;
+        const needsEdge = !snapshot.filmEdge?.checked;
         const applyEdgeDefaults = freshFile && state.importFilmTypeAuto;
         if (provisional) {
           if (item) provisional.item = item;
           provisional.start = {
-            ...(provisional.start || { fresh: false }), snapshot, detectFrame, readEdge, applyEdgeDefaults,
+            ...(provisional.start || { fresh: false }), snapshot, detectFrame, readEdge: needsEdge, applyEdgeDefaults,
             autoFrame: { ...state.autoFrame }, userEdited: importUserEdited(item), pendingEdits
           };
         }
+        // A quarter-size sensor preview cannot reliably resolve edge text
+        // or DX modules. Read the rebate once at full size on promotion.
+        const readEdge = needsEdge && !provisional;
         // The stand-in's analyses work in its units: the crop installed on it.
         const analysisSnapshot = provisional ? { ...snapshot, cropRegion: state.cropRegion ? { ...state.cropRegion } : null } : snapshot;
         let settings = snapshot;
@@ -27388,7 +19889,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         if (filmEdgeToast) showToast(filmEdgeToast, 3200);
         else if (freshFile && settings.filmTypeConfidence === 'low') {
           filmTypeDeferred = deferImportFilmTypeToast(item, settings);
-          if (!filmTypeDeferred) showToast(i18n[currentLang][settings.filmTypeReason === 'monochrome' ? 'filmTypeMonochrome' : 'filmTypeUncertain'], 6500);
+          if (!filmTypeDeferred) showToast(i18n[currentLang][uncertainFilmStatus(settings)], 6500);
         }
         if (settings.filmEdge?.found) updateFileListUI();
         if (freshFile) {
@@ -27450,7 +19951,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // test the result is dropped by below, taken before the downsample and
       // the worker. A roll that analyses this import takes over its recipe
       // while the inference would still run, so its frames skip it too.
-      if (!state.expiredEnabled && state.filmType !== 'color') return;
+      if (!state.expiredEnabled && (state.filmType !== 'color' || state.coreColorModel === 'neutral-axis')) return;
       if (automaticRollPendingItems.has(item)) return;
       if (!item || item.semanticAttempted || item.savedSettings || item.userEdited || state.wbUserOverride || state.grayPointSampled || state.rollReference.applyLock || state.filmBase?.method === 'manual' || (state.filmType === 'positive' && state.positiveMode === 'edit')) return;
       item.semanticAttempted = true;
@@ -27488,7 +19989,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
             applyExpiredAnalysisDefaults(state, analysis);
             updateExpiredRescueUI();
           } else {
-            if (state.filmType !== 'color') return;
+            if (state.filmType !== 'color' || state.coreColorModel === 'neutral-axis') return;
             const estimate = estimateAutoWhiteBalance(preview, { anchors: map });
             if (!estimate.anchored || estimate.confidence === 'low') return;
             pushUndo('semanticColor'); state.semanticMap = map;
@@ -27553,505 +20054,14 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       return { ...settings, rotationAngle: angle, mirrored: false, cropRegion, autoFrameMeta: meta };
     }
 
-    // ===========================================
-    // Film edge: perforation lanes, DX edge barcode, rebate film base
-    // ===========================================
-    // Mirrors applyFilmPresetSettingsToState for a detached settings object.
-    async function applyFilmPresetToSettings(settings, presetId) {
-      const filmPresets = await loadFilmPresets();
-      const preset = filmPresets[presetId];
-      if (!preset || !preset.settings) return false;
-      const s = preset.settings;
-      settings.coreFilmPreset = presetId;
-      if (s.enhancedProfile) settings.coreEnhancedProfile = s.enhancedProfile;
-      const fields = { saturation: 'coreSaturation', glow: 'coreGlow', fade: 'coreFade', shadows: 'coreShadows', highlights: 'coreHighlights', blacks: 'coreBlacks', whites: 'coreWhites' };
-      for (const [from, to] of Object.entries(fields)) if (s[from] !== undefined) settings[to] = s[from];
-      return true;
-    }
-
-    function rebateFilmBaseForSettings(filmBase) {
-      return sanitizeFilmBaseForSettings({ ...filmBase, method: 'rebate', confidence: 0.92, precision: 8 });
-    }
-
-    // Mirroring flips the crop box across the rotated frame. Only the frame's
-    // width is needed, so no pixels are rotated for it.
-    function mirrorCropForRotatedFrame(source, next) {
-      if (!next.cropRegion) return;
-      const frame = Math.abs(next.rotationAngle || 0) > 0.001
-        ? rotatedDimensions(source.width, source.height, next.rotationAngle) : source;
-      next.cropRegion = { ...next.cropRegion, left: frame.width - next.cropRegion.left - next.cropRegion.width };
-    }
-
-    // Folds a read of the rebate (runImportDetections: { result }, or null
-    // when the reader failed) into `settings`, after any auto-frame result,
-    // whose geometry the mirror flip follows. Returns { settings, toast } or
-    // null when there was nothing to read. Sets the roll date as a side
-    // effect (unless `rollDate` is false: a stand-in's read, #255). With
-    // applyDefaults the detected stock also sets the film type
-    // (B&W or slide film from the database). The matched preset and the
-    // rebate film base are only offered, through the Film edge buttons:
-    // applying both on import cost 0.7 stop and cooled the render on a real
-    // Ultra Max strip against the border auto-detect with no preset.
-    async function mergeImportFilmEdge(source, settings, read, { applyDefaults = true, rollDate = true } = {}) {
-      if (!source || settings.filmEdge?.checked || !read) return null;
-      applyDefaults = applyDefaults && settings.filmTypeSource !== 'manual';
-      const result = read.result;
-      if (result?.text && !result.dx) {
-        const text = result.text;
-        const next = { ...settings, filmEdge: sanitizeFilmEdgeForSettings({ ...text, found: true, shortName: text.filmName, text: text.text }) };
-        if (rollDate && applyDefaults && text.year && !state.rollMetadata.date) { state.rollMetadata.date = String(text.year); updateMetadataUI(); }
-        if (applyDefaults && text.filmKind) {
-          Object.assign(next, applyInterpretationPatch(next, { filmType: text.filmKind,
-            filmTypeSource: 'auto', filmTypeConfidence: 'high', filmTypeReason: 'edge-text' }));
-        }
-        if (!next.frameMetadata?.frameNumber && text.frameNumber) next.frameMetadata = { ...next.frameMetadata, frameNumber: text.frameNumber };
-        if (applyDefaults && text.mirrorDetected && !settings.mirrored) {
-          next.mirrored = true;
-          mirrorCropForRotatedFrame(source, next);
-        }
-        return { settings: next, toast: getInterpolatedText('filmEdgeTextDetected', { text: text.text, frame: text.frameNumber || '' }, `Film edge: ${text.text} ${text.frameNumber || ''}`) };
-      }
-      if (!result?.found || !result.dx) {
-        return { settings: { ...settings, filmEdge: sanitizeFilmEdgeForSettings({ found: false }) }, toast: null };
-      }
-      let table = null;
-      try { table = await loadDxFilmTable(); }
-      catch (error) { console.warn('DX film table unavailable:', error); }
-      const description = describeDxFilm(result.dx.dx1, result.dx.dx2, table);
-      const record = {
-        found: true,
-        text: result.text?.text, frameNumber: result.text?.frameNumber, mirrorDetected: result.text?.mirrorDetected,
-        dx1: result.dx.dx1,
-        dx2: result.dx.dx2,
-        votes: result.dx.votes,
-        total: result.dx.total,
-        filmName: description?.primaryName || null,
-        shortName: description?.primaryName ? shortFilmName(description.primaryName) : null,
-        names: description?.names || [],
-        filmKind: description?.filmKind || null,
-        presetId: description?.presetId || null,
-        frames: result.dx.frames,
-        filmBase: result.filmBase,
-        pxPerMm: result.geometry?.pxPerMm,
-        angleDeg: result.geometry?.angleDeg,
-        axis: result.geometry?.axis,
-        polarity: result.polarity
-      };
-      const next = { ...settings };
-      // Clear marks on a dense rebate belong to slide film (or to a border the
-      // app rendered itself); a colour-negative DX number read that way is
-      // contradictory, so it is shown but not applied automatically.
-      // On B&W film they are its edge print after reversal processing: the
-      // frame is a B&W positive (filmTypeOverride.js isMonochromePositive).
-      const reversal = filmEdgeChoice(record) === 'bwPositive';
-      const contradictory = record.polarity === 'light' && record.filmKind !== 'positive' && !reversal;
-      if (applyDefaults && !contradictory && record.filmKind) {
-        const fields = filmTypeFieldsOfChoice(filmEdgeChoice(record));
-        record.appliedFilmType = filmTypeChoiceOf(fields) !== filmTypeChoiceOf(next);
-        Object.assign(next, applyInterpretationPatch(settings, { ...fields,
-          filmTypeSource: 'auto', filmTypeConfidence: 'high', filmTypeReason: 'dx' }));
-      }
-      if (applyDefaults && result.text?.mirrorDetected && !settings.mirrored) {
-        next.mirrored = true;
-        mirrorCropForRotatedFrame(source, next);
-      }
-      next.filmEdge = sanitizeFilmEdgeForSettings(record);
-      if (!next.frameMetadata?.frameNumber && record.frameNumber) next.frameMetadata = { ...next.frameMetadata, frameNumber: record.frameNumber };
-      const dx = `${record.dx1}-${record.dx2}`;
-      const name = record.shortName || record.filmName;
-      let toast = name
-        ? getInterpolatedText('filmEdgeToastDetected', { name, dx }, `Detected ${name} (DX ${dx})`)
-        : getInterpolatedText('filmEdgeToastUnknown', { dx }, `Read DX ${dx}; no matching film in the database`);
-      if (!contradictory && !reversal && (record.presetId || record.filmBase)) toast += getLocalizedText('filmEdgeToastSuggest', '; its preset and rebate film base are under Film edge');
-      return { settings: next, toast };
-    }
-
-    function updateFilmEdgeUI() {
-      // "Auto" in the edge-style list names the film this photo was found to be.
-      syncSprocketEdgeSettingsUI();
-      if (!stateReady) return;
-      const group = document.getElementById('filmEdgeGroup');
-      const status = document.getElementById('filmEdgeStatus');
-      const applyBtn = document.getElementById('applyFilmEdgePresetBtn');
-      const baseBtn = document.getElementById('useFilmEdgeBaseBtn');
-      if (!group || !status || !applyBtn || !baseBtn) return;
-      const edge = state.filmEdge;
-      if (!edge?.checked || !state.originalImageData) {
-        group.style.display = 'none';
-        return;
-      }
-      group.style.display = '';
-      if (!edge.found) {
-        status.textContent = getLocalizedText('filmEdgeStatusNone', 'No DX edge code found on the rebate.');
-        applyBtn.style.display = 'none';
-        baseBtn.style.display = 'none';
-        return;
-      }
-      const dx = edge.dxNumber || (edge.dx1 !== null && edge.dx2 !== null ? `${edge.dx1}-${edge.dx2}` : '');
-      const name = edge.filmName || edge.shortName;
-      const parts = [
-        edge.text && !dx ? edge.text : name
-          ? getInterpolatedText('filmEdgeStatusDetected', { dx, name }, `DX ${dx} · ${name}`)
-          : getInterpolatedText('filmEdgeStatusUnknown', { dx }, `DX ${dx} (not in the film database)`)
-      ];
-      if (edge.frameNumber) parts.push(edge.frameNumber);
-      if (edge.year) parts.push(String(edge.year));
-      if (edge.frames?.length) {
-        parts.push(getInterpolatedText('filmEdgeStatusFrames', { frames: formatFilmEdgeFrames(edge.frames) }, `frames ${formatFilmEdgeFrames(edge.frames)}`));
-      }
-      if (edge.total > 1) {
-        parts.push(getInterpolatedText('filmEdgeStatusVotes', { votes: String(edge.votes), total: String(edge.total) }, `${edge.votes}/${edge.total} codes agree`));
-      }
-      status.textContent = parts.join(' · ');
-      const canApply = Boolean(edge.presetId) || Boolean(edge.filmKind && filmEdgeChoice(edge) !== filmTypeChoiceOf(state));
-      applyBtn.style.display = canApply ? '' : 'none';
-      baseBtn.style.display = edge.filmBase && requiresFilmBase() ? '' : 'none';
-    }
-
-    async function applyDetectedFilmToCurrent() {
-      const edge = state.filmEdge;
-      if (!edge?.found || !state.originalImageData) return;
-      pushUndo('filmEdgeApply');
-      const target = filmEdgeChoice(edge);
-      const filmTypeChanged = Boolean(target) && target !== filmTypeChoiceOf(state);
-      if (filmTypeChanged) {
-        Object.assign(state, applyInterpretationPatch(state, filmTypeFieldsOfChoice(target)));
-        setFilmTypeButtons(state.filmType);
-        if (requiresFilmBase()) setStep2Mode(suggestStep2Mode());
-        else updateFilmModeUI();
-      }
-      if (edge.presetId && (!edge.filmKind || edge.filmKind === state.filmType)) {
-        state.frontierGuideStep2ChoiceTouched = true;
-        await applyFilmPresetSettingsToState(edge.presetId);
-      }
-      state.filmEdge = { ...edge, appliedPreset: Boolean(edge.presetId), appliedFilmType: true };
-      markCurrentFileDirty();
-      updateSlidersFromState();
-      updateFilmEdgeUI();
-      const label = edge.shortName || edge.filmName || edge.dxNumber;
-      showToast(getInterpolatedText('filmEdgeAppliedPreset', { name: label }, `Applied the ${label} preset.`));
-      if (filmTypeChanged) remeasureExpiredAfterRetype();
-      if (usesSilverCoreConversion(state)) scheduleSilverSourceRefresh({ commit: true });
-      else schedulePreviewUpdate();
-    }
-
-    function useFilmEdgeBaseForCurrent() {
-      const edge = state.filmEdge;
-      if (!edge?.found || !edge.filmBase || !requiresFilmBase()) return;
-      pushUndo('filmEdgeBase');
-      state.filmBase = rebateFilmBaseForSettings(edge.filmBase);
-      state.filmBaseSet = true;
-      state.filmEdge = { ...edge, appliedFilmBase: true };
-      updateFilmBasePreview();
-      markCurrentFileDirty();
-      updateFilmEdgeUI();
-      showToast(getLocalizedText('filmEdgeAppliedBase', 'Film base taken from the unexposed rebate.'));
-      scheduleSilverSourceRefresh({ immediate: true });
-    }
-
-    document.getElementById('applyFilmEdgePresetBtn')?.addEventListener('click', () => { void applyDetectedFilmToCurrent(); });
-    document.getElementById('useFilmEdgeBaseBtn')?.addEventListener('click', useFilmEdgeBaseForCurrent);
-
-    // ===========================================
-    // Enlarger paradigm: dichroic filtration, stops and paper grade as a view
-    // of the core sliders (enlarger.js holds the deterministic mapping).
-    // ===========================================
-    const PARADIGM_STORAGE_KEY = 'nc_paradigm_v1';
-    let enlargerSyncing = false;
-
-    function setControlParadigm(paradigm, { persist = true } = {}) {
-      state.controlParadigm = paradigm === 'enlarger' ? 'enlarger' : 'digital';
-      const enlarger = state.controlParadigm === 'enlarger';
-      document.body.classList.toggle('studio-enlarger', enlarger);
-      const digitalBtn = document.getElementById('paradigmDigitalBtn');
-      const enlargerBtn = document.getElementById('paradigmEnlargerBtn');
-      if (digitalBtn) { digitalBtn.classList.toggle('active', !enlarger); digitalBtn.setAttribute('aria-pressed', String(!enlarger)); }
-      if (enlargerBtn) { enlargerBtn.classList.toggle('active', enlarger); enlargerBtn.setAttribute('aria-pressed', String(enlarger)); }
-      if (persist) safeStorageSet(PARADIGM_STORAGE_KEY, state.controlParadigm);
-      updateEnlargerUI();
-      populateTestStripAxes();
-    }
-
-    function setEnlargerInput(id, value, decimals = 0) {
-      const range = document.getElementById(id);
-      const number = document.getElementById(`${id}Value`);
-      const text = Number(value).toFixed(decimals);
-      if (range && range.value !== text) range.value = text;
-      if (number && number.tagName === 'INPUT' && number.value !== text) number.value = text;
-    }
-
-    function updateEnlargerUI() {
-      if (!stateReady) return;
-      const controls = document.getElementById('enlargerControls');
-      if (!controls) return;
-      enlargerSyncing = true;
-      try {
-        const filters = filtrationFromSliders({ cyan: state.coreCyan, tint: state.coreTint, temperature: state.coreTemperature });
-        setEnlargerInput('enlargerCyan', filters.cyan);
-        setEnlargerInput('enlargerMagenta', filters.magenta);
-        setEnlargerInput('enlargerYellow', filters.yellow);
-        setEnlargerInput('enlargerExposure', stopsFromExposureUnits(state.coreExposure), 1);
-        const gradeValue = gradeValueForContrast(state.coreContrast);
-        const grade = document.getElementById('enlargerGrade');
-        const gradeReadout = document.getElementById('enlargerGradeValue');
-        if (grade && Number(grade.value) !== gradeValue) grade.value = String(gradeValue);
-        if (gradeReadout) gradeReadout.textContent = gradeLabelForValue(gradeValue);
-        const gradeControl = document.getElementById('enlargerGradeControl');
-        // Multigrade paper has grades; RA-4 colour paper does not.
-        if (gradeControl) gradeControl.style.display = getEffectiveFilmType() === 'bw' ? '' : 'none';
-      } finally {
-        enlargerSyncing = false;
-      }
-    }
-
-    function applyEnlargerFiltration() {
-      const read = (id) => Number(document.getElementById(id)?.value);
-      const sliders = slidersFromFiltration({ cyan: read('enlargerCyan'), magenta: read('enlargerMagenta'), yellow: read('enlargerYellow') });
-      state.coreCyan = sliders.cyan;
-      state.coreTint = sliders.tint;
-      state.coreTemperature = sliders.temperature;
-      ['coreCyan', 'coreTint', 'coreTemperature'].forEach(syncSliderFromState);
-    }
-
-    function bindEnlargerControl(id, apply) {
-      const range = document.getElementById(id);
-      const number = document.getElementById(`${id}Value`);
-      if (!range) return;
-      let preDragSnapshot = null;
-      const commit = (source) => {
-        if (enlargerSyncing) return;
-        if (number && number.tagName === 'INPUT') {
-          if (source === range) number.value = range.value;
-          else range.value = number.value;
-        }
-        apply();
-        markCurrentFileDirty();
-        updateEnlargerUI();
-        // A drag tick, or a typed value (a commit that settles at once, #239).
-        scheduleCoreReprocess({ full: false, commit: source !== range });
-      };
-      range.addEventListener('pointerdown', () => { preDragSnapshot = captureSnapshot('enlarger'); });
-      range.addEventListener('input', () => commit(range));
-      range.addEventListener('change', () => {
-        if (preDragSnapshot) { commitUndoSnapshot(preDragSnapshot); preDragSnapshot = null; }
-        // The release settles the drag, as a core slider's does.
-        settleCoreInput();
-      });
-      if (number && number.tagName === 'INPUT') {
-        number.addEventListener('change', () => { pushUndo('enlarger'); commit(number); });
-      }
-    }
-
-    bindEnlargerControl('enlargerCyan', applyEnlargerFiltration);
-    bindEnlargerControl('enlargerMagenta', applyEnlargerFiltration);
-    bindEnlargerControl('enlargerYellow', applyEnlargerFiltration);
-    bindEnlargerControl('enlargerExposure', () => {
-      state.coreExposure = exposureUnitsFromStops(Number(document.getElementById('enlargerExposure').value));
-      syncSliderFromState('coreExposure');
-    });
-    bindEnlargerControl('enlargerGrade', () => {
-      state.coreContrast = contrastForGradeValue(Number(document.getElementById('enlargerGrade').value));
-      syncSliderFromState('coreContrast');
-    });
-    document.getElementById('paradigmDigitalBtn')?.addEventListener('click', () => setControlParadigm('digital'));
-    document.getElementById('paradigmEnlargerBtn')?.addEventListener('click', () => setControlParadigm('enlarger'));
-    setControlParadigm(safeStorageGet(PARADIGM_STORAGE_KEY) === 'enlarger' ? 'enlarger' : 'digital', { persist: false });
-
-    // ===========================================
-    // Test strip: several patches of the photo along one axis; click to apply.
-    // ===========================================
-    const testStrip = { rendering: false, values: [], axisKey: null };
-
-    function currentTestStripAxes() {
-      const axes = TEST_STRIP_AXES[state.controlParadigm === 'enlarger' ? 'enlarger' : 'digital'];
-      return axes.filter((axis) => !(axis.format === 'grade' && getEffectiveFilmType() !== 'bw'));
-    }
-
-    function currentTestStripAxis() {
-      const select = document.getElementById('testStripAxis');
-      const axes = currentTestStripAxes();
-      return axes.find((axis) => axis.key === select?.value) || axes[0];
-    }
-
-    function populateTestStripAxes() {
-      if (!stateReady) return;
-      const select = document.getElementById('testStripAxis');
-      if (!select) return;
-      const previous = select.value;
-      const axes = currentTestStripAxes();
-      select.replaceChildren(...axes.map((axis) => {
-        const option = document.createElement('option');
-        option.value = axis.key;
-        option.textContent = getLocalizedText(axis.label, axis.key);
-        return option;
-      }));
-      select.value = axes.some((axis) => axis.key === previous) ? previous : axes[0].key;
-    }
-
-    function readTestStripStep(axis) {
-      const input = document.getElementById('testStripStep');
-      const value = Math.round(Number(input?.value));
-      return Number.isFinite(value) && value >= 1 ? Math.min(100, value) : axis.step;
-    }
-
-    function setTestStripStep(step) {
-      const input = document.getElementById('testStripStep');
-      if (input) input.value = String(step);
-    }
-
-    // The test strip's input: the level reduced to `maxSide` with the display
-    // filter, as an Image16.
-    function testStripSample(level, maxSide) {
-      const geometry = displayLevelGeometry(level);
-      const scale = Math.min(1, maxSide / Math.max(geometry.sourceWidth, geometry.sourceHeight));
-      const target = { width: Math.max(1, Math.floor(geometry.sourceWidth * scale)), height: Math.max(1, Math.floor(geometry.sourceHeight * scale)) };
-      if (geometry.k === 1 && target.width >= level.width && target.height >= level.height) return level;
-      return resampleDisplayLevel(level, geometry, target);
-    }
-
-    async function renderTestStrip() {
-      const tiles = document.getElementById('testStripTiles');
-      const button = document.getElementById('testStripRenderBtn');
-      if (!tiles || testStrip.rendering) return;
-      // Its own reduction of the display level (#248): main holds no display
-      // negative, and the 60 MP source is never read for a 360 px strip.
-      const source = state.displayLevelImageData || state.conversionSourceImageData;
-      if (state.currentStep < 3 || !source || !usesSilverCoreConversion(state)) {
-        tiles.replaceChildren(Object.assign(document.createElement('span'), { className: 'test-strip-empty', textContent: getLocalizedText('testStripEmpty', 'Convert a photo first.') }));
-        return;
-      }
-      const axis = currentTestStripAxis();
-      const step = readTestStripStep(axis);
-      const count = Number(document.getElementById('testStripCount')?.value) || 5;
-      const area = document.getElementById('testStripArea')?.value || 'full';
-      const centre = Number(state[axis.key]) || 0;
-      const values = testStripValues(axis, centre, step, count);
-      const small = testStripSample(source, 360);
-      const base = baseSizeSource();
-      testStrip.rendering = true;
-      testStrip.axisKey = axis.key;
-      testStrip.values = values;
-      if (button) button.disabled = true;
-      const rendered = [];
-      try {
-        for (const value of values) {
-          const variant = { ...state, [axis.key]: value };
-          const converted = await convertFrameWithRouter({
-            imageData: small,
-            settings: buildRouterSettings(variant, base),
-            options: { preview: true, scratch: true, includeAnalysisPreview: false }
-          });
-          const output = new ImageData(converted.width, converted.height);
-          applyAdjustmentsToBuffer(converted, state, output, 'preview');
-          rendered.push({ value, imageData: output });
-        }
-      } catch (error) {
-        console.warn('Test strip render failed:', error);
-      } finally {
-        testStrip.rendering = false;
-        if (button) button.disabled = false;
-      }
-      if (testStrip.axisKey !== axis.key) return;
-      tiles.replaceChildren(...rendered.map(({ value, imageData }) => {
-        const tile = document.createElement('button');
-        tile.type = 'button';
-        tile.className = 'test-strip-tile' + (value === centre ? ' current' : '');
-        tile.dataset.value = String(value);
-        tile.setAttribute('role', 'option');
-        tile.setAttribute('aria-selected', String(value === centre));
-        const surface = document.createElement('canvas');
-        const sx = area === 'centre' ? Math.floor(imageData.width * 0.25) : 0;
-        const sy = area === 'centre' ? Math.floor(imageData.height * 0.25) : 0;
-        const sw = area === 'centre' ? Math.max(1, Math.floor(imageData.width * 0.5)) : imageData.width;
-        const sh = area === 'centre' ? Math.max(1, Math.floor(imageData.height * 0.5)) : imageData.height;
-        surface.width = sw;
-        surface.height = sh;
-        const scratch = document.createElement('canvas');
-        scratch.width = imageData.width;
-        scratch.height = imageData.height;
-        scratch.getContext('2d').putImageData(imageData, 0, 0);
-        surface.getContext('2d').drawImage(scratch, sx, sy, sw, sh, 0, 0, sw, sh);
-        const label = document.createElement('span');
-        label.textContent = formatAxisValue(axis, value);
-        tile.append(surface, label);
-        tile.addEventListener('click', (event) => applyTestStripValue(axis, value, { narrow: event.shiftKey }));
-        return tile;
-      }));
-    }
-
-    function applyTestStripValue(axis, value, { narrow = false } = {}) {
-      if (state.currentStep < 3) return;
-      pushUndo('testStrip');
-      state[axis.key] = value;
-      markCurrentFileDirty();
-      syncSliderFromState(axis.key);
-      updateEnlargerUI();
-      scheduleCoreReprocess({ full: false, commit: true });
-      showToast(getInterpolatedText('testStripApplied', { label: formatAxisValue(axis, value) }, `Applied ${formatAxisValue(axis, value)}`));
-      if (narrow) setTestStripStep(Math.max(1, Math.round(readTestStripStep(axis) / 2)));
-      void renderTestStrip();
-    }
-
-    document.getElementById('testStripRenderBtn')?.addEventListener('click', () => { void renderTestStrip(); });
-    document.getElementById('testStripAxis')?.addEventListener('change', () => {
-      const axis = currentTestStripAxis();
-      setTestStripStep(axis.step);
-      if (document.getElementById('testStripTiles')?.childElementCount) void renderTestStrip();
-    });
-    document.getElementById('testStripTiles')?.addEventListener('keydown', (event) => {
-      const tiles = [...document.querySelectorAll('#testStripTiles .test-strip-tile')];
-      if (/^[1-9]$/.test(event.key)) {
-        const tile = tiles[Number(event.key) - 1];
-        if (tile) { event.preventDefault(); tile.click(); }
-        return;
-      }
-      if (event.key === '[' || event.key === ']') {
-        event.preventDefault();
-        const axis = currentTestStripAxis();
-        const step = readTestStripStep(axis);
-        setTestStripStep(event.key === '[' ? Math.max(1, Math.round(step / 2)) : Math.min(100, step * 2));
-        void renderTestStrip();
-      }
+    const { updateFilmEdgeUI, mergeImportFilmEdge } = mountFilmEdgeControls({
+      state, updateMetadataUI, getInterpolatedText, getLocalizedText, syncSprocketEdgeSettingsUI,
+      requiresFilmBase, pushUndo, setFilmTypeButtons, setStep2Mode, suggestStep2Mode, updateFilmModeUI,
+      selectFilmPreset, markCurrentFileDirty, updateSlidersFromState,
+      remeasureExpiredAfterRetype, usesSilverCoreConversion, scheduleSilverSourceRefresh,
+      schedulePreviewUpdate, updateFilmBasePreview
     });
 
-    // ===========================================
-    // Paper emulation selector (Looks drawer)
-    // ===========================================
-    function paperKindForState() {
-      const type = getEffectiveFilmType();
-      return type === 'positive' ? 'positive' : type;
-    }
-
-    function populatePaperOptions() {
-      const select = document.getElementById('corePaper');
-      if (!select) return;
-      const ids = paperIdsForFilmKind(paperKindForState());
-      const current = ids.includes(state.corePaper) ? state.corePaper : 'none';
-      select.replaceChildren(...ids.map((id) => {
-        const option = document.createElement('option');
-        option.value = id;
-        option.textContent = id === 'none' ? getLocalizedText('paperNone', 'None') : paperProfiles[id].label;
-        return option;
-      }));
-      select.value = current;
-    }
-
-    function updatePaperUI() {
-      if (!stateReady) return;
-      const section = document.getElementById('paperSection');
-      const select = document.getElementById('corePaper');
-      if (!section || !select) return;
-      const kind = paperKindForState();
-      const ids = paperIdsForFilmKind(kind);
-      if (!ids.includes(state.corePaper)) state.corePaper = 'none';
-      populatePaperOptions();
-      const bw = kind === 'bw' && state.corePaper !== 'none';
-      const toningControl = document.getElementById('corePaperToningControl');
-      const strengthControl = document.getElementById('corePaperToningStrengthControl');
-      if (toningControl) toningControl.style.display = bw ? '' : 'none';
-      if (strengthControl) strengthControl.style.display = bw && state.corePaperToning !== 'none' ? '' : 'none';
-      section.dataset.paperKind = kind;
-    }
 
     // ===========================================
     // Dodge and burn brush (Retouch tab)
@@ -28793,14 +20803,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     function formatStops(stops) {
       const value = Number(stops) || 0;
       return `${value > 0 ? '+' : ''}${value.toFixed(1)}`;
-    }
-
-    // Downsampled, geometry-applied negative used for the roll measurements.
-    // Its pixels feed recipes and so exports: they must not change (#247).
-    // The builders live in rollSample.js, shared with the roll-frame worker
-    // that builds the samples of its own decodes (#252).
-    function buildRollAnalysisSample(imageData, settings) {
-      return buildRollAnalysisSampleOf(imageData, settings);
     }
 
     // The curve a decoded frame is encoded with, for measuring light on it
@@ -29561,7 +21563,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // The defaults hold the roll's choice of the colour correction
       // (startsColorCorrected): where Reset changes the photo's, the
       // automatic gray point goes or comes back with it, as for the switch.
-      if (state.expiredEnabled && !corrected) dropAutomaticGrayPoint();
+      const resetNeutralAxis = state.coreColorModel === 'neutral-axis' && state.filmType === 'color'
+        && !state.wbUserOverride && !state.grayPointSampled;
+      if ((state.expiredEnabled && !corrected) || resetNeutralAxis) dropAutomaticGrayPoint();
       refreshExpiredAfterColorReset();
       if (corrected && !state.expiredEnabled) estimateGrayPointWithoutCorrection();
       ['r', 'g', 'b'].forEach(ch => updateCurveFromPoints(ch));
@@ -29783,329 +21787,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     });
     syncFocusRecoveryUI();
 
-    // ── Dynamic range compression (pipeline/dynamicRange.js, app/dynamicRangeHint.js) ──
-    // Six tone settings of the conversion (Amount 0 is off), applied by the
-    // adapter on the negative before the curves. The photo's sample is made
-    // here from its full-resolution frame and sent with every conversion of
-    // the open photo, so the preview, the detail layer and the exports apply
-    // one map; a full-resolution conversion without it makes the same sample.
-    let drcCompareHeld = false;
-    // The exposure stage of conversions that run on the page (the worker's
-    // fallback) on a WebGL2 context of their own; the workers make theirs.
-    setDrcExposerFactory(() => createDrcExposer());
-    // The GPU preview's maps, solved in a worker (dynamicRangeHint.js).
-    const drcMaps = createDrcMapService({
-      createWorker: () => new Worker(new URL('../workers/drcMapWorker.js', import.meta.url), { type: 'module' }),
-      onReady: () => { if (Number(state.drcAmount) > 0) gpuPreviewScheduler.redraw(); }
+    const { withDrcSample, gpuDrcInputs, scheduleDrcBackground } = mountRangeControls({
+      state, gpuPreviewScheduler, gpuPreview, scheduleCoreReprocess, syncSliderFromState,
+      usesSilverCoreConversion, conversionSourceSize, setupSlider, pushUndo, markCurrentFileDirty,
+      captureSnapshot, convertFromCurrentSource, getLocalizedText, gpuApplyUsable, buildRouterSettings,
+      conversionRevision: () => coreReprocessToken, showBeforeAfterReference, renderHistogram,
+      beforeAfterCanvas, updatePreview, applyAdjustmentsWithSettings, gpuObjectId, isWebGLActive
     });
-    // What the preview shader needs to draw the compression of these settings,
-    // or false while the sample or the map is being made.
-    function gpuDrcInputs(settings, mode, params, analysis) {
-      if (gpuPreview.drcSelfTest && !gpuPreview.drcSelfTest.ok) return false;
-      const sample = drcSampler.sampleFor(drcSampleFrame());
-      if (!sample) return false;
-      const prep = drcPrepFor(settings, mode, params, analysis?.data?.positiveAnalysis || null);
-      const map = drcMaps.mapFor(sample, prep, settings, { inverted: mode !== 'positive', picture: drcPictureOf(params) });
-      if (!map) return false;
-      const method = drcMethodParams(settings);
-      return { map, method, inverted: mode !== 'positive', protect: !isMonochromeFilm(settings) ? method.protect : 0 };
-    }
-    // The estimate of the open photo's last automatic conversion: { frame, estimate }.
-    let drcLastEstimate = null;
-    // The pause after a photo's automatic conversion before its hint is measured.
-    const DRC_HINT_DELAY_MS = 1200;
-    // Photos the hint was offered for in this session (it is not offered twice).
-    const drcHintOffered = new WeakSet();
-    const drcSampler = createDrcSampler({
-      onReady: (frame) => {
-        if (frame !== drcSampleFrame()) return;
-        if (drcEnabled(state) && state.currentStep >= 3) scheduleCoreReprocess({ full: false, commit: true });
-        else warmDrcPreview();
-      }
-    });
-
-    function drcSampleFrame() {
-      return state.conversionSourceImageData || null;
-    }
-
-    // The open photo's router settings with its compression sample.
-    function withDrcSample(router) {
-      if (!drcEnabled(router)) return router;
-      const sample = drcSampler.sampleFor(drcSampleFrame());
-      return sample ? { ...router, drcSample: sample } : router;
-    }
-
-    // The group's state from the settings: the five fine controls are greyed
-    // while Amount is 0. Runs whenever a slider of the group is synced from
-    // state (a restored photo, Undo, a reset).
-    function syncDynamicRangeGroup() {
-      const on = drcEnabled(state);
-      const fine = document.getElementById('drcFineControls');
-      if (fine) fine.disabled = !on;
-      document.getElementById('drcGroup')?.setAttribute('data-drc-off', on ? 'false' : 'true');
-      document.querySelectorAll('[data-drc-reset]').forEach((button) => {
-        const key = button.dataset.drcReset;
-        button.disabled = Number(state[key]) === DRC_DEFAULTS[key];
-      });
-      const compare = document.getElementById('drcCompareBtn');
-      if (compare) compare.disabled = !on;
-    }
-
-    function noteDrcUsed() {
-      if (drcEnabled(state) && !state.drcHintDismissed) state.drcHintDismissed = true;
-    }
-
-    function syncDynamicRangeUI() {
-      for (const key of DRC_KEYS) syncSliderFromState(key);
-      syncDynamicRangeGroup();
-    }
-
-    function drcSettingChanged({ commit = false, sliders = false } = {}) {
-      if (sliders) syncDynamicRangeUI();
-      else syncDynamicRangeGroup();
-      if (!usesSilverCoreConversion(state) || !conversionSourceSize() || state.currentStep < 3) return;
-      scheduleCoreReprocess({ full: false, commit });
-    }
-
-    for (const key of DRC_KEYS) {
-      setupSlider(key, key, {
-        onSync: () => syncDynamicRangeGroup(),
-        onInput: () => drcSettingChanged(),
-        onCommit: () => {
-          noteDrcUsed();
-          drcSettingChanged({ commit: true });
-        }
-      });
-    }
-    document.querySelectorAll('[data-drc-reset]').forEach((button) => {
-      button.addEventListener('click', () => {
-        const key = button.dataset.drcReset;
-        if (!DRC_KEYS.includes(key) || Number(state[key]) === DRC_DEFAULTS[key]) return;
-        pushUndo(key);
-        state[key] = DRC_DEFAULTS[key];
-        markCurrentFileDirty();
-        drcSettingChanged({ commit: true, sliders: true });
-      });
-    });
-
-    // An estimate of the open photo at Amount 0, measured with its curves.
-    async function measureDrcEstimate({ fresh = false, detail = false } = {}) {
-      const frame = drcSampleFrame();
-      if (!fresh && drcLastEstimate && drcLastEstimate.frame === frame) return drcLastEstimate.estimate;
-      if (!usesSilverCoreConversion(state) || (!frame && !state.conversionPreviewImageData)) return null;
-      const settings = { ...captureSnapshot('conversion').settings, ...DRC_DEFAULTS };
-      const converted = await convertFromCurrentSource(settings, {
-        preview: Boolean(state.conversionPreviewImageData), includeAnalysisPreview: false, drcEstimate: detail ? 'candidates' : true
-      });
-      const estimate = converted?.__drcEstimate || null;
-      if (converted) releaseOwnedPlanes(converted, converted.__wbSample, converted.__analysisPreview);
-      if (estimate && frame === drcSampleFrame()) drcLastEstimate = { frame, estimate };
-      return estimate;
-    }
-
-    // Auto (the panel's button and the hint's Apply): the six controls from
-    // the photo's measured range.
-    async function applyDrcAuto(file = state.loadedFile) {
-      const estimate = await measureDrcEstimate();
-      if (file !== state.loadedFile) return;
-      const values = drcAutoSettings(estimate);
-      if (!values) {
-        if (estimate) showToast(getLocalizedText('drcAutoNone', "This photo's brightness range already fits: Auto left dynamic range compression off"));
-        return;
-      }
-      pushUndo('drcAuto');
-      Object.assign(state, values);
-      state.drcHintDismissed = true;
-      markCurrentFileDirty();
-      drcSettingChanged({ commit: true, sliders: true });
-      showToast(getLocalizedText('drcAutoDone', "Dynamic range compression set from this photo's brightness range"));
-    }
-    document.getElementById('drcAutoBtn')?.addEventListener('click', () => void applyDrcAuto());
-
-    // The hint: offered once per photo when its estimate says the compression
-    // brings back enough; Apply sets Auto, "Not now" keeps it away for good.
-    // The hint's estimate for the open photo, measured once the page is idle
-    // after its automatic conversion (a separate conversion of the display
-    // level with its curves, about 0.2 s in the worker), so opening a photo
-    // never waits for it.
-    let drcHintTimer = 0;
-    function scheduleDrcHintEstimate() {
-      clearTimeout(drcHintTimer);
-      const file = state.loadedFile;
-      const wanted = () => file && file === state.loadedFile && !(state.drcAmount > 0) && !state.drcHintDismissed && !file.__ncDrcEstimated
-        && usesSilverCoreConversion(state);
-      if (!wanted()) return;
-      let tries = 0;
-      const later = () => {
-        drcHintTimer = setTimeout(() => {
-          if (typeof requestIdleCallback === 'function') requestIdleCallback(() => void run(), { timeout: 3000 });
-          else void run();
-        }, DRC_HINT_DELAY_MS);
-      };
-      const run = async () => {
-        if (!wanted()) return;
-        // Busy (a conversion, an export): later, a few times.
-        if (document.body.dataset.studioBusy || !state.processedImageData) { if (++tries < 20) later(); return; }
-        file.__ncDrcEstimated = true;
-        const estimate = await measureDrcEstimate().catch(() => null);
-        if (estimate && file === state.loadedFile) noteDrcEstimate(estimate);
-      };
-      later();
-    }
-
-    // The first switch-on draws at once: when the page is idle after a photo
-    // opens, its sample is made and the map at the default settings is solved
-    // (in the map worker), so the GPU preview has the photo's map to stand in
-    // while the one for the chosen Amount is solved.
-    let drcWarmTimer = 0;
-    function scheduleDrcWarm(tries = 0) {
-      clearTimeout(drcWarmTimer);
-      drcWarmTimer = setTimeout(() => {
-        const run = () => {
-          // The GPU preview's analysis comes with its first draw: later, a few times.
-          if (!warmDrcPreview() && tries < 10 && !drcEnabled(state)) scheduleDrcWarm(tries + 1);
-        };
-        if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 3000 });
-        else run();
-      }, DRC_HINT_DELAY_MS);
-    }
-    function warmDrcPreview() {
-      if (drcEnabled(state)) return true;
-      if (document.body.dataset.studioBusy || !gpuPreview.analysis || !gpuApplyUsable()) return false;
-      const settings = buildRouterSettings({ ...state, ...DRC_DEFAULTS, drcAmount: 50 });
-      const mode = resolveConversionMode(settings);
-      if (mode === 'positive' && settings.positiveEngine === 'legacy') return true;
-      const params = trySilverCoreParams(mode, settings);
-      // Starts the sample (and, once it is ready, the map: see the sampler's onReady).
-      if (params) gpuDrcInputs(settings, mode, params, gpuPreview.analysis);
-      return true;
-    }
-
-    function noteDrcEstimate(estimate) {
-      const frame = drcSampleFrame();
-      drcLastEstimate = { frame, estimate };
-      const file = state.loadedFile;
-      // Not estimated again for this photo in this session (a reopen, a
-      // stored session's hit): the hint is offered once anyway.
-      if (file) file.__ncDrcEstimated = true;
-      if (!drcHintWanted(state, estimate) || (file && drcHintOffered.has(file))) return;
-      if (file) drcHintOffered.add(file);
-      const gain = drcHintGain(estimate);
-      const message = gain === 'bright'
-        ? getLocalizedText('drcHintBright', "Detail in this photo's bright areas (sky, windows, lights) is washed out. Dynamic range compression can bring it back.")
-        : gain === 'dark'
-          ? getLocalizedText('drcHintDark', "Detail in this photo's dark areas is lost in shadow. Dynamic range compression can bring it out.")
-          : getLocalizedText('drcHintMessage', "Detail in this photo's bright and dark areas is not showing. Dynamic range compression can bring it back.");
-      const toast = showToast(message, 0, {
-        action: { id: 'drcHintApply', label: getLocalizedText('drcHintApply', 'Apply'), onClick: () => void applyDrcAuto(file) },
-        secondaryAction: {
-          id: 'drcHintDismiss',
-          label: getLocalizedText('drcHintDismiss', 'Not now'),
-          onClick: () => {
-            if (file !== state.loadedFile || state.drcHintDismissed) return;
-            state.drcHintDismissed = true;
-            markCurrentFileDirty();
-          }
-        }
-      });
-      if (toast?.element) toast.element.dataset.drcHint = 'true';
-    }
-
-    // "Hold to see before": the photo converted without the compression, with
-    // its Step 3, shown over it until released.
-    {
-      const compareBtn = document.getElementById('drcCompareBtn');
-      let reference = null; // { key, image }
-      let pending = 0;
-      const referenceKey = () => [drcSampleFrame() ? 1 : 0, coreReprocessToken, state.conversionPreviewImageData ? 1 : 0].join('|');
-      const show = (image) => {
-        if (drcCompareHeld && image && showBeforeAfterReference(image)) renderHistogram(image);
-      };
-      const holdCompare = async (held) => {
-        if (!compareBtn || drcCompareHeld === held) return;
-        drcCompareHeld = held;
-        compareBtn.classList.toggle('active', held);
-        compareBtn.setAttribute('aria-pressed', held ? 'true' : 'false');
-        if (!held) {
-          if (!state.beforeAfterActive && beforeAfterCanvas) beforeAfterCanvas.style.display = 'none';
-          if (state.processedImageData) updatePreview({ histogram: true });
-          return;
-        }
-        const key = referenceKey();
-        if (reference && reference.key === key) { show(reference.image); return; }
-        const mine = ++pending;
-        try {
-          const settings = { ...captureSnapshot('conversion').settings, drcAmount: 0 };
-          const converted = await convertFromCurrentSource(settings, { preview: Boolean(state.conversionPreviewImageData), interactive: true, includeAnalysisPreview: false });
-          if (!converted || mine !== pending) return;
-          const adjusted = await applyAdjustmentsWithSettings(converted, state);
-          if (adjusted !== converted) releaseOwnedPlanes(converted);
-          if (mine !== pending) return;
-          delete adjusted.__image16;
-          reference = { key, image: adjusted };
-          show(adjusted);
-        } catch (error) {
-          console.warn('Dynamic range comparison failed:', error);
-        }
-      };
-      compareBtn?.addEventListener('pointerdown', (event) => {
-        event.preventDefault();
-        void holdCompare(true);
-      });
-      for (const type of ['pointerup', 'pointercancel', 'pointerleave', 'blur']) compareBtn?.addEventListener(type, () => void holdCompare(false));
-      compareBtn?.addEventListener('keydown', (event) => {
-        if (event.key !== ' ' && event.key !== 'Enter') return;
-        event.preventDefault();
-        void holdCompare(true);
-      });
-      compareBtn?.addEventListener('keyup', () => void holdCompare(false));
-    }
-    syncDynamicRangeUI();
-    // For the smoke (scripts/dynamic-range-smoke.mjs) and support.
-    if (typeof window !== 'undefined') {
-      window.__ncDynamicRange = {
-        settings: () => ({ ...Object.fromEntries(DRC_KEYS.map(key => [key, state[key]])), drcHintDismissed: state.drcHintDismissed }),
-        estimate: () => (drcLastEstimate ? { benefit: drcLastEstimate.estimate.benefit, reduction: drcLastEstimate.estimate.reduction, ends: drcLastEstimate.estimate.ends,
-          suggested: drcLastEstimate.estimate.suggested ? { ...drcLastEstimate.estimate.suggested } : null } : null),
-        sampleReady: () => drcSampler.has(drcSampleFrame()),
-        // Where compressed conversions ran (the workers' WebGL2 stage or the reference).
-        paths: () => drcPathStats(),
-        // The settings the hint's estimate converts with (support, the smoke).
-        conversionSettings: () => JSON.parse(JSON.stringify({ ...captureSnapshot('conversion').settings, ...DRC_DEFAULTS })),
-        // The estimate again, with every candidate Auto weighed (support).
-        measure: () => measureDrcEstimate({ fresh: true, detail: true }),
-        // The GPU preview's own check of the compression's shader stage.
-        previewSelfTest: () => (gpuPreview.drcSelfTest ? { ok: gpuPreview.drcSelfTest.ok, maxDiff: gpuPreview.drcSelfTest.maxDiff,
-          cases: (gpuPreview.drcSelfTest.cases || []).map(c => ({ name: c.name, maxDiff: c.maxDiff, identical: c.identical })), error: gpuPreview.drcSelfTest.error } : null),
-        // The full-resolution GPU stage against the reference, in this page's context.
-        gpuParity: (options) => drcGpuParity(options),
-        compareHeld: () => drcCompareHeld,
-        // Which converted frame is on screen (cheap, for polling).
-        frameId: () => gpuObjectId(state.processedImageData),
-        // The GPU preview's last frame: its id, what drew it, and whether it drew the compression (and with which map).
-        gpuFrame: () => ({ id: gpuObjectId(gpuPreview.lastFrame), draw: gpuPreview.lastDraw || null, status: gpuPreview.status, webgl: isWebGLActive(),
-          drc: Boolean(gpuPreview.lastFrame?.drc), mapKey: gpuPreview.lastFrame?.drc?.map?.key || null }),
-        // Luminance percentiles (0..1) and a digest of the converted frame on screen.
-        frame: () => {
-          const frame = state.processedImageData;
-          if (!frame) return null;
-          const plane = frame.__image16?.data instanceof Uint16Array ? frame.__image16.data : null;
-          const data = plane || frame.data;
-          const max = plane ? 65535 : 255;
-          const n = frame.width * frame.height;
-          const values = [];
-          let digest = 2166136261;
-          for (let p = 0; p < n; p += 7) {
-            const i = p * 4;
-            values.push((0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]) / max);
-            digest = Math.imul(digest ^ (data[i] + data[i + 1] * 3 + data[i + 2] * 7), 16777619) >>> 0;
-          }
-          values.sort((a, b) => a - b);
-          const q = (x) => values[Math.min(values.length - 1, Math.floor(x * values.length))];
-          return { width: frame.width, height: frame.height, preview: Boolean(state.processedImageDataIsPreview), p02: q(0.02), p50: q(0.5), p98: q(0.98), digest };
-        }
-      };
-    }
 
     function analyzeExpiredAgain() {
       if (!state.processedImageData) return;
@@ -30153,193 +21841,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       compareBtn?.addEventListener('keyup', () => holdCompare(false));
     }
 
-    // ===========================================
-    // Match a lab scan: align the lab's JPEG and fit a colour look
-    // ===========================================
-    let labMatchReferenceFile = null;
-    let labMatchRunning = false;
-
-    function updateLabMatchUI() {
-      if (!stateReady) return;
-      const status = document.getElementById('labMatchStatus');
-      const runBtn = document.getElementById('labMatchRunBtn');
-      const applyBtn = document.getElementById('labMatchApplySelectedBtn');
-      const clearBtn = document.getElementById('labMatchClearBtn');
-      if (!status || !runBtn || !applyBtn || !clearBtn) return;
-      const look = state.look;
-      if (labMatchRunning) {
-        status.textContent = getLocalizedText('labMatchRunning', 'Aligning and fitting…');
-      } else if (look && look.source) {
-        const key = look.method === 'aligned-affine' ? 'labMatchStatusAligned' : 'labMatchStatusHistogram';
-        status.textContent = getInterpolatedText(key, {
-          name: look.source,
-          inliers: String(look.inliers || 0),
-          before: look.deltaBefore === null ? '?' : String(look.deltaBefore),
-          after: look.deltaAfter === null ? '?' : String(look.deltaAfter)
-        }, `From ${look.source}`);
-      } else if (labMatchReferenceFile) {
-        status.textContent = getInterpolatedText('labMatchStatusPicked', { name: labMatchReferenceFile.name }, `${labMatchReferenceFile.name} chosen; press Match.`);
-      } else {
-        status.textContent = getLocalizedText('labMatchStatusNone', 'No lab scan matched yet.');
-      }
-      const ready = state.currentStep >= 3 && Boolean(state.processedImageData) && !document.body.dataset.studioBusy;
-      runBtn.disabled = !labMatchReferenceFile || !ready || labMatchRunning;
-      applyBtn.disabled = !look || labMatchRunning;
-      clearBtn.disabled = !look || labMatchRunning;
-    }
-
-    async function decodeReferenceImage(file, maxSide) {
-      const bitmap = await createImageBitmap(file);
-      try {
-        const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
-        const width = Math.max(1, Math.round(bitmap.width * scale));
-        const height = Math.max(1, Math.round(bitmap.height * scale));
-        const surface = document.createElement('canvas');
-        surface.width = width;
-        surface.height = height;
-        const ctx = surface.getContext('2d');
-        ctx.drawImage(bitmap, 0, 0, width, height);
-        return ctx.getImageData(0, 0, width, height);
-      } finally {
-        bitmap.close?.();
-      }
-    }
-
-    // Our current rendering without the look, at analysis size.
-    function renderCurrentForMatching(maxSide) {
-      const positive = state.processedImageData;
-      if (!positive) return null;
-      const small = downsampleImageDataForMaxDim(positive, maxSide);
-      const output = new ImageData(small.width, small.height);
-      applyAdjustmentsToBuffer(small, { ...state, look: null }, output, 'preview');
-      return output;
-    }
-
-    function resizeImageDataNearest(imageData, width, height) {
-      const out = new ImageData(width, height);
-      for (let y = 0; y < height; y++) {
-        const sy = Math.min(imageData.height - 1, Math.floor((y / height) * imageData.height));
-        for (let x = 0; x < width; x++) {
-          const sx = Math.min(imageData.width - 1, Math.floor((x / width) * imageData.width));
-          const si = (sy * imageData.width + sx) * 4; const di = (y * width + x) * 4;
-          out.data[di] = imageData.data[si]; out.data[di + 1] = imageData.data[si + 1]; out.data[di + 2] = imageData.data[si + 2]; out.data[di + 3] = imageData.data[si + 3];
-        }
-      }
-      return out;
-    }
-
-    async function alignLabPair(ours, reference) {
-      const side = alignmentSide(ours, reference, 1000);
-      return runOpenCvTask('estimate-alignment', {
-        build: () => ({
-          reference: sampleAlignmentGray(ours, side),
-          moving: sampleAlignmentGray(reference, side),
-          warp: { image: reference, width: ours.width, height: ours.height }
-        }),
-        toMessage: input => alignmentMessage(input.reference, input.moving, { warp: input.warp }),
-        fromWorker: reply => ({
-          ...reply,
-          warped: reply.warped ? new ImageData(reply.warped.data, reply.warped.width, reply.warped.height) : null
-        }),
-        onMainThread: alignAndWarp
-      });
-    }
-
-    async function runLabMatch() {
-      if (labMatchRunning || !labMatchReferenceFile) return;
-      if (state.currentStep < 3 || !state.processedImageData) {
-        void appAlert(getLocalizedText('labMatchNeedPhoto', 'Convert a photo first.'));
-        return;
-      }
-      labMatchRunning = true;
-      updateLabMatchUI();
-      try {
-        // The look is fitted to this rendering, white balance included:
-        // after a pending crop-area hit, which sets it (R1-071).
-        let ours = null;
-        if (!(await settleMeasurementInputs(() => { ours = renderCurrentForMatching(1000); })) || !ours) return;
-        let reference;
-        try {
-          reference = await decodeReferenceImage(labMatchReferenceFile, 1600);
-        } catch (error) {
-          console.warn('Lab match reference decode failed:', error);
-          void appAlert(getLocalizedText('labMatchFailed', 'The reference image could not be read.'));
-          return;
-        }
-        // ORB matching, RANSAC and the warp run in the auto-frame worker on
-        // two grey samples and a copy of the reference (#245).
-        let alignment = null; let warped = null;
-        try {
-          const result = await alignLabPair(ours, reference);
-          if (result.error) console.warn('Lab match alignment failed:', result.error);
-          alignment = result.alignment;
-          warped = result.warped;
-        } catch (error) {
-          if (!/OpenCV is not available/.test(String(error?.message))) throw error;
-        }
-        let pairs; let aligned = false;
-        if (alignment) {
-          pairs = collectPairs(ours, warped, { step: 2 });
-          aligned = pairs.count >= 400;
-        }
-        if (!aligned) {
-          pairs = collectPairs(ours, resizeImageDataNearest(reference, ours.width, ours.height), { step: 2, skipClipped: true });
-        }
-        const fit = fitLook(pairs, { aligned });
-        if (!fit) {
-          void appAlert(getLocalizedText('labMatchFailed', 'The reference image could not be read.'));
-          return;
-        }
-        pushUndo('labMatch');
-        state.look = sanitizeLookForSettings({
-          ...fit.look,
-          source: labMatchReferenceFile.name,
-          method: fit.method,
-          inliers: aligned ? alignment.inliers : 0,
-          deltaBefore: fit.deltaBefore,
-          deltaAfter: fit.deltaAfter
-        });
-        markCurrentFileDirty();
-        schedulePreviewUpdate();
-        scheduleFullUpdate();
-      } finally {
-        labMatchRunning = false;
-        updateLabMatchUI();
-      }
-    }
-
-    function applyLookToSelected() {
-      if (!state.look) return;
-      const targets = state.fileQueue.filter((item) => item.selected && item.file !== state.loadedFile);
-      for (const item of targets) {
-        const look = structuredClone(state.look);
-        if (item.settings) item.settings = { ...item.settings, look };
-        else item.studioColors = { ...(item.studioColors || {}), look };
-        item.isDirty = false;
-        item.status = 'pending';
-      }
-      updateFileListUI();
-      showToast(getInterpolatedText('labMatchApplied', { count: String(targets.length) }, `Look applied to ${targets.length} photo(s)`));
-    }
-
-    function clearLook() {
-      if (!state.look) return;
-      pushUndo('labMatch');
-      state.look = null;
-      markCurrentFileDirty();
-      updateLabMatchUI();
-      showToast(getLocalizedText('labMatchCleared', 'Look cleared.'));
-      schedulePreviewUpdate();
-      scheduleFullUpdate();
-    }
-
-    document.getElementById('labMatchInput')?.addEventListener('change', (event) => {
-      labMatchReferenceFile = event.target.files && event.target.files[0] ? event.target.files[0] : null;
-      updateLabMatchUI();
+    const { updateLabMatchUI, decodeReferenceImage, alignLabPair } = mountLabMatchControls({
+      state, getLocalizedText, getInterpolatedText, applyAdjustmentsToBuffer, runOpenCvTask, appAlert,
+      settleMeasurementInputs, pushUndo, markCurrentFileDirty, schedulePreviewUpdate, scheduleFullUpdate,
+      updateFileListUI
     });
-    document.getElementById('labMatchRunBtn')?.addEventListener('click', () => { void runLabMatch(); });
-    document.getElementById('labMatchApplySelectedBtn')?.addEventListener('click', applyLookToSelected);
-    document.getElementById('labMatchClearBtn')?.addEventListener('click', clearLook);
 
     // ===========================================
     // AI repair: learned inpainting on the commit and export paths
@@ -31100,212 +22606,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     }
 
     // ===========================================
-    // Contact sheet export
-    // ===========================================
-    const CONTACT_SHEET_FONT = 'Inter, "Helvetica Neue", Arial, sans-serif';
-
-    function contactSheetFileName(pageIndex, pageCount, exportInfo) {
-      const roll = state.rollMetadata || {};
-      const stem = (roll.rollName || roll.stock || roll.date || 'roll').replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'roll';
-      const page = pageCount > 1 ? `-p${pageIndex + 1}` : '';
-      return `contact-sheet-${stem}${page}${exportInfo.extension}`;
-    }
-
-    // Renders the selected photos in roll order onto 300 dpi pages: header from
-    // the roll metadata, frame numbers under each frame, optional sprocket
-    // borders through the same renderer as the sprocket export. Each frame's
-    // geometry and lens correction run as for an export; it is then reduced
-    // to twice the cell size and converted and adjusted at that size (#247,
-    // a flagged proof-sheet approximation: spatial effects and measurements
-    // are evaluated at cell scale, and dust is not removed). TIFF when that is
-    // the export format, otherwise PNG.
-    // One contact-sheet frame through the export pipeline, `target` pixels on
-    // its long side, as a copy the caller owns (its full-size planes are
-    // released before it returns, #250). Null when the frame failed.
-    async function renderContactSheetFrame(item, settingsForFile, target, convert, { sprocketOptions = null } = {}) {
-      const ownedPlanes = [];
-      let memoryClaim = null;
-      try {
-        // Each full-resolution frame is one gated item (#241). A frame
-        // whose base is already decoded (a cached photo session, or the
-        // open photo when its full-resolution base is loaded) is not
-        // decoded again. The sheet never writes a recipe: a cell-scale
-        // measurement must not become a frame's saved settings.
-        const sourceImageData = photoSessions.peek(item)?.base
-          || (item === getCurrentQueueItem() && !state.rawDecodePending && canReuseLoadedRollSource(item)
-            ? state.loadedBaseImageData || state.originalImageData : null)
-          || undefined;
-        return await runHiddenJobItem([item.file], async () => {
-          // A decoded frame's memory until its picture exists (#258).
-          if (!sourceImageData) memoryClaim = createFrameClaim(item.file, { priority: 'user', label: `contact sheet ${item.file.name}` });
-          let adjusted = await processFileWithSettings(item.file, settingsForFile, {
-            ownedPlanes, tileMaxDimension: target, updateItemSettings: false, convert, sourceImageData, memoryClaim
-          });
-          if (Math.max(adjusted.width, adjusted.height) > target) {
-            adjusted = markOwnedPlanes(downsampleImageDataForMaxDim(adjusted, target));
-            ownedPlanes.push(adjusted);
-          }
-          if (sprocketOptions) {
-            await ensureSprocketFrameFonts(sprocketOptions);
-            adjusted = markOwnedPlanes(await composeSprocketFrameAsync(adjusted, sprocketOptions));
-            ownedPlanes.push(adjusted);
-          }
-          return new ImageData(new Uint8ClampedArray(adjusted.data), adjusted.width, adjusted.height);
-        });
-      } catch (error) {
-        console.warn('Contact sheet frame failed:', item.file.name, error);
-        return null;
-      } finally {
-        releaseOwnedPlanes(...ownedPlanes);
-        memoryClaim?.release();
-      }
-    }
-
-    // A 135 contact sheet as strips: page by page, strip by strip; a strip's
-    // frames are rendered, composed on one film (composeFilmStripAsync, the
-    // edge markings of the strip's first photo, every frame's own number) and
-    // dropped before the next strip, so a page holds only its strips.
-    async function exportContactSheetStrips({ selected, pageId, layoutId, target, windowHeight, convert, exportInfo, pages, lang, overlay }) {
-      const header = contactSheetHeader(state.rollMetadata, { fallbackTitle: getLocalizedText('contactSheetTitle', 'Contact sheet') });
-      const first = layoutContactSheetStrips({ pageId, layoutId, count: selected.length });
-      const typedNumber = state.sprocketEdge.frameNumber !== DEFAULT_SPROCKET_EDGE_MARKINGS.frameNumber;
-      let done = 0;
-      for (let pageIndex = 0; pageIndex < first.pageCount; pageIndex++) {
-        const sheet = layoutContactSheetStrips({ pageId, layoutId, count: selected.length, pageIndex });
-        const images = [];
-        try {
-          for (const box of sheet.strips) {
-            const pictures = [];
-            let options = null;
-            for (const i of box.indices) {
-              const { item, index } = selected[i];
-              updateBatchOverlayProgress((done / selected.length) * 80, lang.loadingBatchFile.replace('{current}', done + 1).replace('{total}', selected.length));
-              const settingsForFile = getSettingsForExport(index, item);
-              const own = getSprocketFrameComposeOptions(settingsForFile, i);
-              // The strip's film: its first photo's style, text and code;
-              // under Auto the first photo whose film was recognised.
-              if (!options || (state.sprocketEdge.style === EDGE_STYLE_AUTO && options.edgeMarkings.style === EDGE_STYLE_CUSTOM && own.edgeMarkings.style !== EDGE_STYLE_CUSTOM)) options = own;
-              const imageData = await renderContactSheetFrame(item, settingsForFile, target, convert);
-              // A contact sheet always numbers its frames on the film.
-              pictures.push({ imageData, number: typedNumber ? state.sprocketEdge.frameNumber + i : own.edgeMarkings.frameNumber });
-              done++;
-              await yieldForJob();
-            }
-            const stripOptions = { ...options, edgeMarkings: { ...options.edgeMarkings, frameNumberEnabled: true }, windowHeight, halfFrame: sheet.layout.halfFrame };
-            await ensureSprocketFrameFonts(stripOptions);
-            const strip = await composeFilmStripAsync(pictures, stripOptions);
-            images.push({ image: await createImageBitmap(strip), width: strip.width, height: strip.height });
-          }
-          const surface = document.createElement('canvas');
-          surface.width = sheet.page.width;
-          surface.height = sheet.page.height;
-          const ctx = surface.getContext('2d');
-          renderContactSheetStripsPage(ctx, sheet, images, { header, footer: 'NeoAnalogLab Negative Converter', fontFamily: CONTACT_SHEET_FONT });
-          overlay.updateProgress(80 + ((pageIndex + 1) / first.pageCount) * 18, lang.loadingEncoding);
-          const imageData = ctx.getImageData(0, 0, surface.width, surface.height);
-          const blob = await imageDataToBlob(imageData, exportInfo.format, null, 8, null, buildExportMetadata({ roll: state.rollMetadata, frame: {}, index: -1 }));
-          pages.push({ blob, name: contactSheetFileName(pageIndex, first.pageCount, exportInfo) });
-        } finally {
-          for (const image of images) image.image?.close?.();
-        }
-        await yieldForJob();
-      }
-    }
-
-    async function exportContactSheet() {
-      if (isDesktopBatchExportLocked()) return;
-      await settlePendingCropDetection();
-      await ensureFullDecode({ reason: 'contact-sheet' });
-      const selected = getSelectedFiles();
-      if (!selected.length) return;
-      const layoutId = normalizeLayoutId(document.getElementById('contactSheetLayout')?.value);
-      const pageId = normalizePageId(document.getElementById('contactSheetPage')?.value);
-      const sprockets = Boolean(document.getElementById('contactSheetSprockets')?.checked);
-      // 135 rolls are laid out as cut strips of film (six frames, twelve
-      // half-frames) with the border panel's edge markings; 120 and
-      // panoramic layouts keep the grid, with or without a border per frame.
-      const strips = sprockets && hasStripLayout(layoutId);
-      const exportInfo = getExportInfo(state.exportFormat === 'tiff' ? 'tiff' : 'png', 8);
-      const lang = i18n[currentLang];
-      const overlay = getLoadingOverlay();
-      const thumbs = [];
-      const pages = [];
-      await overlay.show({ title: lang.loadingExporting });
-      activeLongJobs += 1;
-      // One conversion worker for the whole sheet, released with it.
-      let convert = null;
-      try {
-        persistCurrentFileSettings({ silent: true, force: true });
-        convert = createTileConverter();
-        const { target, windowHeight } = contactSheetFrameTarget({ pageId, layoutId, strips });
-        if (strips) {
-          await exportContactSheetStrips({ selected, pageId, layoutId, target, windowHeight, convert, exportInfo, pages, lang, overlay });
-        } else {
-          for (let i = 0; i < selected.length; i++) {
-            const { item, index } = selected[i];
-            updateBatchOverlayProgress((i / selected.length) * 80, lang.loadingBatchFile.replace('{current}', i + 1).replace('{total}', selected.length));
-            const settingsForFile = getSettingsForExport(index, item);
-            const label = frameNumberFor(settingsForFile?.frameMetadata, i);
-            const sprocketOptions = sprockets ? getSprocketFrameComposeOptions(settingsForFile, i) : null;
-            // The sheet sets its own frames side by side.
-            if (sprocketOptions) sprocketOptions.edgeMarkings.neighbourFrames = false;
-            const imageData = await renderContactSheetFrame(item, settingsForFile, target, convert, { sprocketOptions });
-            const image = imageData ? await createImageBitmap(imageData) : null;
-            thumbs.push(image ? { image, width: image.width, height: image.height, label } : { image: null, width: 1, height: 1, label });
-            await yieldForJob();
-          }
-          batchOverlayProgress = null;
-          const header = contactSheetHeader(state.rollMetadata, { fallbackTitle: getLocalizedText('contactSheetTitle', 'Contact sheet') });
-          const pageCount = pagesFor(selected.length, layoutId);
-          for (let pageIndex = 0; pageIndex < pageCount; pageIndex++) {
-            const sheet = layoutContactSheet({ pageId, layoutId, count: selected.length, pageIndex });
-            const perPage = sheet.layout.columns * sheet.layout.rows;
-            const surface = document.createElement('canvas');
-            surface.width = sheet.page.width;
-            surface.height = sheet.page.height;
-            const ctx = surface.getContext('2d');
-            renderContactSheetPage(ctx, sheet, thumbs.slice(pageIndex * perPage, (pageIndex + 1) * perPage), {
-              header,
-              footer: 'NeoAnalogLab Negative Converter',
-              fontFamily: CONTACT_SHEET_FONT
-            });
-            overlay.updateProgress(80 + ((pageIndex + 1) / pageCount) * 18, lang.loadingEncoding);
-            const imageData = ctx.getImageData(0, 0, surface.width, surface.height);
-            const blob = await imageDataToBlob(imageData, exportInfo.format, null, 8, null, buildExportMetadata({ roll: state.rollMetadata, frame: {}, index: -1 }));
-            pages.push({ blob, name: contactSheetFileName(pageIndex, pageCount, exportInfo) });
-            await yieldForJob();
-          }
-        }
-        overlay.updateProgress(100, lang.loadingComplete);
-      } finally {
-        convert?.dispose();
-        activeLongJobs -= 1;
-        batchOverlayProgress = null;
-        overlay.hide();
-        for (const thumb of thumbs) thumb.image?.close?.();
-      }
-      for (const page of pages) {
-        const result = await saveBlob(page.blob, page.name, exportInfo.mimeType);
-        handleSaveResult(result, {
-          cancelledKey: 'exportSaveCancelled',
-          cancelledFallback: 'Save cancelled. No file was written.'
-        });
-        if (!result?.saved) break;
-      }
-      if (pages.length) showToast(getInterpolatedText('contactSheetDone', { pages: String(pages.length) }, `Contact sheet exported (${pages.length} page(s))`));
-    }
-
-    document.getElementById('exportContactSheetBtn')?.addEventListener('click', async () => {
-      try {
-        await exportContactSheet();
-      } catch (error) {
-        console.error('Contact sheet export failed:', error);
-        void appAlert(getLocalizedText('contactSheetFailed', 'The contact sheet could not be exported.'));
-      }
-    });
-    document.querySelector('.contact-sheet-options')?.addEventListener('click', (event) => event.stopPropagation());
-
-    // ===========================================
     // Analog metadata panel (roll + frame)
     // ===========================================
     function updateMetadataUI() {
@@ -31424,8 +22724,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         settings: item === current && state.originalImageData && !persist && !item.provisional && !state.provisional ? extractCurrentSettings() : (item.settings || null),
         studioColors: item.studioColors || null,
         filmTypeOverride: sanitizeFilmTypeOverride(item.filmTypeOverride),
-        // The colour its RAW decode keeps (rawColour.js); absent: sRGB.
-        ...(rawColourOf(item.file) === RAW_COLOUR_CAMERA ? { rawColour: RAW_COLOUR_CAMERA } : {}),
+        // Only a DNG awaiting its first header check can revise a roll vote.
+        ...rawColourRecord(item.file),
         // A picture cut from a scan (splitSelectedScans): where it came from.
         ...(item.scanCell ? { scanCell: item.scanCell } : {}),
         selected: item.selected !== false,
@@ -31642,7 +22942,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         item.filmTypeOverride = sanitizeFilmTypeOverride(entry.filmTypeOverride);
         // The decode its recipe was measured on: a project saved before
         // camera colour, or without it, keeps the sRGB decode.
-        pinRawColour(file, entry.rawColour === RAW_COLOUR_CAMERA ? RAW_COLOUR_CAMERA : RAW_COLOUR_SRGB);
+        pinRawColour(file, entry.rawColour, entry.rawColourPending);
         item.settings = sanitizeProjectSettings(entry.settings);
         item.studioColors = entry.studioColors && typeof entry.studioColors === 'object' ? structuredClone(entry.studioColors) : null;
         item.selected = entry.selected !== false;
@@ -31999,1602 +23299,34 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       }
     });
 
-    // ===========================================
-    // Shareable recipes: code, QR, paste, scan
-    // ===========================================
-    let decodedRecipe = null;
-
-    function recipeTags() {
-      return { stock: state.rollMetadata.stock, lab: state.rollMetadata.lab, note: document.getElementById('recipeNote')?.value || '' };
-    }
-
-    // The film type always travels; every other key only when it differs
-    // from this photo's automatic defaults, which keeps the code short.
-    // The defaults are measured on the whole working frame; beside a crop
-    // that frame is built in the pool for this (#244).
-    // A pending crop-area hit first: it sets the white balance the recipe
-    // carries (R1-073). Null when the photo left meanwhile.
-    async function currentRecipeCode() {
-      if (hasPendingCropDetection()) {
-        const generation = loadGeneration;
-        await settlePendingCropDetection();
-        if (!isCurrentLoad(generation) || state.currentStep < 3 || !state.processedImageData) return null;
-      }
-      let defaults = null;
-      const frame = state.originalImageData ? await geometryFramePixels() : null;
-      if (frame) {
-        const { filmType, positiveMode, positiveMonochrome, ...rest } = createDefaultSettings(frame);
-        defaults = rest;
-      }
-      return encodeRecipe(extractCurrentSettings(), recipeTags(), { defaults });
-    }
-
-    async function copyRecipe() {
-      if (state.currentStep < 3 || !state.processedImageData) {
-        void appAlert(getLocalizedText('recipeNeedPhoto', 'Convert a photo first.'));
-        return;
-      }
-      const code = await currentRecipeCode();
-      if (!code) return;
-      const box = document.getElementById('recipeCode');
-      if (box) box.value = code;
-      try {
-        await navigator.clipboard.writeText(code);
-        showToast(getInterpolatedText('recipeCopied', { chars: String(code.length) }, `Recipe copied (${code.length} characters)`));
-      } catch {
-        showToast(getLocalizedText('recipeShown', 'Recipe code shown below; copy it from the box.'));
-      }
-      const canvas = document.getElementById('recipeQrCanvas');
-      if (canvas && !canvas.hidden) drawRecipeQr(code);
-    }
-
-    function drawRecipeQr(code) {
-      const canvas = document.getElementById('recipeQrCanvas');
-      if (!canvas || !code) return;
-      const qr = qrcode(0, 'M');
-      qr.addData(code, 'Byte');
-      qr.make();
-      const modules = qr.getModuleCount();
-      const scale = 4;
-      const quiet = 4;
-      canvas.width = canvas.height = (modules + quiet * 2) * scale;
-      const ctx = canvas.getContext('2d');
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.fillStyle = '#000000';
-      for (let row = 0; row < modules; row++) {
-        for (let col = 0; col < modules; col++) {
-          if (qr.isDark(row, col)) ctx.fillRect((col + quiet) * scale, (row + quiet) * scale, scale, scale);
-        }
-      }
-      canvas.hidden = false;
-    }
-
-    async function toggleRecipeQr() {
-      const canvas = document.getElementById('recipeQrCanvas');
-      if (!canvas) return;
-      if (!canvas.hidden) { canvas.hidden = true; return; }
-      const box = document.getElementById('recipeCode');
-      let code = box?.value.trim() || '';
-      if (!code && state.currentStep >= 3 && state.processedImageData) {
-        code = await currentRecipeCode() || '';
-        if (box) box.value = code;
-      }
-      if (code) drawRecipeQr(code);
-    }
-
-    function readRecipeFromBox() {
-      const text = document.getElementById('recipeCode')?.value || '';
-      try {
-        decodedRecipe = decodeRecipe(text);
-      } catch (error) {
-        decodedRecipe = null;
-        const key = error?.reason === 'version' ? 'recipeNewer' : error?.reason === 'corrupt' ? 'recipeCorrupt' : 'recipeInvalid';
-        showToast(getLocalizedText(key, 'That is not a recipe code.'), 3500);
-      }
-      updateRecipeUI();
-    }
-
-    function updateRecipeUI() {
-      if (!stateReady) return;
-      const list = document.getElementById('recipeDiff');
-      const status = document.getElementById('recipeStatus');
-      const applyBtn = document.getElementById('recipeApplyBtn');
-      const applySelectedBtn = document.getElementById('recipeApplySelectedBtn');
-      const scanBtn = document.getElementById('recipeScanBtn');
-      const box = document.getElementById('recipeCode');
-      if (!list || !status) return;
-      if (box) box.placeholder = getLocalizedText('recipePlaceholder', 'Paste a recipe code here');
-      if (scanBtn) scanBtn.hidden = !(typeof BarcodeDetector === 'function' && navigator.mediaDevices?.getUserMedia);
-      const ready = state.currentStep >= 3 && Boolean(state.processedImageData);
-      if (!decodedRecipe) {
-        list.replaceChildren();
-        status.textContent = getLocalizedText('recipeStatusNone', 'No recipe read yet.');
-        if (applyBtn) applyBtn.disabled = true;
-        if (applySelectedBtn) applySelectedBtn.disabled = true;
-        return;
-      }
-      const diff = recipeDiff(state, decodedRecipe.settings);
-      list.replaceChildren(...diff.map((change) => {
-        const li = document.createElement('li');
-        li.textContent = describeRecipeChange(change);
-        return li;
-      }));
-      const tags = Object.entries(decodedRecipe.tags).map(([key, value]) => `${key}: ${value}`).join(' · ');
-      status.textContent = getInterpolatedText('recipeStatusRead', { count: String(diff.length), tags: tags ? ` · ${tags}` : '' }, `Recipe read: ${diff.length} change(s)${tags ? ` · ${tags}` : ''}`);
-      if (applyBtn) applyBtn.disabled = !ready || !diff.length;
-      if (applySelectedBtn) applySelectedBtn.disabled = !state.fileQueue.some((item) => item.selected && item.file !== state.loadedFile);
-    }
-
-    // Recipe settings sanitised against the current photo, keyed by recipe key.
-    function recipePatch() {
-      const next = decodedRecipe?.settings || {};
-      const safe = sanitizeSettings({ ...extractCurrentSettings(), ...next }, { fallbackSettings: state });
-      const patch = {};
-      for (const key of RECIPE_KEYS) if (Object.hasOwn(next, key) && safe[key] !== undefined) patch[key] = structuredClone(safe[key]);
-      return patch;
-    }
-
-    function applyRecipeSettings(settings, patch) {
-      const next = applyInterpretationPatch(settings, patch);
-      if (Object.hasOwn(patch, 'filmType')) {
-        next.filmTypeSource = 'manual'; next.filmTypeConfidence = null; next.filmTypeReason = null;
-      }
-      for (const key of ['expiredBrightness', 'expiredContrast']) {
-        if (Object.hasOwn(patch, key)) next[`${key}UserOverride`] = true;
-      }
-      // Gains copied from another photo are explicit recipe values, even if
-      // its own gains were automatic. A later estimator must not replace them.
-      if (['wbR', 'wbG', 'wbB'].some(key => Object.hasOwn(patch, key))) {
-        next.wbAutoConfidence = null; next.wbSemanticApplied = false; next.grayPointSampled = true;
-      }
-      return next;
-    }
-
-    function applyRecipeToCurrent() {
-      if (!decodedRecipe || state.currentStep < 3 || !state.processedImageData) return;
-      const patch = recipePatch();
-      if (!Object.keys(patch).length) return;
-      pushUndo('recipe');
-      const filmTypeChanged = Object.hasOwn(patch, 'filmType') && patch.filmType !== state.filmType;
-      const interpretationChanged = filmTypeChanged || (Object.hasOwn(patch, 'positiveMode') && patch.positiveMode !== state.positiveMode)
-        || (Object.hasOwn(patch, 'positiveMonochrome') && Boolean(patch.positiveMonochrome) !== isMonochromePositive(state));
-      Object.assign(state, applyRecipeSettings(state, patch));
-      if (filmTypeChanged) {
-        setFilmTypeButtons(state.filmType);
-        if (requiresFilmBase()) setStep2Mode(suggestStep2Mode());
-        else updateFilmModeUI();
-      } else if (interpretationChanged) setFilmTypeButtons(state.filmType);
-      if (Object.hasOwn(patch, 'filmType')) state.filmTypeSource = 'manual';
-      updateFilmModeUI();
-      if (patch.curvePoints) ['r', 'g', 'b'].forEach((ch) => updateCurveFromPoints(ch));
-      state.frontierGuideStep2ChoiceTouched = true;
-      updateSlidersFromState();
-      renderCurve();
-      updateEnlargerUI();
-      updateLabMatchUI();
-      updateExpiredRescueUI();
-      markCurrentFileDirty();
-      if (interpretationChanged) remeasureExpiredAfterRetype();
-      if (filmTypeChanged || usesSilverCoreConversion(state)) scheduleSilverSourceRefresh({ commit: true });
-      else schedulePreviewUpdate();
-      showToast(getLocalizedText('recipeApplied', 'Recipe applied.'));
-      updateRecipeUI();
-    }
-
-    function applyRecipeToSelected() {
-      if (!decodedRecipe) return;
-      const patch = recipePatch();
-      const targets = state.fileQueue.filter((item) => item.selected && item.file !== state.loadedFile);
-      for (const item of targets) {
-        if (item.settings) item.settings = applyRecipeSettings(item.settings, structuredClone(patch));
-        else {
-          // Fresh/window-left photos still compute their own base and analysis.
-          // Keep the explicit recipe over those defaults, including film mode
-          // and WB (neither is part of the colour-sync subset).
-          item.pendingEdits = applyRecipeSettings(item.pendingEdits || {}, structuredClone(patch));
-          item.studioColors = { ...applyRecipeSettings(item.studioColors || {}, structuredClone(patch)),
-            recipe: applyRecipeSettings(item.studioColors?.recipe || {}, structuredClone(patch)) };
-        }
-        if (item.pendingFrameEdit) {
-          item.pendingFrameEdit.baseline = applyRecipeSettings(item.pendingFrameEdit.baseline, structuredClone(patch));
-          item.pendingEdits = applyRecipeSettings(item.pendingEdits || {}, structuredClone(patch));
-        }
-        if (patch.filmType || patch.positiveMode || Object.hasOwn(patch, 'positiveMonochrome')) item.filmTypeOverride = {
-          filmType: patch.filmType || item.settings?.filmType || item.filmTypeOverride?.filmType || state.filmType,
-          positiveMode: patch.positiveMode || item.settings?.positiveMode || item.filmTypeOverride?.positiveMode || state.positiveMode,
-          positiveMonochrome: Object.hasOwn(patch, 'positiveMonochrome') ? patch.positiveMonochrome === true
-            : Boolean(item.settings?.positiveMonochrome ?? item.filmTypeOverride?.positiveMonochrome ?? state.positiveMonochrome)
-        };
-        item.isDirty = false;
-        item.status = 'pending';
-      }
-      updateFileListUI();
-      showToast(getInterpolatedText('recipeAppliedSelected', { count: String(targets.length) }, `Recipe applied to ${targets.length} photo(s)`));
-      scheduleProjectRecovery();
-    }
-
-    let recipeImageReading = false;
-    async function importRecipeQrImage(file) {
-      if (!file || recipeImageReading) return;
-      recipeImageReading = true;
-      decodedRecipe = null;
-      const recipeBox = document.getElementById('recipeCode');
-      if (recipeBox) recipeBox.value = '';
-      updateRecipeUI();
-      const button = document.getElementById('recipeUploadBtn');
-      if (button) button.disabled = true;
-      showToast(getLocalizedText('recipeImageReading', 'Reading QR image…'));
-      try {
-        const { readRecipeQrImage } = await import('./recipeQrImage.js');
-        const code = await readRecipeQrImage(file);
-        if (!code) {
-          showToast(getLocalizedText('recipeScanNone', 'No recipe QR found.'), 3500);
-          return;
-        }
-        const box = document.getElementById('recipeCode');
-        if (box) box.value = code;
-        readRecipeFromBox();
-      } catch (error) {
-        const key = error?.message === 'size' ? 'recipeImageSize' : 'recipeImageError';
-        showToast(getLocalizedText(key, 'Could not read this image. Please choose another image.'), 3500);
-      } finally {
-        recipeImageReading = false;
-        if (button) button.disabled = false;
-      }
-    }
-
-    async function scanRecipeQr() {
-      if (typeof BarcodeDetector !== 'function' || !navigator.mediaDevices?.getUserMedia) return;
-      let stream;
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
-      } catch (error) {
-        console.warn('Recipe scan camera failed:', error);
-        showToast(getLocalizedText('loupeNoCamera', 'No camera available.'));
-        return;
-      }
-      const video = document.createElement('video');
-      video.srcObject = stream;
-      video.muted = true;
-      video.playsInline = true;
-      try { await video.play(); } catch {}
-      showToast(getLocalizedText('recipeScanning', 'Point the camera at the recipe QR…'), 3000);
-      const detector = new BarcodeDetector({ formats: ['qr_code'] });
-      const started = Date.now();
-      let found = '';
-      while (!found && Date.now() - started < 20000) {
-        try {
-          const codes = await detector.detect(video);
-          found = codes.map((code) => code.rawValue).find((value) => /NC\d+\./.test(value || '')) || '';
-        } catch {}
-        if (!found) await new Promise((resolve) => setTimeout(resolve, 250));
-      }
-      for (const track of stream.getTracks()) track.stop();
-      if (found) {
-        const box = document.getElementById('recipeCode');
-        if (box) box.value = found;
-        readRecipeFromBox();
-      } else {
-        showToast(getLocalizedText('recipeScanNone', 'No recipe QR found.'));
-      }
-    }
-
-    document.getElementById('recipeCopyBtn')?.addEventListener('click', () => { void copyRecipe(); });
-    document.getElementById('recipeQrBtn')?.addEventListener('click', toggleRecipeQr);
-    document.getElementById('recipeUploadBtn')?.addEventListener('click', () => document.getElementById('recipeQrInput')?.click());
-    document.getElementById('recipeQrInput')?.addEventListener('change', (event) => {
-      const file = event.target.files?.[0];
-      event.target.value = '';
-      void importRecipeQrImage(file);
+    const { updateRecipeUI } = mountRecipeControls({
+      state, hasPendingCropDetection, getLoadGeneration: () => loadGeneration,
+      settlePendingCropDetection, isCurrentLoad, geometryFramePixels, createDefaultSettings,
+      extractCurrentSettings, appAlert, getLocalizedText, getInterpolatedText, sanitizeSettings,
+      pushUndo, setFilmTypeButtons, requiresFilmBase, setStep2Mode, suggestStep2Mode, updateFilmModeUI,
+      updateCurveFromPoints, updateSlidersFromState, renderCurve, updateEnlargerUI, updateLabMatchUI,
+      updateExpiredRescueUI, markCurrentFileDirty, remeasureExpiredAfterRetype, usesSilverCoreConversion,
+      scheduleSilverSourceRefresh, schedulePreviewUpdate, updateFileListUI, scheduleProjectRecovery
     });
-    document.getElementById('recipeScanBtn')?.addEventListener('click', () => { void scanRecipeQr(); });
-    document.getElementById('recipeDecodeBtn')?.addEventListener('click', readRecipeFromBox);
-    document.getElementById('recipeApplyBtn')?.addEventListener('click', applyRecipeToCurrent);
-    document.getElementById('recipeApplySelectedBtn')?.addEventListener('click', applyRecipeToSelected);
-    document.getElementById('recipeCode')?.addEventListener('input', () => { decodedRecipe = null; updateRecipeUI(); });
 
-    // ===========================================
-    // Multi-shot merge (camera scanning)
-    // ===========================================
-    const MULTI_SHOT_MAX = 5;
-
-    // Space left for the complete merge, including planes held by its worker.
-    function multiShotBudgetBytes() {
-      return Math.max(0, memoryBudget.budget - memoryLedger.retained());
-    }
-
-    function setBatchProgressCancel(onCancel) {
-      const button = document.getElementById('batchProgressCancel');
-      if (!button) return;
-      button.hidden = !onCancel;
-      button.onclick = onCancel ? () => onCancel() : null;
-    }
-
-    function showMultiShotProgress(view, names) {
-      document.getElementById('batchProgressFill').style.width = `${Math.round(view.fraction * 100)}%`;
-      if (view.key) document.getElementById('batchProgressText').textContent = getInterpolatedText(view.key, view.params, view.fallback);
-      document.getElementById('batchProgressCurrent').textContent = Number.isInteger(view.index) ? names[view.index] || '' : '';
-    }
-
-    const scanCellCurves = new Map();
-
-    // Native mobile recovery saves a real PNG for each picture so the
-    // existing binary checkpoint protocol can restore it independently.
-    async function scanCellFile(client, hint, parent, { signal, skipEmpty = false } = {}) {
-      const curves = scanCellCurves.get(hint.develop?.curves);
-      if (hint.virtual && !mobileRecovery) {
-        if (skipEmpty && !await client.run({ op: 'cut', hint, mode: 'probe' })) return null;
-        return virtualPicture(parent, hint, curves);
-      }
-      const picture = await client.run({ op: 'cut', hint, curves, mode: skipEmpty ? 'split' : 'render' });
-      if (!picture) return null;
-      const frame = { width: picture.width, height: picture.height, data: new Uint8ClampedArray(0), __image16: picture };
-      const blob = await attachMetadataToBlob(await imageDataToBlob(frame, 'png', null, 16, null, null, { signal }), 'png', null);
-      return new File([blob], scanCellName(hint.parent.name, hint.index, hint.count), {
-        type: 'image/png', lastModified: (Number(parent.lastModified) || 0) + hint.index
-      });
-    }
-
-    // A queue item of a cut picture: a developed one is a positive to edit.
-    function adoptScanCell(item, hint) {
-      if (!hint) return;
-      item.scanCell = hint;
-      if (hint.develop) item.filmTypeOverride = { filmType: 'positive', positiveMode: 'edit', positiveMonochrome: hint.develop.monochrome === true };
-    }
-
-    async function restoreScanCells(project, hashes) {
-      const queued = new Set(hashes.values());
-      const wanted = new Map();
-      for (const entry of project.files) {
-        const cell = entry.scanCell;
-        if (!cell || (entry.hash && queued.has(entry.hash))) continue;
-        const parent = parentForCell(cell, project.files, state.fileQueue, hashes);
-        if (!parent) continue;
-        if (!wanted.has(parent)) wanted.set(parent, []);
-        wanted.get(parent).push(cell);
-      }
-      if (!wanted.size) return;
-      for (const value of Array.isArray(project.roll?.cellCurves) ? project.roll.cellCurves : []) {
-        const curves = cellCurvesRecord(value);
-        if (curves) scanCellCurves.set(curves.id, curves);
-      }
-      const files = []; const hints = new Map();
-      for (const [parent, cells] of wanted) {
-        const client = mobileRecovery || cells.some(cell => !cell.virtual) ? createScanClient() : null;
-        try {
-          const record = project.files.find(entry => !entry.scanCell && (entry.hash ? entry.hash === hashes.get(parent.file)
-            : entry.name === parent.file.name && entry.size === parent.file.size));
-          pinRawColour(parent.file, record?.rawColour === RAW_COLOUR_CAMERA ? RAW_COLOUR_CAMERA : RAW_COLOUR_SRGB);
-          if (client) await client.run({ op: 'source', image: scanSource(await loadFileToImageData(parent.file, { rawChroma: true })) });
-          for (const cell of cells) {
-            const file = await scanCellFile(client, cell, parent.file);
-            if (file) { files.push(file); hints.set(file, cell); }
-          }
-        } catch (error) {
-          console.warn('The pictures of a scan could not be cut again:', parent.file.name, error);
-        } finally { client?.dispose(); }
-        await yieldTaskForJob();
-      }
-      for (const item of addFilesToQueue(files, { automaticRoll: false })) adoptScanCell(item, hints.get(item.file));
-    }
-
-    async function cutScans(scans, { client, abort, trim, develop, progress, files, hints }) {
-      const types = [], sampled = [];
-      const budgetBytes = (lowMemoryPhotoDevice() ? 96 : 192) * 1024 ** 2;
-      for (const [index, item] of scans.entries()) {
-        progress(0.4 * index / scans.length, item.file.name);
-        let image;
-        try {
-          image = await loadFileToImageData(item.file, { halfSize: true, signal: abort.signal, rawChroma: true });
-        } catch (error) {
-          // In a headless batch, leave bad files unsplit for the per-file error report.
-          if (state.headlessBatch && !abort.signal.aborted) continue;
-          throw error;
-        }
-        sampled.push(item);
-        types.push(item.settings?.filmType || item.filmTypeOverride?.filmType || detectFilmType(image).filmType);
-        const options = { transfer: fieldTransferOf(item.file), count: scans.length, budgetBytes };
-        await client.run({ op: 'sample', index: sampled.length - 1, image: image.__image16 || { width: image.width, height: image.height, data: image.data }, options });
-        await yieldTaskForJob();
-      }
-      if (!sampled.length) return;
-      const result = await client.run({ op: 'analyse', types });
-      if (result) {
-        const { found, pictures, film, rollType, curves, rollBase } = result;
-        if (curves) scanCellCurves.set(curves.id, curves);
-        let done = 0;
-        for (const [i, item] of sampled.entries()) {
-          const layout = found.scans[i];
-          if (!layout.cells.length) continue;
-          const hash = await queueItemHash(item);
-          const image = await loadFileToImageData(item.file, { signal: abort.signal, rawChroma: true });
-          const options = { layout, film: film[i], rollType: develop ? rollType : null, rollBase,
-            transfer: fieldTransferOf(item.file), curveId: curves?.id || null };
-          const cells = await client.run({ op: 'source', image: scanSource(image), options });
-          for (const cell of cells) {
-            progress(0.4 + 0.6 * done++ / pictures, item.file.name);
-            const hint = { ...cell, trim, virtual: !mobileRecovery, parent: { name: item.file.name, size: item.file.size, hash } };
-            const file = await scanCellFile(client, hint, item.file, { signal: abort.signal, skipEmpty: true });
-            abort.signal.throwIfAborted();
-            if (file) { files.push(file); hints.set(file, hint); }
-          }
-          await client.run({ op: 'source', image: null });
-          await yieldTaskForJob();
-        }
-      }
-      abort.signal.throwIfAborted();
-    }
-
-    async function agentSplit(scans) {
-      const files = [], hints = new Map(), abort = new AbortController();
-      const client = createScanClient(abort.signal);
-      try {
-        await cutScans(scans, { client, abort, trim: 0, develop: true, progress() {}, files, hints });
-        return files.map(file => ({ file, hint: hints.get(file) }));
-      } finally { client.dispose(); }
-    }
-
-    // Several pictures on one scan (scanCells.js, docs/scan-cells.md): the
-    // selected scans are searched together for the lines that divide them,
-    // and every picture gets its own editable recipe. Only native mobile
-    // recovery needs a PNG. The scans stay in the queue, deselected.
-    async function splitSelectedScans() {
-      if (document.body.dataset.studioBusy || state.cropping || isDesktopBatchExportLocked()) return;
-      const scans = state.fileQueue.filter((item) => item.selected && !item.scanCell);
-      if (!scans.length) return;
-      studioAutoFrameRunning = true;
-      document.body.dataset.studioBusy = 'true';
-      studioWorkspace?.sync();
-      const abort = new AbortController();
-      let uiOpen = true;
-      const closeUi = () => {
-        if (!uiOpen) return;
-        uiOpen = false;
-        abort.abort();
-        setBatchProgressCancel(null);
-        showBatchProgress(false);
-        studioAutoFrameRunning = false;
-        delete document.body.dataset.studioBusy;
-        studioWorkspace?.sync();
-      };
-      setBatchProgressCancel(closeUi);
-      showBatchProgress(true);
-      const progress = (done, name) => {
-        if (!uiOpen) return;
-        document.getElementById('batchProgressFill').style.width = `${Math.round(done * 100)}%`;
-        document.getElementById('batchProgressText').textContent = getLocalizedText('scanCellsProgress', 'Finding the pictures on each scan');
-        document.getElementById('batchProgressCurrent').textContent = name || '';
-      };
-      const files = []; const hints = new Map();
-      let failure = null;
-      const client = createScanClient(abort.signal);
-      const trim = Number(document.getElementById('studioSplitTrim').value) / 100;
-      const develop = document.getElementById('studioSplitDevelop').checked;
-      try {
-        persistCurrentFileSettings({ silent: true, force: true });
-        await cutScans(scans, { client, abort, trim, develop, progress, files, hints });
-      } catch (error) {
-        failure = error;
-      } finally {
-        closeUi();
-      }
-      if (failure) {
-        if (failure.name === 'AbortError') return;
-        console.error('Splitting the scans failed:', failure);
-        void appAlert(getLocalizedText('scanCellsFailed', 'The scans could not be split into pictures.'));
-        return;
-      }
-      if (!files.length) {
-        void appAlert(getLocalizedText('scanCellsNone', 'No dividing lines were found on the selected scans, so nothing was split.'));
-        return;
-      }
-      const imported = addFilesToQueue(files, { automaticRoll: false });
-      if (imported.length) for (const item of scans) item.selected = false;
-      for (const item of imported) adoptScanCell(item, hints.get(item.file));
-      // Pictures cut from positives are a roll to analyse; developed ones are done.
-      const undeveloped = imported.filter((item) => !item.scanCell?.develop);
-      if (undeveloped.length >= 3) scheduleAutomaticRollImport(undeveloped);
-      showToast(getInterpolatedText('scanCellsDone', { count: String(imported.length), scans: String(new Set(files.map((file) => hints.get(file).parent.name)).size) },
-        `${imported.length} pictures cut from ${scans.length} scan(s)`), 3600);
-      const index = state.fileQueue.findIndex((item) => item === imported[0]);
-      if (index >= 0) await switchToFile(index);
-    }
-
-    // Aligns the selected shots to the first one, merges them in linear light
-    // and adds the result to the queue as a 16-bit PNG, opened and selected in
-    // place of its sources. Alignment, warps, merge and encoding run in a
-    // disposable worker (multiShotWorkerClient.js); the page only decodes.
-    async function mergeSelectedShots(mode = 'average') {
-      if (document.body.dataset.studioBusy || state.cropping || isDesktopBatchExportLocked()) return;
-      const selectedItems = state.fileQueue.filter((item) => item.selected);
-      if (selectedItems.length < 2 || selectedItems.length > MULTI_SHOT_MAX) return;
-      const memoryText = () => getLocalizedText('multiShotMemory', 'These shots are too large to merge with the memory available. Merge fewer shots or close other apps.');
-      studioAutoFrameRunning = true;
-      document.body.dataset.studioBusy = 'true';
-      studioWorkspace?.sync();
-      const abort = new AbortController();
-      let job = null;
-      let reservation = null;
-      let pendingDecode = null;
-      let uiOpen = true;
-      const closeUi = () => {
-        if (!uiOpen) return;
-        uiOpen = false;
-        abort.abort();
-        setBatchProgressCancel(null);
-        showBatchProgress(false);
-        studioAutoFrameRunning = false;
-        delete document.body.dataset.studioBusy;
-        studioWorkspace?.sync();
-      };
-      // Cancel withdraws a queued reservation, aborts decoder workers and
-      // prevents late native image decodes from copying pixels into a canvas.
-      setBatchProgressCancel(() => { job?.cancel(); closeUi(); });
-      showBatchProgress(true);
-      let result = null; let decodeSkipped = 0; let failure = null;
-      try {
-        // Refuse before the first decode; keep one claim for all worker planes,
-        // warps and encoding until disposal, even after each frame is posted.
-        const pixels = await Promise.all(selectedItems.map((item) => imagePixelsForBatch(item.file)));
-        abort.signal.throwIfAborted();
-        if (!multiShotFitsBudget(pixels, multiShotBudgetBytes())) throw new MultiShotError('memory', memoryText());
-        reservation = await memoryBudget.reserve(estimateMultiShotWorkerBytes(pixels), {
-          priority: 'user', signal: abort.signal, label: 'multi-shot merge'
-        });
-        abort.signal.throwIfAborted();
-        const names = selectedItems.map((item) => item.file.name);
-        const progress = createMultiShotProgress(selectedItems.length);
-        job = createMultiShotMergeJob({
-          mode,
-          onProgress: (event) => { if (uiOpen) showMultiShotProgress(progress.update(event), names); },
-          // Only when the module worker cannot start: the same pipeline on
-          // this thread, yielding between merge bands.
-          createInlineProcessor: async ({ post, signal }) => {
-            if (!(await ensureOpenCvReady())) return null;
-            const { createMultiShotWorkerProcessor } = await import('../workers/multiShotWorkerProcessor.js');
-            return createMultiShotWorkerProcessor({ post, signal, pause: () => new Promise((resolve) => setTimeout(resolve, 0)) });
-          }
-        });
-        persistCurrentFileSettings({ silent: true, force: true });
-        for (let i = 0; i < selectedItems.length; i++) {
-          const item = selectedItems[i];
-          if (uiOpen) showMultiShotProgress(progress.update({ stage: 'decode', index: i }), names);
-          // The merge reservation covers the loader too; no nested claim may
-          // wait on memory held by this same merge.
-          const memoryClaim = coveredMemoryClaim();
-          try {
-            pendingDecode = loadFileToImageData(item.file, { claim: memoryClaim, signal: abort.signal })
-              .then((imageData) => ({ imageData }), (error) => ({ error }));
-            const decoded = await Promise.race([
-              pendingDecode,
-              job.failed
-            ]);
-            pendingDecode = null;
-            if (decoded.error) {
-              if (decoded.error.name === 'AbortError') throw decoded.error;
-              console.warn('Multi-shot decode failed for', item.file.name, decoded.error);
-              decodeSkipped++;
-              continue;
-            }
-            let imageData = decoded.imageData;
-            decoded.imageData = null;
-            await job.addFrame(i, imageData);
-            imageData = null;
-          } finally {
-            memoryClaim.release();
-          }
-        }
-        if (job.framesPosted >= 2) result = await job.merge();
-      } catch (error) {
-        failure = error;
-      } finally {
-        job?.dispose();
-        closeUi();
-        // A native ImageBitmap decode cannot be interrupted. The UI closes
-        // immediately, but its accounting must outlive a losing decode in
-        // the race above until the loader closes/discards the late bitmap.
-        const held = reservation;
-        if (pendingDecode) void pendingDecode.then(() => held?.release(), () => held?.release());
-        else held?.release();
-      }
-      if (failure) {
-        const { code, message } = failure instanceof MultiShotError ? failure : describeMultiShotError(failure);
-        if (code === 'cancelled' || failure.name === 'AbortError') return;
-        if (code === 'memory') {
-          console.warn('Multi-shot merge ran out of memory:', message);
-          void appAlert(memoryText());
-        } else if (code === 'opencv') {
-          void appAlert(getLocalizedText('multiShotOpenCv', 'Alignment needs OpenCV, which could not be loaded.'));
-        } else {
-          console.error('Multi-shot merge failed:', failure);
-          void appAlert(getLocalizedText('multiShotFailed', 'The selected shots could not be aligned, so nothing was merged.'));
-        }
-        return;
-      }
-      if (!result?.blob) {
-        void appAlert(getLocalizedText('multiShotFailed', 'The selected shots could not be aligned, so nothing was merged.'));
-        return;
-      }
-      // The worker encoded exactly what the 16-bit PNG export writes; the page
-      // adds the sRGB iCCP chunk, as imageDataToBlob does.
-      const blob = await attachMetadataToBlob(result.blob, 'png', null);
-      const used = result.used;
-      const skipped = decodeSkipped + result.skipped;
-      const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..+$/, '').replace('T', '-');
-      const name = `merged-${mode}-${stamp}.png`;
-      const file = new File([blob], name, { type: 'image/png', lastModified: Date.now() });
-      for (const item of selectedItems) item.selected = false;
-      addFilesToQueue([file]);
-      let message = getInterpolatedText('multiShotDone', { count: String(used), name }, `Merged ${used} shots into ${name}`);
-      if (skipped) message += ' · ' + getInterpolatedText('multiShotSkipped', { count: String(skipped) }, `${skipped} shot(s) could not be aligned and were skipped`);
-      showToast(message, 3600);
-      const index = state.fileQueue.findIndex((item) => item.file === file);
-      if (index >= 0) await switchToFile(index);
-    }
-
-    // ===========================================
-    // Live loupe (camera scanning)
-    // ===========================================
-    const LOUPE_PREVIEW_SIDE = 640;
-    const LOUPE_PEAKING_SIDE = 1280;
-    const SCAN_FILM_CHOICES = ['color', 'bw', 'positive', 'bwPositive'];
-    // The scan screen's own choices, kept on this device.
-    function readLoupeChoice(name, fallback) {
-      try { return localStorage.getItem(`nc.loupe.${name}`) ?? fallback; } catch { return fallback; }
-    }
-    function writeLoupeChoice(name, value) {
-      try { localStorage.setItem(`nc.loupe.${name}`, value); } catch { /* private window: not remembered */ }
-    }
-    // A recipe older than this is rebuilt: the automatic one follows the camera
-    // once a second, and a photo's catches any change that bypassed the edit
-    // revision it is keyed on.
-    const LOUPE_RECIPE_REFRESH_MS = 1000;
-    // Without a video-frame callback this soon after the video can play, pace
-    // by display frames at the camera's rate instead.
-    const LOUPE_FRAME_CALLBACK_WAIT_MS = 200;
-    const LOUPE_CONVERSION_OPTIONS = { preview: true, scratch: true, includeAnalysisPreview: false };
-    const liveLoupe = { stream: null, track: null, running: false, capturing: false, frames: 0, view: 'converted', surface: null, generation: 0, recipe: null, convert: null, wake: null,
-      // A camera on USB (tetherCamera.js): its feed, and the release of the previous one.
-      tether: null, tetherReleased: Promise.resolve(),
-      // Camera scan (openScan): the loupe as a copy-stand screen, and the photos of this sitting.
-      scan: false, scanSource: 'camera', scanItems: [], scanTimer: null, scanExposure: '', scanTicks: 0,
-      // Shots released whose photo has not arrived yet (when each was taken).
-      scanPending: [],
-      // The film a scan's shots are converted as ('auto': typed on import), and
-      // focus peaking over the converted view; both remembered on this device.
-      scanFilm: readLoupeChoice('scanFilm', 'auto'), peaking: readLoupeChoice('peaking', '') === '1', peakSurface: null };
-    // Read by the camera smoke (?debugCounters=1).
-    const loupeDebugCounters = { grabs: 0, conversions: 0, workerConversions: 0, mainConversions: 0, recipes: 0, defaultSettings: 0, repeatedFrames: 0, pacing: '' };
-    // An infrastructure failure of the loupe worker moves the loupe to the
-    // main thread for the rest of the session.
-    let loupeWorkerFailed = false;
-    let loupeRecipeRefreshPaused = false;
-
-    function loupeElement(id) {
-      return document.getElementById(id);
-    }
-
-    function loupeSupported() {
-      return Boolean(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function') || hasPlatformCapability('tether');
-    }
-
-    // Cameras on USB that this app can drive (the native shell says which).
-    async function tetheredCameras() {
-      if (!hasPlatformCapability('tether')) return [];
-      try {
-        return (await window.__TAURI__.core.invoke('tether_cameras')).filter((camera) => camera.supported);
-      } catch (error) {
-        console.warn('Tethered camera list failed:', error);
-        return [];
-      }
-    }
-
-    // Stops the feed, then leaves the camera as it was found. The next
-    // connection waits for this, so a late release never ends a new session.
-    function releaseTether() {
-      const tether = liveLoupe.tether;
-      if (!tether) return;
-      liveLoupe.tether = null;
-      liveLoupe.tetherReleased = liveLoupe.tetherReleased
-        .then(() => tether.feed.stop())
-        .then(() => window.__TAURI__.core.invoke('tether_disconnect'))
-        .catch((error) => console.warn('Tethered camera release failed:', error));
-    }
-
-    // The live view of a camera on USB as a video stream. Its photos land in
-    // the watch folder, so one is chosen first when none is watched.
-    async function openTetherStream(id, isCurrent) {
-      const invoke = window.__TAURI__.core.invoke;
-      await liveLoupe.tetherReleased;
-      if (!isCurrent()) return null;
-      if (!hotFolder) {
-        setScanPhase('failed', getLocalizedText('loupeTetherFolder', 'Choose a folder on this computer for the photos (not one inside the camera).'));
-        await startHotFolder({ scan: true });
-        if (!isCurrent()) return null;
-        if (!hotFolder) return null;
-      }
-      setScanPhase('connecting', getLocalizedText('loupeTetherStarting', 'Connecting to the camera…'));
-      // A camera just plugged in answers only after the system has listed its
-      // card, which takes a minute on a full one: say so instead of failing.
-      const listing = setTimeout(() => {
-        if (isCurrent()) setScanPhase('connecting', getLocalizedText('scanReadingCard', 'The computer is reading the camera’s card. The live view starts by itself.'));
-      }, 4000);
-      let camera;
-      try {
-        camera = await invoke('tether_connect', { id });
-        if (camera.liveView) await invoke('tether_live_view', { on: true });
-      } catch (error) {
-        console.warn('Tethered camera failed:', error);
-        void invoke('tether_disconnect').catch(() => {});
-        if (isCurrent()) {
-          setScanPhase('failed', getLocalizedText(tetherErrorKey(error), 'The camera could not be connected.'));
-          // Plugged in again, the scan goes on by itself.
-          if (liveLoupe.scan) void waitForTetheredCamera(liveLoupe.generation);
-        }
-        return null;
-      } finally {
-        clearTimeout(listing);
-      }
-      const canvas = document.createElement('canvas');
-      canvas.width = 1536;
-      canvas.height = 1024;
-      const generation = liveLoupe.generation;
-      const feed = createTetherFeed({
-        invoke, canvas,
-        onError: (error) => {
-          console.warn('Tethered live view ended:', error);
-          if (liveLoupe.generation !== generation) return;
-          stopLoupeStream();
-          setScanPhase('failed', getLocalizedText('loupeTetherLost', 'The camera stopped answering. Check the cable and open the loupe again.'));
-          // Plugged in again, the scan goes on by itself.
-          if (liveLoupe.scan) void waitForTetheredCamera(liveLoupe.generation);
-        }
-      });
-      liveLoupe.tether = { id, camera, feed };
-      if (!isCurrent()) { releaseTether(); return null; }
-      if (liveLoupe.scan) void loadScanSettings();
-      return canvas.captureStream();
-    }
-
-    // Where the camera scan stands: 'waiting' for a camera, 'connecting',
-    // 'live', or 'failed' with the reason. The stage shows what to do while
-    // there is no picture; the loupe's status line carries the same words.
-    function setScanPhase(phase, text = '') {
-      if (text) setLoupeStatus(text);
-      const overlay = loupeElement('loupeOverlay');
-      if (!overlay) return;
-      overlay.dataset.phase = phase;
-      const empty = loupeElement('scanEmpty');
-      if (!empty) return;
-      empty.hidden = !liveLoupe.scan || phase === 'live';
-      empty.dataset.phase = phase;
-      const title = loupeElement('scanEmptyTitle');
-      if (title) title.textContent = phase === 'waiting' ? getLocalizedText('scanEmptyTitle', 'Connect your camera') : text;
-      const camera = loupeElement('scanCamera');
-      if (camera) {
-        const connected = liveLoupe.scan && phase === 'live' && liveLoupe.tether?.camera;
-        camera.hidden = !connected;
-        const note = loupeElement('scanRailNote');
-        if (note) note.textContent = getLocalizedText(connected?.beta ? 'scanBetaNote' : 'scanRailNote', 'Each shot shows up here, converted.');
-        if (connected) camera.textContent = getInterpolatedText(connected.beta ? 'scanCameraChipBeta' : 'scanCameraChip', { model: connected.model, firmware: connected.firmware }, `${connected.model} · USB`);
-      }
-    }
-
-    function setLoupeStatus(text) {
-      const status = loupeElement('loupeStatus');
-      if (status) status.textContent = text;
-    }
-
-    function stopLoupeStream() {
-      liveLoupe.generation++;
-      liveLoupe.running = false;
-      liveLoupe.wake = null;
-      liveLoupe.recipe = null;
-      if (liveLoupe.stream) for (const track of liveLoupe.stream.getTracks()) track.stop();
-      liveLoupe.stream = null;
-      liveLoupe.track = null;
-      releaseTether();
-      // No loupe worker outlives the loupe.
-      liveLoupe.convert?.dispose();
-      liveLoupe.convert = null;
-      const video = loupeElement('loupeVideo');
-      if (video) video.srcObject = null;
-      const capture = loupeElement('loupeCaptureBtn');
-      if (capture) capture.disabled = true;
-    }
-
-    // The conversion the loupe looks through: the current photo's recipe when
-    // one is converted (film base, preset, colour controls and look, without
-    // its geometry, strokes, flat field or roll lock), otherwise the automatic
-    // defaults for the camera frame itself. Built once and reused until
-    // something it depends on changes: an edit bumps manualEditRevision (the
-    // panel, the shortcuts, undo/redo), "hold to see before", another photo,
-    // the step or the frame size; or until it is a second old.
-    // The film type chosen for this scan's shots, as a film-type override; null
-    // when the import types them itself.
-    function scanFilmChoice() {
-      return liveLoupe.scan && SCAN_FILM_CHOICES.includes(liveLoupe.scanFilm) ? sanitizeFilmTypeOverride(filmTypeFieldsOfChoice(liveLoupe.scanFilm)) : null;
-    }
-
-    // What a scan imported, typed as the film chosen on the scan screen: the
-    // photo converts as that film at once, and the import's own typing leaves it.
-    function applyScanFilm(items) {
-      const choice = scanFilmChoice();
-      if (choice) for (const item of items) item.filmTypeOverride = { ...choice };
-    }
-
-    // Focus peaking, measured on the camera's picture before it is converted:
-    // at up to LOUPE_PEAKING_SIDE, finer than the converted view where the feed is.
-    function loupePeaking(video, frame) {
-      if (Math.max(video.videoWidth, video.videoHeight) <= Math.max(frame.width, frame.height)) return focusPeakingMask(frame.data, frame.width, frame.height);
-      const scale = Math.min(1, LOUPE_PEAKING_SIDE / Math.max(video.videoWidth, video.videoHeight));
-      const width = Math.max(1, Math.round(video.videoWidth * scale)), height = Math.max(1, Math.round(video.videoHeight * scale));
-      const surface = liveLoupe.peakSurface || (liveLoupe.peakSurface = document.createElement('canvas'));
-      if (surface.width !== width || surface.height !== height) { surface.width = width; surface.height = height; }
-      const ctx = surface.getContext('2d', { willReadFrequently: true });
-      ctx.drawImage(video, 0, 0, width, height);
-      return focusPeakingMask(ctx.getImageData(0, 0, width, height).data, width, height);
-    }
-
-    function loupeRecipe(frame) {
-      // A film chosen for the scan converts the live view as that film: the
-      // open photo's recipe only where it is of the same film.
-      const choice = scanFilmChoice();
-      const photo = Boolean(state.currentStep >= 3 && state.originalImageData) && (!choice || filmTypeChoiceOf(state) === liveLoupe.scanFilm);
-      const key = photo
-        ? [manualEditRevision, expiredCompareHeld, state.loadedFile, state.currentStep, frame.width, frame.height, liveLoupe.scanFilm]
-        : [frame.width, frame.height, liveLoupe.scanFilm];
-      const now = performance.now();
-      const cached = liveLoupe.recipe;
-      if (cached && cached.photo === photo && (loupeRecipeRefreshPaused || now - cached.builtAt < LOUPE_RECIPE_REFRESH_MS)
-        && cached.key.every((value, index) => value === key[index])) return cached;
-      let settings;
-      if (photo) {
-        settings = { ...state, cropRegion: null, rotationAngle: 0, mirrored: false, autoFrameMeta: null, localExposure: null, flatFieldId: null, rollFrame: null, filmEdge: null };
-      } else {
-        settings = createDefaultSettings(frame, choice ? { filmTypeOverride: choice } : null);
-        loupeDebugCounters.defaultSettings++;
-      }
-      const adjust = buildAdjustmentSettings(settings);
-      // "Hold to see before" on the expired-film panel, as on the main view.
-      if (expiredCompareHeld && adjust.expiredEnabled) adjust.expiredEnabled = false;
-      loupeDebugCounters.recipes++;
-      liveLoupe.recipe = {
-        photo, key, builtAt: now,
-        name: photo ? state.loadedFile?.name || '' : choice ? loupeElement('scanFilmType')?.selectedOptions[0]?.textContent || liveLoupe.scanFilm : getLocalizedText('loupeRecipeAuto', 'automatic'),
-        router: buildRouterSettings(settings, frame),
-        adjust
-      };
-      loupeElement('loupeOverlay')?.setAttribute('data-recipes', String(loupeDebugCounters.recipes));
-      return liveLoupe.recipe;
-    }
-
-    function grabLoupeFrame(video, maxSide) {
-      const scale = Math.min(1, maxSide / Math.max(video.videoWidth, video.videoHeight));
-      const width = Math.max(1, Math.round(video.videoWidth * scale));
-      const height = Math.max(1, Math.round(video.videoHeight * scale));
-      if (!liveLoupe.surface) liveLoupe.surface = document.createElement('canvas');
-      const surface = liveLoupe.surface;
-      if (surface.width !== width || surface.height !== height) {
-        surface.width = width;
-        surface.height = height;
-      }
-      const ctx = surface.getContext('2d', { willReadFrequently: true });
-      ctx.drawImage(video, 0, 0, width, height);
-      loupeDebugCounters.grabs++;
-      const frame = ctx.getImageData(0, 0, width, height);
-      // The camera's own picture, before conversion: how the film is exposed.
-      if (liveLoupe.scan && loupeDebugCounters.grabs % 6 === 0) showScanExposure(exposureVerdict(frame.data));
-      return frame;
-    }
-
-    // ── Camera scan ───────────────────────────────────────────────────────
-    // The loupe as a copy-stand screen (docs/tethered-capture.md): the
-    // tethered camera's live view converted live, one key to shoot, and each
-    // photo imported, converted and cropped as it arrives.
-    function showScanExposure(verdict) {
-      if (verdict === liveLoupe.scanExposure) return;
-      liveLoupe.scanExposure = verdict;
-      const label = loupeElement('scanExposure');
-      if (!label) return;
-      label.dataset.state = verdict;
-      label.textContent = getLocalizedText({ over: 'scanExposureOver', under: 'scanExposureUnder', ok: 'scanExposureOk' }[verdict], verdict);
-      label.hidden = !verdict;
-    }
-
-    function applyScanMode() {
-      const overlay = loupeElement('loupeOverlay');
-      if (!overlay) return;
-      const scan = liveLoupe.scan;
-      // The same sitting with either source: a camera on USB, or the device's own camera.
-      const phone = scan && liveLoupe.scanSource === 'phone';
-      overlay.dataset.mode = scan ? 'scan' : 'loupe';
-      overlay.dataset.source = liveLoupe.scanSource;
-      for (const [id, loupeKey, scanKey] of [['loupeTitle', 'loupeTitle', phone ? 'loupeTitle' : 'scanTitle'], ['loupeCloseBtn', 'loupeClose', 'scanFinish'], ['loupeCaptureLabel', 'loupeCapture', 'scanShoot']]) {
-        const element = loupeElement(id);
-        if (!element) continue;
-        element.dataset.i18n = scan ? scanKey : loupeKey;
-        element.textContent = getLocalizedText(element.dataset.i18n, element.textContent);
-      }
-      loupeElement('scanStrip').hidden = !scan;
-      loupeElement('scanFilmField').hidden = !scan;
-      loupeElement('scanFilmType').value = SCAN_FILM_CHOICES.includes(liveLoupe.scanFilm) ? liveLoupe.scanFilm : 'auto';
-      loupeElement('loupePeaking').checked = liveLoupe.peaking;
-      loupeElement('scanSettings').hidden = !scan || phone;
-      loupeElement('scanKey').hidden = !scan;
-      if (!scan) {
-        loupeElement('scanExposure').hidden = true;
-        loupeElement('scanEmpty').hidden = true;
-        loupeElement('scanCamera').hidden = true;
-        delete overlay.dataset.phase;
-        liveLoupe.scanExposure = '';
-        liveLoupe.scanPending = [];
-      }
-      clearInterval(liveLoupe.scanTimer);
-      liveLoupe.scanTimer = scan ? setInterval(refreshScanStrip, 500) : null;
-      if (scan) refreshScanStrip();
-    }
-
-    // ISO, shutter speed and exposure compensation, read from the camera and
-    // set on it: the camera stays the one place they live, so its dials and
-    // these menus never disagree for longer than a refresh.
-    async function loadScanSettings() {
-      const tether = liveLoupe.tether;
-      if (!liveLoupe.scan || !tether) return;
-      let settings;
-      try {
-        settings = await window.__TAURI__.core.invoke('tether_settings');
-      } catch (error) {
-        console.warn('Camera settings failed:', error);
-        return;
-      }
-      if (liveLoupe.tether !== tether) return;
-      const automatic = getLocalizedText('scanAuto', 'Auto');
-      const fill = (id, setting, choices, label) => {
-        const select = loupeElement(id);
-        // An open menu is the user's: do not rebuild it under the pointer.
-        if (!select || document.activeElement === select) return;
-        select.disabled = !setting?.settable;
-        if (!setting) { select.replaceChildren(); return; }
-        const values = choices.includes(setting.value) ? choices : [setting.value, ...choices];
-        const key = values.join(',');
-        if (select.dataset.values !== key) {
-          select.replaceChildren(...values.map((value) => {
-            const option = document.createElement('option');
-            option.value = String(value);
-            option.textContent = label(value) ?? automatic;
-            return option;
-          }));
-          select.dataset.values = key;
-        }
-        select.value = String(setting.value);
-      };
-      fill('scanShutter', settings.shutter, [SHUTTER_AUTO, ...shutterChoices()], shutterLabel);
-      fill('scanIso', settings.iso, settings.iso?.options ?? [], (value) => (value ? String(value) : null));
-      fill('scanCompensation', settings.compensation, settings.compensation?.options ?? [], compensationLabel);
-    }
-
-    async function changeScanSetting(select) {
-      if (!liveLoupe.tether) return;
-      try {
-        await window.__TAURI__.core.invoke('tether_set', { name: select.dataset.setting, value: Number(select.value) });
-      } catch (error) {
-        console.warn('Camera setting refused:', error);
-        showToast(getLocalizedText('scanSettingRefused', 'The camera did not take this setting.'));
-      }
-      select.blur();
-      await loadScanSettings();
-    }
-
-    // This sitting's photos, the newest first, with the thumbnails their
-    // conversion publishes; a shot still on its way from the camera is a
-    // placeholder ahead of them.
-    const SCAN_PENDING_MS = 90000;
-    function refreshScanStrip() {
-      // Every three seconds the camera's own settings are read again (its dials may have moved).
-      if (++liveLoupe.scanTicks % 6 === 0) void loadScanSettings();
-      const items = liveLoupe.scanItems.filter((item) => state.fileQueue.includes(item)).reverse();
-      const now = Date.now();
-      liveLoupe.scanPending = liveLoupe.scanPending.filter((taken) => now - taken < SCAN_PENDING_MS);
-      const pending = liveLoupe.scanPending.length;
-      loupeElement('scanCount').textContent = getInterpolatedText('scanCount', { count: String(items.length) }, `${items.length} taken`);
-      loupeElement('scanRailNote').hidden = items.length + pending > 0;
-      const folder = loupeElement('scanFolder');
-      const phone = liveLoupe.scanSource === 'phone';
-      const folderName = hotFolder && !phone ? hotFolder.path.split(/[\\/]/).filter(Boolean).pop() || hotFolder.path : '';
-      folder.parentElement.hidden = !folderName;
-      folder.textContent = getInterpolatedText('scanFolder', { folder: folderName }, `Saved to “${folderName}”`);
-      folder.title = hotFolder?.path ?? '';
-      const frames = loupeElement('scanFrames');
-      const removeLabel = phone ? getLocalizedText('scanRemovePhone', 'Discard this shot') : getLocalizedText('scanRemove', 'Discard this shot (moves the file to the Trash)');
-      const openLabel = getLocalizedText('scanOpenLast', 'Open this photo in the editor');
-      const waiting = getLocalizedText('scanArriving', 'On its way…');
-      const total = pending + items.length;
-      while (frames.children.length > total) frames.lastChild.remove();
-      while (frames.children.length < total) {
-        const frame = document.createElement('div');
-        frame.className = 'scan-frame';
-        frame.innerHTML = '<button type="button" class="scan-open"><img alt=""><span></span></button><button type="button" class="scan-remove">×</button>';
-        frame.firstChild.addEventListener('click', () => {
-          const item = frame.scanItem;
-          if (!item || !state.fileQueue.includes(item)) return;
-          closeLoupe();
-          void switchToFile(state.fileQueue.indexOf(item));
-        });
-        frame.lastChild.addEventListener('click', () => { void discardScanItem(frame.scanItem); });
-        frames.append(frame);
-      }
-      for (let index = 0; index < total; index++) {
-        const frame = frames.children[index];
-        const item = index < pending ? null : items[index - pending];
-        frame.scanItem = item;
-        const [open, remove] = frame.children;
-        const [image, name] = open.children;
-        frame.dataset.state = !item ? 'pending' : item.thumbnail ? 'ready' : 'converting';
-        open.disabled = !item;
-        remove.hidden = !item;
-        name.textContent = item ? item.file.name : waiting;
-        open.title = item ? openLabel : '';
-        image.alt = item ? item.file.name : '';
-        remove.title = removeLabel;
-        remove.setAttribute('aria-label', item ? `${removeLabel}: ${item.file.name}` : removeLabel);
-        if (item?.thumbnail) { if (image.getAttribute('src') !== item.thumbnail) image.src = item.thumbnail; }
-        else if (image.hasAttribute('src')) image.removeAttribute('src');
-      }
-    }
-
-    // A shot the user discards: its file goes to the Trash (it can be put
-    // back from there) and the photo leaves the list.
-    let scanDiscarding = false;
-    async function discardScanItem(item) {
-      if (scanDiscarding || !item || !state.fileQueue.includes(item)) return;
-      scanDiscarding = true;
-      try {
-        const path = hotFolderPaths.get(item.file);
-        if (path) await window.__TAURI__.core.invoke('tether_trash', { path });
-        if (!await removeQueueItem(item)) throw new Error('the photo could not be removed from the list');
-        liveLoupe.scanItems = liveLoupe.scanItems.filter((entry) => entry !== item);
-        showToast(path
-          ? getInterpolatedText('scanRemoved', { name: item.file.name }, `${item.file.name} moved to the Trash`)
-          : getInterpolatedText('scanRemovedPhone', { name: item.file.name }, `${item.file.name} discarded`));
-      } catch (error) {
-        console.warn('Discarding a shot failed:', error);
-        showToast(getLocalizedText('scanRemoveFailed', 'This shot could not be discarded.'));
-      } finally {
-        scanDiscarding = false;
-        refreshScanStrip();
-      }
-    }
-
-    // Takes one photo out of the list. When it is the one on screen, a
-    // neighbour is opened first; the last photo of a list stays on screen
-    // until the next one arrives (queueHotFolderBatch), as after Clear.
-    async function removeQueueItem(item) {
-      if (isDesktopBatchExportLocked()) return false;
-      let index = state.fileQueue.indexOf(item);
-      if (index < 0) return false;
-      if (item.file === state.loadedFile) {
-        const other = state.fileQueue[index + 1] ?? state.fileQueue[index - 1];
-        if (other) {
-          await switchToFile(state.fileQueue.indexOf(other));
-          if (item.file === state.loadedFile) return false;
-        }
-      }
-      index = state.fileQueue.indexOf(item);
-      if (index < 0) return false;
-      state.fileQueue.splice(index, 1);
-      state.currentFileIndex = state.fileQueue.findIndex((entry) => entry.file === state.loadedFile);
-      updateFileListUI();
-      syncBatchUIState({ reason: 'removeQueueItem' });
-      updateExportButtons();
-      return true;
-    }
-
-    async function openScan(source = 'camera') {
-      if (source === 'camera' ? !hasPlatformCapability('tether') : !loupeSupported()) return;
-      // Coming back from the editor continues the sitting: its photos stay on the strip.
-      liveLoupe.scanItems = source === liveLoupe.scanSource ? liveLoupe.scanItems.filter((item) => state.fileQueue.includes(item)) : [];
-      liveLoupe.scan = true;
-      liveLoupe.scanSource = source;
-      applyScanMode();
-      await openLoupe(null);
-    }
-
-    // Phone scan: the same sitting with the device's own camera. Each shot is
-    // a file in the photo list, as a camera's would be.
-    function openPhoneScan() {
-      return openScan('phone');
-    }
-
-    // No camera yet: the scan waits on this screen and starts when one is plugged in.
-    async function waitForTetheredCamera(generation) {
-      const overlay = loupeElement('loupeOverlay');
-      const current = () => liveLoupe.generation === generation && liveLoupe.scan && !overlay.hidden;
-      const unlisten = await window.__TAURI__.event.listen('tether-cameras', ({ payload }) => {
-        if (!current()) { unlisten(); return; }
-        if (payload.some((camera) => camera.supported)) { unlisten(); void openLoupe(null); }
-      });
-      if (!current()) unlisten();
-    }
-
-    // Converts in the loupe's own worker (not the editor's preview worker,
-    // whose cached source and analysis it would evict). The frame's pixels are
-    // handed over, not copied. convertAdjustedFrame is the same code on either
-    // side, so the fallback shows the same pixels.
-    async function convertLoupeFrame(frame) {
-      const recipe = loupeRecipe(frame);
-      const client = liveLoupe.convert;
-      if (client && !loupeWorkerFailed) {
-        try {
-          const imageData = await client({ imageData: frame, settings: recipe.router, adjust: recipe.adjust, recipe, options: LOUPE_CONVERSION_OPTIONS, transfer: true });
-          loupeDebugCounters.workerConversions++;
-          return { imageData, recipe: recipe.name };
-        } catch (error) {
-          // A worker released by closing the loupe, or a conversion that would
-          // fail on the main thread too, is not a worker failure.
-          if (liveLoupe.convert !== client || ![WORKER_UNAVAILABLE, WORKER_CRASHED, WORKER_TIMEOUT].includes(error?.code)) throw error;
-          console.warn('Loupe worker failed; converting on the main thread from now on:', error);
-          loupeWorkerFailed = true;
-          client.dispose();
-          liveLoupe.convert = null;
-          // This frame went to the worker; the next one converts here.
-          return null;
-        }
-      }
-      const output = await convertAdjustedFrame({ imageData: frame, settings: recipe.router, adjust: recipe.adjust, options: { ...LOUPE_CONVERSION_OPTIONS }, lutScratch: adjustmentLutScratch });
-      loupeDebugCounters.mainConversions++;
-      return output ? { imageData: new ImageData(output.data, output.width, output.height), recipe: recipe.name } : null;
-    }
-
-    // Paced by the camera, not the display: each presented camera frame is
-    // converted at most once, one conversion at a time. Frames that arrive
-    // while one converts are dropped, and the newest is converted when it
-    // finishes. The raw view neither grabs nor converts.
-    function startLoupeFrames() {
-      const video = loupeElement('loupeVideo');
-      const canvas = loupeElement('liveLoupeCanvas');
-      const overlay = loupeElement('loupeOverlay');
-      const stream = liveLoupe.stream;
-      const alive = () => liveLoupe.running && liveLoupe.stream === stream;
-      let presented = 0;
-      let converted = 0;
-      const seen = new Set();
-      let inFlight = false;
-      let pacing = '';
-
-      let liveAnnounced = false;
-      const announceLive = () => {
-        if (liveAnnounced || !(video.readyState >= 2 && video.videoWidth > 0)) return;
-        liveAnnounced = true;
-        const recipe = liveLoupe.recipe?.name || (state.currentStep >= 3 && state.originalImageData
-          ? state.loadedFile?.name || '' : getLocalizedText('loupeRecipeAuto', 'automatic'));
-        setLoupeStatus(getInterpolatedText('loupeLive', {
-          width: String(video.videoWidth), height: String(video.videoHeight), recipe
-        }, `Live · ${video.videoWidth}×${video.videoHeight} · recipe: ${recipe}`));
-      };
-
-      const convertNewest = async () => {
-        if (!alive() || inFlight || liveLoupe.view === 'raw' || presented === converted) return;
-        if (!(video.readyState >= 2 && video.videoWidth > 0)) return;
-        inFlight = true;
-        converted = presented;
-        if (pacing === 'video-frame') {
-          if (seen.has(converted)) loupeDebugCounters.repeatedFrames++;
-          seen.add(converted);
-          if (seen.size > 256) seen.clear();
-        }
-        try {
-          const frame = grabLoupeFrame(video, LOUPE_PREVIEW_SIDE);
-          // Before the conversion: the frame's pixels go to the worker.
-          const peaking = liveLoupe.peaking ? loupePeaking(video, frame) : null;
-          const result = await convertLoupeFrame(frame);
-          if (!alive()) return;
-          if (result) {
-            if (peaking && liveLoupe.peaking) paintFocusPeaking(result.imageData, peaking);
-            overlay.dataset.peaking = peaking ? String(peaking.count) : '';
-            if (canvas.width !== result.imageData.width || canvas.height !== result.imageData.height) {
-              canvas.width = result.imageData.width;
-              canvas.height = result.imageData.height;
-            }
-            canvas.getContext('2d').putImageData(result.imageData, 0, 0);
-            liveLoupe.frames++;
-            loupeDebugCounters.conversions++;
-            overlay.dataset.frames = String(liveLoupe.frames);
-            if (liveLoupe.frames === 1 || liveLoupe.frames % 15 === 0) {
-              setLoupeStatus(getInterpolatedText('loupeLive', {
-                width: String(video.videoWidth),
-                height: String(video.videoHeight),
-                recipe: result.recipe
-              }, `Live · ${video.videoWidth}×${video.videoHeight} · recipe: ${result.recipe}`));
-            }
-          }
-        } catch (error) {
-          if (!alive()) return;
-          console.warn('Loupe frame failed:', error);
-          await new Promise((resolve) => setTimeout(resolve, 300));
-        } finally {
-          inFlight = false;
-        }
-        convertNewest();
-      };
-      // Leaving the raw view converts the newest frame at once.
-      liveLoupe.wake = () => { if (alive()) convertNewest(); };
-
-      // Fallback: display frames, thinned to the camera's frame rate.
-      const paceByDisplay = () => {
-        if (!alive() || pacing === 'display') return;
-        pacing = loupeDebugCounters.pacing = 'display';
-        let rate = 30;
-        try { rate = Number(liveLoupe.track?.getSettings?.().frameRate) || 30; } catch { rate = 30; }
-        const interval = 1000 / Math.max(1, rate);
-        let last = -Infinity;
-        const tick = (now) => {
-          if (!alive()) return;
-          requestAnimationFrame(tick);
-          // A little slack so a 30 fps camera takes every second 60 Hz frame.
-          if (now - last < interval - 2) return;
-          last = now;
-          presented++;
-          announceLive();
-          convertNewest();
-        };
-        requestAnimationFrame(tick);
-      };
-
-      if (typeof video.requestVideoFrameCallback !== 'function') {
-        paceByDisplay();
-        return;
-      }
-      pacing = loupeDebugCounters.pacing = 'video-frame';
-      let callbacks = 0;
-      const onVideoFrame = (now, metadata) => {
-        if (!alive() || pacing !== 'video-frame') return;
-        video.requestVideoFrameCallback(onVideoFrame);
-        presented = Number.isFinite(metadata?.presentedFrames) ? metadata.presentedFrames : presented + 1;
-        callbacks++;
-        announceLive();
-        convertNewest();
-      };
-      video.requestVideoFrameCallback(onVideoFrame);
-      // Some engines send no callbacks for a video kept at opacity 0 (the
-      // converted view): give them LOUPE_FRAME_CALLBACK_WAIT_MS once it plays.
-      const armWatchdog = () => {
-        const previous = callbacks;
-        setTimeout(() => {
-          if (alive() && pacing === 'video-frame' && callbacks === previous) paceByDisplay();
-        }, LOUPE_FRAME_CALLBACK_WAIT_MS);
-      };
-      liveLoupe.wake = () => {
-        if (!alive()) return;
-        convertNewest();
-        if (liveLoupe.view === 'converted') armWatchdog();
-      };
-      if (video.readyState >= 2) armWatchdog();
-      else video.addEventListener('loadeddata', armWatchdog, { once: true });
-    }
-
-    async function populateLoupeCameras() {
-      const select = loupeElement('loupeCameraSelect');
-      if (!select) return;
-      let devices = [];
-      try {
-        devices = navigator.mediaDevices?.enumerateDevices ? (await navigator.mediaDevices.enumerateDevices()).filter((device) => device.kind === 'videoinput') : [];
-      } catch (error) {
-        console.warn('Loupe camera list failed:', error);
-      }
-      const tethered = liveLoupe.scan && liveLoupe.scanSource === 'phone' ? [] : await tetheredCameras();
-      const current = liveLoupe.tether ? TETHER_PREFIX + liveLoupe.tether.id : liveLoupe.track?.getSettings?.().deviceId || '';
-      const options = [
-        ...tethered.map((camera) => ({ value: TETHER_PREFIX + camera.id, label: getInterpolatedText('loupeTetherLabel', { name: camera.name }, `${camera.name} · USB`) })),
-        ...devices.map((device, index) => ({ value: device.deviceId, label: device.label || getInterpolatedText('loupeCameraLabel', { index: String(index + 1) }, `Camera ${index + 1}`) }))
-      ];
-      select.replaceChildren(...options.map(({ value, label }) => {
-        const option = document.createElement('option');
-        option.value = value;
-        option.textContent = label;
-        option.selected = value === current;
-        return option;
-      }));
-      select.disabled = options.length < 2;
-    }
-
-    function configureLoupeTrackControls() {
-      const zoom = loupeElement('loupeZoom');
-      const torch = loupeElement('loupeTorch');
-      let caps = {};
-      let current = {};
-      try { caps = liveLoupe.track?.getCapabilities?.() || {}; } catch { caps = {}; }
-      try { current = liveLoupe.track?.getSettings?.() || {}; } catch { current = {}; }
-      if (zoom) {
-        const range = caps.zoom;
-        const ok = Boolean(range && Number.isFinite(range.min) && Number.isFinite(range.max) && range.max > range.min);
-        zoom.disabled = !ok;
-        if (ok) {
-          zoom.min = String(range.min);
-          zoom.max = String(range.max);
-          zoom.step = String(range.step || 0.1);
-          zoom.value = String(current.zoom ?? range.min);
-        }
-      }
-      if (torch) {
-        const ok = Array.isArray(caps.torch) ? caps.torch.includes(true) : Boolean(caps.torch);
-        torch.disabled = !ok;
-        torch.checked = Boolean(current.torch);
-      }
-    }
-
-    async function applyLoupeConstraint(constraint) {
-      if (!liveLoupe.track) return;
-      try {
-        await liveLoupe.track.applyConstraints({ advanced: [constraint] });
-      } catch (error) {
-        console.warn('Loupe constraint failed:', error);
-      }
-    }
-
-    async function openLoupe(deviceId = null) {
-      const overlay = loupeElement('loupeOverlay');
-      if (!overlay) return;
-      if (!loupeSupported()) {
-        void appAlert(getLocalizedText('loupeUnsupported', 'This browser cannot open a camera.'));
-        return;
-      }
-      stopLoupeStream();
-      const generation = liveLoupe.generation;
-      const isCurrent = () => liveLoupe.generation === generation && !overlay.hidden;
-      overlay.hidden = false;
-      overlay.dataset.view = liveLoupe.view;
-      overlay.dataset.frames = '0';
-      liveLoupe.frames = 0;
-      setLoupeStatus(getLocalizedText('loupeStarting', 'Starting camera…'));
-      const phone = liveLoupe.scan && liveLoupe.scanSource === 'phone';
-      if (phone) setScanPhase('connecting', getLocalizedText('loupeStarting', 'Starting camera…'));
-      // A camera on USB that the app can drive comes first: it was plugged in for this.
-      if (deviceId === null && !phone) {
-        const [tethered] = await tetheredCameras();
-        if (!isCurrent()) return;
-        if (tethered) deviceId = TETHER_PREFIX + tethered.id;
-        else if (liveLoupe.scan) {
-          setScanPhase('waiting', getLocalizedText('scanWaiting', 'Waiting for the camera…'));
-          void waitForTetheredCamera(generation);
-          return;
-        }
-      }
-      const video = deviceId
-        ? { deviceId: { exact: deviceId } }
-        : { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } };
-      try {
-        let stream;
-        if (isTetherDevice(deviceId)) {
-          stream = await openTetherStream(deviceId.slice(TETHER_PREFIX.length), isCurrent);
-          if (!stream) {
-            if (isCurrent()) await populateLoupeCameras();
-            return;
-          }
-        } else {
-          if (!navigator.mediaDevices?.getUserMedia) throw new DOMException('No camera', 'NotFoundError');
-          stream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
-          // The lens that focuses closest, unless the user chose a camera:
-          // known only now, labels being readable once access was granted.
-          if (deviceId === null) {
-            const macro = preferredScanCamera(await (navigator.mediaDevices.enumerateDevices?.() ?? Promise.resolve([])).catch(() => []));
-            if (macro && macro !== stream.getVideoTracks()[0]?.getSettings?.().deviceId) {
-              try {
-                const closer = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: macro } }, audio: false });
-                for (const track of stream.getTracks()) track.stop();
-                stream = closer;
-              } catch (error) {
-                console.warn('Macro camera failed; staying on the default one:', error);
-              }
-            }
-          }
-        }
-        if (!isCurrent()) {
-          for (const track of stream.getTracks()) track.stop();
-          releaseTether();
-          return;
-        }
-        liveLoupe.stream = stream;
-      } catch (error) {
-        if (!isCurrent()) return;
-        console.warn('Loupe camera failed:', error);
-        const denied = error?.name === 'NotAllowedError' || error?.name === 'SecurityError';
-        const reason = getLocalizedText(denied ? 'loupeDenied' : 'loupeNoCamera', denied ? 'Camera access was denied.' : 'No camera available.');
-        if (liveLoupe.scan) setScanPhase('failed', reason);
-        else setLoupeStatus(reason);
-        return;
-      }
-      const videoEl = loupeElement('loupeVideo');
-      videoEl.srcObject = liveLoupe.stream;
-      liveLoupe.track = liveLoupe.stream.getVideoTracks()[0] || null;
-      try {
-        await videoEl.play();
-      } catch (error) {
-        console.warn('Loupe video play failed:', error);
-      }
-      if (!isCurrent()) return;
-      await populateLoupeCameras();
-      if (!isCurrent()) return;
-      configureLoupeTrackControls();
-      liveLoupe.running = true;
-      // The loupe's own conversion worker, started with its first frame and
-      // released by stopLoupeStream.
-      if (!loupeWorkerFailed) liveLoupe.convert = createConversionWorkerClient();
-      loupeElement('loupeCaptureBtn').disabled = false;
-      loupeElement('loupeCloseBtn')?.focus();
-      if (liveLoupe.scan) setScanPhase('live');
-      startLoupeFrames();
-    }
-
-    function closeLoupe() {
-      const overlay = loupeElement('loupeOverlay');
-      if (!overlay || overlay.hidden) return;
-      stopLoupeStream();
-      overlay.hidden = true;
-      if (liveLoupe.scan) {
-        liveLoupe.scan = false;
-        applyScanMode();
-      }
-      document.getElementById(liveLoupe.scanSource === 'phone' ? 'studioLoupe' : 'studioScan')?.focus();
-      // Captures made before any photo was open behave like added files.
-      if (!state.originalImageData && state.fileQueue.length > 0) {
-        void loadFile(state.fileQueue[Math.max(0, Math.min(state.currentFileIndex, state.fileQueue.length - 1))].file);
-      }
-    }
-
-    async function captureLoupeFrame() {
-      if (!liveLoupe.running || liveLoupe.capturing) return;
-      const video = loupeElement('loupeVideo');
-      if (!(video.videoWidth > 0)) return;
-      liveLoupe.capturing = true;
-      const button = loupeElement('loupeCaptureBtn');
-      button.disabled = true;
-      // A camera on USB takes the picture itself: its RAW arrives through the watch folder.
-      if (liveLoupe.tether) {
-        try {
-          await window.__TAURI__.core.invoke('tether_capture');
-          if (liveLoupe.scan) { liveLoupe.scanPending.push(Date.now()); refreshScanStrip(); }
-          else showToast(getLocalizedText('loupeTetherShot', 'Shot taken. The photo is on its way…'));
-        } catch (error) {
-          console.warn('Tethered capture failed:', error);
-          showToast(getLocalizedText(tetherErrorKey(error), 'The camera could not take the picture.'));
-        } finally {
-          liveLoupe.capturing = false;
-          button.disabled = !liveLoupe.running;
-        }
-        return;
-      }
-      try {
-        let blob = null;
-        // ImageCapture returns the sensor's still resolution where supported;
-        // otherwise the current video frame at stream resolution.
-        if (typeof ImageCapture === 'function' && liveLoupe.track) {
-          try {
-            blob = await new ImageCapture(liveLoupe.track).takePhoto();
-          } catch (error) {
-            blob = null;
-          }
-        }
-        if (!blob) {
-          const surface = document.createElement('canvas');
-          surface.width = video.videoWidth;
-          surface.height = video.videoHeight;
-          surface.getContext('2d').drawImage(video, 0, 0);
-          blob = await new Promise((resolve) => surface.toBlob(resolve, 'image/png'));
-        }
-        if (!blob) throw new Error('Capture produced no image');
-        const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..+$/, '').replace('T', '-');
-        const extension = blob.type === 'image/jpeg' ? 'jpg' : 'png';
-        const file = new File([blob], `loupe-${stamp}.${extension}`, { type: blob.type || 'image/png', lastModified: Date.now() });
-        const imported = addFilesToQueue([file]);
-        applyScanFilm(imported);
-        showToast(getInterpolatedText('loupeCaptured', { name: file.name }, `Captured ${file.name}`));
-        if (liveLoupe.scan && imported.length) {
-          liveLoupe.scanItems.push(...imported);
-          state.scanStation?.arrive?.(imported);
-          refreshScanStrip();
-          // As with a camera's photo: nothing open, or what is open was discarded, opens the shot.
-          if (!state.originalImageData || (state.loadedFile && !state.fileQueue.some((item) => item.file === state.loadedFile))) {
-            await switchToFile(state.fileQueue.indexOf(imported[0]));
-          }
-        }
-      } catch (error) {
-        console.warn('Loupe capture failed:', error);
-        void appAlert(getLocalizedText('loupeCaptureFailed', 'The capture failed.'));
-      } finally {
-        liveLoupe.capturing = false;
-        button.disabled = !liveLoupe.running;
-      }
-    }
-
-    loupeElement('loupeCloseBtn')?.addEventListener('click', closeLoupe);
-    // Camera scan: Space shoots, so the hands stay on the film holder.
-    document.addEventListener('keydown', (event) => {
-      if (!liveLoupe.scan || loupeElement('loupeOverlay')?.hidden || event.code !== 'Space' || event.repeat) return;
-      if (event.target instanceof Element && event.target.closest('input, select, textarea, [contenteditable]')) return;
-      event.preventDefault();
-      void captureLoupeFrame();
+    const { scanCellCurves, restoreScanCells, splitSelectedScans, mergeSelectedShots, agentSplit,
+      adoptScanCell } = createMultiShotControls({
+      memoryBudget, memoryLedger, getInterpolatedText, mobileRecovery, imageDataToBlob, state,
+      loadFileToImageData, addFilesToQueue, lowMemoryPhotoDevice, fieldTransferOf, queueItemHash,
+      isDesktopBatchExportLocked, getStudioWorkspace: () => studioWorkspace, showBatchProgress,
+      getLocalizedText, persistCurrentFileSettings, appAlert, scheduleAutomaticRollImport, switchToFile,
+      ensureOpenCvReady, coveredMemoryClaim, setScanBusy: busy => { studioAutoFrameRunning = busy; }
     });
-    for (const id of ['scanShutter', 'scanIso', 'scanCompensation']) {
-      loupeElement(id)?.addEventListener('change', (event) => { void changeScanSetting(event.target); });
-    }
-    // Another folder for the photos: the camera is connected again with it.
-    loupeElement('scanFolderChange')?.addEventListener('click', async () => {
-      if (!liveLoupe.scan) return;
-      const previous = hotFolder?.path;
-      stopLoupeStream();
-      await stopHotFolder();
-      await startHotFolder({ pick: true, scan: true });
-      if (!hotFolder && previous) await startHotFolder({ scan: true });
-      if (liveLoupe.scan && !loupeElement('loupeOverlay').hidden) void openLoupe(null);
+
+    const { stopHotFolder, noteHotFolderRecipe, mountHotFolderUI, openPhoneScan, openScan,
+      pauseLoupeRecipeRefresh, loupeDebugCounters } = mountCameraScanning({
+      hasPlatformCapability, getLocalizedText, getInterpolatedText, state, createDefaultSettings,
+      buildAdjustmentSettings, buildRouterSettings, switchToFile, isDesktopBatchExportLocked,
+      updateFileListUI, syncBatchUIState, updateExportButtons, adjustmentLutScratch, appAlert, loadFile,
+      addFilesToQueue, platformInfo, watchRollSamples, isTauriRuntime, automaticRollPendingItems,
+      scheduleAutomaticRollImport, warmImportPipeline,
+      readLoupeEdits: () => ({ manualEditRevision, expiredCompareHeld })
     });
-    loupeElement('scanRetry')?.addEventListener('click', () => { if (liveLoupe.scan) void openLoupe(null); });
-    // Camera scan's entries (docs/tethered-capture.md): the welcome screen and
-    // the menu always offer it where the shell can drive a camera, and say
-    // which cameras; the header shows it while such a camera is plugged in.
-    queueMicrotask(() => {
-      if (!hasPlatformCapability('tether')) return;
-      const { invoke } = window.__TAURI__.core;
-      // No camera was tried on Windows yet: there every body is beta, and the
-      // texts that name the verified ones say so instead.
-      if (platformInfo.os === 'windows') {
-        for (const key of ['scanEntryNote', 'scanSupported']) {
-          for (const element of document.querySelectorAll(`[data-i18n="${key}"]`)) {
-            element.dataset.i18n = `${key}Windows`;
-            element.textContent = getLocalizedText(`${key}Windows`, element.textContent);
-          }
-        }
-      }
-      for (const id of ['uploadScanBtn', 'studioMenuScan']) {
-        const entry = document.getElementById(id);
-        if (!entry) continue;
-        entry.hidden = false;
-        entry.addEventListener('click', () => {
-          const menu = document.getElementById('studioMenu');
-          if (menu) menu.open = false;
-          void openScan();
-        });
-      }
-      const header = document.getElementById('studioScan');
-      const plugged = (cameras) => { if (header) header.hidden = !cameras.some((camera) => camera.supported); };
-      void window.__TAURI__.event.listen('tether-cameras', ({ payload }) => plugged(payload));
-      void invoke('tether_cameras').then(plugged).catch((error) => console.warn('Tethered camera list failed:', error));
-      // A photo the camera took but could not hand over.
-      void window.__TAURI__.event.listen('tether-error', ({ payload }) => {
-        console.warn('Tethered transfer failed:', payload);
-        liveLoupe.scanPending.shift();
-        showToast(getLocalizedText('scanTransferFailed', 'The photo could not be transferred. It is still on the camera’s card.'), 6000);
-      });
-    });
-    loupeElement('loupeCaptureBtn')?.addEventListener('click', () => { void captureLoupeFrame(); });
-    loupeElement('loupeCameraSelect')?.addEventListener('change', (event) => { void openLoupe(event.target.value || null); });
-    loupeElement('loupeZoom')?.addEventListener('input', (event) => { void applyLoupeConstraint({ zoom: Number(event.target.value) }); });
-    loupeElement('loupeTorch')?.addEventListener('change', (event) => { void applyLoupeConstraint({ torch: event.target.checked }); });
-    loupeElement('scanFilmType')?.addEventListener('change', (event) => {
-      liveLoupe.scanFilm = SCAN_FILM_CHOICES.includes(event.target.value) ? event.target.value : 'auto';
-      writeLoupeChoice('scanFilm', liveLoupe.scanFilm);
-      // The live view converts as the new film from its next frame.
-      liveLoupe.recipe = null;
-      liveLoupe.wake?.();
-    });
-    loupeElement('loupePeaking')?.addEventListener('change', (event) => {
-      liveLoupe.peaking = event.target.checked;
-      writeLoupeChoice('peaking', liveLoupe.peaking ? '1' : '');
-    });
-    loupeElement('loupeRaw')?.addEventListener('change', (event) => {
-      liveLoupe.view = event.target.checked ? 'raw' : 'converted';
-      const overlay = loupeElement('loupeOverlay');
-      if (overlay) overlay.dataset.view = liveLoupe.view;
-      if (liveLoupe.view === 'converted') liveLoupe.wake?.();
-    });
-    loupeElement('loupeOverlay')?.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        closeLoupe();
-      }
-    });
-    window.addEventListener('pagehide', stopLoupeStream);
 
     // ===========================================
     // Flat field: blank light-source frame -> gain map for the roll
@@ -33930,550 +23662,127 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       return { width: sample.width, height: sample.height, data };
     }
 
-    queueMicrotask(mountLearningUI);
+    const { updateLearningUI, learnedImportSettings, learnFromExport, importUserEdited,
+      provisionalLearnedSettings, snapLearned, learnedRecords } = mountLearningControls({
+      state, sliderBindingMap, getCurrentQueueItem, extractCurrentSettings, getInterpolatedText,
+      getLocalizedText, appConfirm
+    });
     queueMicrotask(mountDesktopUpdateMenuEntry);
-    queueMicrotask(mountDisplayCacheUI);
-    // The store's index, so a switch can tell a stored photo at once (#249).
-    queueMicrotask(() => { void displayProxyStore?.load(); });
+    const { updateDisplayCacheUI } = mountDisplayCacheControls({
+      displayProxyStore, getLocalizedText, getInterpolatedText, displayCacheLimitBytes, safeStorageSet,
+      DISPLAY_CACHE_LIMIT_KEY, appConfirm, displayProxySpill
+    });
     queueMicrotask(mountHotFolderUI);
-    let hotFolder = null, hotFolderUnlisten = null, hotFolderEpoch = 0, hotFolderFiles = [], hotFolderQuiet;
-    // The folder of the last watch, which the shell remembers across launches: watched again without the picker.
-    let hotFolderRemembered = null;
-    let hotFolderImports = Promise.resolve();
-    // Arrivals read but not yet queued, and the timer that queues them as one
-    // batch (#247): the sampler emits a whole folder scan within milliseconds.
-    let hotFolderBatch = [], hotFolderBatchTimer = null;
-    // Where each arrival lives in the watched folder (a discarded scan is moved to the Trash from there).
-    const hotFolderPaths = new WeakMap();
-    const HOT_FOLDER_BATCH_MS = 1000;
-    async function stopHotFolder() {
-      hotFolderEpoch++; hotFolder = null; hotFolderFiles = []; clearTimeout(hotFolderQuiet);
-      watchRollSamples.clear();
-      hotFolderBatch = []; clearTimeout(hotFolderBatchTimer); hotFolderBatchTimer = null;
-      if (hotFolderUnlisten) { hotFolderUnlisten(); hotFolderUnlisten = null; }
-      if (isTauriRuntime()) await window.__TAURI__.core.invoke('stop_watch_import_folder');
-      updateHotFolderUI();
-    }
-    function updateHotFolderUI() {
-      const button = document.getElementById('studioWatchFolder');
-      if (!button) return;
-      const existing = document.getElementById('studioWatchExisting');
-      if (existing) existing.disabled = Boolean(hotFolder);
-      const folderName = (path) => path.split(/[\\/]/).filter(Boolean).pop() || path;
-      button.textContent = hotFolder ? getInterpolatedText('watchFolderActive', { folder: folderName(hotFolder.path) }, `Watching ${hotFolder.path} · Stop`)
-        : hotFolderRemembered ? getInterpolatedText('watchFolderResume', { folder: folderName(hotFolderRemembered) }, `Watch “${folderName(hotFolderRemembered)}”`)
-        : getLocalizedText('watchFolder', 'Watch a folder…');
-      const change = document.getElementById('studioWatchChange');
-      if (change) {
-        change.hidden = Boolean(hotFolder) || !hotFolderRemembered;
-        change.textContent = getLocalizedText('watchFolderChange', 'Another folder…');
-      }
-    }
-    // One stable file of the watched folder: read it (unless its name and
-    // size are already queued or read for this batch) and hold it for the
-    // batch that is queued a second after the last arrival.
-    function receiveHotFolderArrival(payload, epoch) {
-      hotFolderImports = hotFolderImports.then(async () => {
-        if (epoch !== hotFolderEpoch || payload.session !== hotFolder?.session) return;
-        if (hotFolderHas(payload.name, payload.size)) return;
-        const file = await readDesktopImportFile(payload, window.__TAURI__.core.invoke, () => epoch === hotFolderEpoch);
-        if (epoch !== hotFolderEpoch || hotFolderHas(file.name, file.size)) return;
-        hotFolderPaths.set(file, payload.path);
-        hotFolderBatch.push({ file, session: payload.session });
-        clearTimeout(hotFolderBatchTimer);
-        // A tethered camera's photo comes alone and whole: no batch to wait for.
-        hotFolderBatchTimer = setTimeout(() => queueHotFolderBatch(epoch), payload.tethered ? 0 : HOT_FOLDER_BATCH_MS);
-      }).catch(error => { console.warn('Hot folder import failed:', error); showToast(getLocalizedText('watchFolderFailed', 'Could not import the new file.')); });
-    }
 
-    function hotFolderHas(name, size) {
-      return state.fileQueue.some(item => item.file.name === name && item.file.size === size)
-        || hotFolderBatch.some(entry => entry.file.name === name && entry.file.size === size);
-    }
+    const { settleImportFilmType, importFilmTypeLocked, importFilmTypeRoll, deferImportFilmTypeToast,
+      createImportFilmTypeRoll, scheduleImportFilmTypeUpdate, finalizeImportFilmType } = createImportFilmTypes({
+      state,
+      queue: {
+        getRollRevision: () => automaticRollRevision, getCurrentQueueItem, automaticRollItemKey,
+        getLoadGeneration: () => loadGeneration, isCurrentLoad, studioBackgroundReady
+      },
+      learning: { importUserEdited, snapLearned, learnedRecords },
+      photo: {
+        persistCurrentFileSettings, conversionKey, applyImportMetaToState, restoreSettings, pushUndo,
+        scheduleProjectRecovery
+      },
+      preview: {
+        usesSilverCoreConversion, processNegative, scheduleSilverSourceRefresh, schedulePreviewUpdate,
+        updateStudioThumbnail
+      },
+      ui: {
+        getInterpolatedText, getLocalizedText, getLanguage: () => currentLang, updateFileListUI,
+        updateRollAnalysisUI
+      }
+    });
 
-    // Watch-folder arrivals take the normal import path (#247 part 4): one
-    // addFilesToQueue call per batch, no conversion here. Each frame's recipe
-    // is the one 1703835 gave it (#229 review, R1-124): the first arrival
-    // opens when nothing is open, and the light-table lane renders every
-    // other one at full resolution from its one silent background decode
-    // (beginLaneTile). A batch starts no roll import of its own.
-    function queueHotFolderBatch(epoch) {
-      hotFolderBatchTimer = null;
-      const batch = hotFolderBatch;
-      hotFolderBatch = [];
-      if (epoch !== hotFolderEpoch || !batch.length) return;
-      hotFolderImports = hotFolderImports.then(async () => {
-        if (epoch !== hotFolderEpoch) return;
-        const files = batch.map(entry => entry.file)
-          .filter(file => !state.fileQueue.some(item => item.file.name === file.name && item.file.size === file.size));
-        const imported = files.length ? addFilesToQueue(files, { importId: `watch:${batch[0].session}`, automaticRoll: false }) : [];
-        if (!imported.length) return;
-        if (liveLoupe.scan) {
-          applyScanFilm(imported);
-          liveLoupe.scanItems.push(...imported);
-          liveLoupe.scanPending.splice(0, imported.length);
-          refreshScanStrip();
-        }
-        state.scanStation?.arrive?.(imported);
-        showToast(imported.length === 1
-          ? getInterpolatedText('watchFolderArrival', { name: imported[0].file.name }, `Imported ${imported[0].file.name}`)
-          : getInterpolatedText('watchFolderArrivals', { count: String(imported.length) }, `Imported ${imported.length} files`));
-        // Nothing open, or what is open was taken off the list (a discarded scan): open the arrival.
-        if (!state.originalImageData || (state.loadedFile && !state.fileQueue.some((item) => item.file === state.loadedFile))) {
-          await switchToFile(state.fileQueue.indexOf(imported[0]));
-          noteHotFolderRecipe(imported[0]);
-        }
-      }).catch(error => { console.warn('Hot folder import failed:', error); showToast(getLocalizedText('watchFolderFailed', 'Could not import the new file.')); });
-    }
+    // Compose shared development before its batch, contact sheet and
+    // neighbour consumers. All read the same captured per-photo settings.
+    const { frameWantsAutoWhiteBalance, processFileWithSettings, renderPreviewFromWorkingImage } = createFrameDevelopment({
+      state, createPerfTrace, getImageDataPixelCount,
+      recipe: {
+        createDefaultSettings, cloneSettings, sanitizeSettings, perPhotoSettingsFallback,
+        normalizeSliderValue, withPendingEdits, tileRecipeSettled
+      },
+      source: {
+        loadFileToImageData, reconcileHalfSizeImage, runImportDetections, autoFrameDetectionFilmType,
+        analyzeStudioImportFrame, mergeImportFilmEdge, learnedImportSettings, settleImportFilmType
+      },
+      geometry: {
+        pendingGeometryEdits, resolvePendingFrameEdits, sanitizeCropRegionForImage, renderGeometryChain,
+        lensCorrectionActive, applyLensCorrectionWithSettings
+      },
+      analysis: {
+        analysisRegionSample, getColorAnalysisSample, measureExpiredAnalysisForExport,
+        applyExpiredAnalysisDefaults, expiredImportKeepsFullFrame, copiedFrameAnalysisMatches
+      },
+      conversion: {
+        usesSilverCoreConversion, buildRouterSettings, convertFrameOffMainThread, buildAdjustmentSettings,
+        applyAdjustmentsWithSettings, focusStage
+      },
+      repair: {
+        detectDustOffMainThread, withAiRepairTurn, assertRepairCurrent, inpaintForCommit,
+        inpaintManualBrush
+      }
+    });
 
-    // A watch-folder arrival whose recipe is ready (opened, or rendered by
-    // the lane) counts toward a roll, as 1703835 counted each arrival after
-    // its render (#229 review, R1-124).
-    function noteHotFolderRecipe(item) {
-      if (!hotFolder || item.importId !== `watch:${hotFolder.session}`) return;
-      hotFolderFiles.push(item);
-      scheduleHotFolderRoll();
-    }
+    const { cropWhiteBalanceFor, cropMeasurementInputsMatch, restorePromotedWhiteBalance,
+      whiteBalanceMeasurementSettings, provisionalWhiteBalanceMeasurement, maybeAutoWhiteBalance,
+      cropMeasurementInputs, promoteWhiteBalanceMeasurement, automaticWhiteBalanceResult } = createWhiteBalanceSession({
+      state, frameWantsAutoWhiteBalance,
+      samples: {
+        autoWbSampleKey, autoWbSampleFor, baseSizeSource, analysisRegionSample, getColorAnalysisSample
+      },
+      history: {
+        getCropDetection: () => cropDetection, geometryRevision: () => geometryToken, isCurrentLoad,
+        undoStack, redoStack, extractCurrentSettings
+      },
+      geometry: {
+        effectiveGeometryAngle, sameCropRect, provisionalUnits, liveGeometry, windowFrameIntent,
+        resolvePendingFrameEdits, renderGeometryChain, applyLensCorrectionWithSettings, lensSignatureOf
+      },
+      conversion: { convertFromCurrentSource, convertFrameOffMainThread, buildRouterSettings },
+      editor: {
+        updateWBSliders, updateGrayPointGuideUI, markCurrentFileDirty, updatePreview, scheduleFullUpdate
+      }
+    });
 
-    // 2.5 s after the last recipe, the arrivals counted since the timer last
-    // fired form a roll on top of their recipes once three of them are still
-    // queued, unedited and not taken by a roll analysis. Fewer are dropped:
-    // 1703835 formed a roll only from recipes that landed within 2.5 s of
-    // each other.
-    function scheduleHotFolderRoll() {
-      clearTimeout(hotFolderQuiet);
-      hotFolderQuiet = setTimeout(() => {
-        const arrived = hotFolderFiles.filter(item => state.fileQueue.includes(item) && !item.savedSettings
-          && !item.userEdited && !item.settings?.rollFrame && !automaticRollPendingItems.has(item));
-        hotFolderFiles = [];
-        if (arrived.length >= 3) scheduleAutomaticRollImport(arrived, { prepared: true });
-      }, 2500);
-    }
+    const { borderNeighbourFrames, BORDER_NEIGHBOUR_EXPORT_MAX, rollNeighboursOf, borderNeighbourEdgesOf,
+      BORDER_NEIGHBOUR_DISPLAY_MAX, noteExportMeasurements } = createNeighbourFrames({
+      frameWantsAutoWhiteBalance, state, cloneSettings, getSettingsForExport, coveredMemoryClaim,
+      createFrameClaim, processFileWithSettings, photoSettingsKey, photoPreviews, getFileListOrder,
+      getCurrentQueueItem, autoEdgeResolution, tileRecipeSettled
+    });
 
-    function mountHotFolderUI() {
-      if (!hasPlatformCapability('watchFolder')) return;
-      const button = document.createElement('button'); button.type = 'button'; button.id = 'studioWatchFolder';
-      const existing = document.createElement('label'); existing.className = 'studio-watch-existing';
-      existing.innerHTML = '<input type="checkbox" id="studioWatchExisting"><span data-i18n="watchFolderExisting"></span>';
-      existing.querySelector('span').textContent = getLocalizedText('watchFolderExisting', 'Import existing files too');
-      const change = document.createElement('button'); change.type = 'button'; change.id = 'studioWatchChange'; change.hidden = true;
-      change.addEventListener('click', () => { void startHotFolder({ pick: true }); });
-      const controls = document.createElement('div'); controls.id = 'studioWatchControls'; controls.append(button, change, existing);
-      void window.__TAURI__.core.invoke('remembered_import_folder').then((path) => { hotFolderRemembered = path || null; updateHotFolderUI(); }).catch(() => {});
-      document.getElementById(state.originalImageData ? 'studioBatchActions' : 'uploadPlaceholder')?.append(controls); updateHotFolderUI();
-      button.addEventListener('click', async () => {
-        if (hotFolder) { await stopHotFolder(); return; }
-        await startHotFolder();
-      });
-    }
-    // Asks for a folder and watches it; `hotFolder` stays null when the picker
-    // is cancelled. Also the way a tethered camera gets the folder its photos
-    // are written to (openTetherStream).
-    // `scan`: a camera scan asks for it, and a folder of its own in Pictures
-    // serves when none was chosen before, so no picker comes first.
-    async function startHotFolder({ pick = false, scan = false } = {}) {
-      if (hotFolder) return;
-      const button = document.getElementById('studioWatchFolder');
-      if (button) button.disabled = true;
-      warmImportPipeline();
-      try {
-        const epoch = ++hotFolderEpoch;
-        hotFolderUnlisten = await window.__TAURI__.event.listen('import-folder-file', ({ payload }) => receiveHotFolderArrival(payload, epoch));
-        const importExisting = Boolean(document.getElementById('studioWatchExisting')?.checked);
-        // The remembered folder first; the picker when there is none, it is gone, or another one is wanted.
-        if (!pick) hotFolder = await window.__TAURI__.core.invoke('watch_remembered_import_folder', { importExisting });
-        if (!hotFolder && scan && !pick) hotFolder = await window.__TAURI__.core.invoke('watch_default_import_folder');
-        const title = scan ? getLocalizedText('scanFolderPick', 'Choose a folder on this computer for the photos (not the camera)') : null;
-        if (!hotFolder) hotFolder = await window.__TAURI__.core.invoke('watch_import_folder', { importExisting, title });
-        if (hotFolder) hotFolderRemembered = hotFolder.path;
-        if (!hotFolder && hotFolderUnlisten) { hotFolderUnlisten(); hotFolderUnlisten = null; }
-        updateHotFolderUI();
-      } catch (error) { await stopHotFolder(); console.warn('Folder watch failed:', error); showToast(getLocalizedText('watchFolderFailed', 'Could not watch this folder.')); }
-      finally { if (button) button.disabled = false; }
-    }
-    const learnedRecords = new Map();
-    let learningEpoch = 0;
-    const learnedReady = readLearnedDefaults().then(records => {
-      for (const record of records) learnedRecords.set(record.key, record);
-      updateLearningUI();
-    }).catch(error => console.warn('Learned defaults storage unavailable:', error));
-    // The `userEdited` a recipe computed for `item` as for a fresh file
-    // decides with (learned defaults, the roll's film type). A photo left
-    // inside a two-stage window without a recipe (#255) decides as that
-    // window's pass began (`pendingUserEdited`, leaveProvisionalPhoto): its
-    // edits come back through `pendingEdits`, and its own `userEdited` stays
-    // set, so the automatic roll import still leaves it alone.
-    function importUserEdited(item) {
-      return Boolean(item && !item.settings && typeof item.pendingUserEdited === 'boolean' ? item.pendingUserEdited : item?.userEdited);
-    }
-    // `userEdited` lets the settle of a two-stage import (#255) decide as the
-    // import did when its provisional pass began.
-    function learnsImportDefaults(item, userEdited = importUserEdited(item)) {
-      return Boolean(item && !item.savedSettings && !state.rollReference.applyLock && !userEdited);
-    }
-    // Learned values snapped as the photo's sliders snap them when it is
-    // opened (syncSliderFromState): a photo exported without being opened, or
-    // left inside a two-stage window (#255), gets the recipe it shows.
-    function snapLearned(settings) {
-      return snapLearnedDefaults(settings, (key, value) => {
-        for (const binding of sliderBindingMap.values()) if (binding.stateKey === key) return binding.normalize(value);
-        return value;
-      });
-    }
-    async function learnedImportSettings(settings, item, { userEdited = importUserEdited(item) } = {}) {
-      if (!learnsImportDefaults(item, userEdited)) return settings;
-      await learnedReady;
-      item.automaticDefaults ||= structuredClone(settings);
-      const key = learnedDefaultsKey(settings, state.rollMetadata);
-      return snapLearned(applyLearnedDefaults(settings, learnedRecords.get(key)));
-    }
-    // The same learned values for a provisional render, without recording
-    // `automaticDefaults`: only the final (post-detection) settings may.
-    async function provisionalLearnedSettings(settings, item) {
-      if (!learnsImportDefaults(item)) return settings;
-      await learnedReady;
-      return snapLearned(applyLearnedDefaults(settings, learnedRecords.get(learnedDefaultsKey(settings, state.rollMetadata))));
-    }
-    let learningWrites = Promise.resolve();
-    function learnFromExport(item) {
-      if (!item || item.savedSettings || state.rollReference.applyLock || !item.automaticDefaults || !item.touchedKeys?.size) return Promise.resolve();
-      const final = item === getCurrentQueueItem() ? extractCurrentSettings() : item.settings;
-      if (!final) return Promise.resolve();
-      const key = learnedDefaultsKey(final, state.rollMetadata);
-      const delta = learnedDelta(item.automaticDefaults, final, [...item.touchedKeys]);
-      const epoch = learningEpoch;
-      learningWrites = learningWrites.then(async () => {
-        await learnedReady;
-        if (epoch !== learningEpoch) return;
-        const record = recordLearnedObservation(learnedRecords.get(key), { key, rollId: item.importId, frameId: item.id, delta });
-        if (!record) return;
-        await writeLearnedDefaults(record);
-        if (epoch !== learningEpoch) return;
-        learnedRecords.set(key, record); updateLearningUI();
-      }).catch(error => console.warn('Could not save learned defaults:', error));
-      return learningWrites;
-    }
-    function updateLearningUI() {
-      const line = document.getElementById('learnedDefaultsCount');
-      if (line) line.textContent = getInterpolatedText('learnedDefaultsCount', { count: learnedRecords.size }, `Learned defaults: ${learnedRecords.size} stocks`);
-    }
-    // Mounted below with the workspace, and kept local to this device.
-    function mountLearningUI() {
-      const content = document.querySelector('#studioMenu .studio-menu-content');
-      if (!content) return;
-      const line = document.createElement('div'); line.id = 'learnedDefaultsLine';
-      const label = document.createElement('span'); label.id = 'learnedDefaultsCount';
-      const button = document.createElement('button'); button.type = 'button'; button.id = 'resetLearnedDefaults';
-      button.dataset.i18n = 'learnedDefaultsReset'; button.textContent = getLocalizedText('learnedDefaultsReset', 'Reset');
-      button.addEventListener('click', async () => {
-        if (!await appConfirm(getLocalizedText('learnedDefaultsResetConfirm', 'Reset the learned defaults on this device?'))) return;
-        learningEpoch++;
-        await learningWrites;
-        await resetLearnedDefaults(); learnedRecords.clear(); updateLearningUI();
-      });
-      line.append(label, button); content.append(line); updateLearningUI();
-    }
+    const { batchPipelineMode, batchPipelineDiagnostics, batchDecodeAhead, createBatchExportWorkers,
+      mayLearnFromExport, renderBatchExportFile } = createBatchRenderer({
+      state, isTauriRuntime, safeStorageGet,
+      memory: {
+        memoryBudget, memoryRuntime, decodeReservationBytes, coveredMemoryClaim, heldJobFrames,
+        hiddenResidentBytes
+      },
+      scheduling: {
+        backgroundGate, hiddenJobs, geometryPool, createOperationPng16Pool, conversionUnavailable: () =>
+        conversionWorkerBroken
+      },
+      development: {
+        loadFileToImageData, processFileWithSettings, usesSilverCoreConversion, buildAdjustmentSettings,
+        applyPreparedAdjustmentsWithWorkers, noteExportMeasurements
+      },
+      border: { borderNeighbourFrames, BORDER_NEIGHBOUR_EXPORT_MAX, applySprocketFrameForExport },
+      output: { exportMetadataFor, renderLinearDngBlobForBatch, encodeFused16, imageDataToBlob }
+    });
 
-    // The photo cache (#249): the display proxies kept across restarts, its
-    // size and limit, and Clear cache. Local to this device.
-    const DISPLAY_CACHE_LIMITS = [0, 1, 2, 5, 10].map(gib => gib * 1024 ** 3);
-    function formatCacheBytes(bytes) {
-      const gib = bytes / 1024 ** 3;
-      if (gib >= 1) return `${gib.toFixed(gib >= 10 ? 0 : 1)} GB`;
-      return `${Math.round(bytes / 1024 ** 2)} MB`;
-    }
-    async function updateDisplayCacheUI() {
-      const line = document.getElementById('displayCacheCount');
-      if (!line) return;
-      if (!displayProxyStore) {
-        line.textContent = getLocalizedText('displayCacheUnavailable', 'Photo cache: not available here');
-        return;
-      }
-      const budget = await displayProxyStore.budget().catch(() => 0);
-      const size = formatCacheBytes(displayProxyStore.bytes);
-      line.textContent = budget
-        ? getInterpolatedText('displayCacheSize', { size, limit: formatCacheBytes(budget) }, `Photo cache: ${size} of ${formatCacheBytes(budget)}`)
-        : getInterpolatedText('displayCacheOff', { size }, `Photo cache: off (${size})`);
-    }
-    function mountDisplayCacheUI() {
-      const content = document.querySelector('#studioMenu .studio-menu-content');
-      if (!content || document.getElementById('displayCacheLine')) return;
-      const line = document.createElement('div'); line.id = 'displayCacheLine';
-      const label = document.createElement('span'); label.id = 'displayCacheCount';
-      const select = document.createElement('select'); select.id = 'displayCacheLimit';
-      select.dataset.i18nAriaLabel = 'displayCacheLimit';
-      select.setAttribute('aria-label', getLocalizedText('displayCacheLimit', 'Photo cache limit'));
-      const limit = displayCacheLimitBytes();
-      for (const bytes of new Set([...DISPLAY_CACHE_LIMITS, limit])) {
-        const option = document.createElement('option');
-        option.value = String(bytes);
-        if (bytes) option.textContent = formatCacheBytes(bytes);
-        else { option.dataset.i18n = 'displayCacheLimitOff'; option.textContent = getLocalizedText('displayCacheLimitOff', 'Off'); }
-        select.append(option);
-      }
-      select.value = String(limit);
-      select.disabled = !displayProxyStore;
-      select.addEventListener('change', () => {
-        safeStorageSet(DISPLAY_CACHE_LIMIT_KEY, select.value);
-        void displayProxyStore?.trim().then(updateDisplayCacheUI);
-      });
-      const button = document.createElement('button'); button.type = 'button'; button.id = 'clearDisplayCache';
-      button.dataset.i18n = 'displayCacheClear'; button.textContent = getLocalizedText('displayCacheClear', 'Clear cache');
-      button.disabled = !displayProxyStore;
-      button.addEventListener('click', async () => {
-        if (!await appConfirm(getLocalizedText('displayCacheClearConfirm', 'Delete the photo previews kept on this device? Photos open from their originals again.'))) return;
-        await displayProxyStore?.clear();
-        await displayProxySpill.clear();
-        updateDisplayCacheUI();
-        showToast(getLocalizedText('displayCacheCleared', 'Photo cache cleared'));
-      });
-      line.append(label, select, button); content.append(line);
-      document.getElementById('studioMenu')?.addEventListener('toggle', event => { if (event.target.open) void updateDisplayCacheUI(); });
-      void updateDisplayCacheUI();
-    }
-
-    // Roll-level film type (#231). One record per import transaction of at
-    // least three frames (with automatic roll import on) keeps each frame's
-    // own verdict in import order; decideRollFilmType turns B&W majorities
-    // into segments. Retypes stay automatic (filmTypeSource 'auto'), never
-    // touch manual, overridden, saved or edited frames, and change only
-    // film-type fields, so roll-analysis samples remain valid.
-    const importFilmTypeRolls = new Map();
-    function importFilmTypeRoll(item) {
-      return item?.importId ? importFilmTypeRolls.get(item.importId) || null : null;
-    }
-    function importFilmTypeActive(record) {
-      return Boolean(record && !record.corrected && record.revision === automaticRollRevision && importFilmTypeRolls.get(record.id) === record);
-    }
-    function createImportFilmTypeRoll(items) {
-      const importId = items[0]?.importId;
-      if (!importId || !state.importFilmTypeAuto) return null;
-      for (const [id, record] of importFilmTypeRolls) {
-        if (!record.items.some(item => state.fileQueue.includes(item))) importFilmTypeRolls.delete(id);
-      }
-      let record = importFilmTypeRolls.get(importId);
-      if (!record) {
-        record = { id: importId, items: [], verdicts: new Map(), typed: new Map(), revision: automaticRollRevision, final: false,
-          corrected: false, toastShown: false, deferredToast: null, timer: null, flipping: false, rechecks: 0, rekeys: new Set() };
-        importFilmTypeRolls.set(importId, record);
-      }
-      record.revision = automaticRollRevision;
-      record.final = false;
-      for (const item of items) {
-        if (item.importId !== importId || record.items.includes(item)) continue;
-        record.items.push(item);
-        // Watch-folder frames are prepared before their batch is known.
-        const own = ownFilmTypeVerdict(item.settings);
-        if (own) record.verdicts.set(item, own);
-      }
-      return record;
-    }
-    function liveImportSettings(item) {
-      return item && item === getCurrentQueueItem() && state.originalImageData ? state : item?.settings || null;
-    }
-    function importFilmTypeLocked(item, { userEdited = item.userEdited } = {}) {
-      const settings = liveImportSettings(item);
-      return Boolean(item.savedSettings || userEdited || sanitizeFilmTypeOverride(item.filmTypeOverride)
-        || (settings && settings.filmTypeSource !== 'auto'));
-    }
-    // `voter` ({ item, userEdited }): the frame whose recipe is being settled
-    // is locked as that recipe decides (settleImportFilmType), not by edits
-    // made since (#255: a two-stage window's).
-    function refreshImportFilmTypeDecision(record, voter = null) {
-      const { typed } = decideRollFilmType(record.items.map(item => {
-        const own = state.fileQueue.includes(item) ? record.verdicts.get(item) || null : null;
-        const locked = importFilmTypeLocked(item, voter?.item === item ? { userEdited: voter.userEdited } : undefined);
-        return rollDecisionFrame(item.id, own, { locked, live: liveImportSettings(item) });
-      }));
-      const next = new Map();
-      for (const item of record.items) {
-        const entry = typed.get(item.id);
-        if (entry) next.set(item, { filmType: entry.filmType, confidence: entry.confidence, reason: entry.reason });
-      }
-      record.typed = mergeRollDecision(record.typed, next, { final: record.final });
-    }
-    function importFilmTypeTarget(record, item) {
-      if (!state.fileQueue.includes(item) || importFilmTypeLocked(item)) return null;
-      return rollFilmTypeTarget({ own: record.verdicts.get(item), live: liveImportSettings(item), typed: record.typed.get(item), final: record.final });
-    }
-    // Records a fresh recipe's own verdict, after DX and edge text, and
-    // returns it with the import's decision applied. Frames that get settings
-    // outside pass 1 (batch export, batch auto-frame, the thumbnail lane) take
-    // the same decision.
-    // `record: false` (a two-stage import's stand-in, #255) applies the
-    // decision as it stands without voting: the full decode's verdict votes.
-    function settleImportFilmType(item, settings, { record: vote = true, userEdited = importUserEdited(item) } = {}) {
-      const record = importFilmTypeRoll(item);
-      if (!record || !settings || !record.items.includes(item)) return settings;
-      const own = ownFilmTypeVerdict(settings);
-      if (!vote) {
-        const target = !record.corrected && own && !own.manual && !importFilmTypeLocked(item, { userEdited }) ? record.typed.get(item) : null;
-        return target ? applyAutomaticFilmType(settings, target) : settings;
-      }
-      if (own) record.verdicts.set(item, own);
-      if (record.corrected) return settings;
-      refreshImportFilmTypeDecision(record, { item, userEdited });
-      if (importFilmTypeActive(record)) scheduleImportFilmTypeUpdate(record);
-      const target = own && !own.manual && !importFilmTypeLocked(item, { userEdited }) ? record.typed.get(item) : null;
-      return target ? applyAutomaticFilmType(settings, target) : settings;
-    }
-    function scheduleImportFilmTypeUpdate(record, delay = 0) {
-      if (!importFilmTypeActive(record) || record.timer !== null) return;
-      record.timer = setTimeout(() => {
-        record.timer = null;
-        if (!importFilmTypeActive(record)) return;
-        refreshImportFilmTypeDecision(record);
-        applyImportFilmTypeDecision(record);
-      }, delay);
-    }
-    function relearnImportSettings(settings, item) {
-      if (!item.automaticDefaults || item.savedSettings || item.userEdited || state.rollReference.applyLock) return settings;
-      return snapLearned(applyLearnedDefaults(settings, learnedRecords.get(learnedDefaultsKey(settings, state.rollMetadata))));
-    }
-    // Applied the way a film-type change is: automatic WB and analysis of the
-    // old type are reset, and learned defaults follow the new type's key.
-    function retypeImportItem(record, item, target) {
-      const before = automaticRollItemKey(item);
-      const base = applyAutomaticFilmType(withoutLearnedDefaults(item.settings, item.automaticDefaults), target);
-      if (item.automaticDefaults) item.automaticDefaults = applyAutomaticFilmType(item.automaticDefaults, target);
-      item.settings = relearnImportSettings(base, item);
-      for (const rekey of record.rekeys) rekey(item, before);
-    }
-    function applyImportFilmTypeDecision(record) {
-      let changed = false, loading = false;
-      for (const item of record.items) {
-        const target = importFilmTypeTarget(record, item);
-        if (!target) continue;
-        if (item === getCurrentQueueItem()) { void flipImportPhoto(record); continue; }
-        // A photo still being opened adopts the decision once it is current.
-        if (item === state.fileQueue[state.currentFileIndex] || item === state.photoSwitchTarget) { loading = true; continue; }
-        retypeImportItem(record, item, target);
-        changed = true;
-      }
-      if (changed) { record.rechecks = 0; updateFileListUI(); scheduleProjectRecovery(); }
-      if (loading && record.rechecks++ < 120) scheduleImportFilmTypeUpdate(record, 500);
-    }
-    // The open photo follows the decision only while untouched, from its
-    // loaded base: no decode and no undo entry. A newer load, a roll revision
-    // or an edit wins. A decision that arrives while another flip holds the
-    // photo is applied again once that flip is done (#229 review R1-016).
-    async function flipImportPhoto(record, { wait = false, isValid = () => true } = {}) {
-      if (record.flipping) { scheduleImportFilmTypeUpdate(record, 250); return false; }
-      const item = getCurrentQueueItem();
-      const generation = loadGeneration;
-      const current = () => isValid() && importFilmTypeActive(record) && isCurrentLoad(generation)
-        && item === getCurrentQueueItem() && Boolean(importFilmTypeTarget(record, item));
-      record.flipping = true;
-      try {
-        while (current() && (!studioBackgroundReady({ exact: true }) || state.cropping)) {
-          if (!wait) { scheduleImportFilmTypeUpdate(record, 250); return false; }
-          await new Promise(resolve => setTimeout(resolve, 250));
-        }
-        if (!current()) return false;
-        const persisted = persistCurrentFileSettings({ silent: true, force: true });
-        const target = importFilmTypeTarget(record, item);
-        if (!target || !item.settings) return false;
-        const shown = persisted ? conversionKey(item.settings) : null;
-        retypeImportItem(record, item, target);
-        if (shown !== null && conversionKey(item.settings) === shown) {
-          // A confirmation (bw/low -> bw/medium) changes only what the
-          // detection describes: the photo converts to the same pixels, so
-          // only its status follows, as in prepareStudioPhoto's meta-only
-          // settle (#229 review R1-015). Its tile takes the new recipe's key.
-          applyImportMetaToState(item.settings);
-          updateStudioThumbnail();
-          updateFileListUI();
-          return true;
-        }
-        restoreSettings(item.settings, { refreshDisplay: false });
-        updateFileListUI();
-        await processNegative({ quiet: true });
-        return true;
-      } finally { record.flipping = false; }
-    }
-    // Pass 1 has read every frame: the decision becomes authoritative and is
-    // applied before roll grouping, so the shared analysis runs once in the
-    // settled mode from the samples pass 1 kept.
-    async function finalizeImportFilmType(record, isValid) {
-      if (!importFilmTypeActive(record)) return;
-      record.final = true;
-      refreshImportFilmTypeDecision(record);
-      applyImportFilmTypeDecision(record);
-      const current = getCurrentQueueItem();
-      if (current && record.items.includes(current) && importFilmTypeTarget(record, current)
-        && !await flipImportPhoto(record, { wait: true, isValid }) && isValid() && importFilmTypeActive(record)) {
-        // The photo was left while its flip waited (crop mode, then a
-        // switch): it is retyped now as a background frame, before grouping,
-        // so it joins its roll (#229 review R1-016).
-        applyImportFilmTypeDecision(record);
-      }
-      if (isValid() && importFilmTypeActive(record)) showImportFilmTypeToast(record);
-    }
-    // In a roll import the roll's toast replaces the per-frame monochrome
-    // prompt; it is shown later only when no B&W segment formed.
-    function deferImportFilmTypeToast(item, settings) {
-      const record = importFilmTypeRoll(item);
-      if (!importFilmTypeActive(record) || record.final || !record.items.includes(item) || settings.filmTypeReason !== 'monochrome') return false;
-      record.deferredToast = item;
-      return true;
-    }
-    function showImportFilmTypeToast(record) {
-      const typed = [...record.typed.keys()].filter(item => state.fileQueue.includes(item) && !importFilmTypeLocked(item));
-      if (!record.toastShown && typed.length) {
-        record.toastShown = true;
-        record.deferredToast = null;
-        showToast(getInterpolatedText('filmTypeRollMonochromeToast', { count: String(typed.length) }, `${typed.length} photos treated as B&W negatives.`), 12000, {
-          action: { id: 'rollPositives', label: getLocalizedText('filmTypeRollPositives', 'These are positives'), onClick: () => applyImportPositives(record) }
-        });
-        return;
-      }
-      const deferred = record.deferredToast;
-      record.deferredToast = null;
-      if (deferred && deferred === getCurrentQueueItem() && state.filmTypeSource === 'auto'
-        && state.filmTypeConfidence === 'low' && state.filmTypeReason === 'monochrome') {
-        showToast(i18n[currentLang].filmTypeMonochrome, 6500);
-      }
-    }
-    // "These are positives": the existing roll override, on exactly the frames
-    // the decision typed, as one undo step. A colour roll in the same import
-    // is left alone: the import's other group analyses go on (only the
-    // typed frames' recipes change, and their own group is regrouped
-    // without them), and an open photo that is not one of the frames is not
-    // counted as edited (#229 review R1-014).
-    function applyImportPositives(record) {
-      if (record.corrected) return;
-      if (!state.originalImageData || !studioBackgroundReady({ exact: true }) || state.cropping) {
-        if (state.fileQueue.some(item => record.items.includes(item))) setTimeout(() => applyImportPositives(record), 250);
-        return;
-      }
-      persistCurrentFileSettings({ silent: true, force: true });
-      const targets = record.items.filter(item => state.fileQueue.includes(item) && !sanitizeFilmTypeOverride(item.filmTypeOverride)
-        && (item.settings ? item.settings.filmTypeSource === 'auto' && item.settings.filmTypeReason === ROLL_MONOCHROME.reason : record.typed.has(item)));
-      if (!targets.length) return;
-      const current = getCurrentQueueItem();
-      pushUndo('rollFilmType', { manualEdit: Boolean(current && targets.includes(current)) });
-      record.corrected = true;
-      clearTimeout(record.timer); record.timer = null;
-      // The toast's frames are the ones the roll found monochrome: B&W positives.
-      const choice = { filmType: 'positive', positiveMode: state.positiveMode, positiveMonochrome: true };
-      const analysed = targets.some(item => item.settings?.rollFrame?.rollId && item.settings.rollFrame.rollId === state.rollAnalysis.id);
-      for (const item of targets) {
-        item.filmTypeOverride = { ...choice };
-        if (item.settings) item.settings = applyFilmTypeOverride(item.settings, choice);
-        item.thumbnailKey = null; item.thumbnailAttempted = false;
-        item.status = 'pending'; item.isDirty = false;
-      }
-      if (analysed) state.rollAnalysis = { equalize: Boolean(state.rollAnalysis.equalize) };
-      if (current && targets.includes(current)) {
-        restoreSettings(current.settings, { refreshDisplay: state.currentStep < 3 });
-        invalidateSilverCoreCache();
-        if (usesSilverCoreConversion(state)) scheduleSilverSourceRefresh({ immediate: true });
-        else schedulePreviewUpdate();
-      }
-      updateFileListUI(); updateRollAnalysisUI();
-      scheduleProjectRecovery();
-      showToast(getInterpolatedText('filmTypeAppliedRoll', { count: String(targets.length) }, `Film type applied to ${targets.length} photos`));
-    }
+    mountContactSheetExport({
+      state, photoSessions, getCurrentQueueItem, canReuseLoadedRollSource, runHiddenJobItem,
+      createFrameClaim, processFileWithSettings, getLocalizedText, updateBatchOverlayProgress,
+      getSettingsForExport, getSprocketFrameComposeOptions, imageDataToBlob, isDesktopBatchExportLocked,
+      settlePendingCropDetection, ensureFullDecode, getSelectedFiles, getExportInfo,
+      getLanguage: () => currentLang, persistCurrentFileSettings, createTileConverter, saveBlob,
+      handleSaveResult, getInterpolatedText, appAlert,
+      onJobChange: delta => { activeLongJobs += delta; },
+      clearProgress: () => { batchOverlayProgress = null; }
+    });
 
     const AUTO_ROLL_KEY = 'nc_auto_roll_import_v1';
     function automaticRollItemKey(item) {
@@ -35281,9 +24590,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
             const sample = await sampleForMeasurement(m);
             if (!isValid()) return { status: 'stale' };
             const conversion = { ...buildCoreConversionSettings(settings), ...sampleFlatField(settings, sample), layerCurves: null };
-            m.channelData = await analyzeSilverCoreFrame(sample, conversion, resolveConversionMode(settings));
-            // What the roll's layer curves are measured from (layerCurves.js).
-            m.layers = colorRoll ? await measureSilverCoreLayers(sample, conversion, resolveConversionMode(settings)) : null;
+            const calibration = { collectLayers: colorRoll };
+            m.channelData = await analyzeSilverCoreFrame(sample, conversion, resolveConversionMode(settings), calibration);
+            m.axis = calibration.axis;
+            m.layers = calibration.layers;
             m.analysed = conversion;
           } catch (error) {
             console.error('Roll analysis could not analyse', m.item.file.name, error);
@@ -35292,7 +24602,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         roll = aggregateRollAnalysis(measurements.map((m) => ({
           id: m.item.id,
           filmBase: colorRoll ? m.filmBase : { r: 128, g: 128, b: 128, method: 'manual' },
-          channelData: m.channelData,
+          channelData: m.channelData, axis: m.axis,
           negativeMean: m.negativeMean
         })));
         if (!isValid()) return { status: 'stale' };
@@ -35301,7 +24611,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         // frame converts with them while its colour correction is on.
         let rollLayers = null;
         const layerCurves = colorRoll ? buildLayerCurves(measurements.filter((m) => m.layers && !roll.frames.find((f) => f.id === m.item.id)?.outlier).map((m) => m.layers)) : null;
-        for (const m of measurements) m.layers = null;
+        for (const m of measurements) { m.layers = null; m.axis = null; }
         if (layerCurves) {
           for (const m of measurements) {
             if (!isValid()) return { status: 'stale' };
@@ -35309,17 +24619,19 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
             try {
               const sample = await sampleForMeasurement(m);
               if (!isValid()) return { status: 'stale' };
-              m.layerChannelData = await analyzeSilverCoreFrame(sample, { ...m.analysed, layerCurves }, resolveConversionMode(m.settings));
+              const calibration = {};
+              m.layerChannelData = await analyzeSilverCoreFrame(sample, { ...m.analysed, layerCurves }, resolveConversionMode(m.settings), calibration);
+              m.axis = calibration.axis;
             } catch (error) {
               console.error('Roll analysis could not analyse the layers of', m.item.file.name, error);
             }
           }
           const under = aggregateRollAnalysis(measurements.map((m) => ({
-            id: m.item.id, filmBase: m.filmBase, channelData: m.layerChannelData, negativeMean: m.negativeMean
+            id: m.item.id, filmBase: m.filmBase, channelData: m.layerChannelData, axis: m.axis, negativeMean: m.negativeMean
           })));
           if (under.channelData) rollLayers = { curves: layerCurves, channelData: under.channelData };
         }
-        for (const m of measurements) m.analysed = null;
+        for (const m of measurements) { m.analysed = null; m.axis = null; }
         if (!isValid()) return { status: 'stale' };
         const rollId = `roll-${Date.now().toString(36)}`;
         const equalize = Boolean(state.rollAnalysis.equalize);
@@ -35600,6 +24912,16 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         onOpenProject: () => { const input = document.getElementById('projectInput'); if (input) { input.value = ''; input.click(); } },
         onRestoreProject: (options) => { restoreRecoveredProject(options); }
       });
+      // An ordinary browser, including the desktop layout preview, never
+      // loads the consent panel or starts a desktop reporting session.
+      if (import.meta.env.MODE !== 'agent' && platformInfo.shell === 'tauri'
+          && !platformInfo.mobile && !platformInfo.simulated && !platformInfo.fallback) {
+        void import('./desktopUsagePanel.js').then(async ({ attachDesktopUsage }) => {
+          desktopUsage = await attachDesktopUsage({
+            platform: platformInfo, invoke: window.__TAURI__?.core?.invoke, getText: getLocalizedText
+          });
+        }).catch(() => { /* Usage reporting is optional, even on older shells. */ });
+      }
       if (import.meta.env.MODE !== 'agent') Object.defineProperty(state, 'scanStation', { value: mountScanStation({
         state, processFileWithSettings, releaseOwnedPlanes, queueItemHash, decodeReferenceImage, alignLabPair,
         registerFlatField, openProjectFile, loadFileToImageData, saveBlob, switchToFile, toast: showToast,
@@ -35679,7 +25001,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // the layout and loupe call counts to the smoke tests (#261).
       if (new URLSearchParams(window.location.search).get('debugCounters') === '1') {
         window.__ncDebug = {
-          pauseLoupeRecipeRefresh: (paused) => { loupeRecipeRefreshPaused = Boolean(paused); },
+          pauseLoupeRecipeRefresh,
           counters: () => ({ ...uiDebugCounters, sync: studioWorkspace.debugCounters(), loupe: { ...loupeDebugCounters } }),
           sync: () => studioWorkspace.sync(),
           // Drops the retained photo sessions, previews and prefetch slot, so

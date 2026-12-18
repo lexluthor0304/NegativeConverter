@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { inpaintWithModel, maskBoundingBoxes, tilesForBox, uniqueTiles, TILE, CONTEXT } from './aiInpaint.js';
+import { inpaintWithModel, maskBoundingBoxes, tilesForBox, uniqueTiles, TILE, CONTEXT } from '../inference/aiInpaint.js';
 import { amendDustDelta, applyDustDelta, copyImageRect, pasteImageRect } from './dustStrokeHistory.js';
 import { createRepairStamps } from './repairReuse.js';
 

@@ -4,7 +4,7 @@ export async function loadLocalLensfunAssets() {
   if (!localLensfunAssetsPromise) {
     localLensfunAssetsPromise = Promise.all([
       import('@neoanaloglabkk/lensfun-wasm'),
-      import('@neoanaloglabkk/lensfun-wasm/core'),
+      import('@neoanaloglabkk/lensfun-wasm/core?url'),
       import('@neoanaloglabkk/lensfun-wasm/core-wasm?url'),
       import('@neoanaloglabkk/lensfun-wasm/core-data?url')
     ]).then(([api, core, wasm, data]) => ({
@@ -12,7 +12,9 @@ export async function loadLocalLensfunAssets() {
       searchFlags: Number.isFinite(api.LF_SEARCH_SORT_AND_UNIQUIFY)
         ? api.LF_SEARCH_SORT_AND_UNIQUIFY
         : 2,
-      moduleFactory: core.default || core.createLensfunCoreModule,
+      // Emscripten emitted a classic script. Let the bridge load its
+      // factory from the same-origin asset, including in Vite dev mode.
+      moduleJsUrl: core.default,
       wasmUrl: wasm.default || wasm,
       dataUrl: data.default || data
     })).catch((err) => {
@@ -25,4 +27,12 @@ export async function loadLocalLensfunAssets() {
   }
 
   return localLensfunAssetsPromise;
+}
+
+// The JS bridge, WASM and database must always come from the same build.
+export const LENSFUN_PACKAGE_VERSION = '0.1.4';
+export async function loadLensClient() {
+  const { createLensfun, moduleJsUrl, wasmUrl, dataUrl, searchFlags } = await loadLocalLensfunAssets();
+  const client = await createLensfun({ moduleJsUrl, wasmUrl, dataUrl });
+  return { client, source: 'local', searchFlags };
 }

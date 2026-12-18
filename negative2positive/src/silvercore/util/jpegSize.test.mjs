@@ -5,7 +5,7 @@
 // at module-load time (which expects a browser-ish environment in some paths).
 
 import assert from 'node:assert/strict';
-import { readJpegDimensionsFromSOF } from '../../app/nefJpegPreview.js';
+import { readJpegDimensionsFromSOF } from '../../codecs/nefJpegPreview.js';
 
 // Build a minimal valid JPEG: SOI + APP0 (ignored segment) + SOF0 + EOI.
 // SOF0 layout: FF C0 LL LL  P  HH HH WW WW NC ...

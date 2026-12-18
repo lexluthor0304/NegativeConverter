@@ -1,26 +1,27 @@
+import { studioSource } from './controllerTestSource.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import vm from 'node:vm';
 import { createHarness, makeBase, samePixels } from './geometryTestHarness.mjs';
 import { createExactGeometry, windowEdits, overlayWindowEdits, analysisAreaEdited, confirmedImageArea } from './provisionalPhoto.js';
-import { resolveAnalysisRegion, imageAreaFromWorkingRect } from './analysisRegion.js';
-import { workingPointsToBase, buildCropDetectionInput, isSameAnalysisFrame } from './cropColorAnalysis.js';
+import { resolveAnalysisRegion, imageAreaFromWorkingRect } from '../analysis/analysisRegion.js';
+import { workingPointsToBase, buildCropDetectionInput, isSameAnalysisFrame } from '../analysis/cropColorAnalysis.js';
 import { estimateAutoWhiteBalance } from './autoWhiteBalance.js';
 import { deepCopySanitizedSettings } from './settingsSnapshot.js';
 import { filmInterpretationChanged } from './filmTypeOverride.js';
-import { applyPreparedAdjustmentsToBuffer, applyPreparedAdjustmentsToBuffer16, stripLegacyToneSettingsForSilverCore } from './adjustmentPipeline.js';
+import { applyPreparedAdjustmentsToBuffer, applyPreparedAdjustmentsToBuffer16, stripLegacyToneSettingsForSilverCore } from '../pipeline/adjustmentPipeline.js';
 import { convertColorWithSilverCore } from '../pipeline/silverAdapter.js';
 import { analyzeExpiredFilm, defaultExpiredRescueParams, EXPIRED_RESCUE_DEFAULTS, EXPIRED_RESCUE_KEYS } from '../pipeline/expiredRescue.js';
 import { createConversionWorkerClient } from './conversionWorkerClient.js';
 
 // Real history capture, source installation, restore, undo/redo, geometry,
 // Silver conversion, automatic WB and 8/16 adjustment samples. Detection is a leaf.
-const source = readFileSync(process.env.NC229_CALLER_SOURCE || new URL('./main.js', import.meta.url), 'utf8');
+const source = process.env.NC229_CALLER_SOURCE ? readFileSync(process.env.NC229_CALLER_SOURCE, 'utf8') : studioSource('frameDevelopment', 'whiteBalanceSession');
 const fn = name => {
   const pattern = new RegExp(`^    (?:async )?function ${name}\\(`, 'm');
   // A frozen earlier caller never invokes the new provenance helpers.
-  const body = pattern.test(source) ? source : readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+  const body = pattern.test(source) ? source : studioSource('frameDevelopment', 'whiteBalanceSession');
   const start = pattern.exec(body)?.index;
   assert.notEqual(start, undefined, name);
   return body.slice(start, body.indexOf('\n    }', start) + 6);

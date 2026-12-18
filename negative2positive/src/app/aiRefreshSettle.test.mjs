@@ -1,3 +1,4 @@
+import { studioSource } from './controllerTestSource.mjs';
 // After MI-GAN was released (#236's idle rule, #241's hidden window), the
 // dust and AI repair brushes bring it back: a dust-brush stroke's refresh
 // loads the model and drains its queue, so a photo with repair strokes
@@ -8,7 +9,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { inpaintWithModel, TILE, CONTEXT } from './aiInpaint.js';
+import { inpaintWithModel, TILE, CONTEXT } from '../inference/aiInpaint.js';
 import { amendDustDelta, applyStrokePatch, copyImageRect, pasteImageRect } from './dustStrokeHistory.js';
 import { createRepairStamps } from './repairReuse.js';
 import { createAiModelLoader } from './aiModelLoading.js';
@@ -20,7 +21,7 @@ import { createHarness, makeBase, settle } from './geometryTestHarness.mjs';
 globalThis.ImageData ||= class ImageData {
   constructor(data, width, height) { this.data = data; this.width = width; this.height = height; }
 };
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('recipeValues', 'settingsValidation');
 function functionSource(name) {
   const start = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source)?.index;
   assert.notEqual(start, undefined, `${name} exists in main.js`);

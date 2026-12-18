@@ -9,7 +9,7 @@
 //
 // Memory: about 30 bytes per pixel per frame (24 MP x 3 frames: ~2.2 GB).
 import { performance } from 'node:perf_hooks';
-import * as current from '../negative2positive/src/app/multiShot.js';
+import * as current from '../negative2positive/src/pipeline/multiShot.js';
 import * as head from '../negative2positive/src/app/multiShot.reference.mjs';
 
 const arg = (name, fallback) => {

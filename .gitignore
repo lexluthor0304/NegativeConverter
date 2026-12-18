@@ -89,3 +89,9 @@ negative2positive/public/p0-fixtures/
 
 # scripts/build-opencv-js.sh default build tree (source checkout + CMake build of OpenCV.js)
 .opencv-js-build/
+!/cloudflare/package-lock.json
+
+!negative2positive/vendor/lensfun-wasm/dist/
+
+# Local blind comparison set rendered from project fixtures
+/negative2positive/blind/generated/

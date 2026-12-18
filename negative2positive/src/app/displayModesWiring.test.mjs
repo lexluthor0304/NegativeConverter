@@ -164,8 +164,8 @@ class TestImageData {
 
 // ---- the overlay layer ----
 {
-  const { buildDustTint, buildDustTintRect, buildDustTintInBands } = await import('./dustTint.js');
-  const { strokeBrush, basePointToWorking } = await import('./localExposure.js');
+  const { buildDustTint, buildDustTintRect, buildDustTintInBands } = await import('../analysis/dustTint.js');
+  const { strokeBrush, basePointToWorking } = await import('../pipeline/localExposure.js');
   const shown = new TestImageData(1200, 800);
   const style = {};
   const calls = [];

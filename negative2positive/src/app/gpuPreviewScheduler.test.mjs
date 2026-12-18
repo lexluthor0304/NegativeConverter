@@ -148,6 +148,39 @@ assert.equal(DISABLED_GPU_PREVIEW_SCHEDULER.busy(), false);
 const applies = f => f.log.filter(entry => entry.startsWith('apply:')).map(entry => Number(entry.slice(6)));
 const draws = f => f.log.filter(entry => entry.startsWith('gpu:'));
 
+// Changing profiles while a lookup table is being fetched must not
+// displace a newer table or make it wait for an unnecessary retry.
+for (const next of ['pakon', 'none']) {
+  const f = gpuSettleFixture();
+  const { gpuProfileReady, gpuPreview } = f.context;
+  assert.equal(gpuProfileReady('frontier'), false);
+  assert.equal(gpuProfileReady(next), next === 'none');
+  if (next !== 'none') f.profileLoads[1].resolve({ name: next });
+  await settle();
+  f.profileLoads[0].resolve({ name: 'frontier' });
+  await settle();
+  assert.equal(gpuPreview.profile.name, next);
+  assert.equal(gpuProfileReady(next), true);
+  assert.equal(gpuPreview.engine.enhancedLut?.name ?? 'none', next);
+  assert.equal(f.profileLoads.length, next === 'none' ? 1 : 2);
+}
+
+{
+  const f = gpuSettleFixture();
+  const { gpuProfileReady, gpuPreview } = f.context;
+  gpuProfileReady('frontier');
+  gpuProfileReady('natural');
+  gpuProfileReady('frontier');
+  f.profileLoads[2].resolve({ name: 'frontier', current: true });
+  await settle();
+  f.profileLoads[0].reject(new Error('obsolete response'));
+  f.profileLoads[1].resolve({ name: 'natural' });
+  await settle();
+  assert.equal(gpuPreview.profile.failed.size, 0);
+  assert.equal(gpuProfileReady('frontier'), true);
+  assert.equal(gpuPreview.engine.enhancedLut.current, true);
+}
+
 {
   // The preset's 3D profile failed to load: the GPU cannot draw these ticks,
   // so they are not its. Every tick of a continuous drag converts, and every
@@ -254,6 +287,46 @@ const draws = f => f.log.filter(entry => entry.startsWith('gpu:'));
 }
 
 {
+  // A resize may keep the analysis key when using a separate reference.
+  // Never borrow the previous texture or an analysis from another generation.
+  const { context, state } = gpuSettleFixture();
+  const preview = context.gpuPreview;
+  const data = preview.analysis.data = { channelData: [] };
+  const reference = { width: 120, height: 90 };
+  let calls = 0;
+  Object.assign(context, {
+    getColorAnalysisSample: () => reference, silverCoreAnalysisKey: () => 'key',
+    previewRequestImage: image => ({ image }),
+    convertPreviewFrameInWorker: { analyze: async () => ({ result: ++calls }) },
+  });
+  vm.runInContext(mainFunction('requestGpuAnalyze'), context);
+  state.conversionPreviewImageData = { width: 400, height: 300 };
+  context.requestGpuAnalyze();
+  assert.equal(calls, 0);
+  assert.equal(preview.analysis.data, data);
+  assert.equal(context.gpuPreviewCanTake(), false, 'texture still belongs to the previous size');
+  preview.prepared.previewId = context.gpuObjectId(state.conversionPreviewImageData);
+  assert.equal(context.gpuPreviewCanTake(), true, 'fixed analysis follows the new texture');
+  context.coreReprocessGeneration++;
+  preview.prepared.generation++;
+  assert.equal(context.gpuPreviewCanTake(), false);
+  context.requestGpuAnalyze();
+  await settle();
+  assert.equal(calls, 1);
+  assert.equal(preview.analysis.data.result, 1);
+  assert.equal(context.gpuPreviewCanTake(), true);
+}
+{
+  const { context } = gpuSettleFixture();
+  const requests = [];
+  Object.assign(context, {
+    displaySizeServes: () => false, displayPreviewResizeTimer: null,
+    scheduleDisplayPreviewResize: delay => { requests.push(delay); context.displayPreviewResizeTimer = 1; }
+  });
+  for (let i = 0; i < 12; i++) assert.equal(context.gpuPreviewCanTake(), false);
+  assert.deepEqual(requests, [0], 'a stream of slider inputs must not defer a pending resolution change');
+}
+{
   // A failed analysis is asked again for another key at once, and for the same
   // key after the retry delay, never in a loop.
   const f = gpuSettleFixture();
@@ -286,10 +359,10 @@ const draws = f => f.log.filter(entry => entry.startsWith('gpu:'));
 {
   // Picking a preset gives its failed profile another try at once.
   const f = gpuSettleFixture();
-  f.context.applyFilmPresetSettingsToState = async (presetId) => {
-    f.state.coreFilmPreset = presetId;
-    f.state.coreEnhancedProfile = 'frontier';
-  };
+  Object.assign(f.context, {
+    selectFilmPreset: (id, commit) => commit({ coreFilmPreset: id, coreEnhancedProfile: 'frontier' }),
+    pushUndo() {}, markCurrentFileDirty() {}, syncAllSelectsFromState() {}, syncSliderFromState() {}
+  });
   vm.runInContext(mainFunction('handleFilmPresetChange'), f.context);
   f.context.gpuPreview.profile.failed.set('frontier', 0);
   f.clock.now = 1;
@@ -341,7 +414,7 @@ function discreteFixture(functions, extra = '') {
   f.state.expiredEnabled = false;
   Object.assign(f.context, discreteStubs, {
     loadGeneration: 1, isCurrentLoad: () => true, processNegativeInFlight: null,
-    applyFilmPresetSettingsToState: async (presetId) => { f.state.coreFilmPreset = presetId; },
+    selectFilmPreset: (id, commit) => commit({ coreFilmPreset: id }), syncAllSelectsFromState: noop,
   });
   vm.runInContext([...functions, 'remeasureExpiredAfterRetype'].map(mainFunction).join('\n') + '\n' + extra, f.context);
   return f;

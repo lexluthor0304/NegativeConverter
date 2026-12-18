@@ -4,10 +4,10 @@
 // be identical.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { sampleMedian, lineEvidence, findWindowLineQuads } from './imageWindowLines.js';
-import { boundaryEvidence, detectImageWindow } from './imageWindowDetector.js';
+import { sampleMedian, lineEvidence, findWindowLineQuads } from '../analysis/imageWindowLines.js';
+import { boundaryEvidence, detectImageWindow } from '../analysis/imageWindowDetector.js';
 import * as reference from './imageWindowSearch.reference.mjs';
-import { AUTO_FRAME_FORMAT_RATIOS } from './autoFrameFormats.js';
+import { AUTO_FRAME_FORMAT_RATIOS } from '../analysis/autoFrameFormats.js';
 
 globalThis.cv = await createRequire(import.meta.url)('@techstark/opencv-js');
 globalThis.ImageData = class {

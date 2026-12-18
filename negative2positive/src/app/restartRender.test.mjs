@@ -1,5 +1,7 @@
+import { studioSource } from './controllerTestSource.mjs';
+import { DEFAULT_COLOR_MODEL } from './colorModel.js';
+import { DEFAULT_ADJUSTMENTS } from './defaultAdjustments.js';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createCoreReprocessGates } from './coreReprocessDispatcher.js';
 import { routeCoreConversion, keepsFullPlaneOnDowngrade, fullResolutionIsStale } from './fullResolutionRouting.js';
@@ -9,13 +11,13 @@ import { displaySessionStubs, DISPLAY_SESSION_HELPERS } from './displaySessionHa
 import { applyLearnedDefaults, learnedDefaultsKey, snapLearnedDefaults } from './learnedDefaults.js';
 import { decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget, ROLL_MONOCHROME } from './rollFilmType.js';
 import { applyAutomaticFilmType, filmInterpretationChanged, sanitizeFilmTypeOverride } from './filmTypeOverride.js';
-import { releaseOwnedPlanes } from './planeRelease.js';
+import { releaseOwnedPlanes } from '../runtime/planeRelease.js';
 import { INERT_FOCUS_STAGE } from './focusStage.js';
 
 // Exercise the actual browser lifecycle functions without loading a DOM,
 // OpenCV, or ONNX. Only their UI and expensive conversion dependencies are
 // replaced; deferred conversion replies make the failing ordering repeatable.
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('learningControls', 'settingsValidation', 'importDefaults', 'displayContext', 'rangeControls', 'importFilmTypes', 'whiteBalanceSession');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `runtime function exists: ${name}`);
@@ -41,7 +43,8 @@ function fixture({ repairs = true, locked = false, large = false } = {}) {
   const applied = [];
   const clearedTimers = [];
   const noop = () => {};
-  const context = vm.createContext({ focusStage: INERT_FOCUS_STAGE,
+  const context = vm.createContext({ DEFAULT_COLOR_MODEL, DEFAULT_ADJUSTMENTS, focusStage: INERT_FOCUS_STAGE,
+    desktopUsage: null,
     // #249: no photo here takes a display form.
     ...displaySessionStubs(),
     // #254 stand-ins: the live dodge frame note, the dust tint, the overlays.
@@ -257,7 +260,7 @@ for (const failConversion of [false, true]) {
     buildDisplayLevelInBands: async image => image, displayLevelFactor: () => 1, conversionTargetFor: image => image,
     maybeAutoWhiteBalance: noop, maybeAnalyzeExpiredRescue: noop,
     // The dynamic range hint's estimate and warm-up run when the page is idle.
-    scheduleDrcHintEstimate: noop, scheduleDrcWarm: noop,
+    scheduleDrcBackground: noop,
     extractCurrentSettings: () => ({ ...state }),
     syncBatchUIState: noop, revealBatchFileList: noop,
     updateStudioThumbnail: noop, scheduleFullUpdate: noop,
@@ -631,6 +634,7 @@ function prepareFixture({ itemSettings = null, detectFrame = true, learned = 0 }
   const compareButton = { detecting: null };
   const noop = () => {};
   const context = vm.createContext({ focusStage: INERT_FOCUS_STAGE,
+    desktopUsage: null,
     // #249: no photo here takes a display form.
     ...displaySessionStubs(),
     // #254 stand-ins: the live dodge frame note, the dust tint, the overlays.
@@ -723,7 +727,7 @@ function prepareFixture({ itemSettings = null, detectFrame = true, learned = 0 }
     },
     applyProcessedImageToState: image => { state.processedImageData = image; },
     maybeAutoWhiteBalance: () => { item.isDirty = true; }, maybeAnalyzeExpiredRescue: noop,
-    scheduleDrcHintEstimate: noop, scheduleDrcWarm: noop,
+    scheduleDrcBackground: noop,
     syncBatchUIState: noop, revealBatchFileList: noop, updatePreview: noop, updateStudioThumbnail: noop,
     scheduleFullUpdate: noop, hasFrameRepairs: () => false, scheduleDustDetection: () => log.push('dust'),
     isLargeImage: () => false, startFullResolutionRender: noop,
@@ -904,7 +908,7 @@ for (const timing of ['during', 'after']) {
   assert.equal(f.state.provisional.start.snapshot.id, 'defaults', 'the snapshot the settle starts from');
   assert.ok(f.state.provisional.passDone, 'the settle waits for this pass');
   f.frames[0].reply.resolve(cropped(f.frames[0].settings));
-  f.edges[0].reply.resolve({ result: { change: {} } });
+  assert.equal(f.edges.length, 0, 'small stand-ins leave barcode recognition to the full scan');
   await f.answer(0);
   await settle();
   // The revision moves during the pass (here by hand): the pass's end counts.
@@ -915,7 +919,7 @@ for (const timing of ['during', 'after']) {
   assert.equal(f.log.filter(entry => entry.learned).length, 0, 'no automaticDefaults from the stand-in');
   assert.equal(f.item.automaticDefaults, undefined);
   assert.deepEqual(typed.map(options => options.record), [false], 'the stand-in does not vote into the roll decision');
-  assert.deepEqual(edgeOptions.map(options => options.rollDate), [false], 'nor sets the roll date');
+  assert.equal(edgeOptions.length, 0, 'the stand-in never updates film metadata or roll date');
   assert.ok(!f.log.includes('semantic'), 'semantic colour waits for the full decode');
   assert.equal(f.conversions[1].settings.cropRegion.exact, true, 'the final settings are back in full-resolution units');
   assert.equal(f.state.provisional.settledSnapshot.id, f.state.live.id, 'the window edits are measured from the settled settings');
@@ -951,6 +955,8 @@ for (const timing of ['during', 'after']) {
       restoreSettings: (settings, options) => { restore(settings, options); for (const key of FILM_KEYS) f.state[key] = settings[key]; },
       learnedReady: Promise.resolve(), learnedRecords: new Map([[LEARNED_KEY, { version: 1, key: LEARNED_KEY, rolls: [{ id: 'r1', frames: { f1: { coreTemperature: 20 } } }] }]]),
       applyLearnedDefaults, learnedDefaultsKey, importFilmTypeRolls: new Map(), automaticRollRevision: 0,
+      getRollRevision: () => f.context.automaticRollRevision,
+      getLoadGeneration: () => f.context.loadGeneration, getLanguage: () => f.context.currentLang,
       snapLearnedDefaults, sliderBindingMap: new Map(),
       decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget, ROLL_MONOCHROME,
       applyAutomaticFilmType, sanitizeFilmTypeOverride, scheduleImportFilmTypeUpdate: () => {}

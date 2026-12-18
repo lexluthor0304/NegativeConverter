@@ -9,18 +9,10 @@
 // so as the "photo just left" it stayed forever) while the 1-back session
 // stays.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { createLaneFixture, functionSource, flush } from './backgroundLanesHarness.mjs';
+import { createLaneFixture, functionSource, SNAPSHOT_REF_KEYS, flush } from './backgroundLanesHarness.mjs';
 import { createRetainedLedger, relievePressure } from './memoryBudget.js';
 
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
-function generatorSource(name) {
-  const match = new RegExp(`^    function\\* ${name}\\(`, 'm').exec(source);
-  assert.ok(match, `${name} exists in main.js`);
-  return source.slice(match.index, source.indexOf('\n    }', match.index) + 6);
-}
-const SNAPSHOT_REF_KEYS = /const SNAPSHOT_REF_KEYS = (\[[^\]]+\]);/.exec(source)[1];
 
 const MEMORY_FUNCTIONS = [
   'memoryLedgerConsumers', 'openPhotoMemoryRoots', 'liveHistoryRoots', 'sampleStoreBytes', 'workerResidentBytes',
@@ -46,7 +38,7 @@ function withMemory(f) {
   f.state.dustRemoval = { mask: null, inpaintedImageData: null, cleanSource: null, _state: null };
   f.state.rawMetadata = null;
   c.SNAPSHOT_REF_KEYS = vm.runInContext(SNAPSHOT_REF_KEYS, c);
-  vm.runInContext([...MEMORY_FUNCTIONS.map(functionSource), generatorSource('boundedStoreBuffers')].join('\n'), c);
+  vm.runInContext([...MEMORY_FUNCTIONS.map(functionSource), functionSource('boundedStoreBuffers')].join('\n'), c);
   c.memoryLedger = createRetainedLedger(() => c.memoryLedgerConsumers());
 }
 

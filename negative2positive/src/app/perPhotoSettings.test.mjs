@@ -1,14 +1,14 @@
+import { studioSource } from './controllerTestSource.mjs';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { deepCopySanitizedSettings } from './settingsSnapshot.js';
-import { normalizeAngleDegrees } from './imageGeometry.js';
+import { normalizeAngleDegrees } from '../pipeline/imageGeometry.js';
 
 // cloneSettings copies one photo's settings for a batch job, a thumbnail or a
 // roll pass. It must not fill that photo's missing geometry from the photo on
 // screen: a never-cropped frame used to be exported with the open frame's crop.
 // The real main.js functions run here; only the unrelated sanitizers are stubs.
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('recipeValues', 'settingsValidation');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists`);

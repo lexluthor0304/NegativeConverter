@@ -15,7 +15,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { convertBoth, resetBoth } from '../negative2positive/src/pipeline/oracle/adapterParity.mjs';
-import { decodeTiffBuffer } from '../negative2positive/src/app/tiffFileLoader.js';
+import { decodeTiffBuffer } from '../negative2positive/src/codecs/tiffFileLoader.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);

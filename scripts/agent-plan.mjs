@@ -1,7 +1,7 @@
 import { parseArgs } from 'node:util';
 import { lstatSync, readdirSync, realpathSync } from 'node:fs';
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
-import { IMAGE_IMPORT_EXTENSIONS } from '../negative2positive/src/app/importFormats.js';
+import { IMAGE_IMPORT_EXTENSIONS } from '../negative2positive/src/codecs/importFormats.js';
 
 export const help = `Usage: node scripts/agent.mjs --input PATH [--input PATH ...] --output DIR [options]
   --dry-run                  Plan only. No browser or writes.

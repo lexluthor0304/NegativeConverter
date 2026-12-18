@@ -24,10 +24,10 @@
  */
 import {
   runRawPostDecode, finishRawPostDecode, describeView, viewFromDescription, isTransferableRawData
-} from './rawPostDecode.js';
-import { answerOpenCvWorker } from './opencvRuntime.js';
-import { restoreRollSample } from './rollSample.js';
-import { primeFilmStats } from './filmStatsCache.js';
+} from '../codecs/rawPostDecode.js';
+import { answerOpenCvWorker } from '../runtime/opencvRuntime.js';
+import { restoreRollSample } from '../analysis/rollSample.js';
+import { primeFilmStats } from '../analysis/filmStatsCache.js';
 import { ROLL_OPENCV_REALM_BYTES } from './batchExportScheduler.js';
 
 const READY_TIMEOUT_MS = 5000;
@@ -192,7 +192,8 @@ export function createRollFramePool({
         const data = result?.data;
         const postOptions = {
           suppressSensorDefects: loaderOptions.suppressSensorDefects, filmStats: loaderOptions.filmStats || null,
-          ...(loaderOptions.cameraColour === true ? { cameraColour: true } : {})
+          ...(loaderOptions.cameraColour === true ? { cameraColour: true } : {}),
+          ...(loaderOptions.scannerChroma === true ? { scannerChroma: true } : {})
         };
         // A warm-up can fail after this adapter acquired its worker. Retry
         // in a fresh realm, never with that realm's rejected OpenCV factory.

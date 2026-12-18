@@ -2,7 +2,7 @@
 export async function runPerformanceUiSmoke({ evaluate, fail }) {
   const result = await evaluate(`(async () => {
     const { renderFileList } = await import('/src/app/fileListView.js');
-    const { createAnalysisSampleStore } = await import('/src/app/analysisSampleStore.js');
+    const { createAnalysisSampleStore } = await import('/src/render/analysisSampleStore.js');
     const { detectDustInWorker, inpaintDustInWorker, disposeDustWorker } = await import('/src/app/dustWorkerClient.js');
     const container = document.createElement('div'), countEl = document.createElement('span');
     container.style.cssText = 'position:fixed;left:-10000px;top:0'; document.body.append(container);
@@ -112,7 +112,7 @@ export async function runPerformanceUiSmoke({ evaluate, fail }) {
       } finally { await store.clear(); }
       const cleaned = (await indexedDB.databases()).every(db=>prior.includes(db.name));
       const { encodePng16Blob, encodeTiffBlob } = await import('/src/app/exportImageEncoders.js');
-      const { loadPngImageData, loadRawImageData } = await import('/src/app/imageFileLoaders.js');
+      const { loadPngImageData, loadRawImageData } = await import('/src/codecs/imageFileLoaders.js');
       for(let i=3;i<sample.__image16.data.length;i+=4) sample.__image16.data[i]=65535;
       const scanner = [];
       for (const format of ['png','tiff']) {

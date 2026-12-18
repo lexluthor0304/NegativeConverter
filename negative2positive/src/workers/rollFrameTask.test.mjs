@@ -19,11 +19,11 @@ const { createRollFrameTask, rollFrameFilmType } = await import('./rollFrameTask
 const { runImportRequest } = await import('./autoFrameImportTask.js');
 const { createFilmEdgeReader } = await import('./filmEdgeRead.js');
 const { createAutoFrameWorkerClient } = await import('../app/autoFrameWorkerClient.js');
-const { detectFrameAndRotation } = await import('../app/autoFrameAnalyzer.js');
-const { applyRotationToImageData } = await import('../app/imageGeometry.js');
-const { runRawPostDecode, describeView, viewFromDescription } = await import('../app/rawPostDecode.js');
+const { detectFrameAndRotation } = await import('../analysis/autoFrameAnalyzer.js');
+const { applyRotationToImageData } = await import('../pipeline/imageGeometry.js');
+const { runRawPostDecode, describeView, viewFromDescription } = await import('../codecs/rawPostDecode.js');
 const { makeRawResult } = await import('../app/rawPostDecode.fixtures.mjs');
-const { buildRollSample, restoreRollSample, rollSampleSettings } = await import('../app/rollSample.js');
+const { buildRollSample, restoreRollSample, rollSampleSettings } = await import('../analysis/rollSample.js');
 const { imageFromRollPlanes } = await import('../app/rollFrameWorkerClient.js');
 
 const sha = view => createHash('sha256').update(new Uint8Array(view.buffer, view.byteOffset, view.byteLength)).digest('hex');

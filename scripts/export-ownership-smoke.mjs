@@ -127,13 +127,13 @@ export async function runExportOwnershipSmoke({ send, evaluate, waitFor, wait, f
   // ---- 1. real Worker, real OffscreenCanvas ----
   const worker = await evaluate(`(async () => {
     const { createExportWorkerBridge, encodeImageSupported } = await import('/src/workers/workerBridge.js');
-    const { markOwnedPlanes, releaseOwnedPlanes, detectReleaseEngine } = await import('/src/app/planeRelease.js');
+    const { markOwnedPlanes, releaseOwnedPlanes, detectReleaseEngine } = await import('/src/runtime/planeRelease.js');
     const { createImageDataCanvasBlobEncoder } = await import('/src/app/canvasBlobEncoder.js');
-    const { applyPreparedAdjustmentsToBuffer, applyPreparedAdjustmentsToPlane16 } = await import('/src/app/adjustmentPipeline.js');
+    const { applyPreparedAdjustmentsToBuffer, applyPreparedAdjustmentsToPlane16 } = await import('/src/pipeline/adjustmentPipeline.js');
     const { computeGainMap } = await import('/src/app/gainMapJpeg.js');
     const { attachMetadataToBlob, listJpegSegments } = await import('/src/app/exportMetadata.js');
     const encoders = await import('/src/app/exportImageEncoders.js');
-    const { buildLinearPositive, encodeLinearDngBlob } = await import('/src/app/linearDng.js');
+    const { buildLinearPositive, encodeLinearDngBlob } = await import('/src/codecs/linearDng.js');
     const W = 331, H = 197;
     const makeProcessed = () => {
       const plane = new Uint16Array(W * H * 4);

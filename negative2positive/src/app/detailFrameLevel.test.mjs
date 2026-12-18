@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { buildDetailFrameLevel, copyRegionRows, estimateDetailRoiBytes, detailSlotSize, planDetailRegion } from './detailLayer.js';
-import { filterDisplayImage, buildDisplayLevel } from './displayPreview.js';
+import { buildDetailFrameLevel, copyRegionRows, estimateDetailRoiBytes, detailSlotSize, planDetailRegion } from '../render/detailLayer.js';
+import { filterDisplayImage, buildDisplayLevel } from '../render/displayPreview.js';
 import { createConversionWorkerClient } from './conversionWorkerClient.js';
 
 globalThis.ImageData = class {

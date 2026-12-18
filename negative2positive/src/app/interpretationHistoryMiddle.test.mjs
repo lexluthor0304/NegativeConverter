@@ -6,7 +6,7 @@ import { makeBase, samePixels } from './geometryTestHarness.mjs';
 import { convertFrameWithRouter } from '../pipeline/conversionRouter.js';
 import { estimateAutoWhiteBalance } from './autoWhiteBalance.js';
 import { filmInterpretationChanged } from './filmTypeOverride.js';
-import { buildCropDetectionInput, workingPointsToBase } from './cropColorAnalysis.js';
+import { buildCropDetectionInput, workingPointsToBase } from '../analysis/cropColorAnalysis.js';
 import { routeCoreConversion, restoredFrameFlags } from './fullResolutionRouting.js';
 
 // Reuse the real extraction, cloning, histogram, caller, router and rescue

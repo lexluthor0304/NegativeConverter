@@ -24,7 +24,7 @@ globalThis.ImageData = class { constructor(data, width, height) { Object.assign(
 
 const live = await import('./silverAdapter.js');
 const oracle = await import('./oracle/silverAdapter.oracle.js');
-const { sanitizeFlatFieldMap } = await import('../app/flatField.js');
+const { sanitizeFlatFieldMap } = await import('./flatField.js');
 
 function source() {
   const data = new Uint16Array(PLANE);

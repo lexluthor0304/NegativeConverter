@@ -20,7 +20,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { hostname, release, type as osType, arch } from 'node:os';
+import { homedir, release, type as osType, arch } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
@@ -60,6 +60,10 @@ for (const path of [gluePath, wasmPath]) {
   if (!existsSync(path)) { console.error(`missing build output: ${path}`); process.exit(1); }
 }
 const wasm = new Uint8Array(readFileSync(wasmPath));
+const home = homedir();
+if (home && home.length > 1 && Buffer.from(wasm).includes(home + '/')) {
+  throw new Error('OpenCV includes a local home path. Rebuild with a system Python and a clean build directory.');
+}
 if (!(wasm[0] === 0 && wasm[1] === 0x61 && wasm[2] === 0x73 && wasm[3] === 0x6d)) throw new Error(`${wasmPath} is not a wasm module`);
 const wasmName = basename(OPENCV_SIMD_ASSETS.wasm);
 const glue = patchOpenCvSimdGlue(readFileSync(gluePath, 'utf8'), { wasmName });
@@ -130,7 +134,7 @@ if (licensePath) {
 const glueBytes = Buffer.from(glue, 'utf8');
 const info = [
   'OpenCV.js WASM SIMD build (NegativeConverter #292, scripts/build-opencv-js.sh)',
-  `built: ${new Date().toISOString()} on ${hostname()} (${osType()} ${release()} ${arch()}), node ${process.version}`,
+  `built: ${new Date().toISOString()} (${osType()} ${release()} ${arch()}), node ${process.version}`,
   `opencv: tag ${provenance.opencvTag}, commit ${provenance.opencvCommit}, https://github.com/opencv/opencv`,
   `emscripten: ${provenance.emcc}`,
   `cmake: ${provenance.cmake}; python: ${provenance.python}`,

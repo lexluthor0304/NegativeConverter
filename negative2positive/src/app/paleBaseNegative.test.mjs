@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { detectFilmType } from './filmTypeDetection.js';
-import { autoDetectFilmBase } from './filmBaseDetection.js';
-import { imageAreaFromRect } from './analysisRegion.js';
+import { detectFilmType } from '../analysis/filmTypeDetection.js';
+import { autoDetectFilmBase } from '../analysis/filmBaseDetection.js';
+import { imageAreaFromRect } from '../analysis/analysisRegion.js';
 
 // A lab's 8-bit scan of a colour negative without an orange mask (HARMAN
 // Phoenix II): its base is pale and purplish, about 203 / 198 / 216, and a

@@ -1,37 +1,39 @@
+import { studioSource } from './controllerTestSource.mjs';
+import { DEFAULT_COLOR_MODEL } from './colorModel.js';
+import { DEFAULT_ADJUSTMENTS } from './defaultAdjustments.js';
 import { EXPIRED_RESCUE_KEYS } from '../pipeline/expiredRescue.js';
 // Test-only harness for the geometry chain state of main.js (#244): runs the
 // real functions in a vm with the real geometry core and pool. UI helpers
 // that are not listed fall back to no-ops. Never imported by the app.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { DISABLED_GPU_PREVIEW_SCHEDULER } from './gpuPreviewScheduler.js';
 import { step3FrameReference } from './displayCanvas.js';
 import { INERT_FOCUS_STAGE } from './focusStage.js';
-import { declinedFlatFieldId, FLAT_FIELD_DECLINED, packFlatFieldMap, unpackFlatFieldMap } from './flatField.js';
+import { declinedFlatFieldId, FLAT_FIELD_DECLINED, packFlatFieldMap, unpackFlatFieldMap } from '../pipeline/flatField.js';
 
 if (!globalThis.ImageData) {
   globalThis.ImageData = class ImageData {
     constructor(data, width, height) { this.data = data; this.width = width; this.height = height; }
   };
 }
-const geometry = await import('./imageGeometry.js');
-const imageDataOps = await import('./imageDataOps.js');
-const displayPreviewModule = await import('./displayPreview.js');
-const { createGeometryPool, yieldToEventLoop } = await import('./geometryPool.js');
+const geometry = await import('../pipeline/imageGeometry.js');
+const imageDataOps = await import('../runtime/imageDataOps.js');
+const displayPreviewModule = await import('../render/displayPreview.js');
+const { createGeometryPool, yieldToEventLoop } = await import('../render/geometryPool.js');
 const { backingBuffers, createPhotoSessionCache } = await import('./photoSessionCache.js');
 const { planGeometryBandsInFlight } = await import('./batchExportScheduler.js');
 const { exactSettingsKey } = await import('./settingsKey.js');
-const displayProxy = await import('./displayProxy.js');
-const displayPreview = await import('./displayPreview.js');
-const analysisRegion = await import('./analysisRegion.js');
+const displayProxy = await import('../render/displayProxy.js');
+const displayPreview = await import('../render/displayPreview.js');
+const analysisRegion = await import('../analysis/analysisRegion.js');
 const { DISPLAY_SESSION_HELPERS, displaySessionDiagnosticsStub, emptyDisplayProxySpill } = await import('./displaySessionHarness.mjs');
 const { createRepairStamps } = await import('./repairReuse.js');
 const { compactDustSteps, runSteps } = await import('./dustColdState.js');
 
 export { geometry, imageDataOps, backingBuffers, createPhotoSessionCache };
 
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('labMatchControls', 'recipeControls', 'recipeValues', 'settingsValidation', 'importDefaults', 'importFilmTypes', 'frameDevelopment', 'whiteBalanceSession', 'shotMetadata', 'lensProcessing', 'historyMemory');
 export function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `runtime function exists: ${name}`);
@@ -149,7 +151,8 @@ export function createHarness(base, { historyBudget = 768 * 1024 * 1024, session
     repairStrokes: [], filmBase: { r: 1, g: 2, b: 3 }, frameMetadata: {}, exposure: 0, wbR: 1, wbG: 1, wbB: 1
   };
   const pool = createGeometryPool(workers ? { workerFactory: workers, workersSupported: true, size: 2 } : { workersSupported: false, size: 2 });
-  const target = {
+  const target = { DEFAULT_COLOR_MODEL, DEFAULT_ADJUSTMENTS,
+    desktopUsage: null, // Browser session without the optional native counter.
     focusStage: INERT_FOCUS_STAGE,   // focus recovery is off in this harness
     state, geometryPool: pool, yieldToEventLoop,
     normalizeAngleDegrees: geometry.normalizeAngleDegrees,
@@ -184,6 +187,7 @@ export function createHarness(base, { historyBudget = 768 * 1024 * 1024, session
     undoStack: [], redoStack: [], MAX_UNDO: 30, HISTORY_MEMORY_BUDGET_BYTES: historyBudget,
     processNegativeInFlight: null, coreReprocessTimer: null, coreReprocessToken: 0, coreReprocessGeneration: 0,
     studioAutoFrameRunning: false, singleExportActive: false, pendingPhotoReactivation: null, studioThumbnailUpdateFrame: 0, expiredAnalysisKey: null,
+    getCropDetection: () => target.cropDetection, geometryRevision: () => target.geometryToken,
     cropDetection: null, cropDetectionStats: { started: 0, hits: 0, misses: 0, stale: 0, reconversions: 0, conversions: 0 },
     lensMapCache: new Map(), canvas: { style: {} }, glCanvas: { style: {} },
     dustDetectionTimer: null, pendingBrushRepairs: 0, dustDrawing: false, fullUpdateTimer: null, fullResolutionRenderTimer: null,
@@ -288,6 +292,11 @@ export function createHarness(base, { historyBudget = 768 * 1024 * 1024, session
     exactFrames: new WeakMap(), exactDisplays: new WeakMap(), liveComposites: new WeakMap(), convertedPixelsRevision: 0,
     displayFilterOf: displayPreviewModule.displayFilterOf, displayResampleMode: displayPreviewModule.displayResampleMode,
   };
+  Object.assign(target, {
+    getRestoredDust: () => target.restoredDust,
+    getColdRestoredDust: () => target.coldRestoredDust,
+    getLoadGeneration: () => target.loadGeneration
+  });
   const context = vm.createContext(new Proxy(target, {
     has: () => true,
     get(t, key) {

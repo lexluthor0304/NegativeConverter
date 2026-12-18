@@ -30,8 +30,8 @@ export async function runAutoFrameSelectedSmoke({ send, evaluate, waitFor, wait,
         const url = this.href; pending.add(url);
         p.projects.push(fetch(url).then(response => response.json()).finally(() => { pending.delete(url); revoke(url); }));
       };
-      const { detectFilmType } = await import('/src/app/filmTypeDetection.js');
-      const { planLineSearch } = await import('/src/app/autoFramePreview.js');
+      const { detectFilmType } = await import('/src/analysis/filmTypeDetection.js');
+      const { planLineSearch } = await import('/src/analysis/autoFramePreview.js');
       const files = new DataTransfer();
       for (let n = 0; n < 4; n++) {
         const colour = n === 2, width = colour ? 900 : 910 + n * 10, height = 600;

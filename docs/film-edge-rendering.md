@@ -43,10 +43,10 @@ the half-frame marks, the DX code, where each sits and the colour the print
 takes in a positive. One dropdown; the text, colour, switches and DX fields
 below it stay as fine adjustments.
 
-- `src/app/edgeMarkingStyles.js`: the styles as data (positions in
+- `src/analysis/edgeMarkingStyles.js`: the styles as data (positions in
   perforations along the film from the frame's main number, bands in mm in
   from the film's outer edge), the film-name → style rules, "auto".
-- `src/app/edgeGlyphs.js`: the letters, drawn from strokes (straight strokes
+- `src/analysis/edgeGlyphs.js`: the letters, drawn from strokes (straight strokes
   with square ends, elliptical arcs) on a box one cap height tall, as a
   function of width and stroke so a set can be narrow or wide, thin or bold.
   The sets include `grotesk` (Kodak and Ilford), `grid` (Fujifilm) and

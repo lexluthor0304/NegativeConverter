@@ -77,9 +77,10 @@ WASM_OPT="$EMSCRIPTEN_ROOT/binaryen/bin/wasm-opt"
 log "emcc $EMCC_VERSION ($EMSCRIPTEN_ROOT), $(cmake --version | head -n 1), $(python3 --version), node $(node --version), jobs $JOBS"
 log "build dir $BUILD_DIR"
 
+mkdir -p "$BUILD_DIR"
+BUILD_DIR="$(cd "$BUILD_DIR" && pwd -P)"
 SRC="$BUILD_DIR/opencv"
 OUT="$BUILD_DIR/build_js"
-mkdir -p "$BUILD_DIR"
 if [ "$CLEAN" = 1 ]; then log "removing $OUT"; rm -rf "$OUT"; fi
 
 # ---- source -----------------------------------------------------------------
@@ -115,7 +116,26 @@ fi
 # ---- build ------------------------------------------------------------------
 if phase_at_or_after build; then
   log "building opencv.js with make -j$JOBS"
-  (cd "$OUT" && make -j"$JOBS" opencv.js)
+  # CMake records its Python executable here. A pyenv or virtualenv
+  # interpreter may live under the developer's home directory. This is a
+  # generated build description, independent of the compiler's __FILE__.
+  python3 - "$OUT/modules/core/version_string.inc" "$BUILD_DIR" <<'PY'
+from pathlib import Path
+import sys
+
+report = Path(sys.argv[1])
+original = report.read_text()
+text = original.replace(sys.argv[2] + '/', '/opencv-build/')
+home = str(Path.home())
+if len(home) > 1:
+    text = text.replace(home + '/', '/build-home/')
+if text != original:
+    report.write_text(text)
+PY
+  # Pass the path mapping to emcc at build time. CMake copies its own
+  # flags verbatim into cv.getBuildInformation(), including absolute paths.
+  (cd "$OUT" && EMCC_CFLAGS="${EMCC_CFLAGS:-} '-ffile-prefix-map=$BUILD_DIR=/opencv-build'" \
+    make -j"$JOBS" opencv.js)
 fi
 [ -f "$OUT/bin/opencv.js" ] && [ -f "$OUT/bin/opencv_js.wasm" ] || { echo "no build output under $OUT/bin" >&2; exit 1; }
 

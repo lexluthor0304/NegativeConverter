@@ -2037,6 +2037,16 @@
         }
       ]
     },
+    "s1.fullSourceReadyMs": {
+      "unit": "ms",
+      "better": "lower",
+      "tolerance": {
+        "rel": 0.1,
+        "abs": 50
+      },
+      "budget": "tracked",
+      "baselines": []
+    },
     "s1.readyMs": {
       "unit": "ms",
       "better": "lower",

@@ -5,14 +5,14 @@
 // keeps up to two of these workers alive while it has work.
 import './isolationProbe.js'; // first: answers the page's isolation probe (#264)
 import { fromImageData8 } from '../silvercore/util/image16.js';
-import { renderEmbeddedPreview } from '../app/embeddedPreviewRender.js';
-import { allocPlane16, sharedPlanesAvailable } from '../app/crossOriginIsolation.js';
+import { renderEmbeddedPreview } from '../codecs/embeddedPreviewRender.js';
+import { allocPlane16, sharedPlanesAvailable } from '../runtime/crossOriginIsolation.js';
 
-// UPNG and UTIF load only when a scan job needs them, so an image-only worker
+// png-rs and LibTIFF load only when a scan job needs them, so an image-only worker
 // starts without paying for them.
 const scanLoaders = {
-  png: () => import('../app/pngFileLoader.js').then(module => (buffer, options) => module.loadPngFile(buffer, options)),
-  tiff: () => import('../app/tiffFileLoader.js').then(module => (buffer, options) => module.decodeTiffBuffer(buffer, options)),
+  png: () => import('../codecs/pngFileLoader.js').then(module => (buffer, options) => module.loadPngFile(buffer, options)),
+  tiff: () => import('../codecs/tiffFileLoader.js').then(module => (buffer, options) => module.decodeTiffBuffer(buffer, options)),
 };
 
 // A real 1x1 baseline JPEG (libjpeg, with EOI). Decoding it and drawing it into an OffscreenCanvas
@@ -112,6 +112,10 @@ async function scan({ buffer, format, sharedPlanes = false }) {
     // a shared buffer is posted as it is, never in the transfer list.
     const alloc = sharedPlanes && sharedPlanesAvailable() ? (length) => allocPlane16(length, { shared: true }) : null;
     const result = decode(buffer, { alloc });
+    if (result.__iccProfile) {
+      const { normalizeScanColor } = await import('../silvercore/color/iccTransform.js');
+      await normalizeScanColor(result);
+    }
     const image16 = result.__image16;
     const transfers = [result.data.buffer];
     if (image16 && image16.data.buffer instanceof ArrayBuffer) transfers.push(image16.data.buffer);

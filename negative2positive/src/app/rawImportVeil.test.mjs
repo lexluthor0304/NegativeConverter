@@ -25,6 +25,7 @@ function fixture() {
     lensMapCache: new Map(), convertPreviewFrameInWorker: { async warmUp() {} },
     claimForActivation: () => ({ async atDecode() {} }), settleActivationClaim() {},
     sharedDecodes: { inFlight: () => false }, adoptSharedDecode: () => null,
+    memoryBudget: { snapshot: () => ({ budget: 4e9 }) },
     rawDecodePlan: async () => ({ stages: 1 }), memoryRuntime: {},
     loadRawImageData: (buffer, name, options) => new Promise((resolve, reject) => {
       rawLoads.push({ name, options, resolve, reject });

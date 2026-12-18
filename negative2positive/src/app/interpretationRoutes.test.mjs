@@ -1,3 +1,5 @@
+import { createFilmPresetSelection } from './filmPresetSelection.js';
+import { studioSource } from './controllerTestSource.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -17,17 +19,17 @@ import { convertFrameWithRouter, resolveConversionMode } from '../pipeline/conve
 import { analyzeSilverCoreFrame } from '../pipeline/silverAdapter.js';
 import { aggregateRollAnalysis, measureNegativeMean, sanitizeRollFrameForSettings, rollFrameExposureUnits } from './rollAnalysis.js';
 import { ROLL_MONOCHROME } from './rollFilmType.js';
-import { applyPreparedAdjustmentsToBuffer, applyPreparedAdjustmentsToBuffer16 } from './adjustmentPipeline.js';
-import { resolveAnalysisRegion, analysisPixelBounds } from './analysisRegion.js';
-import { planeBuffersOf, sharesPlaneBuffers, markOwnedPlanes } from './planeRelease.js';
-import { downsampleImageDataForMaxPixels, downsampleImageDataForMaxDim } from './imageDataOps.js';
+import { applyPreparedAdjustmentsToBuffer, applyPreparedAdjustmentsToBuffer16 } from '../pipeline/adjustmentPipeline.js';
+import { resolveAnalysisRegion, analysisPixelBounds } from '../analysis/analysisRegion.js';
+import { planeBuffersOf, sharesPlaneBuffers, markOwnedPlanes } from '../runtime/planeRelease.js';
+import { downsampleImageDataForMaxPixels, downsampleImageDataForMaxDim } from '../runtime/imageDataOps.js';
 import { analyzeExpiredFilm, defaultExpiredRescueParams, sanitizeExpiredAnalysis, sanitizeExpiredRescueParams,
   EXPIRED_RESCUE_DEFAULTS, EXPIRED_RESCUE_KEYS } from '../pipeline/expiredRescue.js';
 
 // Real production writers, recipe codec, batch processor, conversion, rescue
 // and 8/16 adjustment kernels. UI and spatial-worker availability are leaves.
 // The identical assertions run against an immutable main.js at the pinned base.
-const source = readFileSync(process.env.NC229_CALLER_SOURCE || new URL('./main.js', import.meta.url), 'utf8');
+const source = process.env.NC229_CALLER_SOURCE ? readFileSync(process.env.NC229_CALLER_SOURCE, 'utf8') : studioSource('filmEdgeControls', 'recipeControls', 'learningControls', 'recipeValues', 'settingsValidation', 'importDefaults', 'frameDevelopment', 'importFilmTypes', 'whiteBalanceSession', 'lensProcessing');
 const fn = name => {
   const start = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source)?.index;
   assert.notEqual(start, undefined, name);
@@ -69,6 +71,10 @@ assert.ok(typeStart > 0 && typeEnd > typeStart && modeEnd > modeStart);
 
 async function fixture({ type = 'positive', mode = 'correct', manual = false, roll = null } = {}) {
   const h = createHarness(base), { context: c, target, state } = h;
+  target.selectFilmPreset = createFilmPresetSelection({
+    frameGeneration: () => target.loadGeneration, editRevision: () => target.manualEditRevision,
+    restoreSelection() {}, onFailure: () => assert.fail('missing preset')
+  });
   Object.assign(state, EXPIRED_RESCUE_DEFAULTS, { filmType: type, positiveMode: mode, currentStep: 3,
     filmTypeSource: 'auto', expiredEnabled: true, expiredSession: true, semanticMap: structuredClone(map),
     filmBase: { r: 228, g: 194, b: 144, method: 'manual' }, filmBaseSet: true, coreBorderBuffer: 0,

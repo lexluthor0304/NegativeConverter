@@ -1,16 +1,16 @@
+import { studioSource } from './controllerTestSource.mjs';
 // Light-table tiles saved in and restored from roll projects (#247 part 5),
 // through the app's own buildCurrentProject and applyPendingProject.
 // Run with: node negative2positive/src/app/projectThumbnails.test.mjs
-import { rawColourOf, pinRawColour, RAW_COLOUR_CAMERA, RAW_COLOUR_SRGB } from './rawColour.js';
+import { rawColourRecord, pinRawColour, RAW_COLOUR_CAMERA, RAW_COLOUR_SRGB } from '../codecs/rawColour.js';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import {
   buildRollProject, serializeRollProject, parseRollProject, matchProjectFiles, projectThumbnailContext, restorableProjectThumbnail
 } from './rollProject.js';
-import { declinedFlatFieldId, packFlatFieldMap, unpackFlatFieldMap } from './flatField.js';
+import { declinedFlatFieldId, packFlatFieldMap, unpackFlatFieldMap } from '../pipeline/flatField.js';
 
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('recipeValues', 'settingsValidation');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists`);
@@ -34,7 +34,7 @@ function session({ dust = false, automatic = false } = {}) {
   const switched = [];
   const context = vm.createContext({
     state, console, structuredClone,
-    rawColourOf, pinRawColour, RAW_COLOUR_CAMERA, RAW_COLOUR_SRGB, restoreScanCells: async () => {},
+    rawColourRecord, pinRawColour, RAW_COLOUR_CAMERA, RAW_COLOUR_SRGB, restoreScanCells: async () => {},
     projectThumbnailContext, restorableProjectThumbnail, buildRollProject, matchProjectFiles,
     declinedFlatFieldId, packFlatFieldMap, unpackFlatFieldMap, updateFlatFieldUI: noop,
     pendingProject: null,

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createConversionWorkerClient, WORKER_CRASHED, WORKER_UNAVAILABLE, CONVERSION_FAILED, WORKER_ABORTED } from './conversionWorkerClient.js';
-import { isLargeImage } from './imageMemoryBudget.js';
+import { isLargeImage } from '../runtime/imageMemoryBudget.js';
 globalThis.ImageData = class {
   constructor(data, width, height) { Object.assign(this, { data, width, height }); }
 };
@@ -65,6 +65,20 @@ promise = client(request);
 workers[1].complete(); await promise;
 assert.equal(fullWorker.messages.length, 1, 'プレビューは原寸処理の完了を待たない');
 fullWorker.complete(); await fullPromise;
+// A roll white-balance replay uses a 16-bit analysis sample as both
+// the source and the analysis reference. Never post its bytes as RGBA8.
+const standalone = subview.__image16;
+for (const convert of [fullClient, client]) {
+  const pending = convert({ imageData: standalone, settings: {}, options: { scratch: true, analysisImageData: standalone } });
+  const worker = convert === fullClient ? fullWorker : workers[1];
+  const msg = worker.messages.at(-1);
+  assert.equal(msg.rgba, undefined);
+  assert.deepEqual([...new Uint16Array(msg.image16)], [1, 2, 3, 65535]);
+  assert.deepEqual([...msg.options.analysisImageData.data], [1, 2, 3, 65535]);
+  worker.complete();
+  await pending;
+  assert.equal(buffer.byteLength, 12);
+}
 const unavailable = createConversionWorkerClient({ workerFactory: () => { throw new Error('blocked'); } });
 await assert.rejects(unavailable(request), { code: WORKER_UNAVAILABLE });
 assert.equal(await unavailable.warmUp(), false, 'a blocked worker never rejects the warm-up');

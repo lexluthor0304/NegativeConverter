@@ -28,9 +28,9 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { createHarness, makeBase, applyCropHandlerSource, settle, functionSource } from './geometryTestHarness.mjs';
-import { imageAreaFromWorkingRect } from './analysisRegion.js';
-import { isSameAnalysisFrame, cropWithinArea, workingPointsToBase, buildCropDetectionInput } from './cropColorAnalysis.js';
-import { normalizeAngleDegrees } from './imageGeometry.js';
+import { imageAreaFromWorkingRect } from '../analysis/analysisRegion.js';
+import { isSameAnalysisFrame, cropWithinArea, workingPointsToBase, buildCropDetectionInput } from '../analysis/cropColorAnalysis.js';
+import { normalizeAngleDegrees } from '../pipeline/imageGeometry.js';
 
 const base = makeBase(90, 64, 5);
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));

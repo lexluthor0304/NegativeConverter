@@ -3,7 +3,7 @@ import { createAdjustedPhotoPreview, samplePhotoPreviewSource, adjustPhotoPrevie
 import {
   applyPreparedAdjustmentsToBuffer,
   stripLegacyToneSettingsForSilverCore
-} from './adjustmentPipeline.js';
+} from '../pipeline/adjustmentPipeline.js';
 import { createStudioThumbnail } from './studioSettings.js';
 import { analyzeExpiredFilm, EXPIRED_RESCUE_DEFAULTS } from '../pipeline/expiredRescue.js';
 

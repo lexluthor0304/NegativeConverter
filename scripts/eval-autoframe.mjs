@@ -75,8 +75,8 @@ const cvModule = require(join(ROOT, 'node_modules/@techstark/opencv-js/dist/open
 globalThis.window.cv = typeof cvModule.then === 'function' ? await cvModule : cvModule;
 console.log('OpenCV ready:', Boolean(window.cv.Mat));
 
-const { detectFrameAndRotation } = await import(join(ROOT, 'negative2positive/src/app/autoFrameAnalyzer.js'));
-const { rotatePreviewImageData } = await import(join(ROOT, 'negative2positive/src/app/autoFramePreview.js'));
+const { detectFrameAndRotation } = await import(join(ROOT, 'negative2positive/src/analysis/autoFrameAnalyzer.js'));
+const { rotatePreviewImageData } = await import(join(ROOT, 'negative2positive/src/analysis/autoFramePreview.js'));
 // Node has no 2D canvas: the preview rotations are the app's JS rotation
 // (deterministicPreview), and so is the rare full-frame fallback rotation of
 // this 8-bit decode.

@@ -34,7 +34,7 @@ import { mkdtempSync, rmSync, mkdirSync, copyFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, basename } from 'node:path';
 import { writeSyntheticDng } from './perf/fixtures.mjs';
-import { delaySemanticInference, waitForSemanticFixture } from './semantic-test-delay.mjs';
+import { selectSemanticImport, delaySemanticInference, waitForSemanticFixture } from './semantic-test-delay.mjs';
 
 const ready = `document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy && !document.body.dataset.studioDetecting && !document.querySelector('.loading-overlay.visible')`;
 
@@ -75,7 +75,7 @@ const ORT_THREADS_PROBE = `(async () => {
     worker.onerror = (event) => { clearTimeout(timer); worker.terminate(); URL.revokeObjectURL(url); resolve({ error: event.message || 'worker error' }); };
   });
   const { compareInferenceProbes } = await import(harness);
-  const { inferenceThreadCount } = await import(location.origin + '/src/app/inferenceRuntime.js');
+  const { inferenceThreadCount } = await import(location.origin + '/src/runtime/inferenceRuntime.js');
   const defaultThreads = inferenceThreadCount({ isolated: self.crossOriginIsolated === true, worker: true });
   const one = await run(1);
   if (one.error) return { error: one.error };
@@ -298,7 +298,7 @@ export async function runIsolationSmoke({ send, sendTo, onCdpEvent, evaluate, wa
     const input = await send('DOM.querySelector', { nodeId: doc.result.root.nodeId, selector: '#__isolationProbeInput' });
     await send('DOM.setFileInputFiles', { files: [file], nodeId: input.result.nodeId });
     return evaluate(`(async () => {
-      const { loadRawFile } = await import('/src/app/rawFileLoader.js');
+      const { loadRawFile } = await import('/src/codecs/rawFileLoader.js');
       const file = document.getElementById('__isolationProbeInput').files[0];
       const bytes = await file.arrayBuffer();
       let meta = null;
@@ -312,6 +312,7 @@ export async function runIsolationSmoke({ send, sendTo, onCdpEvent, evaluate, wa
     // A cold semantic pass can outlast a fixed post-import sleep on CI.
     // Delay the real request on only one page: both exports must still use
     // settled recipes, rather than freezing/cancelling that page's pass.
+    await selectSemanticImport(evaluate, waitFor);
     if (label === 'isolated') await delaySemanticInference(evaluate);
     await importFiles([file]);
     await waitFor(`${label}: RAW import converted`, ready, 180_000);
@@ -444,8 +445,8 @@ export async function runIsolationSmoke({ send, sendTo, onCdpEvent, evaluate, wa
           const name = basename(file);
           copyFileSync(file, join(fixtures, name));
           const timing = await evaluate(`(async () => {
-            const { loadRawFile } = await import('/src/app/rawFileLoader.js');
-            const { createLibRaw } = await import('/src/app/librawRuntime.js');
+            const { loadRawFile } = await import('/src/codecs/rawFileLoader.js');
+            const { createLibRaw } = await import('/src/codecs/librawRuntime.js');
             // A threaded build's pool start-up (nested workers), per decode.
             let poolMs = null;
             const probe = createLibRaw();

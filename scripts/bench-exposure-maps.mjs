@@ -15,7 +15,7 @@ import {
   updateExposureStopsMap,
   exposureStopsBytes,
   sanitizeLocalExposureStrokes,
-} from '../negative2positive/src/app/localExposure.js';
+} from '../negative2positive/src/pipeline/localExposure.js';
 import * as oracle from '../negative2positive/src/pipeline/oracle/localExposure.oracle.js';
 
 const args = process.argv.slice(2);

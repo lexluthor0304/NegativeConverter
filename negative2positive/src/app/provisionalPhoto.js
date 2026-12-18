@@ -1,4 +1,5 @@
-import { rotatedDimensions } from './imageGeometry.js';
+import { rawStageBudget } from '../codecs/rawStageBudget.js';
+import { rotatedDimensions } from '../pipeline/imageGeometry.js';
 import { applyInterpretationPatch } from './filmTypeOverride.js';
 import { defaultExpiredRescueParams } from '../pipeline/expiredRescue.js';
 
@@ -16,12 +17,11 @@ import { defaultExpiredRescueParams } from '../pipeline/expiredRescue.js';
 //   the new automatic values; everything else takes them.
 // - The flag and the start of the full decode.
 
-// The flag's value without an override (URL `twoStageMinMp`, localStorage
-// `nc_two_stage_min_mp`): off until the parity criteria of #255 pass on real
-// 60 MP files, then TWO_STAGE_MIN_MP_TARGET. Off keeps today's gate
-// (compressed size over 100 MiB); see rawDecodePlan.
-export const TWO_STAGE_MIN_MP_DEFAULT = null;
+// A large mosaic can provide a useful half-resolution editor before
+// demosaicing at full size. The memory ledger can veto the extra plane.
+// Explicit 'off' retains the old 100 MiB file-size rule.
 export const TWO_STAGE_MIN_MP_TARGET = 40;
+export const TWO_STAGE_MIN_MP_DEFAULT = TWO_STAGE_MIN_MP_TARGET;
 
 /** Megapixels to pixels for rawDecodePlan; null (off) for anything else. */
 export function twoStageMinPixels(value) {
@@ -37,8 +37,9 @@ export function twoStageMinPixels(value) {
  * and Safari are always sequential. `override` ('concurrent' | 'sequential')
  * is the debug switch.
  */
-export function stageTwoStartMode({ deviceMemory, hardwareConcurrency, override = null } = {}) {
+export function stageTwoStartMode({ deviceMemory, hardwareConcurrency, override = null, plan, memory, fileBytes } = {}) {
   if (override === 'concurrent' || override === 'sequential') return override;
+  if (memory && !rawStageBudget({ ...plan, fileBytes, memory })?.concurrent) return 'sequential';
   return Number(deviceMemory) >= 8 && Number(hardwareConcurrency) >= 6 ? 'concurrent' : 'sequential';
 }
 

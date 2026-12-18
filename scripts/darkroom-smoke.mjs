@@ -248,7 +248,7 @@ export async function runDarkroomSmoke({ send, evaluate, waitFor, wait, fail, in
   // #234: per-frame settings rebuilds hit the stroke sanitiser caches after
   // the first frame, and preview requests carry no repair strokes.
   const strokeFrames = await evaluate(`(async () => {
-    const { strokeSanitizerStats } = await import('/src/app/localExposure.js');
+    const { strokeSanitizerStats } = await import('/src/pipeline/localExposure.js');
     const post = Worker.prototype.postMessage, requests = [];
     Worker.prototype.postMessage = function (message, ...args) {
       if (message?.type === 'convert') requests.push({ repairs: Object.hasOwn(message.settings || {}, 'repairStrokes'),

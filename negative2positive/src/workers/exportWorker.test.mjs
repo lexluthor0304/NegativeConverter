@@ -180,13 +180,13 @@ console.log('exportWorker.test.mjs passed');
 // transferred), so both adjustment handlers run in place and hand the SAME
 // buffer back, bit-identical to a run into a fresh buffer.
 
-const { applyAdjustmentsToPixels, computeAdjustmentParams } = await import('./pixelAdjustments.js');
-const { applyAdjustmentsToPixels16, downconvertPlane16 } = await import('./pixelAdjustments16.js');
-const { encodeTiffBlob, encodePng16Blob, HOST_LITTLE_ENDIAN } = await import('./imageEncoders.js');
-const { computeGainMap } = await import('./gainMap.js');
+const { applyAdjustmentsToPixels, computeAdjustmentParams } = await import('../pipeline/pixelAdjustments.js');
+const { applyAdjustmentsToPixels16, downconvertPlane16 } = await import('../pipeline/pixelAdjustments16.js');
+const { encodeTiffBlob, encodePng16Blob, HOST_LITTLE_ENDIAN } = await import('../codecs/imageEncoders.js');
+const { computeGainMap } = await import('../codecs/gainMap.js');
 const { analyzeExpiredFilm, EXPIRED_RESCUE_DEFAULTS, EXPIRED_SPATIAL_VERSION } = await import('../pipeline/expiredRescue.js');
 // The deflater the worker's PNG16 encodes use (#301).
-const { loadPng16Zlib } = await import('./pngDeflateWasm.js');
+const { loadPng16Zlib } = await import('../codecs/pngDeflateWasm.js');
 const png16Zlib = await loadPng16Zlib();
 
 // Not multiples of 4: partial gain-map blocks, odd strides.
