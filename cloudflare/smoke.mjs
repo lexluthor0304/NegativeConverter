@@ -195,6 +195,9 @@ try {
     });
     assert.equal(ai.labels, 4096);
     assert.equal(ai.semantic, 'wasm');
+    if (browser.browserType().name() === 'webkit' && /^27\.2(?:\.|$)/.test(browser.version())) {
+      assert.equal(ai.threads, 1, 'WebKit 27.2 must use single-threaded inference');
+    }
     assert.equal(ai.count, 3 * 512 * 512);
     assert.ok(ai.finite && ai.released);
     console.log('Built inference workers', ai);

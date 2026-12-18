@@ -1,7 +1,10 @@
 // Exercise the production hostname entirely in an intercepted browser context.
 // No request here may reach the public origin or publish a test page view.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { writeSyntheticDng } from '../scripts/perf/fixtures.mjs';
 
 const origin = 'https://negative-converter.tokugai.com';
 const referral = 'https://referrer.invalid/';
@@ -116,10 +119,29 @@ export async function checkAnalytics(browser, pages) {
 export async function checkStudioAnalytics(browser, previewOrigin) {
   if (!process.env.NC_TEST_BEACON_FILE) return;
   assert.equal(new URL(previewOrigin).hostname, '127.0.0.1');
+  await exerciseImport(browser, previewOrigin, {
+    name: 'local-photo-23471.png', mimeType: 'image/png',
+    buffer: readFileSync('../negative2positive/test-fixtures/negative-gradient-16.png')
+  });
+  const dir = mkdtempSync(join(tmpdir(), 'nc-analytics-'));
+  try {
+    const name = 'local-raw-78351.dng';
+    const path = join(dir, name);
+    writeSyntheticDng(path, { width: 1600, height: 1066, kind: 'color', seed: 11 });
+    await exerciseImport(browser, previewOrigin, {
+      name, mimeType: 'image/x-adobe-dng', buffer: readFileSync(path)
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+async function exerciseImport(browser, previewOrigin, file) {
   const context = await browser.newContext({ serviceWorkers: 'block' });
   const page = await context.newPage();
   const reports = [], unexpected = [];
-  const privateName = 'local-photo-23471.png';
+  const privateName = file.name.split('.')[0];
+  const modules = new Set();
   let scripts = 0;
   page.on('pageerror', error => unexpected.push(error.message));
   await context.route('**/*', async route => {
@@ -138,6 +160,7 @@ export async function checkStudioAnalytics(browser, previewOrigin) {
     if (url.protocol === 'blob:' && url.origin === origin) return route.continue();
     if (req.method() === 'GET' && url.origin === origin && url.protocol === 'https:' && !url.href.includes(privateName)) {
       const response = await context.request.get(previewOrigin + url.pathname + url.search, { maxRedirects: 0 });
+      if (response.ok() && /^\/assets\/libraw-.*\.wasm$/.test(url.pathname)) modules.add(url.pathname);
       return route.fulfill({ response });
     }
     if (req.method() === 'GET' && url.href === 'https://api.github.com/repos/lexluthor0304/NegativeConverter') {
@@ -149,10 +172,16 @@ export async function checkStudioAnalytics(browser, previewOrigin) {
   try {
     await page.goto(origin + '/');
     assert.ok(await page.evaluate(() => crossOriginIsolated));
-    await page.setInputFiles('#fileInput', { name: privateName, mimeType: 'image/png',
-      buffer: readFileSync('../negative2positive/test-fixtures/negative-gradient-16.png') });
+    await page.setInputFiles('#fileInput', file);
     await page.waitForSelector('body.studio-ready:not([data-studio-busy])', { timeout: 90000 });
     await page.goto('about:blank');
+    if (file.name.endsWith('.dng')) {
+      assert.ok(modules.size, 'Studio must actually decode the DNG with a packaged LibRaw module');
+      if (browser.browserType().name() === 'webkit' && /^27\.2(?:\.|$)/.test(browser.version())) {
+        assert.ok([...modules].every(path => !path.includes('libraw-threaded-')), 'WebKit 27.2 must use single-threaded LibRaw');
+      }
+      console.log('Packaged RAW decoder', [...modules]);
+    } else assert.equal(modules.size, 0);
     assert.deepEqual(unexpected, []);
     assert.equal(scripts, 1);
     let views = 0;
@@ -165,7 +194,7 @@ export async function checkStudioAnalytics(browser, previewOrigin) {
       if (event.eventType === 1) views++;
     }
     assert.equal(views, 1, 'importing a scan must not create an additional page view');
-    console.log('Full Studio build: one analytics script and one page view across a local PNG16 import');
+    console.log('Full Studio build: one analytics script and one page view across a local import', file.mimeType);
   } finally {
     await context.close();
   }
