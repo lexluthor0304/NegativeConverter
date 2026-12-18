@@ -179,3 +179,19 @@ fn native_request_is_an_allowlisted_counter_without_webview_metadata() {
         assert!(serde_json::from_str::<Milestone>(&format!("\"{name}\"")).is_err());
     }
 }
+
+#[test]
+fn only_standalone_builds_offer_usage_reporting() {
+    #[cfg(any(
+        feature = "mac-app-store",
+        feature = "perf-harness",
+        feature = "p0-fixtures"
+    ))]
+    assert!(!supports_usage());
+    #[cfg(not(any(
+        feature = "mac-app-store",
+        feature = "perf-harness",
+        feature = "p0-fixtures"
+    )))]
+    assert!(supports_usage());
+}
