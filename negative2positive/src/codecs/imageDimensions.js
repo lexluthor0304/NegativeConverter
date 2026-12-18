@@ -163,7 +163,7 @@ export async function readImageHeaderDimensions(file, { raw = false, head = null
   return walkFile(tiffDimensionsWalk(raw), file, bytes);
 }
 
-// The same test as rawFileLoader's LibTIFF route for iPhone ProRAW DNGs.
+// An Apple marker alone does not identify which IFD carries the RAW data.
 export function isIPhoneDngHeader(buffer) {
   const length = Math.min(1000, buffer?.byteLength || 0);
   return length > 0 && new TextDecoder().decode(new Uint8Array(buffer, 0, length)).includes('iPhone');
@@ -174,7 +174,7 @@ export function isIPhoneDngHeader(buffer) {
  * stand-in first and decodes the exact full resolution behind it; every
  * other file decodes once. Two stages for a CFA mosaic whose header reports
  * at least `minPixels`, whatever its compressed size. LinearRaw (LibRaw
- * cannot shrink it), TIFFs and iPhone DNGs (LibTIFF) never. A header that
+ * cannot shrink it), TIFFs and Apple scans without a RAW IFD never. A header that
  * cannot be read keeps the compressed-size rule (> RAW_SIZE_HEAVY), and so
  * does every file while `minPixels` is off (null or 0): the plan behind
  * the `twoStageMinMp` flag.
@@ -188,9 +188,9 @@ export async function rawDecodePlan(file, { buffer = null, minPixels = 40e6, mem
   const name = String(file?.name || '').toLowerCase();
   if (!isRawLikeFileName(name) || /\.tiff?$/.test(name)) return { stages: 1 };
   const head = buffer || await file.slice(0, HEADER_BYTES).arrayBuffer();
-  if (name.endsWith('.dng') && isIPhoneDngHeader(head)) return { stages: 1 };
+  const apple = name.endsWith('.dng') && isIPhoneDngHeader(head);
   const bytes = buffer ? buffer.byteLength : file.size;
-  const sizeRule = { stages: bytes > RAW_SIZE_HEAVY ? 2 : 1 };
+  const sizeRule = { stages: !apple && bytes > RAW_SIZE_HEAVY ? 2 : 1 };
   if (!(minPixels > 0)) return sizeRule;
   let dims = null;
   try {

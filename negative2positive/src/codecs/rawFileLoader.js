@@ -309,19 +309,20 @@ export async function loadRawFile(buffer, fileName, options = {}) {
     }
   }
 
-  if (normalizedFileName.endsWith('.dng')) {
-    if (isIPhoneDngHeader(buffer)) {
-      try {
-        // Preserve the original container for LibRaw if this is a CFA DNG
-        // rather than a scanner-style TIFF that LibTIFF can actually render.
-        const imageData = await loadTiffBuffer(buffer.slice(0), signal, options.sharedPlanes === true, reserve);
-        if (onMetadata) onMetadata(null);
-        return imageData;
-      } catch (err) {
-        if (signal?.aborted) throw abortError(signal);
-        if (err?.name === 'AbortError' || err === admissionError) throw err;
-        console.error('LibTIFF failed:', err);
-      }
+  // An Apple DNG can put its JPEG in IFD0 and the actual CFA or LinearRaw
+  // plane in a SubIFD. Even a full-size JPEG is only a rendered preview.
+  // Keep the legacy scanner route only for an unrecognised Apple container.
+  if (normalizedFileName.endsWith('.dng') && !options.requireSensor &&
+      isIPhoneDngHeader(buffer) && !rawHeaderSize(buffer)) {
+    try {
+      // The scan worker may transfer its input. Keep a copy for LibRaw.
+      const imageData = await loadTiffBuffer(buffer.slice(0), signal, options.sharedPlanes === true, reserve);
+      if (onMetadata) onMetadata(null);
+      return imageData;
+    } catch (err) {
+      if (signal?.aborted) throw abortError(signal);
+      if (err?.name === 'AbortError' || err === admissionError) throw err;
+      console.error('LibTIFF failed:', err);
     }
   }
 
