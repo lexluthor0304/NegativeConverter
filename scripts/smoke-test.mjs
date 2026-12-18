@@ -168,6 +168,9 @@ if (!serverUp) fail('vite dev server did not start');
 // ---- start chrome ----
 const chrome = spawn(chromeBin, [
   '--headless=new', `--remote-debugging-port=${CDP_PORT}`,
+  // The Linux runners have no GPU. Select ANGLE's software backend for
+  // this temporary test profile instead of relying on automatic fallback.
+  ...(process.platform === 'linux' && process.env.CI ? ['--use-gl=angle', '--use-angle=swiftshader'] : []),
   // The session itself runs over the DevTools pipe (fd 3 in, fd 4 out).
   '--remote-debugging-pipe',
   `--user-data-dir=${chromeProfileDir}`,
