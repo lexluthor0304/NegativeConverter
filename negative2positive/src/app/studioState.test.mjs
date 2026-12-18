@@ -60,3 +60,33 @@ assert.equal(sanitizeSettings({ ...neutral, wbUserOverride: true }).wbR, 1.21);
 assert.equal(sanitizeSettings({ ...neutral, grayPointSampled: true }).wbR, 1.21);
 assert.equal(sanitizeSettings({}, { fallbackSettings: {} }).coreColorModel, 'standard');
 console.log('Fresh Studio settings, captured imports and old recipes passed');
+
+// Simulate switching away mid-decode. The next photo is missing part or
+// all of its EXIF. The lens profile remains a roll choice.
+{
+  const { state: copy } = makeStudio();
+  copy.importFilmTypeAuto = false;
+  const old = copy.lensCorrection.params;
+  Object.assign(old, { focal: 45, focalSource: 'metadata', aperture: 4.5, apertureSource: 'metadata' });
+  const defaults = createImportDefaults({
+    state: copy, createPerfTrace: () => ({ end() {} }), getImageDataPixelCount: () => 30,
+    autoDetectFilmBase: () => null, startsColorCorrected: () => false,
+    shotMetadataFor: file => file.shot,
+    applyShotMetadata(params, shot) {
+      if (shot?.aperture) Object.assign(params, { aperture: shot.aperture, apertureSource: 'metadata' });
+    },
+  });
+  const next = (shot = null) => defaults.createDefaultSettings(plane, { file: { name: 'b.dng', shot } }).lensCorrection;
+  assert.deepEqual(next().params, fresh.lensCorrection.params);
+  assert.equal(old.focal, 45);
+  assert.equal(old.aperture, 4.5);
+  copy.lensCorrection.selectedLens = { maker: 'Canon', model: 'EF 24-105', minFocal: 24, maxFocal: 105 };
+  const partial = next({ aperture: 6.3 });
+  assert.equal(partial.params.focal, 64.5);
+  assert.equal(partial.params.focalSource, undefined);
+  assert.equal(partial.params.aperture, 6.3);
+  assert.equal(partial.params.apertureSource, 'metadata');
+  Object.assign(old, { focal: 28, focalSource: 'user' });
+  assert.equal(next().params.focal, 28);
+  assert.equal(next().params.focalSource, 'user');
+}
