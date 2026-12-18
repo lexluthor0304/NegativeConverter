@@ -1,5 +1,6 @@
 // An optional execution path for observeAxis. Only integer counters cross
 // the device boundary. Curve fitting remains common to every backend.
+import { collectChroma } from './tonalBalance.js';
 import { createAxisStats } from './neutralAxis.js';
 import { LITTLE_ENDIAN } from '../util/image16.js';
 
@@ -106,6 +107,7 @@ async function collect({ device, pipeline }, { width, data }, bounds) {
       unpack(axis, new Uint32Array(readback.getMappedRange()));
       readback.unmap();
     }
+    collectChroma(axis.chroma, { data, width, height: data.length / (4 * width) }, bounds);
     return finish(axis);
   } finally {
     for (const b of buffers) b.destroy();

@@ -6,7 +6,7 @@ import { accumulateAnalysisHistograms, analysisBoundsFor, createAnalysisHistogra
 
 function matches(a, b) {
   if (!b || a.total !== b.total || a.axis.total !== b.axis.total) return false;
-  const views = h => [h.r, h.g, h.b, ...h.axis.range, h.axis.red, h.axis.blue, h.axis.count, h.axis.green];
+  const views = h => [h.r, h.g, h.b, ...h.axis.range, h.axis.red, h.axis.blue, h.axis.count, h.axis.green, h.axis.chroma];
   const actual = views(b);
   return views(a).every((bins, j) => bins.length === actual[j].length &&
     bins.every((value, i) => value === actual[j][i]));

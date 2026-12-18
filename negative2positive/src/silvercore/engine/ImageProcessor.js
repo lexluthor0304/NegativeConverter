@@ -7,6 +7,7 @@
  * the 16-bit domain so curve generators can index a 65536-entry LUT directly.
  */
 
+import { balanceUncalibrated, collectChroma } from '../analysis/tonalBalance.js';
 import { createAxisStats, observeAxis, axisLevels, axisEvidence } from '../analysis/neutralAxis.js';
 import { colorModels } from './Presets.js'
 import { analysisPixelBounds } from '../analysis/analysisRegion.js';
@@ -78,6 +79,7 @@ export function accumulateAnalysisHistograms(imageData, bounds, params, histogra
   // read and index product made this pass cost twice its loads.
   const axis = params.colorModel === 'neutral-axis' && params.imageType !== 'positive'
     ? (histograms.axis ??= createAxisStats()) : null;
+  if (axis) collectChroma(axis.chroma, imageData, bounds, rowOffset);
   const skipTransparent = Boolean(params.excludeTransparent) || Boolean(axis);
 
   for (let y = yStart; y < yEnd; y++) {
@@ -120,11 +122,13 @@ export function channelLevelsFromHistograms(histograms, params) {
   const whiteThreshold = model.whiteThreshold ?? 0.002;
 
   const imageType = params.imageType || 'negative';
-  return [
+  const fallback = [
     computeChannelLevels(histograms.r, totalPixels, blackThreshold, whiteThreshold, 'ToneCurvePV2012Red', imageType),
     computeChannelLevels(histograms.g, totalPixels, blackThreshold, whiteThreshold, 'ToneCurvePV2012Green', imageType),
     computeChannelLevels(histograms.b, totalPixels, blackThreshold, whiteThreshold, 'ToneCurvePV2012Blue', imageType),
   ];
+  return histograms.axis && params.colorModel === 'neutral-axis'
+    ? balanceUncalibrated(histograms.axis, fallback) : fallback;
 }
 
 /**

@@ -17,6 +17,7 @@ export function createAxisStats() {
     blue: new Uint32Array(BANDS * STRIDE),
     count: new Uint32Array(BANDS),
     green: new Float64Array(BANDS),
+    chroma: new Float64Array(64 * 6),
     total: 0
   };
 }
@@ -26,7 +27,7 @@ export function mergeAxisStats(target, source) {
     for (let i = 0; i < to.length; i++) to[i] += from[i];
   }
   for (let c = 0; c < 3; c++) add(target.range[c], source.range[c]);
-  for (const key of ['red', 'blue', 'count', 'green']) add(target[key], source[key]);
+  for (const key of ['red', 'blue', 'count', 'green', 'chroma']) add(target[key], source[key]);
   target.total += source.total;
 }
 
