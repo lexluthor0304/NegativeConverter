@@ -45,31 +45,51 @@ export async function runInferenceThreadProbe({ threads, runs = 2, runtime = loa
   }
   const miganMs = [];
   let output = null;
-  for (let run = 0; run < runs; run++) {
-    const started = performance.now();
-    const result = await session.run(image, mask, size, { insert: false });
-    miganMs.push(Math.round(performance.now() - started));
-    output = Uint8Array.from(result, (value) => Math.round(value * 255));
+  try {
+    for (let run = 0; run < runs; run++) {
+      const started = performance.now();
+      const result = await session.run(image, mask, size, { insert: false });
+      miganMs.push(Math.round(performance.now() - started));
+      output = Uint8Array.from(result, value => {
+        if (!Number.isFinite(value)) throw new Error('Non-finite MI-GAN output');
+        return Math.round(value * 255);
+      });
+    }
+  } finally {
+    await session.release();
   }
-  await session.release();
 
   const semanticBytes = await (await fetch(SEMANTIC_MODEL_URL)).arrayBuffer();
   const semantic = await ort.InferenceSession.create(semanticBytes, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
   const input = scene(512, 512, 23).map((value) => (value - 0.45) / 0.226);
   const semanticMs = [];
   let logits = null;
-  for (let run = 0; run < runs; run++) {
-    const started = performance.now();
-    const result = await semantic.run({ image: new ort.Tensor('float32', input, [1, 3, 512, 512]) });
-    semanticMs.push(Math.round(performance.now() - started));
-    logits = new Float32Array(result.logits.data);
+  try {
+    for (let run = 0; run < runs; run++) {
+      const started = performance.now();
+      const tensor = new ort.Tensor('float32', input, [1, 3, 512, 512]);
+      let result;
+      try {
+        result = await semantic.run({ image: tensor });
+        semanticMs.push(Math.round(performance.now() - started));
+        logits = new Float32Array(result.logits.data);
+      } finally {
+        tensor.dispose();
+        for (const value of Object.values(result || {})) value.dispose();
+      }
+    }
+  } finally {
+    await semantic.release();
   }
-  await semantic.release();
   return { threads: ort.env.wasm.numThreads, migan: { output, ms: miganMs }, semantic: { logits, ms: semanticMs } };
 }
 
 /** Differences between two probes' outputs. */
 export function compareInferenceProbes(a, b) {
+  for (const probe of [a, b]) {
+    if (probe.migan.output.length !== 3 * TILE * TILE) throw new Error('Unexpected MI-GAN output length');
+    if (probe.semantic.logits.length !== 150 * 64 * 64) throw new Error('Unexpected semantic output length');
+  }
   let miganSamples = 0, miganMax = 0;
   for (let i = 0; i < a.migan.output.length; i++) {
     const d = Math.abs(a.migan.output[i] - b.migan.output[i]);
@@ -78,6 +98,7 @@ export function compareInferenceProbes(a, b) {
   let logitValues = 0, logitMax = 0;
   for (let i = 0; i < a.semantic.logits.length; i++) {
     const d = Math.abs(a.semantic.logits[i] - b.semantic.logits[i]);
+    if (!Number.isFinite(d)) throw new Error('Non-finite semantic output');
     if (d) { logitValues++; logitMax = Math.max(logitMax, d); }
   }
   // The label maps the worker derives (argmax over 150 classes per cell).

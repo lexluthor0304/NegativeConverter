@@ -1,6 +1,7 @@
 // Install the previous release independently, e.g.
 // npm install --prefix build/ort-trial --ignore-scripts onnxruntime-web@1.19.2
 // node scripts/compare-ort.mjs
+import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
 import { resolve } from 'node:path';
@@ -39,6 +40,9 @@ try {
     return { previous: timings(previous), current: timings(current), delta: compareInferenceProbes(previous, current) };
   });
   console.log({ chrome: browser.version(), previousVersion: version, ...result });
+  assert.equal(result.delta.migan.differing, 0, 'MI-GAN sample mismatch');
+  assert.equal(result.delta.semantic.differing, 0, 'EfficientViT logit mismatch');
+  assert.equal(result.delta.semantic.labelCellsDiffering, 0, 'EfficientViT classification mismatch');
 } finally {
   await browser?.close();
   await server.close();
