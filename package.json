@@ -22,6 +22,7 @@
     "test": "node scripts/run-tests.mjs",
     "blind:set": "node scripts/make-blind-set.mjs",
     "test:blind": "node scripts/blind-smoke.mjs",
+    "test:promotion": "node scripts/raw-promotion-smoke.mjs",
     "test:color": "node scripts/color-management-smoke.mjs",
     "test:smoke": "node scripts/smoke-test.mjs",
     "bench:gpu": "node scripts/bench-gpu-analysis.mjs",
