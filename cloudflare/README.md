@@ -82,10 +82,14 @@ on the first write. A dry run does not create the dashboard or publish data.
 The Worker checks the production host, country and privacy signals before
 inserting a module. The [web editor](studio-display.js) on `/` waits for a
 converted photo and enough space between the brand and the actions. It
-keeps COEP require-corp even if that blocks third-party creative frames.
+keeps COOP same-origin. For eligible desktop Chromium 137+ requests, the
+Worker uses [Document Isolation Policy](https://developer.chrome.com/blog/document-isolation-policy)
+with isolate-and-require-corp so the editor retains shared memory and an
+embedded ad can use its own policy. Other clients retain COEP require-corp,
+which can block third-party frames.
 The [guide module](guide-display.js) waits for the footer to approach the
 viewport on ten reading pages. Both use the same [fixed unit](display-unit.js)
-and browser preference. Only the guide responses can relax COEP.
+and browser preference. Only eligible guides use COEP unsafe-none.
 From the repository root, `npm run dev:web` shows a local sample after import.
 Packaged apps and static previews do not include the placement.
 Review the [placement, privacy and Auto ads settings](../docs/guide-ads.md)
