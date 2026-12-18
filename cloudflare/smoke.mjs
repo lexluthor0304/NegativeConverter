@@ -38,6 +38,18 @@ try {
     assert.equal(res.status, 204);
     assert.equal(res.headers.get('access-control-allow-origin'), 'tauri://localhost');
     assert.equal((await get(path)).status, 405);
+    if (!remote) {
+      // Invalid JSON can never create a GitHub issue, even when the
+      // developer has supplied a local binding for other tests.
+      const invalid = await get(path, { method: 'POST', headers: {
+        origin: 'tauri://localhost', 'content-type': 'application/json'
+      }, body: '{' });
+      assert.equal(invalid.headers.get('access-control-allow-origin'), 'tauri://localhost');
+      assert.equal(invalid.headers.get('cache-control'), 'no-store');
+      const reason = (await invalid.json()).error;
+      assert.ok((invalid.status === 503 && reason === 'not_configured') ||
+        (invalid.status === 400 && reason === 'invalid_body'), 'unexpected feedback response: ' + invalid.status);
+    }
   }
   const site = '.cloudflare/output/v1/workers/default/assets';
   for (const file of readdirSync(site, { recursive: true })) {
