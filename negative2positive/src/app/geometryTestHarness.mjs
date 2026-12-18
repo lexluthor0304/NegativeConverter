@@ -152,6 +152,7 @@ export function createHarness(base, { historyBudget = 768 * 1024 * 1024, session
   };
   const pool = createGeometryPool(workers ? { workerFactory: workers, workersSupported: true, size: 2 } : { workersSupported: false, size: 2 });
   const target = { DEFAULT_COLOR_MODEL, DEFAULT_ADJUSTMENTS,
+    desktopUsage: null, // Browser session without the optional native counter.
     focusStage: INERT_FOCUS_STAGE,   // focus recovery is off in this harness
     state, geometryPool: pool, yieldToEventLoop,
     normalizeAngleDegrees: geometry.normalizeAngleDegrees,

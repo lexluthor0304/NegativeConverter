@@ -27,6 +27,8 @@ function installBridge({ os, preview, enabled }) {
         probe.enabled = args.enabled;
         return { enabled: probe.enabled, preview };
       }
+      // A failed dispatch cannot abort the conversion or the native save.
+      if (name === 'desktop_usage_milestone' && os === 'windows') throw Error('bridge offline');
       return;
     }
     if (name === 'pick_export_file_path' || name === 'pick_export_directory') {

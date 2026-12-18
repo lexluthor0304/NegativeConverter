@@ -189,6 +189,7 @@ function createContext({ gainMap = 'on' } = {}) {
     }
   });
   const context = vm.createContext({ focusStage: INERT_FOCUS_STAGE,
+    desktopUsage: null,
     state, console, Blob, Uint8ClampedArray: CountingUint8ClampedArray, Uint16Array, Promise, Error, Object, Array, Number, Boolean, Math, JSON,
     ImageData: TestImageData,
     // Not a two-stage import's stand-in (#255).

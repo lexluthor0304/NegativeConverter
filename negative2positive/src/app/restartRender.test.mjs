@@ -44,6 +44,7 @@ function fixture({ repairs = true, locked = false, large = false } = {}) {
   const clearedTimers = [];
   const noop = () => {};
   const context = vm.createContext({ DEFAULT_COLOR_MODEL, DEFAULT_ADJUSTMENTS, focusStage: INERT_FOCUS_STAGE,
+    desktopUsage: null,
     // #249: no photo here takes a display form.
     ...displaySessionStubs(),
     // #254 stand-ins: the live dodge frame note, the dust tint, the overlays.
@@ -633,6 +634,7 @@ function prepareFixture({ itemSettings = null, detectFrame = true, learned = 0 }
   const compareButton = { detecting: null };
   const noop = () => {};
   const context = vm.createContext({ focusStage: INERT_FOCUS_STAGE,
+    desktopUsage: null,
     // #249: no photo here takes a display form.
     ...displaySessionStubs(),
     // #254 stand-ins: the live dodge frame note, the dust tint, the overlays.

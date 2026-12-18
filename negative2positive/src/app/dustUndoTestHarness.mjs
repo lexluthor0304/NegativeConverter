@@ -173,6 +173,7 @@ export function fixture({ width = 160, height = 120, specks = 8, ai = false, bud
     state.croppedImageData = state.cropRegion ? crop(base, state.cropRegion) : null;
   };
   const target = {
+    desktopUsage: null, // No desktop bridge in these extracted browser functions.
     focusStage: INERT_FOCUS_STAGE,   // focus recovery is off in this harness
     coreReprocessSettledListeners: new Set(),
     // processNegative records which lens a source and its display level carry (#278).
