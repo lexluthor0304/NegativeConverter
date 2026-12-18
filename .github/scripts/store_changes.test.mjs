@@ -14,6 +14,7 @@ assert.ok(globToRegExp('negative2positive/**/*.test.mjs').test('negative2positiv
 assert.ok(!globToRegExp('scripts/*-smoke.mjs').test('scripts/perf/x-smoke.mjs'));
 assert.ok(globToRegExp('docs/**').test('docs/a/b.md'));
 assert.deepEqual(relevantChanges([
+  'cloudflare/worker.js', 'cloudflare/README.md', 'cloudflare/package-lock.json',
   'docs/ios-release.md', '.github/workflows/ios-release.yml', '.github/scripts/prepare_ios_release.mjs',
   'negative2positive/src/app/main.test.mjs', 'negative2positive/test-fixtures/a.jpg', 'scripts/studio-smoke.mjs',
   'scripts/run-tests.mjs', 'scripts/perf/budgets.json', 'scripts/check-ios-store-assets.mjs', 'scripts/ios-ensure-store-profile.mjs',
