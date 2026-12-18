@@ -73,6 +73,21 @@ async function checkRoutes(edge, pages) {
   }
   await expect(await get('https://example.invalid/guide.html'), false, 'preview');
   await expect(await get(article + '?utm_source=test', 'US', { headers: { 'If-None-Match': '*' } }), true, 'query');
+  const desktop = {
+    'Sec-CH-UA': '"Not A Brand";v="99", "Chromium";v="137"',
+    'Sec-CH-UA-Mobile': '?0', 'Sec-CH-UA-Platform': '"Windows"',
+  };
+  for (const [overrides, perDocument] of [
+    [{}, true], [{ 'Sec-CH-UA-Platform': '"macOS"' }, true],
+    [{ 'Sec-CH-UA-Platform': '"Android"' }, false], [{ 'Sec-CH-UA-Mobile': '?1' }, false],
+    [{ 'Sec-CH-UA': '"Chromium";v="136"' }, false], [{ 'Sec-GPC': '1' }, false],
+  ]) {
+    const response = await get(origin + '/', 'JP', { headers: { ...desktop, ...overrides } });
+    assert.equal(response.headers.get('document-isolation-policy'), perDocument ? 'isolate-and-require-corp' : null);
+    assert.equal(response.headers.get('cross-origin-embedder-policy'), perDocument ? null : 'require-corp');
+    assert.equal(response.headers.get('cross-origin-opener-policy'), 'same-origin');
+    await response.body?.cancel();
+  }
   const head = await get(article, 'JP', { method: 'HEAD' });
   assert.equal(head.status, 200);
   assert.equal(head.headers.get('cross-origin-embedder-policy'), 'unsafe-none');
@@ -118,6 +133,9 @@ async function checkDisplay(browser, edge) {
         body: '<!doctype html><a href="' + origin + '/guide.html">Read the guide</a>'
       });
     }
+    if (url === 'https://frame.invalid/') {
+      return route.fulfill({ contentType: 'text/html', body: '<!doctype html><p>simulated creative</p>' });
+    }
     if (url === adUrl) {
       requests.push(url);
       if (scenario === 'delayed') {
@@ -144,7 +162,9 @@ async function checkDisplay(browser, edge) {
       errors.push(url);
       return route.abort();
     }
-    const res = await edge.dispatchFetch(url, { cf: { country: 'JP' } });
+    const hints = Object.fromEntries(Object.entries(route.request().headers())
+      .filter(([name]) => name.startsWith('sec-ch-ua')));
+    const res = await edge.dispatchFetch(url, { cf: { country: 'JP' }, headers: hints });
     const headers = Object.fromEntries(res.headers);
     delete headers['content-length'];
     delete headers['content-encoding'];
@@ -334,6 +354,33 @@ async function checkDisplay(browser, edge) {
     assert.ok(rect.x - brand.x - brand.width >= 56 && after.x - rect.x - rect.width >= 56);
     assert.equal(await page.locator('#studioHeader').evaluate(el => el.offsetHeight), 55);
     assert.ok(await page.evaluate(() => crossOriginIsolated));
+    if (browser.browserType().name() === 'chromium' && parseInt(browser.version(), 10) >= 137) {
+      // A third-party frame without COEP must load while a worker still
+      // receives shared memory from the isolated Studio.
+      assert.deepEqual(await page.evaluate(async () => {
+        const frame = document.createElement('iframe');
+        frame.style.cssText = 'border:0;width:320px;height:50px';
+        frame.src = 'https://frame.invalid/';
+        document.querySelector('.studio-header-ad').replaceChildren(frame);
+        const url = URL.createObjectURL(new Blob([
+          'onmessage = e => postMessage([crossOriginIsolated, e.data.byteLength])'
+        ], { type: 'text/javascript' }));
+        const worker = new Worker(url);
+        try {
+          return await new Promise((resolve, reject) => {
+            const timer = setTimeout(() => reject(new Error('Isolation worker timed out')), 10000);
+            worker.onmessage = e => { clearTimeout(timer); resolve(e.data); };
+            worker.onerror = () => reject(new Error('Isolation worker failed'));
+            worker.onmessageerror = () => reject(new Error('Shared memory transfer failed'));
+            worker.postMessage(new SharedArrayBuffer(64));
+          });
+        } finally {
+          worker.terminate();
+          URL.revokeObjectURL(url);
+        }
+      }), [true, 64]);
+      await page.frameLocator('.studio-header-ad iframe').getByText('simulated creative').waitFor();
+    }
     if (shots) await page.locator('#studioHeader').screenshot({ path: shots + '/studio-header.png' });
     await resize(960);
     assert.equal(await area.count(), 0);

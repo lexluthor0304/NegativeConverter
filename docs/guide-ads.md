@@ -19,7 +19,7 @@
 
 - 中日文介绍页、下载、关于、隐私、桌面应用、移动应用、命令行、开发服务器以及普通静态构建均不加载真实广告。运行 `npm run dev:web` 后在本地打开照片可以看到同尺寸的“广告示例”。没有新域名、弹窗、插屏、吸底条、自动刷新、预连接或引导点击。
 - [Worker](../cloudflare/worker.js) 先处理根路径和列出的十条指南路径，因此这些指南会增加 Worker 请求量。只有正式域名且满足地区和请求条件的页面，才会由 HTMLRewriter 在对应页面插入编辑器模块或[指南模块](../cloudflare/guide-display.js)。含有模块的响应为 private, no-store，避免跨地区复用。
-- 编辑器和工作线程仍然使用 COOP same-origin 及 COEP require-corp。浏览器可能因此拦截第三方广告框架。广告脚本与编辑器同页运行，接入代码不向它传递照片、文件名或处理参数。只有插入模块的纯阅读页使用 COEP unsafe-none 以兼容跨域广告框架。这些页面同时禁用相机、麦克风和定位。未达到展示条件时，模块不会发出 Google 请求。
+- 编辑器保留 COOP same-origin。在符合展示条件且客户端提示明确为桌面 Chromium 137 及以上时，编辑器文档使用 [Document Isolation Policy](https://developer.chrome.com/blog/document-isolation-policy) 的 isolate-and-require-corp 模式，保持共享内存可用并允许跨域广告框架。其他浏览器和工作线程继续使用 COEP require-corp，可能拦截第三方广告框架。广告脚本与编辑器同页运行，接入代码不向它传递照片、文件名或处理参数。只有插入模块的纯阅读页使用 COEP unsafe-none 以兼容跨域广告框架。这些页面同时禁用相机、麦克风和定位。未达到展示条件时，模块不会发出 Google 请求。
 - 读取 Cloudflare 的地区元数据。欧洲经济区、英国、瑞士和无法确认地区的请求暂时不投放。启用这些地区前，应复核[Google 的同意管理要求](https://support.google.com/adsense/answer/13554116)和适用的同意流程。关闭个性化后仍可能涉及 Cookie，详见 [Google 广告隐私设置](https://support.google.com/adsense/answer/7670312)。
 - 尊重 GPC、DNT、节省流量和本地关闭偏好。被嵌入、离线、存储不可读、窗口过窄或指南页缺少 IntersectionObserver 时跳过。广告加载失败不弹提示，也不影响指南导航。Google 明确返回 [unfilled](https://support.google.com/adsense/answer/10762946) 时移除广告区域。
 - 标签与内容分开，尺寸固定，不裁切广告。页面不会观察或记录广告点击。发布前参照 [Google 广告展示位置政策](https://support.google.com/adsense/answer/1346295)检查真实广告与链接之间的间距。
