@@ -6,7 +6,6 @@ import { planDecodeAhead } from './batchExportScheduler.js';
 import { estimateRawDecodeBytes } from './rawDecodeEstimate.js';
 import * as pako from 'pako';
 import UPNG from 'upng-js';
-import UTIF from 'utif';
 import { encodePng16Blob, encodeTiffBlob } from '../workers/imageEncoders.js';
 import { loadPngFile } from './pngFileLoader.js';
 import { decodeTiffBuffer } from './tiffFileLoader.js';
@@ -60,13 +59,9 @@ const buffers = {
   heif: new Uint8Array([0, 0, 0, 16, 102, 116, 121, 112, 104, 101, 105, 99, 0, 0, 0, 0]).buffer
 };
 const noteStart = kind => scene.starts.push({ kind, foreground: scene.budget.foregroundOutstanding, reserved: scene.budget.reserved });
-const decode = UTIF.decode;
-UTIF.decode = Object.assign(function (...args) {
-  if (!scene?.inWorker) noteStart('utif');
-  return decode.apply(this, args);
-}, decode);
 WebAssembly.Instance = new Proxy(WebAssembly.Instance, {
   construct(target, args) {
+    if (args[1]?.tiff && !scene?.inWorker) noteStart('libtiff');
     if (args[1]?.scan && !scene?.inWorker) noteStart('png-rs');
     return Reflect.construct(target, args);
   }
@@ -179,7 +174,7 @@ for (const route of ['png16', 'tiff']) {
   assert.equal(f.starts.length, 0, `${route}: no page codec retry while foreground owns memory`);
   foreground.release();
   const base = await pending;
-  assert.deepEqual(f.starts, [{ kind: route === 'tiff' ? 'utif' : 'png-rs', foreground: 0, reserved: 192 }]);
+  assert.deepEqual(f.starts, [{ kind: route === 'tiff' ? 'libtiff' : 'png-rs', foreground: 0, reserved: 192 }]);
   assert.deepEqual(base.__image16.data, pixels);
   f.cleanup(base);
 }

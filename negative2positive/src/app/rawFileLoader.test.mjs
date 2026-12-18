@@ -4,88 +4,10 @@
 import assert from 'node:assert/strict';
 
 import {
-  tiffIfdToRgb16,
   rawResultToRgb16,
   estimateRawDecodeBytes,
   checkRawDecodeBudget
 } from './rawFileLoader.js';
-
-// ---------------------------------------------------------------------------
-// 16-bit TIFF must stay 16-bit. UTIF.toRGBA8 keeps only the high byte of each
-// sample, so anything that went through it and was then relabelled "16-bit"
-// was ×257 padding, not precision.
-// ---------------------------------------------------------------------------
-function tiffIfd({ width, height, bits, samples, photometric, values, planar }) {
-  const data = new Uint16Array(values);
-  const ifd = {
-    width,
-    height,
-    t258: new Array(samples).fill(bits),
-    t262: [photometric],
-    t277: [samples],
-    data: new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
-  };
-  if (planar) ifd.t284 = [planar];
-  return ifd;
-}
-
-{
-  // 2x1 RGB 16-bit: low bytes carry real information.
-  const ifd = tiffIfd({
-    width: 2, height: 1, bits: 16, samples: 3, photometric: 2,
-    values: [0x1234, 0x5678, 0x9ABC, 0xFEDC, 0x0001, 0xFFFF]
-  });
-  const wide = tiffIfdToRgb16(ifd);
-  assert.ok(wide, '48-bit RGB TIFF must produce a genuine 16-bit plane');
-  assert.equal(wide.channels, 3);
-  assert.deepEqual(Array.from(wide.rgb16), [0x1234, 0x5678, 0x9ABC, 0xFEDC, 0x0001, 0xFFFF]);
-  // The high-byte-only result the old path produced would have been these:
-  assert.notDeepEqual(Array.from(wide.rgb16).map(v => v >>> 8), Array.from(wide.rgb16));
-}
-
-{
-  const ifd = tiffIfd({
-    width: 1, height: 2, bits: 16, samples: 1, photometric: 1,
-    values: [0x0102, 0xF0F0]
-  });
-  const wide = tiffIfdToRgb16(ifd);
-  assert.ok(wide, '16-bit greyscale TIFF (B&W film scans) must stay 16-bit');
-  assert.equal(wide.channels, 1);
-  assert.deepEqual(Array.from(wide.rgb16), [0x0102, 0xF0F0]);
-}
-
-{
-  const ifd = tiffIfd({
-    width: 1, height: 1, bits: 16, samples: 4, photometric: 2,
-    values: [1, 2, 3, 4]
-  });
-  assert.equal(tiffIfdToRgb16(ifd).channels, 4);
-}
-
-// Everything that is not a plain 16-bit grey/RGB image must fall back to
-// UTIF.toRGBA8 instead of being reinterpreted as 16-bit samples.
-assert.equal(tiffIfdToRgb16(null), null);
-assert.equal(tiffIfdToRgb16({ width: 2, height: 2 }), null, 'no decoded data');
-assert.equal(
-  tiffIfdToRgb16(tiffIfd({ width: 2, height: 1, bits: 8, samples: 3, photometric: 2, values: [1, 2, 3] })),
-  null,
-  '8-bit TIFF must not be relabelled 16-bit'
-);
-assert.equal(
-  tiffIfdToRgb16(tiffIfd({ width: 1, height: 1, bits: 16, samples: 4, photometric: 5, values: [1, 2, 3, 4] })),
-  null,
-  'CMYK is not handled here'
-);
-assert.equal(
-  tiffIfdToRgb16(tiffIfd({ width: 1, height: 1, bits: 16, samples: 3, photometric: 2, values: [1, 2, 3], planar: 2 })),
-  null,
-  'PlanarConfiguration 2 is not decoded by UTIF'
-);
-{
-  // Truncated payload: refuse rather than read past the end.
-  const ifd = tiffIfd({ width: 4, height: 4, bits: 16, samples: 3, photometric: 2, values: [1, 2, 3] });
-  assert.equal(tiffIfdToRgb16(ifd), null);
-}
 
 // ---------------------------------------------------------------------------
 // LibRaw's output shape follows outputBps: 8 -> Uint8Array of w*h*colors,
