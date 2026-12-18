@@ -222,7 +222,7 @@ function fixture({ search = '?twoStageMinMp=40&twoStageMode=sequential', settled
     'supersedeActivation', 'beginActivation', 'invalidatePhotoActivation', 'isCurrentLoad', 'loadFile', 'adoptSharedDecode',
     'twoStageMinPixelsSetting', 'stageTwoMode', 'noteTwoStagePlan', 'noteTwoStageEvent', 'liveGeometry', 'provisionalUnits',
     'createFullDecode', 'beginFullDecodeAttempt', 'noteFullDecodeChange', 'nextFullDecodeChange', 'failFullDecode', 'reportFullDecodeFailure',
-    'retryFullDecode', 'beginProvisionalPhoto', 'abandonFullDecode', 'currentPhotoExact', 'ensureFullDecode',
+    'retryFullDecode', 'beginProvisionalPhoto', 'abandonFullDecode', 'currentPhotoExact', 'ensureFullDecode', 'waitForFullDecode',
     'ensureFullDecodeWithNotice', 'whenCropModeClosed', 'startProvisionalSettle', 'waitForProvisionalSwap',
     'settledImportSettings', 'autoFrameDetectionFilmType', 'rebaseProvisionalHistory', 'windowFrameMetaOnFull', 'windowFrameIntent', 'recordProvisionalFrameEdit', 'frameMetaWithWindowIntent',
     'resolvePendingFrameEdits', 'appliedCropDiagnostics', 'geometryFrameSize',
@@ -393,6 +393,22 @@ async function loadedStandIn(f, { settled = null } = {}) {
   await flush();
   return f.stage2[0];
 }
+{
+  // Cancellation can precede cleanup of the editor's active record.
+  // All consumers must leave, even while a decoder is still stopping.
+  const f = fixture();
+  const full = await loadedStandIn(f);
+  const record = f.state.fullDecode;
+  const waits = ['export', 'roll'].map(reason => f.context.ensureFullDecode({ reason }));
+  record.abort.abort(new DOMException('Activation left', 'AbortError'));
+  assert.deepEqual(await Promise.all(waits), [false, false]);
+  assert.equal(record.exactPending, null);
+  assert.equal(record.waiters.length, 0);
+  full.reject(record.abort.signal.reason);
+  f.context.abandonFullDecode();
+  await flush();
+  assert.equal(f.stage2.length, 1, 'cancelled requests do not retry');
+}
 const SAVED = { left: 400, top: 300, width: 8700, height: 5800 };
 {
   const f = fixture();
@@ -482,8 +498,15 @@ const SAVED = { left: 400, top: 300, width: 8700, height: 5800 };
   const exporting = f.context.ensureFullDecode({ reason: 'export' });
   await flush();
   assert.equal(f.stage2.length, 2, 'the export decodes again');
+  // A second consumer arriving while the retry is running must observe
+  // the same error, not silently start another high-memory RAW decode.
+  const overlapping = f.context.ensureFullDecode({ reason: 'roll' });
+  const failure = Promise.all([exporting, overlapping].map(wait =>
+    assert.rejects(wait, error => error.code === 'FULL_DECODE_FAILED')));
   f.stage2[1].reject(new Error('decode failed again'));
-  await assert.rejects(exporting, error => error.code === 'FULL_DECODE_FAILED');
+  await flush();
+  assert.equal(f.stage2.length, 2, 'one retry for the waiting group');
+  await failure;
   assert.equal(f.state.rawDecodePending, true, 'never falls back to the stand-in');
   // A later consumer tries once more, and succeeds.
   const again = f.context.ensureFullDecode({ reason: 'export' });
