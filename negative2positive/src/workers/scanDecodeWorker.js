@@ -8,7 +8,7 @@ import { fromImageData8 } from '../silvercore/util/image16.js';
 import { renderEmbeddedPreview } from '../app/embeddedPreviewRender.js';
 import { allocPlane16, sharedPlanesAvailable } from '../app/crossOriginIsolation.js';
 
-// png-rs and UTIF load only when a scan job needs them, so an image-only worker
+// png-rs and LibTIFF load only when a scan job needs them, so an image-only worker
 // starts without paying for them.
 const scanLoaders = {
   png: () => import('../app/pngFileLoader.js').then(module => (buffer, options) => module.loadPngFile(buffer, options)),

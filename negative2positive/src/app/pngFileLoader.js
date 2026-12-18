@@ -1,19 +1,8 @@
 import { assertCanvasSize } from './imageFileLoaders.js';
 
-// This module is lazy in both the scan worker and the main-thread fallback.
-// Compile once per realm. Only the small, per-decode instance owns WASM memory.
-async function loadDecoder() {
-  const url = new URL('../workers/png-decode.wasm', import.meta.url);
-  if (url.protocol === 'file:') {
-    const fs = 'node:fs/promises';
-    const { readFile } = await import(/* @vite-ignore */ fs);
-    return WebAssembly.compile(await readFile(url));
-  }
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`PNG decoder unavailable (${response.status})`);
-  return WebAssembly.compile(await response.arrayBuffer());
-}
-const decoder = await loadDecoder();
+import { compileWasm } from '../runtime/compileWasm.js';
+
+const decoder = await compileWasm(new URL('../workers/png-decode.wasm', import.meta.url), 'PNG decoder');
 
 // Samples per pixel for each PNG colour type.
 // 0 = greyscale, 2 = truecolour, 3 = palette (one index per pixel),

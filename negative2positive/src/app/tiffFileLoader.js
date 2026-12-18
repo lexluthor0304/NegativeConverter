@@ -1,64 +1,108 @@
-import UTIFImport from 'utif';
-import { packRGBToImage16, toImageData8 } from '../silvercore/util/image16.js';
+import { compileWasm } from '../runtime/compileWasm.js';
+import { toImageData8 } from '../silvercore/util/image16.js';
+import { assertCanvasSize } from './imageFileLoaders.js';
 
-const UTIF = typeof UTIFImport?.decode === 'function' ? UTIFImport : UTIFImport.default;
-const RENDERABLE_PHOTOMETRIC = new Set([0, 1, 2, 3, 5]);
+const decoder = await compileWasm(new URL('../workers/tiff-decode.wasm', import.meta.url), 'TIFF decoder');
+const errors = [
+  null, 'Invalid TIFF directory', 'Unsupported TIFF pixel format',
+  'TIFF strip or tile exceeds device limits', 'Invalid TIFF colour profile', 'Damaged TIFF pixel data',
+];
+const codes = [null, 'TIFF_INVALID', 'TIFF_UNSUPPORTED_PHOTOMETRIC', 'DEVICE_MEMORY_LIMIT', 'ICC_PROFILE_ERROR', 'TIFF_DECODE_ERROR'];
 
-// UTIF has already byte-swapped 16-bit samples to little-endian. Reuse that
-// plane when possible instead of losing the low bytes through toRGBA8().
-export function tiffIfdToRgb16(ifd) {
-  if (!ifd?.data) return null;
-  const width = ifd.width | 0, height = ifd.height | 0;
-  if (width <= 0 || height <= 0) return null;
-  const bits = Array.isArray(ifd.t258) ? ifd.t258 : null;
-  if (!bits?.length || !bits.every(value => value === 16)) return null;
-  if (Array.isArray(ifd.t284) && ifd.t284[0] === 2) return null;
-  const photometric = Array.isArray(ifd.t262) ? ifd.t262[0] : 2;
-  const channels = Array.isArray(ifd.t277) ? ifd.t277[0] : bits.length;
-  if (!((photometric === 2 && (channels === 3 || channels === 4)) || (photometric === 1 && channels === 1))) return null;
-  const sampleCount = width * height * channels;
-  const data = ifd.data;
-  if (!ArrayBuffer.isView(data) || data.byteLength < sampleCount * 2) return null;
-  const rgb16 = data.byteOffset % 2 === 0
-    ? new Uint16Array(data.buffer, data.byteOffset, sampleCount)
-    : new Uint16Array(data.buffer.slice(data.byteOffset, data.byteOffset + sampleCount * 2));
-  return { rgb16, channels, width, height };
+// The output pixel index is origin + x * step + y * stride. Orient while
+// copying, including separately stored channels and padded edge tiles.
+function placement(w, h, orientation) {
+  const end = w * h - 1;
+  const map = [
+    null, [0, 1, w], [w - 1, -1, w], [end, -1, -w], [end - w + 1, 1, -w],
+    [0, h, 1], [h - 1, h, -1], [end, -h, -1], [end - h + 1, -h, 1],
+  ];
+  return map[orientation] || map[1];
 }
 
-// `alloc(length)` makes the RGBA16 plane (#264: shared memory for the
-// editor's scans on a cross-origin isolated page).
+// No host file system, environment variables, terminal or clock access.
+// LibTIFF receives only the in-memory read/seek callbacks in scan.c.
+const unavailable = () => 52; // WASI ENOSYS
+const wasi = {
+  clock_time_get: unavailable, fd_close: unavailable, fd_seek: unavailable, fd_write: unavailable,
+  environ_sizes_get: unavailable, environ_get: unavailable,
+};
+
 export function decodeTiffBuffer(buffer, { alloc = null } = {}) {
-  const ifds = UTIF.decode(buffer);
-  const ifd = ifds[0];
-  const tagged = image => {
-    const bytes = ifd.t34675;
-    // UTIF handles CMYK and palette expansion separately. Only the source
-    // RGB/grey components retain the meaning of their original profile.
-    if (bytes?.length && [1, 2].includes(ifd.t262?.[0])) {
-      if (bytes.length > 4 * 1024 * 1024) throw new Error('TIFF colour profile too large');
-      image.__iccProfile = Uint8Array.from(bytes);
-    }
-    return image;
-  };
-  UTIF.decodeImage(buffer, ifd, ifds);
-  const wide = tiffIfdToRgb16(ifd);
-  if (wide) {
-    try {
-      const image16 = packRGBToImage16(wide.width, wide.height, wide.rgb16, wide.channels, alloc);
-      const imageData = toImageData8(image16);
-      imageData.__image16 = image16;
-      return tagged(imageData);
-    } catch (error) {
-      if (error instanceof RangeError || /allocation|out of memory|Array buffer/i.test(error?.message || '')) {
-        throw Object.assign(new Error(`Not enough memory on this device to decode ${wide.width}x${wide.height}`), { code: 'DEVICE_MEMORY_LIMIT' });
-      }
-      throw error;
+  const input = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+  if (input.length < 8 || input.length > 0xffffffff) throw new Error('Invalid TIFF length');
+  let width, height, channels, grey, invert, associated, max, origin, step, stride;
+  let pixels, profile;
+  const instance = new WebAssembly.Instance(decoder, {
+    wasi_snapshot_preview1: wasi,
+    env: { emscripten_notify_memory_growth() {} },
+    tiff: {
+      copy(offset, ptr, length) {
+        if (offset + length > input.length) throw new RangeError('Truncated TIFF');
+        new Uint8Array(instance.exports.memory.buffer, ptr, length).set(input.subarray(offset, offset + length));
+      },
+      profile(ptr, length) {
+        profile = new Uint8Array(instance.exports.memory.buffer, ptr, length).slice();
+      },
+      begin(w, h, depth, count, photo, alpha, orientation) {
+        assertCanvasSize(w, h);
+        [origin, step, stride] = placement(w, h, orientation);
+        [width, height] = orientation >= 5 && orientation <= 8 ? [h, w] : [w, h];
+        channels = count;
+        grey = photo < 2;
+        invert = photo === 0;
+        associated = alpha === 1 && (count === 2 || count === 4);
+        max = depth === 16 ? 65535 : 255;
+        const length = w * h * 4;
+        pixels = depth === 16 ? (alloc ? alloc(length) : new Uint16Array(length)) : new Uint8ClampedArray(length);
+      },
+      row(ptr, x, y, count, plane) {
+        const n = plane < 0 ? channels : 1;
+        const heap = instance.exports.memory.buffer;
+        const src = max === 65535 ? new Uint16Array(heap, ptr, count * n) : new Uint8Array(heap, ptr, count * n);
+        let dst = (origin + x * step + y * stride) * 4;
+        const delta = step * 4;
+        if (plane < 0 && n === 4 && step === 1) {
+          pixels.set(src, dst);
+        } else if (plane >= 0) {
+          // A planar alpha channel is the second grey or fourth RGB plane.
+          const offset = grey && plane === 1 ? 3 : plane;
+          for (let i = 0; i < count; i++, dst += delta) {
+            const value = invert && !plane ? max - src[i] : src[i];
+            pixels[dst + offset] = value;
+            if (grey && !plane) pixels[dst + 1] = pixels[dst + 2] = value;
+            if (channels === 3 && !plane) pixels[dst + 3] = max;
+          }
+        } else if (grey) {
+          for (let i = 0; i < src.length; i += n, dst += delta) {
+            pixels[dst] = pixels[dst + 1] = pixels[dst + 2] = invert ? max - src[i] : src[i];
+            pixels[dst + 3] = n === 2 ? src[i + 1] : max;
+          }
+        } else {
+          for (let i = 0; i < src.length; i += n, dst += delta) {
+            pixels[dst] = src[i];
+            pixels[dst + 1] = src[i + 1];
+            pixels[dst + 2] = src[i + 2];
+            pixels[dst + 3] = n === 4 ? src[i + 3] : max;
+          }
+        }
+      },
+    },
+  });
+  instance.exports._initialize();
+  const status = instance.exports.decode(input.length);
+  if (status || !pixels) throw Object.assign(new Error(errors[status] || errors[1]), { code: codes[status] || codes[1] });
+  if (associated) {
+    for (let i = 0; i < pixels.length; i += 4) {
+      const alpha = pixels[i + 3];
+      if (alpha === max) continue;
+      const scale = alpha === 0 ? 0 : max / alpha;
+      for (let c = i; c < i + 3; c++) pixels[c] = Math.min(max, Math.round(pixels[c] * scale));
     }
   }
-  const photometric = Array.isArray(ifd.t262) ? ifd.t262[0] : 2;
-  if (!RENDERABLE_PHOTOMETRIC.has(photometric)) {
-    throw Object.assign(new Error(`Unsupported TIFF PhotometricInterpretation: ${photometric}`), { code: 'TIFF_UNSUPPORTED_PHOTOMETRIC' });
-  }
-  const rgba = UTIF.toRGBA8(ifd);
-  return tagged(new ImageData(new Uint8ClampedArray(rgba.buffer, rgba.byteOffset, rgba.byteLength), ifd.width, ifd.height));
+  const plane = max === 65535 ? { width, height, data: pixels } : null;
+  const image = plane ? toImageData8(plane) : new ImageData(pixels, width, height);
+  if (plane) image.__image16 = plane;
+  if (profile) image.__iccProfile = profile;
+  return image;
 }

@@ -33,7 +33,7 @@ export const DISPLAY_PROXY_ENTRY_FILES = [
 export const DISPLAY_PROXY_CODE_FILES = [
   'app/rawFileLoader.js', 'app/rawPostDecode.js', 'app/rawPostDecodeClient.js', 'workers/rawPostDecodeWorker.js',
   'app/rawResultToRgb16.js', 'silvercore/util/image16.js', 'silvercore/util/sensorDefects.js',
-  'app/tiffFileLoader.js', 'app/imageFileLoaders.js', 'app/importFormats.js', 'workers/scanDecodeWorker.js',
+  'app/tiffFileLoader.js', 'workers/tiff-decode.wasm', 'runtime/compileWasm.js', 'app/imageFileLoaders.js', 'app/importFormats.js', 'workers/scanDecodeWorker.js',
   'app/imageGeometry.js', 'app/imageDataOps.js', 'app/geometryPool.js', 'workers/geometryWorker.js',
   'app/lensfunLoader.js', 'app/lensMaps.js', 'app/displayPreview.js', 'app/displayProxy.js',
   'app/librawRuntime.js', 'app/nativeRawDecoder.js', 'app/nativeRawTransfer.js', 'workers/nativeRawFetchWorker.js',
@@ -51,12 +51,6 @@ export const DISPLAY_PROXY_DECODER_FILES = [
   'libraw.wasm', 'libraw.js', 'worker.js',
   'libraw-threaded.wasm', 'libraw-threaded.js', 'worker-threaded.js'
 ];
-
-// The pinned scan decoders, relative to each package: UTIF decodes TIFF scans
-// (and DNGs LibRaw cannot). The PNG module is hashed with the loader above.
-export const DISPLAY_PROXY_SCAN_DECODER_FILES = {
-  utif: ['package.json', 'UTIF.js']
-};
 
 // The HEIF codec the app serves (libheif-js, copied into public/codecs),
 // relative to negative2positive/public.
@@ -100,9 +94,6 @@ export function displayProxyBuildHashes(appRoot, { librawDist = null } = {}) {
   const code = hashFiles(createHash('sha256'), join(appRoot, 'src'), DISPLAY_PROXY_CODE_FILES).digest('hex');
   const modules = join(appRoot, '..', 'node_modules');
   const decoder = hashFiles(createHash('sha256'), realDirectory(librawDist || join(modules, 'libraw-wasm', 'dist')), DISPLAY_PROXY_DECODER_FILES);
-  for (const [name, files] of Object.entries(DISPLAY_PROXY_SCAN_DECODER_FILES)) {
-    hashFiles(decoder, realDirectory(join(modules, name)), files, `${name}/`);
-  }
   hashFiles(decoder, join(appRoot, 'public'), DISPLAY_PROXY_CODEC_FILES);
   hashFiles(decoder, realDirectory(join(modules, DISPLAY_PROXY_LENS_PACKAGE)), DISPLAY_PROXY_LENS_FILES, `${DISPLAY_PROXY_LENS_PACKAGE}/`);
   return { decoder: decoder.digest('hex'), code };

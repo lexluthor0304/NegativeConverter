@@ -9,7 +9,7 @@ function abortError(signal) {
   return reason?.name === 'AbortError' ? reason : new DOMException('Scan decode was aborted', 'AbortError');
 }
 
-// Each scan decode owns its worker, so inflate/UTIF heaps are released as soon
+// Each scan decode owns its worker, so inflate/LibTIFF heaps are released as soon
 // as the transferred pixel planes arrive. There is no full-resolution clone.
 // `signal` (#243): an abort before the input is dispatched keeps it with the
 // caller; after that the worker is terminated. Either way the call rejects

@@ -3,19 +3,9 @@
 // the host; only 16k pixels cross the WASM boundary at a time.
 import { SRGB_PROFILE, outputProfile } from './profiles.js';
 
-let compiled;
-async function compileTransform() {
-  const url = new URL('../../workers/icc-transform.wasm', import.meta.url);
-  if (url.protocol === 'file:') {
-    const fs = 'node:fs/promises';
-    const { readFile } = await import(/* @vite-ignore */ fs);
-    return WebAssembly.compile(await readFile(url));
-  }
-  const result = await fetch(url);
-  if (!result.ok) throw new Error('ICC engine unavailable (' + result.status + ')');
-  return WebAssembly.compile(await result.arrayBuffer());
-}
+import { compileWasm } from '../../runtime/compileWasm.js';
 
+let compiled;
 export function profilesEqual(a, b) {
   return a === b || (a.length === b.length && a.every((value, i) => value === b[i]));
 }
@@ -34,7 +24,7 @@ export async function transformRgba(source, from, to, { output = source, signal 
     if (source !== output) output.set(source);
     return output;
   }
-  compiled ??= compileTransform().catch(error => { compiled = null; throw error; });
+  compiled ??= compileWasm(new URL('../../workers/icc-transform.wasm', import.meta.url), 'ICC engine').catch(error => { compiled = null; throw error; });
   const module = await compiled;
   if (signal?.aborted) throw signal.reason;
   const wide = source instanceof Uint16Array;

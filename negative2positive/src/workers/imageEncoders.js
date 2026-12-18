@@ -196,7 +196,7 @@ export function encodeTiffBlob(pixels, width, height, bitDepth = 8, metadata = n
     longEntry(TIFF_TAGS.RowsPerStrip, height),
     longEntry(TIFF_TAGS.StripByteCounts, stripByteCount),
     shortEntry(TIFF_TAGS.PlanarConfiguration, 1),
-    ...(channels === 4 ? [shortEntry(TIFF_TAGS.ExtraSamples, 1)] : []),
+    ...(channels === 4 ? [shortEntry(TIFF_TAGS.ExtraSamples, 2)] : []),
     shortEntry(TIFF_TAGS.SampleFormat, Array(channels).fill(1)),
     ...(metadata ? exifIfd0Entries(metadata.exif || {}, { xmp: metadata.xmp || null }) : [])
   ];

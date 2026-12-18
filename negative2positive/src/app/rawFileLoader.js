@@ -1,8 +1,6 @@
 import { createLibRaw } from './librawRuntime.js';
 import { markDerivedEightBit, allocPlane16, sharedPlanesAvailable } from './crossOriginIsolation.js';
-import { decodeTiffBuffer } from './tiffFileLoader.js';
 import { decodeScanInWorker } from './scanDecodeClient.js';
-export { tiffIfdToRgb16 } from './tiffFileLoader.js';
 
 import { fromImageData8 } from '../silvercore/util/image16.js';
 import { startRawPostDecode } from './rawPostDecodeClient.js';
@@ -195,7 +193,7 @@ function asDecodeMemoryError(err, width, height) {
 }
 
 /**
- * Decode a TIFF-family container through UTIF.
+ * Decode a TIFF-family container through LibTIFF.
  *
  * Bit-depth contract: `__image16` is attached ONLY when the file genuinely
  * carries 16 bits per sample. A truly 8-bit TIFF returns plain ImageData with
@@ -210,6 +208,8 @@ async function loadTiffBuffer(buffer, signal = null, sharedPlanes = false, reser
   throwIfAborted(signal);
   // Built here, so a shared plane (#264) is allocated here.
   const alloc = sharedPlanes && sharedPlanesAvailable() ? (length) => allocPlane16(length, { shared: true }) : null;
+  const { decodeTiffBuffer } = await import('./tiffFileLoader.js');
+  throwIfAborted(signal);
   const image = decodeTiffBuffer(buffer, { alloc });
   if (image.__iccProfile) {
     const { normalizeScanColor } = await import('../silvercore/color/iccTransform.js');
@@ -228,7 +228,7 @@ async function loadTiffBuffer(buffer, signal = null, sharedPlanes = false, reser
  * `options.reserveDecode` (#258): the memory budget's gate. It is awaited
  * before every branch decodes: with the LibRaw size (`width`, `height`,
  * `estimatedBytes`) right after `raw.metadata()`, and without a size before a
- * UTIF or browser decode (the host then uses the header). Embedded previews
+ * LibTIFF or browser decode (the host then uses the header). Embedded previews
  * use their extracted JPEG dimensions, including worker-to-browser retries.
  * A host whose reservation already covers the decode resolves at once.
  * `options.ramBytes`: the machine's RAM when the host knows it, for the
@@ -288,7 +288,7 @@ export async function loadRawFile(buffer, fileName, options = {}) {
 
   if (normalizedFileName.endsWith('.tif') || normalizedFileName.endsWith('.tiff')) {
     // A .tif name is not proof of a TIFF container: files renamed by scanning
-    // software land here as JPEG or PNG and would only produce a UTIF error.
+    // software land here as JPEG or PNG and would only produce a LibTIFF error.
     const sniffed = sniffImageKind(buffer);
     if (sniffed && sniffed.kind !== 'tiff') {
       console.warn(`[TIFF] ${fileName} is actually ${sniffed.kind}; decoding it as such`);
@@ -304,7 +304,7 @@ export async function loadRawFile(buffer, fileName, options = {}) {
       return imageData;
     } catch (err) {
       if (signal?.aborted) throw abortError(signal);
-      console.error('UTIF.js failed for TIFF:', err);
+      console.error('LibTIFF failed for TIFF:', err);
       throw err;
     }
   }
@@ -313,14 +313,14 @@ export async function loadRawFile(buffer, fileName, options = {}) {
     if (isIPhoneDngHeader(buffer)) {
       try {
         // Preserve the original container for LibRaw if this is a CFA DNG
-        // rather than a scanner-style TIFF that UTIF can actually render.
+        // rather than a scanner-style TIFF that LibTIFF can actually render.
         const imageData = await loadTiffBuffer(buffer.slice(0), signal, options.sharedPlanes === true, reserve);
         if (onMetadata) onMetadata(null);
         return imageData;
       } catch (err) {
         if (signal?.aborted) throw abortError(signal);
         if (err?.name === 'AbortError' || err === admissionError) throw err;
-        console.error('UTIF.js failed:', err);
+        console.error('LibTIFF failed:', err);
       }
     }
   }

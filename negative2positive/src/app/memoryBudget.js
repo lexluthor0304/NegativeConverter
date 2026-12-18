@@ -517,7 +517,7 @@ export function createMemoryClaim(budget, {
       return take(bytesFor({ pixels: Math.max(0, Number(pixels) || 0), decodeBytes, kind, fromHeader: true }));
     },
     /**
-     * The loader gate: `kind` ('raw' for LibRaw, 'scan' for UTIF or the
+     * The loader gate: `kind` ('raw' for LibRaw, 'scan' for LibTIFF or the
      * browser), with `width`/`height`/`estimatedBytes` of a LibRaw decode, or
      * no size for a decode that has none before it runs (the header's size
      * is used then).
