@@ -1,0 +1,95 @@
+export const letters = 'ABCD';
+export const groups = { film: '实拍底片', synthetic: '合成测试图', local: '自选照片' };
+export const reasons = ['整体观感', '颜色自然', '肤色', '高光与阴影', '细节与颗粒'];
+const supported = /\.(?:jpe?g|png|webp|tiff?)$/i;
+
+function uniform(max) {
+  const word = new Uint32Array(1);
+  const ceiling = Math.floor(2 ** 32 / max) * max;
+  do { crypto.getRandomValues(word); } while (word[0] >= ceiling);
+  return word[0] % max;
+}
+
+export function shuffle(items, draw = uniform) {
+  const order = items.slice();
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = draw(i + 1);
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return order;
+}
+
+function checkCount(n) {
+  if (n < 2 || n > 4) throw new Error('每张底片需要 2 到 4 个版本。');
+}
+
+export function fromFiles(files, directory = false) {
+  if (!directory) {
+    checkCount(files.length);
+    if (files.some(f => !supported.test(f.name))) throw new Error('请选择 JPEG、PNG、WebP 或 TIFF 文件。');
+    if (new Set(files.map(f => f.name)).size !== files.length) throw new Error('文件名重复。请改用按软件分组的文件夹。');
+    return [{ id: '01', type: 'local', entries: files.map(file => ({ name: file.name, file })) }];
+  }
+  // Each subdirectory is a method. Never silently rank unmatched exposures.
+  const scenes = new Map(), methods = new Set();
+  for (const file of files) {
+    const parts = file.webkitRelativePath.split('/');
+    if (parts.some(p => p.startsWith('.')) || !supported.test(file.name)) continue;
+    if (parts.length !== 3) throw new Error('请按「总文件夹 / 软件名 / 帧号」存放导出照片。');
+    const [, name, filename] = parts;
+    const id = filename.replace(supported, '').normalize('NFC');
+    if (!scenes.has(id)) scenes.set(id, { id, type: 'local', entries: [] });
+    const entries = scenes.get(id).entries;
+    if (entries.some(entry => entry.name === name)) throw new Error('同一软件文件夹内有重名的帧，请每帧只保留一个版本。');
+    entries.push({ name, file });
+    methods.add(name);
+  }
+  checkCount(methods.size);
+  const all = Array.from(scenes.values());
+  if (all.some(scene => scene.entries.length !== methods.size)) {
+    throw new Error('不同软件的帧号对不上。请检查各文件夹的照片数量和文件名，扩展名可以不同。');
+  }
+  return all.sort((a, b) => a.id.localeCompare(b.id, 'zh', { numeric: true }));
+}
+
+export function startSession(scenes, draw = uniform) {
+  if (!scenes.length) throw new Error('没有找到可用照片。');
+  return scenes.map(scene => {
+    checkCount(scene.entries.length);
+    return { ...scene, entries: shuffle(scene.entries, draw), vote: null, reason: reasons[0], note: '' };
+  });
+}
+
+export function report(scenes) {
+  const tally = new Map();
+  const frames = scenes.map(({ id, type, input, entries, vote, note, reason, credit }, index) => {
+    if (!(vote === 'tie' || vote === 'skip' || Number.isInteger(vote) && entries[vote])) {
+      throw new Error('请先完成每组评分，可以跳过不适合比较的照片。');
+    }
+    const candidates = entries.map(({ name, sha256 }, slot) => {
+      const key = JSON.stringify([type, name]);
+      if (!tally.has(key)) tally.set(key, { type, name, win: 0, loss: 0, tie: 0, skip: 0 });
+      const result = typeof vote === 'string' ? vote : slot === vote ? 'win' : 'loss';
+      tally.get(key)[result]++;
+      return { label: letters[slot], name, sha256, result };
+    });
+    return { frame: index + 1, id, type, input, candidates, note, reason, credit };
+  });
+  const summary = Array.from(tally.values()).sort((a, b) => a.type.localeCompare(b.type) || b.win - a.win || a.name.localeCompare(b.name));
+  return { schema: 1, summary, frames };
+}
+
+export function exportCsv({ frames }) {
+  const rows = [['frame', 'id', 'type', 'blind_label', 'source', 'vote', 'criterion', 'note', 'sha256', 'author', 'work', 'license', 'changes']];
+  for (const frame of frames) for (const c of frame.candidates) {
+    const { credit } = frame;
+    rows.push([frame.frame, frame.id, frame.type, c.label, c.name, c.result, frame.reason, frame.note, c.sha256,
+      credit?.author, credit?.source, credit?.license, credit?.changes]);
+  }
+  function cell(value) {
+    const text = String(value ?? '');
+    // Filenames and comments can look like spreadsheet formulas.
+    return '"' + (/^\s*[=+@-]|^[\t\r\n]/.test(text) ? "'" : '') + text.replaceAll('"', '""') + '"';
+  }
+  return '\ufeff' + rows.map(row => row.map(cell).join(',')).join('\r\n') + '\r\n';
+}

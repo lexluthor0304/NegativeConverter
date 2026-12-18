@@ -1,0 +1,39 @@
+import assert from 'node:assert/strict';
+import { fromFiles, startSession, shuffle, report, exportCsv } from './session.js';
+
+const bag = [1, 2, 3, 4], permutations = new Set();
+for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 2; k++) {
+  const choices = [i, j, k];
+  permutations.add(shuffle(bag, bound => {
+    const choice = choices.shift();
+    assert.ok(choice < bound);
+    return choice;
+  }).join(''));
+}
+assert.equal(permutations.size, 24);
+assert.deepEqual(bag, [1, 2, 3, 4]);
+
+const file = path => ({ webkitRelativePath: path, name: path.split('/').pop() });
+const files = ['roll/A/12.jpg', 'roll/B/12.TIFF', 'roll/A/3.png', 'roll/B/3.webp', 'roll/.DS_Store'].map(file);
+const groups = fromFiles(files, true);
+assert.deepEqual(groups.map(g => g.id), ['3', '12']);
+assert.throws(() => fromFiles([files[0]], false));
+assert.throws(() => fromFiles(files.slice(1), true));
+assert.throws(() => fromFiles([...files, file('roll/B/12.jpg')], true));
+assert.throws(() => fromFiles([files[0], file('X/12.jpg')]));
+const scenes = startSession([...groups, { ...groups[0], type: 'synthetic' }], () => 0);
+assert.throws(() => report(scenes));
+scenes[0].vote = 0;
+scenes[0].note = '=cmd,"a"';
+scenes[1].vote = 'tie';
+scenes[2].vote = 'skip';
+const results = report(scenes);
+assert.equal(results.frames[0].candidates[0].name, 'B');
+assert.equal(results.summary.length, 4);
+assert.deepEqual(results.summary.find(s => s.name === 'B' && s.type === 'local'),
+  { type: 'local', name: 'B', win: 1, loss: 0, tie: 1, skip: 0 });
+assert.equal(results.summary.filter(r => r.type === 'synthetic' && r.skip === 1).length, 2);
+assert.ok(!JSON.stringify(results).includes('webkitRelativePath'));
+assert.ok(exportCsv(results).includes(`"'=cmd,""a"""`));
+assert.equal(exportCsv(results).split('\r\n').length, 8);
+console.log('Blind sessions: pairing, independent shuffles, disclosure, separate evidence and CSV safety passed');

@@ -20,6 +20,8 @@
     "build:web": "vite build --config negative2positive/vite.config.js && node scripts/sync-web-dist.mjs",
     "preview:web": "vite preview --config negative2positive/vite.config.js",
     "test": "node scripts/run-tests.mjs",
+    "blind:set": "node scripts/make-blind-set.mjs",
+    "test:blind": "node scripts/blind-smoke.mjs",
     "test:color": "node scripts/color-management-smoke.mjs",
     "test:smoke": "node scripts/smoke-test.mjs",
     "bench:gpu": "node scripts/bench-gpu-analysis.mjs",
