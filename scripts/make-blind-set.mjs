@@ -17,7 +17,10 @@ globalThis.ImageData ??= class ImageData {
 };
 const here = resolve(import.meta.dirname, '..');
 const dest = resolve(here, 'negative2positive/blind/generated');
-const older = process.argv[2] && resolve(process.argv[2]);
+const studio = process.argv.slice(2).includes('--studio');
+const [reference, samples] = process.argv.slice(2).filter(arg => arg !== '--studio');
+if (studio && !samples) throw new Error('Use --studio with a reference checkout and a Play Raw sample directory.');
+const older = reference && resolve(reference);
 const hash = data => createHash('sha256').update(data).digest('hex');
 
 async function engine(directory, model) {
@@ -28,7 +31,7 @@ async function engine(directory, model) {
   const git = (...args) => execFileSync('git', args, { cwd: directory, encoding: 'utf8' }).trim();
   const revision = git('rev-parse', '--short=8', 'HEAD') + (git('status', '--porcelain', '--', 'negative2positive/src') ? '*' : '');
   const name = 'Negative Converter ' + revision + ' · ' + (model === 'neutral-axis' ? '中性轴' : '标准');
-  return { name, async convert(image) {
+  return { name, directory, revision, async convert(image) {
     const settings = { filmType: 'color', colorModel: model, borderBuffer: 10, filmBase: autoDetectFilmBase(image, 10) };
     const result = await convertColorWithSilverCore(image, settings, { forceFullProcess: true });
     return result.__image16;
@@ -64,10 +67,29 @@ const engines = [await engine(older || here, older ? 'neutral-axis' : 'standard'
 if (engines[0].name === engines[1].name) throw new Error('Choose a different revision or omit the reference checkout.');
 const scenes = [];
 await mkdir(dest, { recursive: true });
+if (studio) {
+  const { studioProof } = await import('./studio-export-proof.mjs');
+  const sessions = [];
+  for (const { directory, revision } of engines) {
+    sessions.push(await studioProof({ checkout: directory, name: 'Studio ' + revision,
+      directory: resolve(samples), dest, verify: directory === here }));
+  }
+  for (const [i, current] of sessions[1].entries()) {
+    const previous = sessions[0][i];
+    if (previous?.credit.sha256 !== current.credit.sha256) throw new Error('Different source frames');
+    if (previous.width !== current.width || previous.height !== current.height) {
+      throw new Error(current.id + ' has different automatic crops. Compare these exports manually.');
+    }
+    const credit = { ...current.credit,
+      changes: 'Studio default import, automatic film detection, framing and JPEG export. Adapted under CC BY-SA 4.0.' };
+    scenes.push({ type: 'studio', id: current.id, input: credit.sha256, credit,
+      entries: [previous.entry, current.entry] });
+  }
+}
 async function* inputs() {
-  if (process.argv[3]) {
+  if (samples) {
     const { readFilmScans } = await import('./blind-film-samples.mjs');
-    yield* readFilmScans(resolve(process.argv[3]));
+    yield* readFilmScans(resolve(samples));
   }
   const id = 'store-negative.jpg';
   yield { id, image: await decodeJpeg(resolve(here, 'negative2positive/test-fixtures', id)) };

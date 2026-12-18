@@ -1,5 +1,5 @@
 import { letters, groups, reasons, fromFiles, startSession, report, exportCsv } from './session.js';
-import { createViewer, decode } from './viewer.js';
+import { createViewer, decode, ComparisonError } from './viewer.js';
 
 const el = id => document.getElementById(id);
 const viewer = createViewer(el('viewer'), el('scale'));
@@ -99,7 +99,7 @@ async function show(index) {
     }
     const first = loaded[0];
     if (loaded.some(b => Math.abs(b.width * first.height / (b.height * first.width) - 1) > .005)) {
-      throw new RangeError('照片长宽比不一致，请用相同裁切重新导入，或跳过这组。');
+      throw new ComparisonError('照片长宽比不一致，请用相同裁切重新导入，或跳过这组。');
     }
     announce(loaded.every(b => b.width === first.width && b.height === first.height) ? '' :
       '各版本分辨率不同，已对齐画面。判断细节时建议用相同尺寸。');
@@ -112,7 +112,7 @@ async function show(index) {
     if (current !== generation) return;
     unavailable = true;
     if (!revealed) scene.vote = null;
-    announce(error instanceof RangeError ? error.message : '无法解码这组照片，请核对格式或跳过这组。');
+    announce(error instanceof ComparisonError ? error.message : '无法解码这组照片，请核对格式或跳过这组。');
   } finally {
     loaded.forEach(b => b.close());
     if (current === generation) {
@@ -227,10 +227,12 @@ try {
   demo = await response.json();
   el('demo').hidden = false;
   const credits = el('credits').querySelector('div');
-  for (const { credit, id } of demo) if (credit) {
+  const sources = new Set();
+  for (const { credit, id } of demo) if (credit && !sources.has(credit.source)) {
+    sources.add(credit.source);
     add(credits, 'p', id + ' · ' + credit.author + ' · ' + credit.source);
   }
-  if (credits.children.length) add(credits, 'p', '原作与转换图按 CC BY-SA 4.0 许可。示例经 RAW 解码、缩小、片基估计和反相处理。https://creativecommons.org/licenses/by-sa/4.0/');
+  if (credits.children.length) add(credits, 'p', '原作与转换图按 CC BY-SA 4.0 许可。示例经 RAW 解码、自动转换和导出，部分样张缩小后用同一输入比较反相效果。https://creativecommons.org/licenses/by-sa/4.0/');
   el('credits').hidden = !credits.children.length;
   if (!scenes.length) start(demo);
 } catch {

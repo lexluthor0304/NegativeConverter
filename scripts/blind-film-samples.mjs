@@ -14,6 +14,17 @@ const examples = [
   ['16778.cr2', 'IMG_7291.cr2', 'Gustavo Adolfo', 'deeply-messed-up-negative/16778', '01afa93f2901e6ca7e83483b0b500b1f6b2a362e45e8186d3df592cb4572f6c6'],
 ];
 
+export async function* verifiedFilmSamples(directory) {
+  for (const [file, id, author, topic, sha256] of examples) {
+    const input = resolve(directory, file);
+    if (createHash('sha256').update(await readFile(input)).digest('hex') !== sha256) throw new Error('Unexpected sample ' + file);
+    yield { input, id, credit: {
+      author, source: 'https://discuss.pixls.us/t/' + topic, sha256,
+      license: 'https://creativecommons.org/licenses/by-sa/4.0/',
+    } };
+  }
+}
+
 export async function* readFilmScans(directory) {
   const server = await createServer({ configFile: 'negative2positive/vite.config.js',
     server: { host: '127.0.0.1', port: 5291, strictPort: false, hmr: false }, logLevel: 'error' });
@@ -22,11 +33,9 @@ export async function* readFilmScans(directory) {
     await server.listen();
     const origin = new URL(server.resolvedUrls.local[0]).origin;
     browser = await chromium.launch(process.env.CHROME_BIN ? { executablePath: process.env.CHROME_BIN } : { channel: 'chrome' });
-    for (const [file, id, author, topic, sha256] of examples) {
-      const input = resolve(directory, file);
-      if (createHash('sha256').update(await readFile(input)).digest('hex') !== sha256) throw new Error('Unexpected sample ' + file);
+    for await (const { input, id, credit } of verifiedFilmSamples(directory)) {
       const page = await browser.newPage();
-      await page.route('**/*', route => {
+      await page.context().route('**/*', route => {
         const url = new URL(route.request().url());
         if (url.origin !== origin || route.request().method() !== 'GET') return route.abort();
         if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: '<!doctype html><input type="file">' });
@@ -51,8 +60,7 @@ export async function* readFilmScans(directory) {
       const image = toImageData8(plane);
       image.__image16 = plane;
       yield { id, image, credit: {
-        author, source: 'https://discuss.pixls.us/t/' + topic, sha256,
-        license: 'https://creativecommons.org/licenses/by-sa/4.0/',
+        ...credit,
         changes: 'LibRaw RGB16, downsampling, film-base estimation and inversion. Adapted under CC BY-SA 4.0.'
       } };
     }

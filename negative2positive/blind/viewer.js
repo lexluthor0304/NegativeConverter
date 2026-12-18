@@ -1,14 +1,20 @@
 import { letters } from './session.js';
 
+export class ComparisonError extends Error {}
+
 // Browser colour management handles JPEG and WebP. Use the editor's own
 // profile transform for TIFF and PNG before drawing to an sRGB canvas.
 export async function decode(entry) {
   let file = entry.file;
   if (typeof file === 'string') {
-    if (!/^[a-f0-9]{20}\.png$/.test(file)) throw new Error('无效的示例文件名。');
+    if (!/^[a-f0-9]{20}\.(?:png|jpg)$/.test(file)) throw new ComparisonError('无效的示例文件名。');
     const response = await fetch('./generated/' + file);
-    if (!response.ok) throw new Error('示例图不完整，请重新生成。');
-    file = new File([await response.blob()], file);
+    if (!response.ok) throw new ComparisonError('示例图不完整，请重新生成。');
+    const body = await response.arrayBuffer();
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', body));
+    const hash = Array.from(digest, value => value.toString(16).padStart(2, '0')).join('');
+    if (hash !== entry.sha256) throw new ComparisonError('示例图与记录不符，请重新生成。');
+    file = new File([body], file, { type: response.headers.get('content-type') || '' });
   }
   const tiff = /\.tiff?$/i.test(file.name);
   if (!tiff && !/\.png$/i.test(file.name)) return createImageBitmap(file);

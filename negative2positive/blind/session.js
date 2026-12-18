@@ -1,5 +1,5 @@
 export const letters = 'ABCD';
-export const groups = { film: '实拍底片', synthetic: '合成测试图', local: '自选照片' };
+export const groups = { studio: 'Studio 默认成片', film: '引擎实拍', synthetic: '合成测试图', local: '自选照片' };
 export const reasons = ['整体观感', '颜色自然', '肤色', '高光与阴影', '细节与颗粒'];
 const supported = /\.(?:jpe?g|png|webp|tiff?)$/i;
 
