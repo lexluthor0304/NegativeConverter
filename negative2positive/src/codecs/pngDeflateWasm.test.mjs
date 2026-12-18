@@ -57,7 +57,10 @@ const sample = (length) => Uint8Array.from({ length }, (_, i) => ((i * 7) >>> 3)
       assert.ok(exports.includes(name), `${variant} exports ${name}`);
     }
   }
-  assert.match(info, /zlib-rs:\s+0\.6\.8/);
+  const lock = readFileSync(new URL('../../../wasm/png-deflate/Cargo.lock', import.meta.url), 'utf8');
+  const pinned = /name = "zlib-rs"\r?\nversion = "([^"]+)"/.exec(lock)?.[1];
+  assert.ok(pinned);
+  assert.equal(/^zlib-rs:\s+([\d.]+)/m.exec(info)?.[1], pinned, 'deflater matches its Cargo lock');
 }
 
 const scalar = await instantiatePngDeflate({ simd: false });
