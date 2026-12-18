@@ -129,7 +129,7 @@ export function createWebGpuAxis({ gpu = globalThis.navigator?.gpu, timeout = 30
   }
   async function init() {
     const adapter = await gpu.requestAdapter();
-    if (!adapter || adapter.info?.isFallbackAdapter || closed) return;
+    if (!adapter || adapter.isFallbackAdapter || adapter.info?.isFallbackAdapter || closed) return;
     const device = await adapter.requestDevice();
     if (closed) { device.destroy(); return; }
     context = { device };
