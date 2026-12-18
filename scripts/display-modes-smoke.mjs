@@ -204,7 +204,10 @@ export async function runDisplayModesSmoke({ send, evaluate, waitFor, fail, inst
   };
 
   // ---- 1. Offscreen ----
-  await open('', [['display-modes.png', 1500, 1000]]);
+  // Keep the timed slider gesture below the idle interval on SwiftShader.
+  // Restore the full fixture before the geometry and overlay tests.
+  const softwareCI = process.platform === 'linux' && process.env.CI;
+  await open('', [softwareCI ? ['display-drag.png', 600, 400] : ['display-modes.png', 1500, 1000]]);
   const offscreen = await evaluate(`(${offscreenModes.toString()})()`);
   if (offscreen.skipped) {
     console.log(`SKIP display-modes: ${offscreen.skipped}`);
@@ -259,6 +262,13 @@ export async function runDisplayModesSmoke({ send, evaluate, waitFor, fail, inst
   expect(drag.apply >= 3 && drag.converts === 0, 'a core-slider drag with a look left applyProgram: ' + JSON.stringify(drag));
   await settle('look drag settled', 2000);
   console.log('ok: a look draws on #glCanvas within the budget and core drags stay on applyProgram ' + JSON.stringify({ parity: [lookParity.mean, lookParity.p999], drag }));
+
+  if (softwareCI) {
+    await open('', [['display-modes.png', 1500, 1000]]);
+    await until('full-size mode programs ready', 'window.__ncDisplay.modes().ready', 60_000);
+    await applyLook();
+    await parity('full-size look');
+  }
 
   await evaluate(`(async () => {
     const { encodeRecipe } = await import('/src/app/recipes.js');
