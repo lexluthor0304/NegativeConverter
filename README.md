@@ -114,6 +114,11 @@ See the [imaging pipeline notes and local test results](docs/imaging-pipeline-v2
 
 This repo includes a Tauri wrapper to package the web app as an offline desktop application for Windows / macOS / Linux.
 
+Desktop usage statistics are optional and off by default. Open **Help & settings →
+Usage statistics** to review the fields or change your choice. Sharing never
+includes photo content, filenames or a device ID. The [desktop reporting guide](docs/desktop-usage.md)
+explains the separate Cloudflare dataset and how to read its counts.
+
 ### Development
 
 ```bash
@@ -127,6 +132,9 @@ See [Cloudflare build and local verification](cloudflare/README.md) for the
 site, streaming model assets, Web Analytics and feedback API at
 `https://negative-converter.tokugai.com`. Photos are processed on the
 device. Only an explicit feedback submission can send a chosen attachment.
+Only selected public [guides](docs/guide-ads.md) can load a single fixed
+AdSense placement below the footer. Readers can hide it on the privacy page.
+The editor and packaged apps contain no ad loader.
 
 For side-by-side comparisons, run `npm run blind:set` and open `/blind/`
 on the local development server. The evaluation tool and generated images

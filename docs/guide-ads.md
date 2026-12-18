@@ -1,0 +1,44 @@
+# 指南页的 Google AdSense 广告
+
+只在正式网站的 [10 篇独立指南](../cloudflare/guide-ads.js) 末尾放置一个手动展示广告。广告跟在页脚和所有链接之后，随页面自然滚动。读者可以从隐私页关闭指南广告。切换后，下一次打开指南时生效。
+
+| 项目 | 设置 |
+| --- | --- |
+| 发布商 | `ca-pub-1069480025527043` |
+| 手动广告位 | `6608793497` |
+| 尺寸 | 固定 320 × 50，页面内容区至少 352 CSS 像素宽 |
+| 加载 | 页脚进入视口附近 240 像素且页面可见时才异步请求 |
+| 标识 | Advertisements |
+| 投放 | 通过 `data-privacy-treatments="disablePersonalization"` 请求关闭广告个性化 |
+| 用户选择 | 隐私页的“隐藏指南页广告”开关，仅在本机保存一个布尔偏好 |
+
+## 展示范围
+
+- 三个编辑器入口、下载、关于、隐私、桌面应用、移动应用、命令行、开发服务器以及普通静态构建均不加载广告。没有新域名、弹窗、插屏、吸底条、自动刷新、预连接或引导点击。
+- [Worker](../cloudflare/worker.js) 先处理列出的十条指南路径，因此这些指南会增加 Worker 请求量。只有正式域名且满足地区和请求条件的页面，才会由 HTMLRewriter 在页脚后插入[本地模块](../cloudflare/guide-display.js)。含有模块的响应为 private, no-store，避免跨地区复用。
+- 编辑器和工作线程仍然使用 COOP same-origin 及 COEP require-corp。只有插入模块的纯阅读页使用 COEP unsafe-none 以兼容跨域广告框架。这些页面同时禁用相机、麦克风和定位。未达到展示条件时，模块不会发出 Google 请求。
+- 读取 Cloudflare 的地区元数据。欧洲经济区、英国、瑞士和无法确认地区的请求暂时不投放。启用这些地区前，应复核[Google 的同意管理要求](https://support.google.com/adsense/answer/13554116)和适用的同意流程。关闭个性化后仍可能涉及 Cookie，详见 [Google 广告隐私设置](https://support.google.com/adsense/answer/7670312)。
+- 尊重 GPC、DNT、节省流量和本地关闭偏好。被嵌入、离线、存储不可读、没有 IntersectionObserver 或窗口过窄时跳过。广告加载失败不弹提示，也不影响指南导航。Google 明确返回 [unfilled](https://support.google.com/adsense/answer/10762946) 时移除广告区域。
+- 标签与内容分开，尺寸固定，不裁切广告。页面不会观察或记录广告点击。发布前参照 [Google 广告展示位置政策](https://support.google.com/adsense/answer/1346295)检查真实广告与链接之间的间距。
+
+## 上线前需要核对的 AdSense 选项
+
+1. 在 AdSense 检查该网站的[自动广告](https://support.google.com/adsense/answer/9305577)和实验设置。若主站正在使用自动广告，优先对 Negative Converter 添加[整段网址排除](https://support.google.com/adsense/answer/9262311)，核对该子域名的预览，保留主站设置。特别检查锚定广告、插页、侧栏和自动新增的文内广告。
+2. 用手机预览，检查[移动广告尺寸优化](https://support.google.com/adsense/answer/9139818)。代码已给广告单元设置 320 × 50 固定父容器，无需为了预览修改全账号选项。
+3. 2026-12-18 核对 [tokugai.com/ads.txt](https://tokugai.com/ads.txt) 时已有相同的 Google 发布商授权记录。根据 [Google 的子域名规则](https://support.google.com/adsense/answer/9785052/ads-txt-faqs)，同一卖方和发布商沿用根域名配置。
+4. 在获准部署后，核对真实投放和隐私参数。访问编辑器、导入和导出时不应出现 AdSense 请求。禁止通过点击自己的广告进行验证。广告是否填充取决于 Google 和访问者环境。
+
+## 本地验证
+
+使用 [Cloudflare 运行手册](../cloudflare/README.md) 中的本地命令。测试通过 Miniflare 加载真实构建、静态资源、响应头和地区元数据，并拦截浏览器的所有外部请求。用不会联网的替身模拟有广告、无填充、脚本被拦截三种结果。比较加载前后的正文和页脚尺寸与位置，检查三个宽度的广告布局、窄屏跳过、重复滚动、三语开关及禁用信号。需要截图时在 cloudflare 目录设置 `NC_GUIDE_SCREENSHOTS` 并运行 `npm test`。
+
+## AMP 代码留存
+
+现有 16 个入口都是标准 HTML。线上构建只加载普通 AdSense 代码。以下是同一广告位的 [AMP 组件](https://amp.dev/documentation/components/amp-ad/) 版本，留给未来的 AMP 文档使用。不要在同一页面叠加两种实现。
+
+```html
+<script async custom-element="amp-ad" src="https://cdn.ampproject.org/v0/amp-ad-0.1.js"></script>
+<amp-ad layout="fixed" width="320" height="50" type="adsense"
+        data-ad-client="ca-pub-1069480025527043"
+        data-ad-slot="6608793497"></amp-ad>
+```

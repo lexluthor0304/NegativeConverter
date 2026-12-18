@@ -63,12 +63,41 @@ To repeat the smoke
 against the deployed assets from the same build use
 `NC_VERIFY_ORIGIN=https://negative-converter.tokugai.com npm test` in this directory.
 
+## Desktop usage
+
+The desktop app can send three opt-in counters to `POST /api/desktop-usage`.
+The native toggle defaults to off. The production build sends no installation
+ID or photo metadata. Development and debug builds never send these events.
+The Worker validates the packet and uses `DESKTOP_USAGE_LIMIT` for throttling.
+Only the event, OS family, channel and version reach `DESKTOP_USAGE`, the
+Analytics Engine binding for `nc_desktop_usage`. Keep these counts separate
+from site visits. See [the setup and consent notes](../docs/desktop-usage.md)
+and [the seven-day panel query](desktop-usage.sql). The dataset is created
+on the first write. A dry run does not create the dashboard or publish data.
+
+## AdSense on the reading pages
+
+The ten paths in [guide-ads.js](guide-ads.js) run the Worker before assets.
+Only an eligible production request receives the [guide module](guide-display.js)
+after the footer. It waits for the footer to approach the viewport and
+requests one fixed 320 × 50 unit. The editor, desktop builds and all other
+pages stay free of the module. The root domain already lists the publisher.
+Review the [placement, privacy and Auto ads settings](../docs/guide-ads.md)
+before publishing. Normal local previews do not contact Google.
+
+The local smoke uses the built Worker and static headers with simulated
+locations. A browser intercepts all network activity and returns a mock
+creative, an unfilled response or a blocked request. Set
+`NC_GUIDE_SCREENSHOTS` to a local directory to save layout evidence.
+
 ## Hosting and rollback
 
 * Serve the HTML paths in the sitemap verbatim, including .html. The Worker
   maps /, /ja/ and /zh/ to their index files. Existing index.html redirects
   keep query strings. Static headers come from the root vercel.json, including
-  isolation for SharedArrayBuffer and the camera permission.
+  isolation for SharedArrayBuffer and the camera permission. The Worker
+  sets COEP to unsafe-none and disables camera access only for guide
+  responses that carry the module. Those responses use private, no-store.
 * [Workers limits](https://developers.cloudflare.com/workers/platform/limits/)
   cap a single asset at 25 MiB. Split the large MI-GAN model and ORT WebGPU runtime on disk
   and stream the two halves at the original fingerprinted URL. Smoke tests
