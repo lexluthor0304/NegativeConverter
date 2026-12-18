@@ -32,6 +32,10 @@ export function analyzeImage(imageData, params, roll = null) {
   const bounds = analysisBoundsFor(width, height, params);
   const histograms = createAnalysisHistograms();
   accumulateAnalysisHistograms(imageData, bounds, params, histograms);
+  return finishAnalysis(histograms, params, roll);
+}
+
+export function finishAnalysis(histograms, params, roll = null) {
   if (roll) roll.axis = axisEvidence(histograms.axis, colorModels[params.colorModel]);
   return channelLevelsFromHistograms(histograms, params);
 }

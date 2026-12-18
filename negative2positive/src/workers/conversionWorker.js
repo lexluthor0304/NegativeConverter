@@ -9,6 +9,7 @@
  * result is posted, so a lane holds no source or pristine plane between frames.
  */
 import './isolationProbe.js'; // first: answers the page's isolation probe (#264)
+import { axisAccelerator } from '../pipeline/axisAccelerator.js';
 import { convertFrameWithRouter, resolveConversionMode } from '../pipeline/conversionRouter.js';
 import { releaseSlotBuffers, prepareSilverCorePreview, analyzeSilverCorePreview, renderLiveExposureRect, liveExposureGeometry, setDrcExposerFactory } from '../pipeline/silverAdapter.js';
 import { createDrcExposer } from '../render/dynamicRangeGpu.js';
@@ -120,6 +121,9 @@ function resolveRequest(msg, settings = msg.settings) {
   }
 
   const conversionOptions = { ...options };
+  // Only interactive, serial lanes. Parallel batch lanes share a memory
+  // budget that must not acquire one GPU device per worker.
+  if (msg.cacheInput || msg.reuseSource || options?.preview) conversionOptions.axisAccelerator = axisAccelerator;
   delete conversionOptions.retain16;
   delete conversionOptions.histogramSamples;
   delete conversionOptions.displayTarget;
@@ -494,7 +498,7 @@ async function roi(msg) {
       // The analysis the base's next frame of these settings uses (the preview
       // slot keeps it, as the GPU preview's `analyze` does).
       const baseNegative = base.display ? displayNegativeFor(level, base.display) : level;
-      analysis = await analyzeSilverCorePreview(baseNegative, settings, mode, { preview: true, analysisImageData: cachedAnalysis });
+      analysis = await analyzeSilverCorePreview(baseNegative, settings, mode, { preview: true, axisAccelerator, analysisImageData: cachedAnalysis });
       if (cancelledRequests.has(id)) return;
       lap('analysis');
       if (region.fromLevel) {
