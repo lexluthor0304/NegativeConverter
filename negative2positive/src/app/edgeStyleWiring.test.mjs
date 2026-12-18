@@ -11,7 +11,7 @@ import { DEFAULT_SPROCKET_EDGE_MARKINGS, normalizeSprocketEdgeMarkings } from '.
 import { isMonochromePositive } from './filmTypeOverride.js';
 import * as styles from '../analysis/edgeMarkingStyles.js';
 
-const source = studioSource('contactSheetExport', 'studioState');
+const source = studioSource('contactSheetExport', 'studioState', 'sprocketControls');
 const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
 const i18n = readFileSync(new URL('./i18n.js', import.meta.url), 'utf8');
 function functionSource(name) {
@@ -26,7 +26,7 @@ const state = {
   exportSprocketHolesEnabled: true, dustRemoval: { enabled: false, strength: 50, maxParticleSize: 10, ai: true }
 };
 const context = vm.createContext({
-  state, isMonochromePositive, currentLang: 'en', DEFAULT_SPROCKET_EDGE_MARKINGS, normalizeSprocketEdgeMarkings,
+  state, isMonochromePositive, getLanguage: () => 'en', DEFAULT_SPROCKET_EDGE_MARKINGS, normalizeSprocketEdgeMarkings,
   frameNumberFor: () => null, Math, Number, String, Object,
   ...Object.fromEntries(['EDGE_STYLE_AUTO', 'EDGE_STYLE_CUSTOM', 'EDGE_STYLE_COLORS', 'applyEdgeMarkingStyle', 'edgeMarkingStyle', 'edgeStyleDx', 'resolveAutoEdgeStyle'].map((name) => [name, styles[name]]))
 });

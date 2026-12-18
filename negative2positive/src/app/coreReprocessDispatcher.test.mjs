@@ -1,6 +1,6 @@
+import { studioSource } from './controllerTestSource.mjs';
 import { numericEdit } from './numericEdit.js';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import {
   createCoreReprocessGates, previewDispatchAction,
@@ -14,7 +14,7 @@ import { createCpuPreviewRenderer } from './cpuPreviewRenderer.js';
 // Drives the real scheduler, reprocess and slider functions from main.js (as
 // restartRender.test.mjs does) against a fake clock: timeouts and animation
 // frames run only when a test says so, microtasks run for real.
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('editorBindings');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `runtime function exists: ${name}`);
