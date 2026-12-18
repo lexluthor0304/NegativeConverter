@@ -17,14 +17,9 @@ async function readJson(request) {
   return JSON.parse(text + decoder.decode());
 }
 
-async function feedback(request, env) {
-  // Only on the production zone route: keep the existing Vercel origin
-  // until a replacement repository-scoped Worker secret has been provisioned.
-  const url = new URL(request.url);
-  if (request.method === 'POST' && !env.FEEDBACK_GITHUB_TOKEN && url.hostname === 'negative-converter.tokugai.com') {
-    url.pathname = '/api/feedback/';
-    return fetch(new Request(url, request), { redirect: 'manual' });
-  }
+function feedback(request, env) {
+  // The Worker owns both feedback paths. handleFeedback checks the
+  // binding before reading attachments and returns 503 if unconfigured.
   const headers = Object.fromEntries(request.headers);
   // Only Cloudflare's address should determine the best-effort throttle.
   headers['x-real-ip'] = headers['cf-connecting-ip'] || 'unknown';
