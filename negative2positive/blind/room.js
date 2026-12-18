@@ -235,7 +235,10 @@ sync();
 try {
   const response = await fetch('./generated/set.json', { cache: 'no-store' });
   if (!response.ok || !response.headers.get('content-type')?.includes('json')) throw new Error();
-  demo = await response.json();
+  const all = await response.json();
+  demo = new URLSearchParams(location.search).get('set') === 'software'
+    ? all.filter(scene => scene.type === 'software') : all;
+  if (!demo.length) throw new Error();
   el('demo').hidden = false;
   const credits = el('credits').querySelector('div');
   const sources = new Set();

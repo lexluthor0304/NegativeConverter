@@ -19,8 +19,12 @@ globalThis.ImageData ??= class ImageData {
 const here = resolve(import.meta.dirname, '..');
 const dest = resolve(here, 'negative2positive/blind/generated');
 const studio = process.argv.slice(2).includes('--studio');
-const [reference, samples] = process.argv.slice(2).filter(arg => arg !== '--studio');
+const rawtherapee = process.argv.slice(2).includes('--rawtherapee');
+const [reference, samples] = process.argv.slice(2).filter(arg => !['--studio', '--rawtherapee'].includes(arg));
 if (studio && !samples) throw new Error('Use --studio with a reference checkout and a Play Raw sample directory.');
+if (rawtherapee && (!samples || !process.env.NC_RT_FILM_PROFILE)) {
+  throw new Error('Use --rawtherapee with a reference checkout, a Play Raw sample directory and NC_RT_FILM_PROFILE.');
+}
 const older = reference && resolve(reference);
 const hash = data => createHash('sha256').update(data).digest('hex');
 
@@ -67,6 +71,7 @@ async function decodeJpeg(file) {
 const engines = [await engine(older || here, older ? 'neutral-axis' : 'standard'), await engine(here, 'neutral-axis')];
 if (engines[0].name === engines[1].name) throw new Error('Choose a different revision or omit the reference checkout.');
 const scenes = [];
+const software = [];
 await mkdir(dest, { recursive: true });
 if (studio) {
   const { studioProof } = await import('./studio-export-proof.mjs');
@@ -119,6 +124,11 @@ for await (const { id, image, type = 'film', credit } of inputs()) {
   }
   scenes.push(scene);
   console.log(scene.type, scene.id, scene.entries.map(entry => entry.file));
+  if (rawtherapee && credit && type === 'film') {
+    const { compareFilmSoftware } = await import('./blind-rawtherapee.mjs');
+    software.push(await compareFilmSoftware({ image, id, credit, engine: engines[1], dest }));
+  }
 }
+scenes.push(...software);
 await writeFile(resolve(dest, 'set.json'), JSON.stringify(scenes, null, 2) + '\n');
 console.log(engines.map(e => e.name).join(' vs '), '· /blind/');
