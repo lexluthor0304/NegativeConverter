@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { launchStudioBrowser } from '../scripts/studio-browser.mjs';
 import { preview } from 'vite';
-import { checkAnalytics } from './analytics-smoke.mjs';
+import { checkAnalytics, checkStudioAnalytics } from './analytics-smoke.mjs';
 
 const remote = process.env.NC_VERIFY_ORIGIN;
 const server = remote ? null : await preview({ preview: { host: '127.0.0.1', port: 8794, strictPort: true } });
@@ -73,7 +73,10 @@ try {
   assert.equal((await get('/assets/ort-wasm-simd-threaded.asyncify-missing.wasm')).status, 404);
   console.log('Cloudflare routes, headers, preflights, asset sizes and both model and runtime hashes passed');
   browser = await launchStudioBrowser();
-  if (!remote) await checkAnalytics(browser, pages);
+  if (!remote) {
+    await checkAnalytics(browser, pages);
+    await checkStudioAnalytics(browser, origin);
+  }
   const page = await browser.newPage();
   const problems = [];
   const localAssets = new Set();

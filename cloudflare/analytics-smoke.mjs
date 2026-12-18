@@ -109,3 +109,64 @@ export async function checkAnalytics(browser, pages) {
     await context.close();
   }
 }
+
+// Replay the complete app with its actual response headers. Intercept every
+// request, including workers, before opening the production-shaped URL.
+// Serve application bytes only from the local Cloudflare preview.
+export async function checkStudioAnalytics(browser, previewOrigin) {
+  if (!process.env.NC_TEST_BEACON_FILE) return;
+  assert.equal(new URL(previewOrigin).hostname, '127.0.0.1');
+  const context = await browser.newContext({ serviceWorkers: 'block' });
+  const page = await context.newPage();
+  const reports = [], unexpected = [];
+  const privateName = 'local-photo-23471.png';
+  let scripts = 0;
+  page.on('pageerror', error => unexpected.push(error.message));
+  await context.route('**/*', async route => {
+    const req = route.request(), url = new URL(req.url());
+    if (req.method() === 'POST' && url.pathname === '/cdn-cgi/rum'
+        && [origin, 'https://cloudflareinsights.com'].includes(url.origin)) {
+      reports.push({ body: req.postData(), type: req.resourceType() });
+      return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': origin } });
+    }
+    if (req.method() === 'GET' && url.href === src) {
+      scripts++;
+      return route.fulfill({ contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' },
+        body: readFileSync(process.env.NC_TEST_BEACON_FILE) });
+    }
+    // WebKit also routes document-local Blob URLs through this callback.
+    if (url.protocol === 'blob:' && url.origin === origin) return route.continue();
+    if (req.method() === 'GET' && url.origin === origin && url.protocol === 'https:' && !url.href.includes(privateName)) {
+      const response = await context.request.get(previewOrigin + url.pathname + url.search, { maxRedirects: 0 });
+      return route.fulfill({ response });
+    }
+    if (req.method() === 'GET' && url.href === 'https://api.github.com/repos/lexluthor0304/NegativeConverter') {
+      return route.fulfill({ json: { stargazers_count: 0 }, headers: { 'access-control-allow-origin': '*' } });
+    }
+    unexpected.push(req.method() + ' ' + url.origin);
+    return route.abort();
+  });
+  try {
+    await page.goto(origin + '/');
+    assert.ok(await page.evaluate(() => crossOriginIsolated));
+    await page.setInputFiles('#fileInput', { name: privateName, mimeType: 'image/png',
+      buffer: readFileSync('../negative2positive/test-fixtures/negative-gradient-16.png') });
+    await page.waitForSelector('body.studio-ready:not([data-studio-busy])', { timeout: 90000 });
+    await page.goto('about:blank');
+    assert.deepEqual(unexpected, []);
+    assert.equal(scripts, 1);
+    let views = 0;
+    for (const { body, type } of reports) {
+      if (body === null && type === 'beacon') continue;
+      assert.ok(body && body.length < 32768 && !body.includes(privateName) && !/data:image|base64|blob:/i.test(body),
+        'the analytics request must not contain an image or its local name');
+      const event = JSON.parse(body);
+      assert.equal(event.siteToken, token);
+      if (event.eventType === 1) views++;
+    }
+    assert.equal(views, 1, 'importing a scan must not create an additional page view');
+    console.log('Full Studio build: one analytics script and one page view across a local PNG16 import');
+  } finally {
+    await context.close();
+  }
+}
