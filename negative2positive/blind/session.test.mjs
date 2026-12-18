@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { fromFiles, startSession, shuffle, report, exportCsv } from './session.js';
+import { fromFiles, startSession, shuffle, identicalOutputs, report, exportCsv } from './session.js';
 
 const bag = [1, 2, 3, 4], permutations = new Set();
 for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 2; k++) {
@@ -49,4 +49,17 @@ assert.equal(evidence.summary.length, 4);
 assert.equal(evidence.summary.find(r => r.type === 'studio' && r.name === 'v1').win, 0);
 assert.equal(evidence.summary.find(r => r.type === 'framing' && r.name === 'v1').win, 1);
 assert.match(exportCsv(evidence), /"framing".*"自动取景"/);
+const block = new Uint8Array(512 * 1024);
+const pair = last => [{ file: new Blob([block, 'A']) }, { file: new Blob([block, last]) }];
+assert.equal(await identicalOutputs(pair('A')), true);
+assert.equal(await identicalOutputs(pair('B')), false);
+assert.equal(await identicalOutputs(pair('longer')), false);
+assert.equal(await identicalOutputs([{ sha256: 'a' }, { sha256: 'a' }, { sha256: 'b' }]), false);
+assert.equal(await identicalOutputs([{ sha256: 'a' }, { sha256: 'a' }]), true);
+separate[0].identical = true;
+const checked = report(separate);
+assert.equal(checked.summary.length, 2);
+assert.equal(checked.frames[0].candidates[0].result, 'win');
+assert.ok(checked.summary.every(row => row.type === 'framing'));
+assert.match(exportCsv(checked), /"identical_files".*\r\n.*"true"/);
 console.log('Blind sessions: pairing, independent shuffles, disclosure, separate evidence and CSV safety passed');

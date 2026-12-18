@@ -91,7 +91,9 @@ try {
   const results = JSON.parse(await read('json'));
   assert.equal(results.frames[0].candidates[2].result, 'win');
   assert.equal(results.frames[0].note, '=1+2, "A"');
-  assert.equal(results.summary.length, 4);
+  assert.equal(results.frames[0].identical, true);
+  assert.equal(results.summary.length, 0, 'byte-identical controls do not affect the tally');
+  assert.match(await page.locator('#table').innerText(), /文件完全相同/);
   assert.ok((await read('csv')).includes(`"'=1+2, ""A"""`));
   await shot('scores');
   await page.locator('#review').click();
@@ -163,6 +165,14 @@ try {
   await page.locator('#prev').click();
   await page.locator('#reason:enabled').waitFor();
   assert.ok(await page.locator('#plus').isVisible());
+  await page.locator('#votes .tie').click();
+  await page.locator('#submit').click();
+  await score(0);
+  const comparison = JSON.parse(await read('json'));
+  assert.deepEqual(comparison.frames.map(row => row.identical), [true, false]);
+  assert.equal(comparison.summary.length, 2);
+  assert.ok(comparison.summary.every(row => row.type === 'framing'));
+  assert.match(await page.locator('#table').innerText(), /第 1 组的文件完全相同/);
   demo[1].type = 'studio';
   await page.reload();
   await page.locator('canvas:visible').first().waitFor();
@@ -174,7 +184,7 @@ try {
   await page.locator('#message').getByText(/示例图与记录不符/).waitFor();
   assert.ok(await page.locator('#votes .letter').first().isDisabled());
   assert.deepEqual(errors, []);
-  console.log('Blind viewer: local-only TIFF, synchronized gestures, masked names, CSV/JSON, reveal, mobile and decode failure passed');
+  console.log('Blind viewer: local TIFF, synchronized gestures, masked names, CSV/JSON, framing, controls, reveal, mobile and decode failure passed');
 } finally {
   await browser?.close();
   await server.close();
