@@ -390,7 +390,7 @@ function meteringRegion(settings, model) {
   if (settings.analysisRegion) return { ...settings.analysisRegion };
   const inset = settings.filmBase?.windowInset;
   if (model !== 'neutral-axis' || settings.filmBase?.method !== 'auto' || settings.cropRegion ||
-      settings.autoFrameMeta?.imageArea || settings.borderBuffer === 0 ||
+      settings.borderBuffer === 0 ||
       !Number.isInteger(inset) || inset <= 0 || inset > 24) return null;
   const margin = inset / 100;
   return { left: margin, top: margin, width: 1 - 2 * margin, height: 1 - 2 * margin };
