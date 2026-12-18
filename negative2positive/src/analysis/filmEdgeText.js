@@ -1,3 +1,4 @@
+import { binaryTextColumns, mayMatchBinaryText } from './binaryTextMatch.js';
 import { selectKth } from './orderStatistics.js';
 import { readMonopanPrint } from './monopanPrint.js';
 import { KODAK_YEAR_CODES, YEAR_SYMBOL_BITMAPS, decodeKodakYear } from './kodakYearCodes.js';
@@ -17,7 +18,12 @@ export function edgeTextTemplate(text) {
 const templateCache = new Map();
 function cachedTemplate(text) {
   let template = templateCache.get(text);
-  if (!template) { template = edgeTextTemplate(text); templateCache.set(text, template); }
+  if (!template) {
+    template = edgeTextTemplate(text);
+    // Leave a constant template to the backend's zero-variance convention.
+    template.columns = template.data.some(v => v !== template.data[0]) ? binaryTextColumns(template) : null;
+    templateCache.set(text, template);
+  }
   return template;
 }
 export function normalizedCorrelation(a, b) {
@@ -30,6 +36,7 @@ export function normalizedCorrelation(a, b) {
 }
 function matches(line, template, cv) {
   if (line.width < template.width) return [];
+  if (!mayMatchBinaryText(line.columns, template.columns)) return [];
   const found = [];
   if (cv?.matchTemplate) {
     let src, target, scores;
@@ -50,7 +57,8 @@ function matches(line, template, cv) {
   }
   return found;
 }
-export function readEdgeTextLine(line, { cv = null } = {}) {
+export function readEdgeTextLine(input, { cv = null } = {}) {
+  const line = { width: input.width, data: input.data, columns: binaryTextColumns(input) };
   const candidates = [];
   for (const word of WORDS) for (const match of matches(line, cachedTemplate(word), cv)) candidates.push({ ...match, word });
   const stock = candidates.filter(c => STOCKS.includes(c.word)).sort((a, b) => b.word.length - a.word.length || b.score - a.score)[0];
