@@ -20,6 +20,16 @@ const FILE_LIMIT: usize = 256;
 const SPACE_FLOOR: u64 = 512 * 1024 * 1024;
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
+// Persisted checkpoints use 64 lower-case hex digits across sha2 versions.
+fn source_checksum(digest: Sha256) -> String {
+    use std::fmt::Write as _;
+    let mut hex = String::with_capacity(64);
+    for byte in digest.finalize() {
+        write!(hex, "{byte:02x}").expect("writing to a string cannot fail");
+    }
+    hex
+}
+
 fn now_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -371,7 +381,7 @@ impl Store {
         fs::rename(&pending.path, &path).map_err(io_error)?;
         let saved = SavedSource {
             info: pending.info.clone(),
-            sha256: format!("{:x}", pending.digest.clone().finalize()),
+            sha256: source_checksum(pending.digest.clone()),
         };
         let meta = serde_json::to_vec(&saved).map_err(|e| e.to_string())?;
         if let Err(e) = atomic_json(&self.source_path(id, "json")?, &meta) {
@@ -484,7 +494,7 @@ impl Store {
             }
             digest.update(&bytes[..count]);
         }
-        if format!("{:x}", digest.finalize()) != saved.sha256 {
+        if source_checksum(digest) != saved.sha256 {
             return Err("Recovery original checksum does not match; source preserved".into());
         }
         Ok(())

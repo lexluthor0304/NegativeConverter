@@ -39,15 +39,15 @@ base64 = "0.22"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Streaming checksums for persistent mobile originals; already in Cargo.lock.
-sha2 = "0.10"
+sha2 = "0.11"
 
 # Desktop only (#298): rfd has no iOS or Android backend, the watch folder is
 # a desktop workflow (import_folder_mobile.rs stubs its commands), and a store
 # build never updates itself, so the default `updater` feature is inert on
-# mobile (the code checks `cfg(desktop)` as well). Cargo.lock is unchanged.
+# mobile (the code checks `cfg(desktop)` as well).
 [target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
-notify = "8.2"
-rfd = "0.15"
+notify = "9"
+rfd = "0.18"
 tauri-plugin-updater = { version = "2", optional = true }
 tauri-plugin-process = { version = "2", optional = true }
 
@@ -91,19 +91,11 @@ objc2-image-capture-core = { version = "0.3", features = ["ICDeviceBrowser", "IC
 [target.'cfg(target_os = "linux")'.dependencies]
 tauri-runtime-wry = { version = "2", default-features = false }
 
-# #282: that process-wide default is not in upstream wry. The fork is wry
-# 0.57.0 (the version tauri 2.12.4 / tauri-runtime-wry 2.12.2 use) plus the
-# `MemoryPressureSettings` API and `set_default_memory_pressure_settings`,
-# branch nc/0.57.0-memory-pressure of https://github.com/lexluthor0304/wry
-# (the two commits of nc/0.55.1-memory-pressure cherry-picked onto
-# wry-v0.57.0, #298); every platform compiles wry from this pin (the
-# additions are Linux-only). When Tauri bumps wry, re-base that branch on
-# the new wry-vX.Y.Z tag and update `rev`. Remove this section, the Linux
-# dependency above and the fork once wry or Tauri expose the settings
-# (docs/audit-backlog.md, "Build and release"; docs/memory-budget.md,
-# "Linux").
+# Wry 0.58.2 plus our WebKitGTK pressure defaults (#282). All targets
+# use the same crate. See vendor/wry/NEGATIVE-CONVERTER.md for the
+# registry checksum, upstream delta and future update instructions.
 [patch.crates-io]
-wry = { git = "https://github.com/lexluthor0304/wry", rev = "547b9a08086e70ee831597d488a0b776dfe6d3e1" }
+wry = { path = "vendor/wry" }
 
 [dev-dependencies]
 # The parity tests compare LibRaw's floats with the ones libraw-wasm reported
