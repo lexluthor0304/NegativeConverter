@@ -10,7 +10,7 @@ import { displaySessionStubs, DISPLAY_SESSION_HELPERS } from './displaySessionHa
 import { applyLearnedDefaults, learnedDefaultsKey, snapLearnedDefaults } from './learnedDefaults.js';
 import { decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget, ROLL_MONOCHROME } from './rollFilmType.js';
 import { applyAutomaticFilmType, filmInterpretationChanged, sanitizeFilmTypeOverride } from './filmTypeOverride.js';
-import { releaseOwnedPlanes } from './planeRelease.js';
+import { releaseOwnedPlanes } from '../runtime/planeRelease.js';
 import { INERT_FOCUS_STAGE } from './focusStage.js';
 
 // Exercise the actual browser lifecycle functions without loading a DOM,

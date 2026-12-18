@@ -12,7 +12,7 @@ import {
   isIdentityLook,
   sanitizeLookForSettings
 } from './labMatch.js';
-import { computeAdjustmentParams, applyAdjustmentsToPixels, isIdentityAdjustmentParams } from '../workers/pixelAdjustments.js';
+import { computeAdjustmentParams, applyAdjustmentsToPixels, isIdentityAdjustmentParams } from '../pipeline/pixelAdjustments.js';
 
 if (typeof globalThis.ImageData === 'undefined') {
   globalThis.ImageData = class ImageData {

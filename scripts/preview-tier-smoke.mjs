@@ -22,7 +22,7 @@
 //   frame as the settled or remembered view (the reduced worker run).
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { parseTiff, TIFF_TAGS } from '../negative2positive/src/workers/tiffWriter.js';
+import { parseTiff, TIFF_TAGS } from '../negative2positive/src/codecs/tiffWriter.js';
 
 const UPNG = createRequire(import.meta.url)('upng-js');
 const ready = `document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy`;

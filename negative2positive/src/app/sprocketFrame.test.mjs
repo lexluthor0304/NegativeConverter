@@ -430,7 +430,7 @@ assert.equal(
 // composed in slices.
 {
   const { composeSprocketFrameAsync, styledFrameSlots } = await import('./sprocketFrame.js');
-  const { applyEdgeMarkingStyle, edgeMarkingStyle } = await import('./edgeMarkingStyles.js');
+  const { applyEdgeMarkingStyle, edgeMarkingStyle } = await import('../analysis/edgeMarkingStyles.js');
   const fnv = (data) => { let h = 2166136261; for (let i = 0; i < data.length; i++) h = Math.imul(h ^ data[i], 16777619); return (h >>> 0).toString(16).padStart(8, '0'); };
   const frameOf = (w, h) => {
     const d = new Uint8ClampedArray(w * h * 4);
@@ -645,7 +645,7 @@ assert.equal(
 // Film strips (contact sheets): several pictures on one continuous film.
 {
   const { composeFilmStrip, composeFilmStripAsync, filmStripGeometry, fitPictureInWindow } = await import('./sprocketFrame.js');
-  const { applyEdgeMarkingStyle } = await import('./edgeMarkingStyles.js');
+  const { applyEdgeMarkingStyle } = await import('../analysis/edgeMarkingStyles.js');
   const fnv = (data) => { let h = 2166136261; for (let i = 0; i < data.length; i++) h = Math.imul(h ^ data[i], 16777619); return (h >>> 0).toString(16).padStart(8, '0'); };
   const E = DEFAULT_SPROCKET_EDGE_MARKINGS;
   const windowHeight = 120;
@@ -796,7 +796,7 @@ assert.equal(
 // between two frames and a sliver of the photo before and after.
 {
   const { NEIGHBOUR_FRAME_GAP_MM, NEIGHBOUR_FRAME_SLIVER_MM, neighbourFrameEdges, styledFrameSlots, composeSprocketFrameAsync } = await import('./sprocketFrame.js');
-  const { applyEdgeMarkingStyle, edgeMarkingStyle } = await import('./edgeMarkingStyles.js');
+  const { applyEdgeMarkingStyle, edgeMarkingStyle } = await import('../analysis/edgeMarkingStyles.js');
   const fnv = (data) => { let h = 2166136261; for (let i = 0; i < data.length; i++) h = Math.imul(h ^ data[i], 16777619); return (h >>> 0).toString(16).padStart(8, '0'); };
   const E = DEFAULT_SPROCKET_EDGE_MARKINGS;
   const NEIGHBOUR_PINS = { custom: '948x700:69159f85', kodak: '948x700:e349dca7', portrait: '700x948:5f51e7e1' };
@@ -982,7 +982,7 @@ const NATURAL_PINS = {
 // pixel deeper than the gate's band, and its perforations keep their pitch.
 {
   const { composeSprocketFrameAsync, composeFilmStrip, filmStripGeometry, naturalGateOf } = await import('./sprocketFrame.js');
-  const { applyEdgeMarkingStyle } = await import('./edgeMarkingStyles.js');
+  const { applyEdgeMarkingStyle } = await import('../analysis/edgeMarkingStyles.js');
   const { NATURAL_FILM } = await import('./naturalFilm.js');
   const fnv = (data) => { let h = 2166136261; for (let i = 0; i < data.length; i++) h = Math.imul(h ^ data[i], 16777619); return (h >>> 0).toString(16).padStart(8, '0'); };
   const frameOf = (w, h) => {

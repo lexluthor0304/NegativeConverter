@@ -6,10 +6,10 @@ import assert from 'node:assert/strict';
 import { deflateSync } from 'node:zlib';
 
 globalThis.ImageData ||= class ImageData { constructor(data, width, height) { Object.assign(this, { data, width, height }); } };
-const { decodeTiffBuffer } = await import('./tiffFileLoader.js');
-const { loadPngFile } = await import('./pngFileLoader.js');
-const { encodeTiffBlob } = await import('../workers/imageEncoders.js');
-const { allocPlane16, isSharedPlane } = await import('./crossOriginIsolation.js');
+const { decodeTiffBuffer } = await import('../codecs/tiffFileLoader.js');
+const { loadPngFile } = await import('../codecs/pngFileLoader.js');
+const { encodeTiffBlob } = await import('../codecs/imageEncoders.js');
+const { allocPlane16, isSharedPlane } = await import('../runtime/crossOriginIsolation.js');
 
 const isolated = { crossOriginIsolated: true, SharedArrayBuffer };
 const shared = (length) => allocPlane16(length, { shared: true, env: isolated });

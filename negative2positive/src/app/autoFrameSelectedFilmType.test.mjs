@@ -11,20 +11,20 @@ import vm from 'node:vm';
 import { createAutoFrameWorkerClient } from './autoFrameWorkerClient.js';
 import { runImportAnalyses, detectFrameWithFallback } from './autoFrameExecution.js';
 import { runImportRequest } from '../workers/autoFrameImportTask.js';
-import { detectFrameAndRotation } from './autoFrameAnalyzer.js';
-import { areaResizeToMaxSide, blockChromaP95, planLineSearch } from './autoFramePreview.js';
-import { applyRotationToImageData, planGeometry, renderGeometry, rotatedDimensions, normalizeAngleDegrees } from './imageGeometry.js';
-import { selectExportSamples, encodePng16Blob } from '../workers/imageEncoders.js';
+import { detectFrameAndRotation } from '../analysis/autoFrameAnalyzer.js';
+import { areaResizeToMaxSide, blockChromaP95, planLineSearch } from '../analysis/autoFramePreview.js';
+import { applyRotationToImageData, planGeometry, renderGeometry, rotatedDimensions, normalizeAngleDegrees } from '../pipeline/imageGeometry.js';
+import { selectExportSamples, encodePng16Blob } from '../codecs/imageEncoders.js';
 import { convertFrameWithRouter } from '../pipeline/conversionRouter.js';
-import { cachedAutoDetectFilmBase, cachedDetectFilmType, carryFilmStats } from './filmStatsCache.js';
-import { detectedImportSettings } from './filmTypeDetection.js';
+import { cachedAutoDetectFilmBase, cachedDetectFilmType, carryFilmStats } from '../analysis/filmStatsCache.js';
+import { detectedImportSettings } from '../analysis/filmTypeDetection.js';
 import { sanitizeFilmTypeOverride, applyAutomaticFilmType } from './filmTypeOverride.js';
 import { decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, ROLL_MONOCHROME } from './rollFilmType.js';
 import { rollFrameFilmType } from '../workers/rollFrameTask.js';
 import { EXPIRED_RESCUE_DEFAULTS } from '../pipeline/expiredRescue.js';
 import { sanitizeFrameMetadata } from './analogMetadata.js';
-import { AUTO_FRAME_FORMAT_RATIOS, AUTO_FRAME_DEFAULT_120_FORMATS, canAutoApplyImportFrame } from './autoFrameFormats.js';
-import { imageAreaFromDetection } from './analysisRegion.js';
+import { AUTO_FRAME_FORMAT_RATIOS, AUTO_FRAME_DEFAULT_120_FORMATS, canAutoApplyImportFrame } from '../analysis/autoFrameFormats.js';
+import { imageAreaFromDetection } from '../analysis/analysisRegion.js';
 
 globalThis.cv = await createRequire(import.meta.url)('@techstark/opencv-js');
 globalThis.ImageData = class ImageData {

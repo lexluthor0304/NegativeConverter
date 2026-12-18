@@ -9,9 +9,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { imageAreaFromWorkingRect, imageAreaFromDetection } from './analysisRegion.js';
-import { isSameAnalysisFrame, cropWithinArea } from './cropColorAnalysis.js';
-import { rotatedDimensions } from './imageGeometry.js';
+import { imageAreaFromWorkingRect, imageAreaFromDetection } from '../analysis/analysisRegion.js';
+import { isSameAnalysisFrame, cropWithinArea } from '../analysis/cropColorAnalysis.js';
+import { rotatedDimensions } from '../pipeline/imageGeometry.js';
 
 const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
 function functionSource(name) {

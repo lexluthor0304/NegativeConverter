@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createDisplayProxyStore } from './displayProxyStore.js';
+import { createDisplayProxyStore } from '../render/displayProxyStore.js';
 const data = new Map();
 let holdWrite = false, release, reached;
 const entered = new Promise(r => { reached = r; });

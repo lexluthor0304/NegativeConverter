@@ -6,12 +6,12 @@ import {
   routeCoreConversion, keepsFullPlaneOnDowngrade, fullResolutionIsStale,
   restoredFrameFlags, viewportRefreshBranch, repairsNeedSettling
 } from './fullResolutionRouting.js';
-import { isLargeImage } from './imageMemoryBudget.js';
+import { isLargeImage } from '../runtime/imageMemoryBudget.js';
 import { poolRepairMask, repoolRepairMaskRect, countPooledCells } from './repairedPreview.js';
 import { DISABLED_GPU_PREVIEW_SCHEDULER } from './gpuPreviewScheduler.js';
 import { step3FrameReference } from './displayCanvas.js';
 import { getSprocketFrameLayout } from './sprocketFrame.js';
-import { displayTargetFor, isDisplayTarget, displaySizeServes, displayLevelGeometry, noteDisplayFilter, displayLevelFactor } from './displayPreview.js';
+import { displayTargetFor, isDisplayTarget, displaySizeServes, displayLevelGeometry, noteDisplayFilter, displayLevelFactor } from '../render/displayPreview.js';
 import { displaySessionStubs, DISPLAY_SESSION_HELPERS } from './displaySessionHarness.mjs';
 import { INERT_FOCUS_STAGE } from './focusStage.js';
 

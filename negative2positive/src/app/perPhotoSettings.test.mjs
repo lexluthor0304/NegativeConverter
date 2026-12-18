@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { deepCopySanitizedSettings } from './settingsSnapshot.js';
-import { normalizeAngleDegrees } from './imageGeometry.js';
+import { normalizeAngleDegrees } from '../pipeline/imageGeometry.js';
 
 // cloneSettings copies one photo's settings for a batch job, a thumbnail or a
 // roll pass. It must not fill that photo's missing geometry from the photo on

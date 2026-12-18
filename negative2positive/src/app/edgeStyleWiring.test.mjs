@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { DEFAULT_SPROCKET_EDGE_MARKINGS, normalizeSprocketEdgeMarkings } from './sprocketFrame.js';
 import { isMonochromePositive } from './filmTypeOverride.js';
-import * as styles from './edgeMarkingStyles.js';
+import * as styles from '../analysis/edgeMarkingStyles.js';
 
 const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
 const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');

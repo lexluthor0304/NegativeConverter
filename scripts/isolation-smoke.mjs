@@ -75,7 +75,7 @@ const ORT_THREADS_PROBE = `(async () => {
     worker.onerror = (event) => { clearTimeout(timer); worker.terminate(); URL.revokeObjectURL(url); resolve({ error: event.message || 'worker error' }); };
   });
   const { compareInferenceProbes } = await import(harness);
-  const { inferenceThreadCount } = await import(location.origin + '/src/app/inferenceRuntime.js');
+  const { inferenceThreadCount } = await import(location.origin + '/src/runtime/inferenceRuntime.js');
   const defaultThreads = inferenceThreadCount({ isolated: self.crossOriginIsolated === true, worker: true });
   const one = await run(1);
   if (one.error) return { error: one.error };
@@ -298,7 +298,7 @@ export async function runIsolationSmoke({ send, sendTo, onCdpEvent, evaluate, wa
     const input = await send('DOM.querySelector', { nodeId: doc.result.root.nodeId, selector: '#__isolationProbeInput' });
     await send('DOM.setFileInputFiles', { files: [file], nodeId: input.result.nodeId });
     return evaluate(`(async () => {
-      const { loadRawFile } = await import('/src/app/rawFileLoader.js');
+      const { loadRawFile } = await import('/src/codecs/rawFileLoader.js');
       const file = document.getElementById('__isolationProbeInput').files[0];
       const bytes = await file.arrayBuffer();
       let meta = null;
@@ -444,8 +444,8 @@ export async function runIsolationSmoke({ send, sendTo, onCdpEvent, evaluate, wa
           const name = basename(file);
           copyFileSync(file, join(fixtures, name));
           const timing = await evaluate(`(async () => {
-            const { loadRawFile } = await import('/src/app/rawFileLoader.js');
-            const { createLibRaw } = await import('/src/app/librawRuntime.js');
+            const { loadRawFile } = await import('/src/codecs/rawFileLoader.js');
+            const { createLibRaw } = await import('/src/codecs/librawRuntime.js');
             // A threaded build's pool start-up (nested workers), per decode.
             let poolMs = null;
             const probe = createLibRaw();

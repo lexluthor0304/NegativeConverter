@@ -6,7 +6,7 @@
 // hashes compare with src-tauri/native/wasm-parity-hashes.json and the native
 // decoder's parity tests.
 import LibRaw from 'libraw-wasm';
-import { librawDecodeSettings, loadRawFile } from './rawFileLoader.js';
+import { librawDecodeSettings, loadRawFile } from '../codecs/rawFileLoader.js';
 
 async function sha256(view) {
   const bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength);

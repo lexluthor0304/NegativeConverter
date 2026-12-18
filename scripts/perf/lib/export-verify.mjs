@@ -6,7 +6,7 @@
 
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { parseTiff } from '../../../negative2positive/src/workers/tiffWriter.js';
+import { parseTiff } from '../../../negative2positive/src/codecs/tiffWriter.js';
 
 const require = createRequire(import.meta.url);
 const UPNG = require('upng-js');

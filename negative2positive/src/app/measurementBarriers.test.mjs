@@ -23,10 +23,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createHarness, makeBase, applyCropHandlerSource, settle, functionSource } from './geometryTestHarness.mjs';
-import { imageAreaFromWorkingRect, resolveAnalysisRegion, analysisPixelBounds } from './analysisRegion.js';
-import { isSameAnalysisFrame, workingPointsToBase, buildCropDetectionInput } from './cropColorAnalysis.js';
-import { sampleFilmBase as sampleFilmBaseRobust } from './filmBaseDetection.js';
-import { downsampleImageDataForMaxDim } from './imageDataOps.js';
+import { imageAreaFromWorkingRect, resolveAnalysisRegion, analysisPixelBounds } from '../analysis/analysisRegion.js';
+import { isSameAnalysisFrame, workingPointsToBase, buildCropDetectionInput } from '../analysis/cropColorAnalysis.js';
+import { sampleFilmBase as sampleFilmBaseRobust } from '../analysis/filmBaseDetection.js';
+import { downsampleImageDataForMaxDim } from '../runtime/imageDataOps.js';
 import { pickStudioColors } from './studioSettings.js';
 import {
   analyzeExpiredFilm, defaultExpiredRescueParams, EXPIRED_RESCUE_DEFAULTS, EXPIRED_RESCUE_KEYS

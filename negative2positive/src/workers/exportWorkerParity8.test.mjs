@@ -12,8 +12,8 @@
 // shared LUT scratch.
 import assert from 'node:assert/strict';
 
-import { applyAdjustmentsToPixels, computeAdjustmentParams } from './pixelAdjustments.js';
-import { downconvertPlane16 } from './pixelAdjustments16.js';
+import { applyAdjustmentsToPixels, computeAdjustmentParams } from '../pipeline/pixelAdjustments.js';
+import { downconvertPlane16 } from '../pipeline/pixelAdjustments16.js';
 import { analyzeExpiredFilm, EXPIRED_RESCUE_DEFAULTS, EXPIRED_SPATIAL_VERSION } from '../pipeline/expiredRescue.js';
 
 globalThis.ImageData = class ImageData {
@@ -56,7 +56,7 @@ class InProcessWorker {
 }
 
 const { createExportWorkerBridge } = await import('./workerBridge.js');
-const { applyPreparedAdjustmentsToBuffer, createAdjustmentLutScratch } = await import('../app/adjustmentPipeline.js');
+const { applyPreparedAdjustmentsToBuffer, createAdjustmentLutScratch } = await import('../pipeline/adjustmentPipeline.js');
 const bridge = createExportWorkerBridge({ workerFactory: () => new InProcessWorker() });
 
 // ------------------------------------------ frozen reference (HEAD 1703835)

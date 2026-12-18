@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { repairMask, pointerToRepairPoint, sanitizeRepairStrokes, lensSourcePoint } from './repairBrush.js';
-import { workingPointToBase, basePointToWorking } from './localExposure.js';
+import { workingPointToBase, basePointToWorking } from '../pipeline/localExposure.js';
 import { deepCopySanitizedSettings } from './settingsSnapshot.js';
 
 // CSS zoom/pan must not move the selected image pixel.

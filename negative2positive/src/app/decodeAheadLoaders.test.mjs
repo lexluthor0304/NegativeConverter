@@ -3,12 +3,12 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { createMemoryBudget } from './memoryBudget.js';
 import { planDecodeAhead } from './batchExportScheduler.js';
-import { estimateRawDecodeBytes } from './rawDecodeEstimate.js';
+import { estimateRawDecodeBytes } from '../codecs/rawDecodeEstimate.js';
 import * as pako from 'pako';
 import UPNG from 'upng-js';
-import { encodePng16Blob, encodeTiffBlob } from '../workers/imageEncoders.js';
-import { loadPngFile } from './pngFileLoader.js';
-import { decodeTiffBuffer } from './tiffFileLoader.js';
+import { encodePng16Blob, encodeTiffBlob } from '../codecs/imageEncoders.js';
+import { loadPngFile } from '../codecs/pngFileLoader.js';
+import { decodeTiffBuffer } from '../codecs/tiffFileLoader.js';
 
 const main = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
 function fn(name) {
@@ -46,9 +46,9 @@ globalThis.Worker = class Worker {
   }
   terminate() { this.stops++; }
 };
-const { loadPngImageData, loadStandardImage, isPngFile, isRawLikeFileName } = await import('./imageFileLoaders.js');
-const { loadRawFile } = await import('./rawFileLoader.js');
-const { decodeHeifInWorker } = await import('./heifLoader.js');
+const { loadPngImageData, loadStandardImage, isPngFile, isRawLikeFileName } = await import('../codecs/imageFileLoaders.js');
+const { loadRawFile } = await import('../codecs/rawFileLoader.js');
+const { decodeHeifInWorker } = await import('../codecs/heifLoader.js');
 const pixels = new Uint16Array(64);
 for (let i = 0; i < pixels.length; i++) pixels[i] = i % 4 === 3 ? 65535 : 0x1234 + i;
 const buffers = {

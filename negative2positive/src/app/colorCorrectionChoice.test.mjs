@@ -19,8 +19,8 @@
 import assert from 'node:assert/strict';
 import { functionSource } from '../../test-fixtures/mainSettingsHarness.mjs';
 import { estimateAutoWhiteBalance } from './autoWhiteBalance.js';
-import { resolveAnalysisRegion, analysisPixelBounds } from './analysisRegion.js';
-import { downsampleImageDataForMaxDim } from './imageDataOps.js';
+import { resolveAnalysisRegion, analysisPixelBounds } from '../analysis/analysisRegion.js';
+import { downsampleImageDataForMaxDim } from '../runtime/imageDataOps.js';
 
 const NAMES = [
   'handleCoreColorModelChange', 'startsColorCorrected', 'setItemColorCorrection', 'itemColorCorrected', 'rollColorCorrectionDiffers',

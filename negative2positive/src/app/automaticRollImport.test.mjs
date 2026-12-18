@@ -20,24 +20,24 @@ import { pickBackgroundJob, travelDirection, displayDistance } from './backgroun
 import { createPhotoSessionCache } from './photoSessionCache.js';
 import { SCHEDULER_FUNCTIONS } from './backgroundLanesHarness.mjs';
 import { createRollSampleCache } from './rollSampleCache.js';
-import { reducedTileGeometry, tileGeometryKey } from './reducedGeometry.js';
-import { sanitizeCropRect, rotatedDimensions } from './imageGeometry.js';
+import { reducedTileGeometry, tileGeometryKey } from '../analysis/reducedGeometry.js';
+import { sanitizeCropRect, rotatedDimensions } from '../pipeline/imageGeometry.js';
 import { displaySessionStubs, DISPLAY_SESSION_HELPERS } from './displaySessionHarness.mjs';
 import { createDecodeSlots, rollAnalysisFootprint, planBatchParallelism, planRollAnalysis, ROLL_ANALYSIS_MIN_RAM_BYTES } from './batchExportScheduler.js';
-import { primeFilmStats } from './filmStatsCache.js';
-import { rollSampleSettings } from './rollSample.js';
-import { cachedAutoDetectFilmBase, cachedDetectFilmType } from './filmStatsCache.js';
-import { detectedImportSettings } from './filmTypeDetection.js';
-import { autoDetectFilmBase } from './filmBaseDetection.js';
+import { primeFilmStats } from '../analysis/filmStatsCache.js';
+import { rollSampleSettings } from '../analysis/rollSample.js';
+import { cachedAutoDetectFilmBase, cachedDetectFilmType } from '../analysis/filmStatsCache.js';
+import { detectedImportSettings } from '../analysis/filmTypeDetection.js';
+import { autoDetectFilmBase } from '../analysis/filmBaseDetection.js';
 import { EXPIRED_RESCUE_DEFAULTS } from '../pipeline/expiredRescue.js';
 import { sanitizeFrameMetadata } from './analogMetadata.js';
-import { canAutoApplyImportFrame } from './autoFrameFormats.js';
-import { imageAreaFromDetection } from './analysisRegion.js';
-import { sanitizeFilmEdgeForSettings } from './filmEdgeReader.js';
-import { normalizeAngleDegrees } from './imageGeometry.js';
-import { computeFilmStats } from './rawPostDecode.js';
+import { canAutoApplyImportFrame } from '../analysis/autoFrameFormats.js';
+import { imageAreaFromDetection } from '../analysis/analysisRegion.js';
+import { sanitizeFilmEdgeForSettings } from '../analysis/filmEdgeReader.js';
+import { normalizeAngleDegrees } from '../pipeline/imageGeometry.js';
+import { computeFilmStats } from '../codecs/rawPostDecode.js';
 import { rollFrameFilmType } from '../workers/rollFrameTask.js';
-import { applyFlatFieldToImage16, declinedFlatFieldId } from './flatField.js';
+import { applyFlatFieldToImage16, declinedFlatFieldId } from '../pipeline/flatField.js';
 
 // Test the actual orchestration functions, not a second scheduler. Deferred
 // decoders/analysis replies make navigation and recipe races deterministic.

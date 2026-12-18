@@ -24,9 +24,9 @@ globalThis.ImageData = class ImageData {
 };
 
 const { createExportWorkerBridge, createExportWorkerPool, isExportInputLostError, resetWorkerFallbackWarnings } = await import('./workerBridge.js');
-const { buildLinearPositive, encodeLinearDngBlob, buildLinearDngParts } = await import('../app/linearDng.js');
-const { toImage16 } = await import('../app/multiShot.js');
-const { markOwnedPlanes, setLiveReferenceProbe } = await import('../app/planeRelease.js');
+const { buildLinearPositive, encodeLinearDngBlob, buildLinearDngParts } = await import('../codecs/linearDng.js');
+const { toImage16 } = await import('../pipeline/multiShot.js');
+const { markOwnedPlanes, setLiveReferenceProbe } = await import('../runtime/planeRelease.js');
 const HEAD = await import('../app/linearDng.reference.mjs');
 
 setLiveReferenceProbe(() => new Set());

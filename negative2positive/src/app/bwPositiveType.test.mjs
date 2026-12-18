@@ -12,7 +12,7 @@ import { deepCopySanitizedSettings } from './settingsSnapshot.js';
 import { decodeRecipe, encodeRecipe, RECIPE_KEYS } from './recipes.js';
 import { mergeStudioColors } from './studioSettings.js';
 import { learnedDefaultsKey } from './learnedDefaults.js';
-import { detectFilmType, detectedImportSettings } from './filmTypeDetection.js';
+import { detectFilmType, detectedImportSettings } from '../analysis/filmTypeDetection.js';
 import { frameNeedsReview } from './reviewQueue.js';
 
 // The four choices of the film-type buttons.

@@ -3,8 +3,8 @@
 // the maps a roll gets when its perforations are clipped.
 import assert from 'node:assert/strict';
 import { estimateFilmEdgeField, estimateFilmEdgeFields } from './filmEdgeField.js';
-import { bareLightCells } from './bareLightField.js';
-import { sampleFlatFieldGain } from './flatField.js';
+import { bareLightCells } from '../analysis/bareLightField.js';
+import { sampleFlatFieldGain } from '../pipeline/flatField.js';
 
 const GW = 48, GH = 32;
 // A light with a round hot spot, a slope along the film and one across.

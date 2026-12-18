@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { sha } from '../pipeline/oracle/adapterParity.mjs';
 import { bandThreadFactory } from './bandWorkerThreads.mjs';
-import { hashPlane, configurePlaneGuard, planeGuardReport } from './crossOriginIsolation.js';
+import { hashPlane, configurePlaneGuard, planeGuardReport } from '../runtime/crossOriginIsolation.js';
 
 const { createConversionBandPool } = await import('./conversionWorkerClient.js');
 const { convertFrameWithRouter } = await import('../pipeline/conversionRouter.js');

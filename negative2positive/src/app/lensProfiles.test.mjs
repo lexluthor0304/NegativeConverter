@@ -22,8 +22,8 @@ globalThis.ImageData = class ImageData {
     }
   }
 };
-const lensMaps = await import('./lensMaps.js');
-const { createGeometryPool } = await import('./geometryPool.js');
+const lensMaps = await import('../pipeline/lensMaps.js');
+const { createGeometryPool } = await import('../render/geometryPool.js');
 const { lensfunNodeClient, lensfunPackageVersion, versionAtLeast } = await import('./lensfunNodeClient.mjs');
 
 const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');

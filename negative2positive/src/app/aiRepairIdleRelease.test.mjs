@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { inpaintWithModel, TILE, CONTEXT } from './aiInpaint.js';
+import { inpaintWithModel, TILE, CONTEXT } from '../inference/aiInpaint.js';
 import { amendDustDelta, copyImageRect, pasteImageRect } from './dustStrokeHistory.js';
 
 globalThis.ImageData ||= class ImageData {

@@ -1,7 +1,7 @@
 // Standalone Node test for the PNG16/TIFF encoders.
 //
 // Covers BOTH entry points — app/exportImageEncoders.js (main-thread fallback)
-// and workers/imageEncoders.js (what the export Worker, i.e. the path every
+// and codecs/imageEncoders.js (what the export Worker, i.e. the path every
 // normal browser export takes, actually runs) — and decodes the produced bytes
 // so a regression back to "8-bit data x257 labelled 16-bit" fails the suite.
 import assert from 'node:assert/strict';
@@ -14,7 +14,7 @@ import {
   encodePng16Blob as workerEncodePng16Samples,
   encodeTiffBlob as workerEncodeTiffSamples,
   selectExportSamples
-} from '../workers/imageEncoders.js';
+} from '../codecs/imageEncoders.js';
 
 const require = createRequire(import.meta.url);
 const UPNG = require('upng-js');

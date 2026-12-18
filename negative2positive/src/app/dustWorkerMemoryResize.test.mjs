@@ -7,7 +7,7 @@ import vm from 'node:vm';
 import { createDustWorkerClient } from './dustWorkerClient.js';
 import { createDustWorkerProcessor } from '../workers/dustWorkerProcessor.js';
 import { ROLL_OPENCV_REALM_BYTES } from './batchExportScheduler.js';
-import { isSharedPlane } from './crossOriginIsolation.js';
+import { isSharedPlane } from '../runtime/crossOriginIsolation.js';
 
 globalThis.ImageData = class ImageData {
   constructor(data, width, height) { Object.assign(this, { data, width, height }); }

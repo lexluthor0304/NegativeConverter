@@ -55,7 +55,7 @@ export async function runInterpretationRoutesSmoke({ send, evaluate, waitFor, wa
           return { name, fileHash, project: JSON.parse(text) };
         }
         if (u8[0] === 137) {
-          const { loadPngFile } = await import('/src/app/pngFileLoader.js');
+          const { loadPngFile } = await import('/src/codecs/pngFileLoader.js');
           const image = loadPngFile(bytes);
           return { name, fileHash, samples: await hash(image.data), width: image.width, height: image.height, bits: u8[24] };
         }
@@ -77,7 +77,7 @@ export async function runInterpretationRoutesSmoke({ send, evaluate, waitFor, wa
   })()`);
   await evaluate(`(async () => {
     const { encodePng16Blob } = await import('/src/app/exportImageEncoders.js');
-    const { loadPngImageData } = await import('/src/app/imageFileLoaders.js');
+    const { loadPngImageData } = await import('/src/codecs/imageFileLoaders.js');
     const { hashFileForProject } = await import('/src/app/rollProject.js');
     const width = 128, height = 96, data16 = new Uint16Array(width * height * 4);
     for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {

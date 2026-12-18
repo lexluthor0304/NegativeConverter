@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createInpaintWorkerSession, createInpaintSessionInWorker } from './aiInpaintWorkerClient.js';
 import { createInpaintWorkerProcessor } from '../workers/aiInpaintWorkerProcessor.js';
-import { inpaintWithModel } from './aiInpaint.js';
+import { inpaintWithModel } from '../inference/aiInpaint.js';
 globalThis.ImageData ||= class { constructor(data, width, height) { Object.assign(this, { data, width, height }); } };
 const bytes = new Uint8Array([1, 2, 3]).buffer;
 function announceReady(worker) {

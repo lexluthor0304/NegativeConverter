@@ -24,8 +24,8 @@ const { displayStageUniforms, displayModesSupported, wholeFrame, regionFrame, pa
 const { photoViewport } = await import('./borderUnderlay.js');
 const { modelDisplayStep3 } = await import('../../test-fixtures/displayStagesModel.mjs');
 const { modelApplyProgram } = await import('../../test-fixtures/previewShaderModel.mjs');
-const { computeAdjustmentParams } = await import('../workers/pixelAdjustments.js');
-const { applyPreparedAdjustmentsToBuffer } = await import('../app/adjustmentPipeline.js');
+const { computeAdjustmentParams } = await import('../pipeline/pixelAdjustments.js');
+const { applyPreparedAdjustmentsToBuffer } = await import('../pipeline/adjustmentPipeline.js');
 const { buildExpiredRescueStages, buildExpiredSpatialStage, sanitizeExpiredAnalysis, sanitizeExpiredRescueParams, EXPIRED_RESCUE_KEYS, OFFSET_BINS, RESCUE_LUMA } = await import('../pipeline/expiredRescue.js');
 const { sanitizeLookForSettings } = await import('../app/labMatch.js');
 const { getSprocketFrameLayout } = await import('../app/sprocketFrame.js');

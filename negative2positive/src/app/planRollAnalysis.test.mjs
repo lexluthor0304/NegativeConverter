@@ -8,8 +8,8 @@ import {
   planRollAnalysis, planBatchParallelism, rollAnalysisFootprint, createDecodeSlots,
   ROLL_ANALYSIS_RAM_SHARE, ROLL_ANALYSIS_MIN_RAM_BYTES
 } from './batchExportScheduler.js';
-import { estimateRawDecodeBytes } from './rawDecodeEstimate.js';
-import { importPixelsForRoll, rememberImageDimensions, UNKNOWN_IMAGE_PIXELS } from './imageDimensions.js';
+import { estimateRawDecodeBytes } from '../codecs/rawDecodeEstimate.js';
+import { importPixelsForRoll, rememberImageDimensions, UNKNOWN_IMAGE_PIXELS } from '../codecs/imageDimensions.js';
 
 const GiB = 1024 ** 3;
 const flush = async () => { for (let i = 0; i < 5; i++) await new Promise(setImmediate); };

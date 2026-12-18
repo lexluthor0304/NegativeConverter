@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createPhotoSessionCache } from './photoSessionCache.js';
-import { createThumbnailSourceCache } from './thumbnailSources.js';
+import { createThumbnailSourceCache } from '../analysis/thumbnailSources.js';
 import { createRollSampleCache } from './rollSampleCache.js';
 import { exactSettingsKey } from './settingsKey.js';
 import { createHiddenJobGate } from './hiddenJobGate.js';

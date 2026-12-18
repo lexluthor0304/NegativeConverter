@@ -16,7 +16,7 @@ import {
   strokeBrush,
   workingPointToBase,
   MAX_STROKE_POINTS,
-} from '../app/localExposure.js';
+} from './localExposure.js';
 import { resampleStrokePoints, createStrokeRecorder, DENSE_STROKE_POINTS } from '../app/brushFeedback.js';
 
 const {

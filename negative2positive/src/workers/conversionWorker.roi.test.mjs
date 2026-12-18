@@ -14,8 +14,8 @@ globalThis.self = { postMessage: (payload, transfers = []) => { received = struc
 await import('./conversionWorker.js');
 const { convertFrameWithRouter, resolveConversionMode } = await import('../pipeline/conversionRouter.js');
 const { analyzeSilverCorePreview, invalidateSilverCoreCache } = await import('../pipeline/silverAdapter.js');
-const { resampleDisplayLevel } = await import('../app/displayPreview.js');
-const { copyRegionRows, planDetailRegion, detailRegionServes, detailSlotSize, snapPanToDevicePixels, planDetailBands } = await import('../app/detailLayer.js');
+const { resampleDisplayLevel } = await import('../render/displayPreview.js');
+const { copyRegionRows, planDetailRegion, detailRegionServes, detailSlotSize, snapPanToDevicePixels, planDetailBands } = await import('../render/detailLayer.js');
 
 const W = 160, H = 120;
 function source(seed) {
@@ -165,7 +165,7 @@ console.log('conversionWorker.roi: detail regions equal the frame (sample) or me
 // native rows, and level blocks; colour with strokes and a flat field, B&W and
 // positive; with and without an analysis sample; 2 to 5 bands.
 {
-  const { resampleDisplayLevel: resample, buildDisplayLevel } = await import('../app/displayPreview.js');
+  const { resampleDisplayLevel: resample, buildDisplayLevel } = await import('../render/displayPreview.js');
   const k = 2;
   const cases = [];
   for (const filmType of ['color', 'bw', 'positive']) {

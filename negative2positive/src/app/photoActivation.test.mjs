@@ -15,7 +15,7 @@ import vm from 'node:vm';
 import { createSharedDecodes } from './sharedDecodes.js';
 import { WORKER_ABORTED, WORKER_CRASHED } from './conversionWorkerClient.js';
 import { MEMORY_FUNCTIONS, memoryGlobals } from './memoryHarness.mjs';
-import { rawDecodePlan } from './imageDimensions.js';
+import { rawDecodePlan } from '../codecs/imageDimensions.js';
 
 const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
 function functionSource(name) {

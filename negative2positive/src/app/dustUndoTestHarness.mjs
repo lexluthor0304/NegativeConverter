@@ -16,7 +16,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import vm from 'node:vm';
 import { routeCoreConversion, restoredFrameFlags, repairsNeedSettling } from './fullResolutionRouting.js';
-import { isLargeImage } from './imageMemoryBudget.js';
+import { isLargeImage } from '../runtime/imageMemoryBudget.js';
 import { DISABLED_GPU_PREVIEW_SCHEDULER } from './gpuPreviewScheduler.js';
 import { backingBuffers } from './photoSessionCache.js';
 import { createRepairStamps, sameRepairStrokes, captureDustPass, dustPassMatches, restoreDustPass } from './repairReuse.js';

@@ -4,19 +4,19 @@ import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createMemoryBudget } from './memoryBudget.js';
 import { planDecodeAhead } from './batchExportScheduler.js';
-import { estimateRawDecodeBytes } from './rawDecodeEstimate.js';
-import { createEmbeddedPreviewSource } from './nefJpegPreview.js';
+import { estimateRawDecodeBytes } from '../codecs/rawDecodeEstimate.js';
+import { createEmbeddedPreviewSource } from '../codecs/nefJpegPreview.js';
 import { makeRawResult } from './rawPostDecode.fixtures.mjs';
-import { handleRawPostDecodeMessage } from './rawPostDecode.js';
-import { startRawPostDecode } from './rawPostDecodeClient.js';
-import { createLibRaw, resetLibRawRuntime } from './librawRuntime.js';
-import { createNativeLibRaw } from './nativeRawDecoder.js';
-import { markDerivedEightBit } from './crossOriginIsolation.js';
+import { handleRawPostDecodeMessage } from '../codecs/rawPostDecode.js';
+import { startRawPostDecode } from '../codecs/rawPostDecodeClient.js';
+import { createLibRaw, resetLibRawRuntime } from '../codecs/librawRuntime.js';
+import { createNativeLibRaw } from '../codecs/nativeRawDecoder.js';
+import { markDerivedEightBit } from '../runtime/crossOriginIsolation.js';
 
 const baseline = process.env.NC229_ADMISSION_BASELINE;
 const read = name => baseline
   ? execFileSync('git', ['show', `${baseline}:negative2positive/src/app/${name}`], { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 })
-  : readFileSync(new URL(name, import.meta.url), 'utf8');
+  : readFileSync(new URL(name === 'main.js' ? name : '../codecs/' + name, import.meta.url), 'utf8');
 const main = read('main.js');
 const rawSource = read('rawFileLoader.js').replace(/^import .*\n/gm, '')
   .replace(/^export \{[^\n]*\n/gm, '').replace(/\bexport (?=(async )?function)/g, '');

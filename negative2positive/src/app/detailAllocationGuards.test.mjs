@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import * as detail from './detailLayer.js';
+import * as detail from '../render/detailLayer.js';
 import { createConversionWorkerClient } from './conversionWorkerClient.js';
 
 const { DETAIL_MAX_NATIVE_PIXELS: nativeLimit, DETAIL_MAX_OUTPUT_PIXELS: outputLimit } = detail;

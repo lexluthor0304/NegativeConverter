@@ -3,7 +3,7 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { createMemoryBudget } from './memoryBudget.js';
 import { planDecodeAhead } from './batchExportScheduler.js';
-import { estimateRawDecodeBytes } from './rawDecodeEstimate.js';
+import { estimateRawDecodeBytes } from '../codecs/rawDecodeEstimate.js';
 
 const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
 function functionSource(name) {

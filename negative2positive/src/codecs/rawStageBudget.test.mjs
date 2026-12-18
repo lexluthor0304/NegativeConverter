@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import { rawStageBudget } from './rawStageBudget.js';
+import { stageTwoStartMode, TWO_STAGE_MIN_MP_DEFAULT } from '../app/provisionalPhoto.js';
+const plan = { width: 9536, height: 6336 }, fileBytes = 90e6;
+const room = budget => ({ budget, reserved: 80e6, retained: 120e6 });
+const capacity = budget => rawStageBudget({ ...plan, fileBytes, memory: room(budget) });
+assert.equal(TWO_STAGE_MIN_MP_DEFAULT, 40);
+assert.deepEqual(capacity(2e9), { preview: false, concurrent: false });
+assert.deepEqual(capacity(2.6e9), { preview: true, concurrent: false });
+assert.deepEqual(capacity(4e9), { preview: true, concurrent: true });
+const mode = budget => stageTwoStartMode({ deviceMemory: 8, hardwareConcurrency: 8, plan, fileBytes, memory: room(budget) });
+assert.equal(mode(2.6e9), 'sequential');
+assert.equal(mode(4e9), 'concurrent');
+assert.equal(stageTwoStartMode({ deviceMemory: 8, hardwareConcurrency: 8, memory: room(4e9) }), 'sequential');

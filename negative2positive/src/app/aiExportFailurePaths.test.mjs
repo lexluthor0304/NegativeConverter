@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createRepairStamps } from './repairReuse.js';
-import { markOwnedPlanes, planeBuffersOf, sharesPlaneBuffers } from './planeRelease.js';
+import { markOwnedPlanes, planeBuffersOf, sharesPlaneBuffers } from '../runtime/planeRelease.js';
 
 // Real single/batch callers, shared dust pass and inpainter; only decoding,
 // inference and encoding leaves are deterministic 64x40 stand-ins.

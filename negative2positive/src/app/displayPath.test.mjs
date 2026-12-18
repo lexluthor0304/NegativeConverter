@@ -142,7 +142,7 @@ class InProcessWorker {
   terminate() { if (activeWorker === this) activeWorker = null; }
 }
 const { createExportWorkerBridge } = await import('../workers/workerBridge.js');
-const { applyPreparedAdjustmentsToBuffer, createAdjustmentLutScratch } = await import('./adjustmentPipeline.js');
+const { applyPreparedAdjustmentsToBuffer, createAdjustmentLutScratch } = await import('../pipeline/adjustmentPipeline.js');
 const { settledDisplayRoute, step3FrameReference } = await import('./displayCanvas.js');
 const { previewTierMaxPixels } = await import('./previewTier.js');
 
@@ -529,7 +529,7 @@ for (const [width, height] of [[1500, 1000], [1000, 1500]]) {
   // comparison's reference is its display negative, resampled from the level
   // once (as the preview worker does, 16-bit rounded to 8) and kept, so the
   // next press on the photo writes nothing; a release drops it.
-  const { displayTargetFor, isDisplayTarget, resampleDisplayLevel, displayLevelGeometry, buildDisplayLevel } = await import('./displayPreview.js');
+  const { displayTargetFor, isDisplayTarget, resampleDisplayLevel, displayLevelGeometry, buildDisplayLevel } = await import('../render/displayPreview.js');
   const source = ramp(1203, 803);
   const level = buildDisplayLevel(source, 3);
   const target = displayTargetFor(level, { width: 301, height: 201 });

@@ -9,23 +9,23 @@ import vm from 'node:vm';
 import { DISABLED_GPU_PREVIEW_SCHEDULER } from './gpuPreviewScheduler.js';
 import { step3FrameReference } from './displayCanvas.js';
 import { INERT_FOCUS_STAGE } from './focusStage.js';
-import { declinedFlatFieldId, FLAT_FIELD_DECLINED, packFlatFieldMap, unpackFlatFieldMap } from './flatField.js';
+import { declinedFlatFieldId, FLAT_FIELD_DECLINED, packFlatFieldMap, unpackFlatFieldMap } from '../pipeline/flatField.js';
 
 if (!globalThis.ImageData) {
   globalThis.ImageData = class ImageData {
     constructor(data, width, height) { this.data = data; this.width = width; this.height = height; }
   };
 }
-const geometry = await import('./imageGeometry.js');
-const imageDataOps = await import('./imageDataOps.js');
-const displayPreviewModule = await import('./displayPreview.js');
-const { createGeometryPool, yieldToEventLoop } = await import('./geometryPool.js');
+const geometry = await import('../pipeline/imageGeometry.js');
+const imageDataOps = await import('../runtime/imageDataOps.js');
+const displayPreviewModule = await import('../render/displayPreview.js');
+const { createGeometryPool, yieldToEventLoop } = await import('../render/geometryPool.js');
 const { backingBuffers, createPhotoSessionCache } = await import('./photoSessionCache.js');
 const { planGeometryBandsInFlight } = await import('./batchExportScheduler.js');
 const { exactSettingsKey } = await import('./settingsKey.js');
-const displayProxy = await import('./displayProxy.js');
-const displayPreview = await import('./displayPreview.js');
-const analysisRegion = await import('./analysisRegion.js');
+const displayProxy = await import('../render/displayProxy.js');
+const displayPreview = await import('../render/displayPreview.js');
+const analysisRegion = await import('../analysis/analysisRegion.js');
 const { DISPLAY_SESSION_HELPERS, displaySessionDiagnosticsStub, emptyDisplayProxySpill } = await import('./displaySessionHarness.mjs');
 const { createRepairStamps } = await import('./repairReuse.js');
 const { compactDustSteps, runSteps } = await import('./dustColdState.js');

@@ -4,8 +4,8 @@
 // on 8-bit and 16-bit sources, alpha-0 pixels, images smaller than the radius
 // cap and frames whose edge sets are empty.
 import assert from 'node:assert/strict';
-import { sampleFilmBase, autoDetectFilmBase } from './filmBaseDetection.js';
-import { detectFilmType } from './filmTypeDetection.js';
+import { sampleFilmBase, autoDetectFilmBase } from '../analysis/filmBaseDetection.js';
+import { detectFilmType } from '../analysis/filmTypeDetection.js';
 import {
   sampleFilmBaseReference,
   autoDetectFilmBaseReference,

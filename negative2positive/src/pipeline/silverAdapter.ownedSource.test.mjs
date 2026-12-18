@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { convertFrameWithRouter } from './conversionRouter.js';
 import { inspectSlotBuffers, invalidateSilverCoreCache, releaseSlotBuffers } from './silverAdapter.js';
-import { buildFlatFieldMap } from '../app/flatField.js';
+import { buildFlatFieldMap } from './flatField.js';
 
 globalThis.ImageData = class { constructor(data, width, height) { Object.assign(this, { data, width, height }); } };
 

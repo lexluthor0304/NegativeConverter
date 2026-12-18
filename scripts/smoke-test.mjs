@@ -321,7 +321,7 @@ receiveCdp = (msg) => {
 const COMMAND_TIMEOUT_MS = process.env.CI ? 600_000 : 180_000;
 // NC_OPENCV_SIMD=0 runs the whole smoke on the scalar OpenCV build (#292):
 // every navigation of this run carries ?opencvSimd=0, the switch the app
-// reads once per page (app/opencvRuntime.js chooseOpenCvVariant).
+// reads once per page (runtime/opencvRuntime.js chooseOpenCvVariant).
 const FORCED_OPENCV_QUERY = process.env.NC_OPENCV_SIMD === '0' ? 'opencvSimd=0' : process.env.NC_OPENCV_SIMD === '1' ? 'opencvSimd=1' : null;
 function withForcedOpenCvQuery(url) {
   if (!FORCED_OPENCV_QUERY || typeof url !== 'string' || !/^https?:\/\//.test(url)) return url;
@@ -962,8 +962,8 @@ await evaluate(`(async () => {
 })()`);
 const frameCheck = await evaluate(`(async () => {
   if (window.__frameResult.error) throw new Error(window.__frameResult.error);
-  const { detectFrameAndRotation } = await import('/src/app/autoFrameAnalyzer.js');
-  const { applyRotationToImageData } = await import('/src/app/imageGeometry.js');
+  const { detectFrameAndRotation } = await import('/src/analysis/autoFrameAnalyzer.js');
+  const { applyRotationToImageData } = await import('/src/pipeline/imageGeometry.js');
   const input = window.__frameInput;
   const image = new ImageData(input.rgba, input.width, input.height);
   const expected = detectFrameAndRotation(image, { ...input.options, rotateImageData: applyRotationToImageData });

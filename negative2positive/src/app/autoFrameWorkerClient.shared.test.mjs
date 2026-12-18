@@ -3,7 +3,7 @@ globalThis.ImageData = class ImageData {
   constructor(data, width, height) { this.data = data; this.width = width; this.height = height; }
 };
 const { createAutoFrameWorkerClient } = await import('./autoFrameWorkerClient.js');
-const { markDerivedEightBit, configurePlaneGuard, planeGuardReport } = await import('./crossOriginIsolation.js');
+const { markDerivedEightBit, configurePlaneGuard, planeGuardReport } = await import('../runtime/crossOriginIsolation.js');
 const { runImportRequest, requestRgba } = await import('../workers/autoFrameImportTask.js');
 
 // #264 Part A phase 2: a frame whose 16-bit plane is shared goes to the

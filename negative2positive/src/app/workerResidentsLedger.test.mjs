@@ -9,7 +9,7 @@ import { createRollFramePool } from './rollFrameWorkerClient.js';
 import { createAutoFrameWorkerPool } from './autoFrameWorkerClient.js';
 import { createRollFrameTask } from '../workers/rollFrameTask.js';
 import { createDecodeSlots, ROLL_OPENCV_REALM_BYTES } from './batchExportScheduler.js';
-import { isSharedPlane } from './crossOriginIsolation.js';
+import { isSharedPlane } from '../runtime/crossOriginIsolation.js';
 
 globalThis.ImageData = class ImageData {
   constructor(data, width, height) { this.data = data; this.width = width; this.height = height; }

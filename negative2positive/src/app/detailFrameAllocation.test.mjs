@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import * as detail from './detailLayer.js';
+import * as detail from '../render/detailLayer.js';
 import { computeZoomGeometry } from './zoomGeometry.js';
 
 // R1-092: the review's exact frame and view, with no large pixel allocation.
@@ -52,7 +52,7 @@ assert.deepEqual(resamples[0].options.geometry, { sourceWidth: plan.width, sourc
 
 // Invoke the actual band builder at the original dimensions too. All planes
 // below are descriptors: record requested sizes and abort after the first band.
-const layerSource = readFileSync(new URL('./detailLayer.js', import.meta.url), 'utf8');
+const layerSource = readFileSync(new URL('../render/detailLayer.js', import.meta.url), 'utf8');
 const begin = layerSource.indexOf('export async function buildDetailFrameLevel(');
 const builder = layerSource.slice(begin + 'export '.length, layerSource.indexOf('\n}', begin) + 2);
 const allocations = [], bandCopies = [];

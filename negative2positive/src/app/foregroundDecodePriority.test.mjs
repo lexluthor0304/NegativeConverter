@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { createHarness, makeBase, functionSource } from './geometryTestHarness.mjs';
 import { createSharedDecodes } from './sharedDecodes.js';
-import { planLibRawThreads } from './librawRuntime.js';
+import { planLibRawThreads } from '../codecs/librawRuntime.js';
 
 const base = makeBase(4, 4);
 const h = createHarness(base);

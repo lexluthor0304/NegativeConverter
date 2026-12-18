@@ -6,7 +6,7 @@ import { writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { Engine } from '../negative2positive/src/silvercore/engine/Engine.js';
 import { convertColorWithSilverCore, invalidateSilverCoreCache } from '../negative2positive/src/pipeline/silverAdapter.js';
-import { sampleAnalysisArea } from '../negative2positive/src/app/analysisRegion.js';
+import { sampleAnalysisArea } from '../negative2positive/src/analysis/analysisRegion.js';
 import { computeFilmBaseGains, applyFilmBaseCompensationToBuffer } from '../negative2positive/src/pipeline/filmBaseCompensation.js';
 
 globalThis.ImageData = class {

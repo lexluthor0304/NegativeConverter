@@ -34,8 +34,8 @@ import { createRequire } from 'node:module';
 import { installPhotoSessionProbe, decodePng, decodeTiff, bootPhotoSession } from './photo-session-smoke.mjs';
 
 const pako = createRequire(import.meta.url)('pako');
-const { encodePng16Blob } = await import('../negative2positive/src/workers/imageEncoders.js');
-const { displayProxyStoreBudget, DISPLAY_PROXY_STORE_DEFAULT_LIMIT_BYTES } = await import('../negative2positive/src/app/displayProxyStore.js');
+const { encodePng16Blob } = await import('../negative2positive/src/codecs/imageEncoders.js');
+const { displayProxyStoreBudget, DISPLAY_PROXY_STORE_DEFAULT_LIMIT_BYTES } = await import('../negative2positive/src/render/displayProxyStore.js');
 const { lensfunPackageVersion, versionAtLeast } = await import('../negative2positive/src/app/lensfunNodeClient.mjs');
 
 // A 16-bit colour negative: an orange-masked scene inside a rebate of clear

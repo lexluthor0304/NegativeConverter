@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { cloneImageDataChunked } from './aiInpaint.js';
+import { cloneImageDataChunked } from '../inference/aiInpaint.js';
 
 const saved = Object.fromEntries(['document', 'scheduler', 'ImageData', 'setTimeout', 'MessageChannel'].map(key => [key, globalThis[key]]));
 let timers = 0, tasks = 0;

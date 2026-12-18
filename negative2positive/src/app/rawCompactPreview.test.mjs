@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { packRawResult } from './rawPostDecode.js';
+import { packRawResult } from '../codecs/rawPostDecode.js';
 import { projectCropRegion } from './provisionalPhoto.js';
 
 for (const colors of [1, 3, 4]) for (const [width, height] of [[8, 6], [9, 5], [8, 7], [7, 8], [1, 1]]) {

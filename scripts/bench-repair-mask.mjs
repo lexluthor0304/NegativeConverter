@@ -24,7 +24,7 @@ globalThis.Float32Array = class extends NativeFloat32Array {
 };
 
 const { buildRepairMask, sanitizeRepairStrokes } = await import('../negative2positive/src/app/repairBrush.js');
-const { maskBoundingBoxes, runnerFor, createTileMemo, TILE } = await import('../negative2positive/src/app/aiInpaint.js');
+const { maskBoundingBoxes, runnerFor, createTileMemo, TILE } = await import('../negative2positive/src/inference/aiInpaint.js');
 
 const geometry = { baseWidth: width, baseHeight: height, rotationAngle: 0, mirrored: false,
   rotatedWidth: width, rotatedHeight: height, cropRegion: null, width, height };

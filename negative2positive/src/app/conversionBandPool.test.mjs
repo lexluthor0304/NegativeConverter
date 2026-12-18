@@ -14,12 +14,12 @@ import { bandThreadFactory } from './bandWorkerThreads.mjs';
 
 const { createConversionBandPool, planBandPoolSize, planBandCount, copyInSteps, sharedBandPlanesAvailable,
   isConversionInputLost, WORKER_ABORTED, WORKER_CRASHED } = await import('./conversionWorkerClient.js');
-const { markOwnedPlanes, configurePlaneRelease } = await import('./planeRelease.js');
+const { markOwnedPlanes, configurePlaneRelease } = await import('../runtime/planeRelease.js');
 const { convertFrameWithRouter } = await import('../pipeline/conversionRouter.js');
 const { invalidateSilverCoreCache } = await import('../pipeline/silverAdapter.js');
-const { applyAdjustmentsToPixels, computeAdjustmentParams } = await import('../workers/pixelAdjustments.js');
-const { applyAdjustmentsToPixels16, downconvertPlane16 } = await import('../workers/pixelAdjustments16.js');
-const { sanitizeFlatFieldMap } = await import('./flatField.js');
+const { applyAdjustmentsToPixels, computeAdjustmentParams } = await import('../pipeline/pixelAdjustments.js');
+const { applyAdjustmentsToPixels16, downconvertPlane16 } = await import('../pipeline/pixelAdjustments16.js');
+const { sanitizeFlatFieldMap } = await import('../pipeline/flatField.js');
 
 configurePlaneRelease({ engine: 'webkit' });
 

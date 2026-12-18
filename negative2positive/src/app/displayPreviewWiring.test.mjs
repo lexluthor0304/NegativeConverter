@@ -5,10 +5,10 @@ import {
   displayPreviewSize, resizeDisplayPreview, resizeDisplayPreviewInBands, displayTargetFor, isDisplayTarget,
   displaySizeServes, noteDisplayFilter, displayFilterOf, displayLevelFactor, displayLevelGeometry, resampleDisplayLevel,
   filterDisplayImage
-} from './displayPreview.js';
+} from '../render/displayPreview.js';
 import { previewTierMaxPixels } from './previewTier.js';
 import { viewportRefreshBranch } from './fullResolutionRouting.js';
-import { isLargeImage } from './imageMemoryBudget.js';
+import { isLargeImage } from '../runtime/imageMemoryBudget.js';
 import { displaySessionStubs, DISPLAY_SESSION_HELPERS } from './displaySessionHarness.mjs';
 import { INERT_FOCUS_STAGE } from './focusStage.js';
 

@@ -200,7 +200,7 @@ const between = (v, lo, hi) => v >= lo && v <= hi;
   globalThis.ImageData ??= class ImageData {
     constructor(data, width, height) { this.data = data; this.width = width; this.height = height; }
   };
-  const { cropImageDataRegion } = await import('./imageDataOps.js');
+  const { cropImageDataRegion } = await import('../runtime/imageDataOps.js');
   let seed = 9;
   const random = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
   const scene = (width, height, with16) => {

@@ -194,7 +194,7 @@ export async function runRollFlatFieldSmoke({ send, evaluate, waitFor, wait, fai
     if (!map.stats?.roll || map.transfer !== 'srgb' || map.channels !== 1) fail('the map is not a roll field of sRGB frames: ' + JSON.stringify({ stats: map.stats, transfer: map.transfer, channels: map.channels }));
     if (project.files.some(file => file.settings?.flatFieldId !== map.id)) fail('not every frame names the map: ' + JSON.stringify(project.files.map(file => file.settings?.flatFieldId)));
     if (project.files.some(file => !file.settings?.rollFrame?.locked)) fail('frames left the roll');
-    const error = await evaluate(`import('/src/app/flatField.js').then(({unpackFlatFieldMap})=>window.__flatRoll.roll.mapError(unpackFlatFieldMap(${JSON.stringify(map)}).gains))`);
+    const error = await evaluate(`import('/src/pipeline/flatField.js').then(({unpackFlatFieldMap})=>window.__flatRoll.roll.mapError(unpackFlatFieldMap(${JSON.stringify(map)}).gains))`);
     if (!(error.p90 < 0.03 && error.max < 0.09)) fail('the map does not undo the light: ' + JSON.stringify(error));
     if (!(map.stats.cornerFalloff > 0.3 && map.stats.cornerFalloff < 0.6)) fail('corner falloff ' + map.stats.cornerFalloff);
     const shown = await drawer();

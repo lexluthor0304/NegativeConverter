@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { decodeTiffBuffer } from '../negative2positive/src/app/tiffFileLoader.js';
+import { decodeTiffBuffer } from '../negative2positive/src/codecs/tiffFileLoader.js';
 import { SRGB_PROFILE } from '../negative2positive/src/silvercore/color/profiles.js';
 
 globalThis.ImageData ??= class ImageData {

@@ -17,10 +17,10 @@ import { convertFrameWithRouter, resolveConversionMode } from '../pipeline/conve
 import { analyzeSilverCoreFrame } from '../pipeline/silverAdapter.js';
 import { aggregateRollAnalysis, measureNegativeMean, sanitizeRollFrameForSettings, rollFrameExposureUnits } from './rollAnalysis.js';
 import { ROLL_MONOCHROME } from './rollFilmType.js';
-import { applyPreparedAdjustmentsToBuffer, applyPreparedAdjustmentsToBuffer16 } from './adjustmentPipeline.js';
-import { resolveAnalysisRegion, analysisPixelBounds } from './analysisRegion.js';
-import { planeBuffersOf, sharesPlaneBuffers, markOwnedPlanes } from './planeRelease.js';
-import { downsampleImageDataForMaxPixels, downsampleImageDataForMaxDim } from './imageDataOps.js';
+import { applyPreparedAdjustmentsToBuffer, applyPreparedAdjustmentsToBuffer16 } from '../pipeline/adjustmentPipeline.js';
+import { resolveAnalysisRegion, analysisPixelBounds } from '../analysis/analysisRegion.js';
+import { planeBuffersOf, sharesPlaneBuffers, markOwnedPlanes } from '../runtime/planeRelease.js';
+import { downsampleImageDataForMaxPixels, downsampleImageDataForMaxDim } from '../runtime/imageDataOps.js';
 import { analyzeExpiredFilm, defaultExpiredRescueParams, sanitizeExpiredAnalysis, sanitizeExpiredRescueParams,
   EXPIRED_RESCUE_DEFAULTS, EXPIRED_RESCUE_KEYS } from '../pipeline/expiredRescue.js';
 

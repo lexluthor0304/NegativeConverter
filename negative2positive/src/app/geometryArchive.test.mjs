@@ -3,8 +3,8 @@ import { createDustHistoryArchive } from './dustHistoryArchive.js';
 import { archiveDatabaseFixture } from './dustHistoryArchiveHarness.mjs';
 import { createHarness, makeBase, samePixels, exportChain } from './geometryTestHarness.mjs';
 import { encodeTiffBlob, encodePng16Blob } from './exportImageEncoders.js';
-import { decodeTiffBuffer } from './tiffFileLoader.js';
-import { markDerivedEightBit, hasDerivedEightBit } from './crossOriginIsolation.js';
+import { decodeTiffBuffer } from '../codecs/tiffFileLoader.js';
+import { markDerivedEightBit, hasDerivedEightBit } from '../runtime/crossOriginIsolation.js';
 
 // Actual geometry construction and frame-sampling callers, including real
 // low sample bits which cannot survive an 8-bit round trip.

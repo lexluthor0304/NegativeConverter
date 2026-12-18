@@ -3,8 +3,8 @@
 // writes a LinearRaw file with the DNG tags.
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
-import { parseTiff, TIFF_TAGS } from '../negative2positive/src/workers/tiffWriter.js';
-import { DNG_TAGS, PHOTOMETRIC_LINEAR_RAW } from '../negative2positive/src/app/linearDng.js';
+import { parseTiff, TIFF_TAGS } from '../negative2positive/src/codecs/tiffWriter.js';
+import { DNG_TAGS, PHOTOMETRIC_LINEAR_RAW } from '../negative2positive/src/codecs/linearDng.js';
 import { runExportCancelSmoke } from './export-cancel-smoke.mjs';
 
 const UPNG = createRequire(import.meta.url)('upng-js');
@@ -217,7 +217,7 @@ async function runAiRepairScenario({ send, evaluate, waitFor, wait, fail, instal
   // Exercise CPU fallback with real weights, and verify compositing preserves all
   // unmasked pixels including 16-bit values not representable by 8-bit samples.
   const cpu = await evaluate(`(async () => {
-    const ai = await import('/src/app/aiInpaint.js');
+    const ai = await import('/src/inference/aiInpaint.js');
     const worker = await import('/src/app/aiInpaintWorkerClient.js');
     const bytes = await ai.fetchModelBytes(ai.DEFAULT_MODEL_URL);
     // The low-level worker creator never falls back to the main thread.

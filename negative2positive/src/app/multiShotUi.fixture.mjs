@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createMemoryBudget, createMemoryClaim } from './memoryBudget.js';
 import { createMultiShotProgress, multiShotFitsBudget, estimateMultiShotWorkerBytes } from './multiShotWorkerClient.js';
-import { MultiShotError, describeMultiShotError } from './multiShotErrors.js';
+import { MultiShotError, describeMultiShotError } from '../pipeline/multiShotErrors.js';
 
 export function mergeHarness({ budget = 1e6, retained = 128, pixels = [64 * 48, 64 * 48], decode = async () => ({ width: 64, height: 48 }), merge = async () => null } = {}) {
   const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');

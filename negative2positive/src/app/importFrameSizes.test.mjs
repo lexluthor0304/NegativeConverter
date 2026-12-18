@@ -6,10 +6,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { performance } from 'node:perf_hooks';
-import { normalizeAngleDegrees, rotatedDimensions } from './imageGeometry.js';
-import { canAutoApplyImportFrame } from './autoFrameFormats.js';
-import { imageAreaFromDetection } from './analysisRegion.js';
-import { sanitizeFilmEdgeForSettings } from './filmEdgeReader.js';
+import { normalizeAngleDegrees, rotatedDimensions } from '../pipeline/imageGeometry.js';
+import { canAutoApplyImportFrame } from '../analysis/autoFrameFormats.js';
+import { imageAreaFromDetection } from '../analysis/analysisRegion.js';
+import { sanitizeFilmEdgeForSettings } from '../analysis/filmEdgeReader.js';
 
 const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
 function functionSource(name) {

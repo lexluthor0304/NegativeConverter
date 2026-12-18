@@ -1,5 +1,5 @@
 import { deflateSync } from 'node:zlib';
-import { buildTiff, bytesEntry, longEntry, shortEntry } from '../src/workers/tiffWriter.js';
+import { buildTiff, bytesEntry, longEntry, shortEntry } from '../src/codecs/tiffWriter.js';
 
 // Test data is specified in natural pixel order, before orientation. Pad
 // partial tiles with zeros and store complete planes in TIFF order.

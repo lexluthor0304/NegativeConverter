@@ -38,7 +38,7 @@ for (const filmType of ['color', 'bw', 'positive']) {
 // #233: interactive frames keep their 16-bit plane in the worker, reuse it as
 // the next frame's work buffer, and hand it over on commit. The committed plane
 // and the histogram sample must equal a non-interactive conversion exactly.
-const { downsampleImageDataForMaxPixels } = await import('../app/imageDataOps.js');
+const { downsampleImageDataForMaxPixels } = await import('../runtime/imageDataOps.js');
 const NativeUint16Array = Uint16Array;
 let largePlanes = 0;
 const planeLength = 40 * 30 * 4;
@@ -167,7 +167,7 @@ console.log('conversionWorker: 実ルーター・転送後の再利用・解析�
 // frame and recipe, the worker's adjusted RGBA equals the main-thread path it
 // replaces, in every mode; the recipe is posted once and reused.
 {
-  const { applyPreparedAdjustmentsToBuffer, createAdjustmentLutScratch } = await import('../app/adjustmentPipeline.js');
+  const { applyPreparedAdjustmentsToBuffer, createAdjustmentLutScratch } = await import('../pipeline/adjustmentPipeline.js');
   const { convertAdjustedFrame } = await import('../pipeline/adjustedFrame.js');
   const LOUPE_OPTIONS = { preview: true, scratch: true, includeAnalysisPreview: false };
   // The main-thread loupe before #261 (main.js convertLoupeFrame): the router,

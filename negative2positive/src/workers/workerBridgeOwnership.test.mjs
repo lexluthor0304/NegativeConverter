@@ -78,7 +78,7 @@ const {
   markOwnedPlanes,
   planeBuffersOf,
   setLiveReferenceProbe
-} = await import('../app/planeRelease.js');
+} = await import('../runtime/planeRelease.js');
 
 const W = 3;
 const H = 2;

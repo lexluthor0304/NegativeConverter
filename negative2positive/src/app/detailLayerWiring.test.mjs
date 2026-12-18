@@ -4,8 +4,8 @@ import vm from 'node:vm';
 import { planDetailRegion, detailRegionServes, detailSlotSize, estimateDetailRoiBytes, snapPanToDevicePixels, copyRegionRows,
   buildDetailFrameLevel, assertDetailAllocation, assertDetailRoiAllocation, detailSizeAllowed,
   DETAIL_MAX_NATIVE_PIXELS, DETAIL_MAX_OUTPUT_PIXELS, DETAIL_MAX_DIMENSION, DETAIL_SETTLE_MS, DETAIL_STEP_SETTLE_MS,
-  planDetailBands, planDetailBandCount } from './detailLayer.js';
-import { displayTargetFor, displayLevelGeometry } from './displayPreview.js';
+  planDetailBands, planDetailBandCount } from '../render/detailLayer.js';
+import { displayTargetFor, displayLevelGeometry } from '../render/displayPreview.js';
 import { computeZoomGeometry } from './zoomGeometry.js';
 import { displaySessionStubs, DISPLAY_SESSION_HELPERS } from './displaySessionHarness.mjs';
 import { regionFrame } from '../render/previewTables.js';

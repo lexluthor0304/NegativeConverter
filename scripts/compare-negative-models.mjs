@@ -15,11 +15,11 @@ try {
   const sections = [];
   for (const name of ['store-negative.jpg', 'negative-gradient-16.png', 'blue', 'green', 'amber', 'neutral']) {
     const result = await page.evaluate(async name => {
-      const { autoDetectFilmBase } = await import('/src/app/filmBaseDetection.js');
+      const { autoDetectFilmBase } = await import('/src/analysis/filmBaseDetection.js');
       const { convertColorWithSilverCore, analyzeSilverCoreFrame } = await import('/src/pipeline/silverAdapter.js');
       const { toImageData8 } = await import('/src/silvercore/util/image16.js');
       const { chart, base, measure } = await import('/test-fixtures/neutralAxisChart.mjs');
-      const { loadPngFile } = await import('/src/app/pngFileLoader.js');
+      const { loadPngFile } = await import('/src/codecs/pngFileLoader.js');
       function canvas(width, height) {
         const el = document.createElement('canvas');
         el.width = width;

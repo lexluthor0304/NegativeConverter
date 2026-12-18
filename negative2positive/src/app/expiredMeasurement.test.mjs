@@ -23,15 +23,15 @@ import { applyAutomaticFilmType, applyFilmTypeOverride, sanitizeFilmTypeOverride
 import { ROLL_MONOCHROME } from './rollFilmType.js';
 import { importConversionKey } from './importDetection.js';
 import { withoutLearnedDefaults } from './learnedDefaults.js';
-import { resolveAnalysisRegion, analysisPixelBounds } from './analysisRegion.js';
-import { downsampleImageDataForMaxPixels } from './imageDataOps.js';
+import { resolveAnalysisRegion, analysisPixelBounds } from '../analysis/analysisRegion.js';
+import { downsampleImageDataForMaxPixels } from '../runtime/imageDataOps.js';
 import {
   analyzeExpiredFilm, buildExpiredSpatialStage, defaultExpiredRescueParams, fitExpiredSpatial, sanitizeExpiredRescueParams,
   EXPIRED_RESCUE_DEFAULTS, EXPIRED_RESCUE_KEYS
 } from '../pipeline/expiredRescue.js';
 import {
   expiredAnalysisFromMaps, measureExpiredSpatialMaps, measureExpiredSpatialMapsFromSample, sampleExpiredSpatialInputSliced
-} from './expiredRescueOpenCv.js';
+} from '../analysis/expiredRescueOpenCv.js';
 
 const require = createRequire(import.meta.url);
 let cv = require('@techstark/opencv-js');

@@ -17,8 +17,8 @@ globalThis.ImageData = class ImageData {
   }
 };
 const { createHarness, makeBase, samePixels, exportChain, settle, createPhotoSessionCache, backingBuffers, functionSource } = await import('./geometryTestHarness.mjs');
-const { buildDisplayLevel, displayLevelGeometry, isDisplayTarget, displayPreviewSize } = await import('./displayPreview.js');
-const { createDisplayProxySpill, createDisplayProxyPort, createDisplayProxyWorkerCore, createDisplayProxyStore: createStore, displayProxyFileKey, sha256Hex } = await import('./displayProxyStore.js');
+const { buildDisplayLevel, displayLevelGeometry, isDisplayTarget, displayPreviewSize } = await import('../render/displayPreview.js');
+const { createDisplayProxySpill, createDisplayProxyPort, createDisplayProxyWorkerCore, createDisplayProxyStore: createStore, displayProxyFileKey, sha256Hex } = await import('../render/displayProxyStore.js');
 // The Node harness supplies the browser's shared-cache serialization primitive.
 let storeLockTail = Promise.resolve();
 const storeLocks = { request(_name, _options, callback) {
@@ -27,7 +27,7 @@ const storeLocks = { request(_name, _options, callback) {
   return result;
 } };
 const createDisplayProxyStore = options => createStore({ locks: storeLocks, ...options });
-const { decodeDisplayProxyRecord } = await import('./displayProxy.js');
+const { decodeDisplayProxyRecord } = await import('../render/displayProxy.js');
 
 const settingsFor = state => ({ rotationAngle: state.rotationAngle, mirrored: state.mirrored, cropRegion: state.cropRegion ? { ...state.cropRegion } : null });
 const CROP = { left: 10, top: 8, width: 60, height: 40 };
@@ -105,9 +105,9 @@ function wireSwitching(h, items) {
 // ---- Lens correction (#278) in a harness: the editor's
 // applyLensCorrectionWithSettings and the fills' remap, over a lensfun
 // client whose maps are lensTestMaps ----
-const lensMaps = await import('./lensMaps.js');
+const lensMaps = await import('../pipeline/lensMaps.js');
 const { lensTestClient, lensTestMaps } = await import('./lensTestMaps.mjs');
-const { displayPlaneHash } = await import('./displayProxy.js');
+const { displayPlaneHash } = await import('../render/displayProxy.js');
 // A resolved lens block (sanitizeLensCorrection's form), with a manual grid
 // step of 3, so these small crops have several grid rows.
 const LENS = {
@@ -579,7 +579,7 @@ for (const tier of ['A', 'B']) {
 // right-angle and plain crops), with getColorAnalysisSample's sample; the
 // first open finds its key (lens-corrected frames: #278, below) ----
 {
-  const { sampleAnalysisArea } = await import('./analysisRegion.js');
+  const { sampleAnalysisArea } = await import('../analysis/analysisRegion.js');
   const geometries = [
     { rotationAngle: 1.3, mirrored: false, cropRegion: { left: 9, top: 7, width: 96, height: 60 } },
     { rotationAngle: -0.7, mirrored: true, cropRegion: { left: 5, top: 4, width: 100, height: 66 } },
@@ -888,7 +888,7 @@ for (const [label, recipeLens, carried, stored] of [
 // ---- The colour-analysis sample of a session without its base (R2-001,
 // R2-051): conversions and exports read the sample a decoded base gives for
 // the area in use, whatever Undo, Redo or a recipe changed ----
-const { sampleAnalysisArea } = await import('./analysisRegion.js');
+const { sampleAnalysisArea } = await import('../analysis/analysisRegion.js');
 const AREA2 = [{ x: 0.25, y: 0.3 }, { x: 0.75, y: 0.3 }, { x: 0.75, y: 0.7 }, { x: 0.25, y: 0.7 }];
 const AREA3 = [{ x: 0.3, y: 0.25 }, { x: 0.7, y: 0.25 }, { x: 0.7, y: 0.75 }, { x: 0.3, y: 0.75 }];
 const sampleBytes = sample => Buffer.from(sample.data.buffer, sample.data.byteOffset, sample.data.byteLength);

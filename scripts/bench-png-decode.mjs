@@ -5,8 +5,8 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import * as pako from 'pako';
-import { encodePng16Blob } from '../negative2positive/src/workers/imageEncoders.js';
-import { loadPngFile as wasm } from '../negative2positive/src/app/pngFileLoader.js';
+import { encodePng16Blob } from '../negative2positive/src/codecs/imageEncoders.js';
+import { loadPngFile as wasm } from '../negative2positive/src/codecs/pngFileLoader.js';
 import { loadPngFile as baseline } from '../output/old-png.mjs';
 
 globalThis.ImageData ??= class ImageData {

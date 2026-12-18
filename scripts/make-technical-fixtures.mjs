@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pako = createRequire(join(here, '..', 'package.json'))('pako');
-const { encodePng16Blob } = await import('../negative2positive/src/workers/imageEncoders.js');
+const { encodePng16Blob } = await import('../negative2positive/src/codecs/imageEncoders.js');
 const W = 900; const H = 600;
 const encode16 = (linear) => Math.round(Math.pow(Math.max(0, Math.min(1, linear)), 1 / 2.2) * 65535);
 

@@ -3,7 +3,7 @@
 // functions they test, and stubs for what a fixture that does not exercise
 // the tiers needs defined. Never imported by the app.
 
-import { displayFilterOf, displayResampleMode } from './displayPreview.js';
+import { displayFilterOf, displayResampleMode } from '../render/displayPreview.js';
 import { rollFrameLayers } from './rollAnalysis.js';
 
 // Helpers every reader of the base, the source or the working planes calls,

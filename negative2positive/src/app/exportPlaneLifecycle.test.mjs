@@ -104,14 +104,14 @@ const bridgeModule = await import('../workers/workerBridge.js');
 const {
   markOwnedPlanes, planeBuffersOf, releaseOwnedPlanes, setLiveReferenceProbe, configurePlaneRelease, markLiveMutableBuffer, isLiveMutableBuffer,
   isOwnedBuffer
-} = await import('./planeRelease.js');
+} = await import('../runtime/planeRelease.js');
 const { requestExportGainMap, gainMapInputsMatch } = await import('./exportGainMap.js');
-const adjustment = await import('./adjustmentPipeline.js');
+const adjustment = await import('../pipeline/adjustmentPipeline.js');
 const encoders = await import('./exportImageEncoders.js');
 const { computeGainMap } = await import('./gainMapJpeg.js');
 const { runBatchPipeline, createLearningBarrier, planDecodeAhead, EXPORT_MAX_UNWRITTEN_BYTES, LANE_BYTES_PER_PIXEL } = await import('./batchExportScheduler.js');
 const { createRetainedLedger } = await import('./memoryBudget.js');
-const { downconvertPlane16 } = await import('../workers/pixelAdjustments16.js');
+const { downconvertPlane16 } = await import('../pipeline/pixelAdjustments16.js');
 
 configurePlaneRelease({ engine: 'webkit' });
 

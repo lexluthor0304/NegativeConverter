@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
-import { LIBRAW_WASM_VERSION } from './nativeRawDecoder.js';
+import { LIBRAW_WASM_VERSION } from '../codecs/nativeRawDecoder.js';
 
 const vendor = new URL('../../vendor/libraw-wasm/', import.meta.url);
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');

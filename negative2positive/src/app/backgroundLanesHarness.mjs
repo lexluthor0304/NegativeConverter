@@ -11,13 +11,13 @@ import { createSharedDecodes } from './sharedDecodes.js';
 import { pickBackgroundJob, travelDirection, displayDistance } from './backgroundPhotoScheduler.js';
 import { createPhotoSessionCache } from './photoSessionCache.js';
 import { createHiddenJobGate } from './hiddenJobGate.js';
-import { createThumbnailSourceCache } from './thumbnailSources.js';
+import { createThumbnailSourceCache } from '../analysis/thumbnailSources.js';
 import { createRollSampleCache } from './rollSampleCache.js';
-import { reducedTileGeometry, tileGeometryKey } from './reducedGeometry.js';
-import { sanitizeCropRect } from './imageGeometry.js';
+import { reducedTileGeometry, tileGeometryKey } from '../analysis/reducedGeometry.js';
+import { sanitizeCropRect } from '../pipeline/imageGeometry.js';
 import { MEMORY_FUNCTIONS, memoryGlobals } from './memoryHarness.mjs';
 import { displaySessionStubs, DISPLAY_SESSION_HELPERS } from './displaySessionHarness.mjs';
-import { knownImageDimensions } from './imageDimensions.js';
+import { knownImageDimensions } from '../codecs/imageDimensions.js';
 
 const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
 export function functionSource(name) {

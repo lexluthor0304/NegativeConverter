@@ -17,11 +17,11 @@ const pkg = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8'));
 const lock = JSON.parse(readFileSync(join(repoRoot, 'package-lock.json'), 'utf8'));
 
 const pins = [
-  { dependency: 'libheif-js', constant: 'HEIF_PACKAGE_VERSION', file: 'negative2positive/src/app/heifLoader.js' },
+  { dependency: 'libheif-js', constant: 'HEIF_PACKAGE_VERSION', file: 'negative2positive/src/codecs/heifLoader.js' },
   // The native desktop decoder is enabled only against the libraw-wasm release
   // it was verified bit-identical to (#264): the page must know which one it
   // runs, and nothing may move it without the gate noticing.
-  { dependency: 'libraw-wasm', constant: 'LIBRAW_WASM_VERSION', file: 'negative2positive/src/app/nativeRawDecoder.js', locked: true },
+  { dependency: 'libraw-wasm', constant: 'LIBRAW_WASM_VERSION', file: 'negative2positive/src/codecs/nativeRawDecoder.js', locked: true },
   {
     dependency: '@neoanaloglabkk/lensfun-wasm',
     constant: 'LENSFUN_PACKAGE_VERSION',

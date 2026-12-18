@@ -68,17 +68,17 @@ const missingFrom = list => closure.files.filter(file => !list.includes(file));
 assert.deepEqual(missingFrom(DISPLAY_PROXY_CODE_FILES), [], 'every module that shapes a stored proxy is hashed');
 // The entry files reach the decoders, the geometry pool's worker and the
 // sample's producer.
-for (const file of ['app/rawFileLoader.js', 'app/pngFileLoader.js', 'app/heifLoader.js', 'workers/scanDecodeWorker.js',
-  'workers/geometryWorker.js', 'app/analysisRegion.js']) assert.ok(closure.files.includes(file), `the closure reaches ${file}`);
+for (const file of ['codecs/rawFileLoader.js', 'codecs/pngFileLoader.js', 'codecs/heifLoader.js', 'workers/scanDecodeWorker.js',
+  'workers/geometryWorker.js', 'analysis/analysisRegion.js']) assert.ok(closure.files.includes(file), `the closure reaches ${file}`);
 // Static imports alone miss decoders the loaders import() and workers the
 // pool and the clients start: the closure follows both.
 const staticOnly = closureOf(DISPLAY_PROXY_ENTRY_FILES, ['static']).files;
-for (const file of ['app/rawFileLoader.js', 'app/heifLoader.js', 'workers/scanDecodeWorker.js', 'workers/geometryWorker.js']) {
+for (const file of ['codecs/rawFileLoader.js', 'codecs/heifLoader.js', 'workers/scanDecodeWorker.js', 'workers/geometryWorker.js']) {
   assert.ok(!staticOnly.includes(file), `${file} is reached only through a dynamic import or a worker`);
 }
 // A pixel-shaping module dropped from the list fails: the colour-analysis
 // sample's producer, a decoder reached through import() and a worker.
-for (const file of ['app/analysisRegion.js', 'app/heifLoader.js', 'workers/scanDecodeWorker.js']) {
+for (const file of ['analysis/analysisRegion.js', 'codecs/heifLoader.js', 'workers/scanDecodeWorker.js']) {
   assert.deepEqual(missingFrom(DISPLAY_PROXY_CODE_FILES.filter(listed => listed !== file)), [file], `a list without ${file} fails`);
 }
 
@@ -111,7 +111,9 @@ for (const name of hashedPackages) assert.ok(closure.bare.some(specifier => pack
 // The HEIF codec heifLoader.js starts from public/codecs, and what it loads.
 const codecNames = new Set();
 for (const file of closure.files.filter(file => /\.m?js$/.test(file))) {
-  for (const match of codeOf(file).matchAll(/\bcodecs\/([\w.-]+)/g)) codecNames.add(`codecs/${match[1]}`);
+  // Ignore relative imports of source in src/codecs. Served files are
+  // rooted at BASE_URL (or an absolute path), not a sibling directory.
+  for (const match of codeOf(file).matchAll(/(?<!\.\.\/)\bcodecs\/([\w.-]+)/g)) codecNames.add(`codecs/${match[1]}`);
 }
 assert.ok(codecNames.has('codecs/heif-worker.js'), 'heifLoader.js starts the served HEIF worker');
 // The OpenCV SIMD build lives there too (#292) but shapes no proxy pixel;
@@ -152,9 +154,9 @@ try {
   const before = displayProxyBuildHashes(app);
   assert.equal(before.code, real.code, 'the code hash depends on the files only');
   let code = before.code;
-  for (const [file, what] of [['app/displayPreview.js', 'the display resize'], ['app/analysisRegion.js', 'the colour-analysis sample'],
+  for (const [file, what] of [['render/displayPreview.js', 'the display resize'], ['analysis/analysisRegion.js', 'the colour-analysis sample'],
     ['workers/tiff-decode.wasm', 'the LibTIFF decoder'], ['workers/icc-transform.wasm', 'the ICC engine'],
-    ['app/pngFileLoader.js', 'the PNG loader'], ['workers/png-decode.wasm', 'the PNG decoder'], ['app/lensMaps.js', 'the lens remap']]) {
+    ['codecs/pngFileLoader.js', 'the PNG loader'], ['workers/png-decode.wasm', 'the PNG decoder'], ['pipeline/lensMaps.js', 'the lens remap']]) {
     appendFileSync(join(app, 'src', file), '\n// changed\n');
     const after = displayProxyBuildHashes(app);
     assert.notEqual(after.code, code, `a change to ${what} is a miss`);

@@ -50,7 +50,7 @@ async function offscreenModes() {
     displayParity, buildPreviewCase, parityFrame, syntheticLook,
   } = await import('/src/render/gpuPreviewSelfTest.js');
   const { filmPresets } = await import('/src/silvercore/engine/FilmPresets.js');
-  const { applyPreparedAdjustmentsToBuffer } = await import('/src/app/adjustmentPipeline.js');
+  const { applyPreparedAdjustmentsToBuffer } = await import('/src/pipeline/adjustmentPipeline.js');
   const renderer = createGpuPreviewRenderer(gl);
   renderer.startModesCompile();
   renderer.startApplyCompile();

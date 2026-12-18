@@ -5,8 +5,8 @@
 // - MI-GAN: one 512 px tile of a deterministic scene with a hole, through the
 //   app's own session (runnerFor), as uint8 samples;
 // - EfficientViT-B1: the semantic model's logits for a deterministic input.
-import { loadInferenceRuntime } from './inferenceRuntime.js';
-import { createInpaintSession, fetchModelBytes, DEFAULT_MODEL_URL, TILE } from './aiInpaint.js';
+import { loadInferenceRuntime } from '../runtime/inferenceRuntime.js';
+import { createInpaintSession, fetchModelBytes, DEFAULT_MODEL_URL, TILE } from '../inference/aiInpaint.js';
 import { SEMANTIC_MODEL_URL } from './semanticModel.js';
 
 function scene(width, height, seed) {

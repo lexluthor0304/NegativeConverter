@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { convertColorWithSilverCore } from './silverAdapter.js';
-import { autoDetectFilmBase } from '../app/filmBaseDetection.js';
-import { detectFilmType } from '../app/filmTypeDetection.js';
+import { autoDetectFilmBase } from '../analysis/filmBaseDetection.js';
+import { detectFilmType } from '../analysis/filmTypeDetection.js';
 import { evaluateDensity } from '../../test-fixtures/densitySuite.mjs';
 import { estimateUnframedBase } from '../silvercore/analysis/unframedBase.js';
 

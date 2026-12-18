@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createExportWorkerBridge } from './workerBridge.js';
-import { applyPreparedAdjustmentsToBuffer } from '../app/adjustmentPipeline.js';
+import { applyPreparedAdjustmentsToBuffer } from '../pipeline/adjustmentPipeline.js';
 
 globalThis.ImageData = class {
   constructor(data, width, height) {

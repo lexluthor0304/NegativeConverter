@@ -12,8 +12,8 @@ globalThis.cv = await createRequire(import.meta.url)('@techstark/opencv-js');
 globalThis.ImageData = class ImageData {
   constructor(data, width, height) { this.data = data; this.width = width; this.height = height; }
 };
-const { detectFrameAndRotation, sanitizeCropRegionForImage } = await import('../app/autoFrameAnalyzer.js');
-const { applyRotationToImageData } = await import('../app/imageGeometry.js');
+const { detectFrameAndRotation, sanitizeCropRegionForImage } = await import('../analysis/autoFrameAnalyzer.js');
+const { applyRotationToImageData } = await import('../pipeline/imageGeometry.js');
 const { createAutoFrameHelperTask } = await import('./autoFrameHelperTask.js');
 const { createHelperLink, detectFrameAndRotationParallel, helperAnalyzerOptions } = await import('./autoFrameParallel.js');
 

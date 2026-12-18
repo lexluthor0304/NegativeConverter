@@ -160,7 +160,7 @@ const CAPTURE = `(() => {
   window.__twoStageDecoded = async bytes => {
     const u8 = new Uint8Array(bytes);
     if (u8[0] === 0x89 && u8[1] === 0x50) {
-      const { loadPngFile } = await import('/src/app/pngFileLoader.js');
+      const { loadPngFile } = await import('/src/codecs/pngFileLoader.js');
       const image = loadPngFile(bytes);
       const plane = image.__image16;
       return plane ? samples('png16', image.width, image.height, [plane.data]) : samples('png8', image.width, image.height, [image.data]);
@@ -450,7 +450,7 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
       const settled = await settledPhoto();
       // The page's large-image threshold (?largeImagePixels): the full
       // decode is above it and the stand-in below, as for a 60 MP file.
-      const threshold = await evaluate(`import('/src/app/imageMemoryBudget.js').then(m => m.LARGE_IMAGE_PIXELS)`);
+      const threshold = await evaluate(`import('/src/runtime/imageMemoryBudget.js').then(m => m.LARGE_IMAGE_PIXELS)`);
       const pixels = { full: reference.base.width * reference.base.height, standIn: standIn.status.base.width * standIn.status.base.height };
       console.log(`two-stage smoke ${label} large-image threshold:`, JSON.stringify({ threshold, ...pixels }));
       if (/largeImagePixels/.test(extra) && !(pixels.full > threshold && pixels.standIn <= threshold)) fail(`${label}: the full decode is not large while its stand-in is not: ` + JSON.stringify({ threshold, ...pixels }));

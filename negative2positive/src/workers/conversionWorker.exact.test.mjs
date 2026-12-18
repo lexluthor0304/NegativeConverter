@@ -9,8 +9,8 @@
 // filtered: the painted display equals the display of the full render with the
 // stroke, bit for bit in both planes, and nothing outside the rectangles moves.
 import assert from 'node:assert/strict';
-import { sanitizeLocalExposureForSettings, sanitizeLocalExposureStrokes } from '../app/localExposure.js';
-import { sanitizeFlatFieldMap } from '../app/flatField.js';
+import { sanitizeLocalExposureForSettings, sanitizeLocalExposureStrokes } from '../pipeline/localExposure.js';
+import { sanitizeFlatFieldMap } from '../pipeline/flatField.js';
 
 globalThis.ImageData = class {
   constructor(a, b, c) {

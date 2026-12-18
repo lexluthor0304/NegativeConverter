@@ -4,7 +4,7 @@
 import { join } from 'node:path';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { parseTiff, TIFF_TAGS, EXIF_TAGS } from '../negative2positive/src/workers/tiffWriter.js';
+import { parseTiff, TIFF_TAGS, EXIF_TAGS } from '../negative2positive/src/codecs/tiffWriter.js';
 import { listPngChunks, listJpegSegments } from '../negative2positive/src/app/exportMetadata.js';
 import { contactSheetFrameTarget } from '../negative2positive/src/app/contactSheet.js';
 

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { META_ONLY_KEYS, importConversionKey, omitKeys } from './importDetection.js';
-import { resolveAnalysisRegion } from './analysisRegion.js';
+import { resolveAnalysisRegion } from '../analysis/analysisRegion.js';
 
 // 1. No conversion or export code reads the fields the key leaves out.
 const src = fileURLToPath(new URL('..', import.meta.url));
@@ -17,7 +17,7 @@ const walk = dir => {
   }
 };
 for (const dir of ['pipeline', 'silvercore', 'render']) walk(join(src, dir));
-for (const name of ['conversionWorker.js', 'exportWorker.js', 'pixelAdjustments.js', 'pixelAdjustments16.js']) files.push(join(src, 'workers', name));
+for (const name of ['conversionWorker.js', 'exportWorker.js']) files.push(join(src, 'workers', name));
 assert.ok(files.length > 20);
 for (const file of files) {
   const text = readFileSync(file, 'utf8');

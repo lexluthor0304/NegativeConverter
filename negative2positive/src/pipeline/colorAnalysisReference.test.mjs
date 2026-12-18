@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { sampleAnalysisArea } from '../app/analysisRegion.js';
+import { sampleAnalysisArea } from '../analysis/analysisRegion.js';
 import { estimateAutoWhiteBalance } from '../app/autoWhiteBalance.js';
 globalThis.ImageData = class { constructor(data, width, height) { Object.assign(this, { data, width, height }); } };
 const { convertColorWithSilverCore, convertBwWithSilverCore } = await import('./silverAdapter.js');

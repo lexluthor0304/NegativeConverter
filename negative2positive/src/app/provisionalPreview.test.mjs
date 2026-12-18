@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { canPublishThumbnail } from './thumbnailRank.js';
 import { sanitizeFilmTypeOverride } from './filmTypeOverride.js';
-import { isTiffContainerRawName } from './rawEmbeddedPreview.js';
+import { isTiffContainerRawName } from '../codecs/rawEmbeddedPreview.js';
 
 const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
 function functionSource(name) {

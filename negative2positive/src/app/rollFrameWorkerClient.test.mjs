@@ -13,9 +13,9 @@ globalThis.ImageData = class ImageData {
 };
 const { createRollFramePool, imageFromRollPlanes } = await import('./rollFrameWorkerClient.js');
 const { createRollFrameTask } = await import('../workers/rollFrameTask.js');
-const { runRawPostDecode } = await import('./rawPostDecode.js');
-const { buildRollSample } = await import('./rollSample.js');
-const { hasCachedFilmBase } = await import('./filmStatsCache.js');
+const { runRawPostDecode } = await import('../codecs/rawPostDecode.js');
+const { buildRollSample } = await import('../analysis/rollSample.js');
+const { hasCachedFilmBase } = await import('../analysis/filmStatsCache.js');
 
 const sha = view => createHash('sha256').update(new Uint8Array(view.buffer, view.byteOffset, view.byteLength)).digest('hex');
 const flush = async () => { for (let i = 0; i < 30; i++) await new Promise(setImmediate); };

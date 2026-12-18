@@ -9,7 +9,7 @@
 //   no 'analyze-frame' / 'read-film-edge' request is made, and no rotated
 //   frame comes back from the worker.
 import { createRequire } from 'node:module';
-import { encodePng16Blob } from '../negative2positive/src/workers/imageEncoders.js';
+import { encodePng16Blob } from '../negative2positive/src/codecs/imageEncoders.js';
 import { runAutoFrameSelectedSmoke } from './autoframe-selected-smoke.mjs';
 
 export async function runAutoFrameImportSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port }) {
@@ -21,7 +21,7 @@ export async function runAutoFrameImportSmoke({ send, evaluate, waitFor, wait, f
   await wait(1000);
 
   const golden = await evaluate(`(async () => {
-    const { areaResizeToMaxSide } = await import('/src/app/autoFramePreview.js');
+    const { areaResizeToMaxSide } = await import('/src/analysis/autoFramePreview.js');
     const { GOLDEN_PREVIEW_CASES, GOLDEN_PREVIEW_SHA256, goldenPreviewSource } = await import('/test-fixtures/autoFramePreviewGolden.mjs');
     const hex = async bytes => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(b => b.toString(16).padStart(2, '0')).join('');
     const cases = [];

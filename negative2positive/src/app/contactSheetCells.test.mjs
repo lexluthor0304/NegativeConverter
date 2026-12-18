@@ -14,14 +14,14 @@ import vm from 'node:vm';
 globalThis.ImageData = class ImageData {
   constructor(data, width, height) { this.data = data; this.width = width; this.height = height; }
 };
-const { downsampleImageDataForMaxDim } = await import('./imageDataOps.js');
-const { applyGeometryChainToImageData, applyRotationToImageData, mirrorImageDataHorizontal, sanitizeCropRect, normalizeAngleDegrees, rotatedDimensions } = await import('./imageGeometry.js');
-const { cropImageDataRegion } = await import('./imageDataOps.js');
-const { applyPreparedAdjustmentsToBuffer } = await import('./adjustmentPipeline.js');
-const { markOwnedPlanes, planeBuffersOf, sharesPlaneBuffers } = await import('./planeRelease.js');
-const { sampleAnalysisArea } = await import('./analysisRegion.js');
+const { downsampleImageDataForMaxDim } = await import('../runtime/imageDataOps.js');
+const { applyGeometryChainToImageData, applyRotationToImageData, mirrorImageDataHorizontal, sanitizeCropRect, normalizeAngleDegrees, rotatedDimensions } = await import('../pipeline/imageGeometry.js');
+const { cropImageDataRegion } = await import('../runtime/imageDataOps.js');
+const { applyPreparedAdjustmentsToBuffer } = await import('../pipeline/adjustmentPipeline.js');
+const { markOwnedPlanes, planeBuffersOf, sharesPlaneBuffers } = await import('../runtime/planeRelease.js');
+const { sampleAnalysisArea } = await import('../analysis/analysisRegion.js');
 const { convertColorWithSilverCore, convertBwWithSilverCore } = await import('../pipeline/silverAdapter.js');
-const { reducedTileGeometry, renderReducedGeometry, tileGeometryKey } = await import('./reducedGeometry.js');
+const { reducedTileGeometry, renderReducedGeometry, tileGeometryKey } = await import('../analysis/reducedGeometry.js');
 
 const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
 function functionSource(name) {

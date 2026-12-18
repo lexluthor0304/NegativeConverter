@@ -7,7 +7,7 @@ import { analyzeImage, analyzeGreyImage, greyChannelLevels, adjustSaturation } f
 import { bwMixWeights } from './Presets.js';
 import { applyExposureStopsToImage16, applyExposureStopsToGrey, exposeGreyValue } from '../util/localExposure.js';
 import { mixToGrey, packGreyTable, writeGreyOutput, convertGreyFromSource, greyHistogramFromSource } from '../util/greyPlane.js';
-import { analysisPixelBounds } from '../../app/analysisRegion.js';
+import { analysisPixelBounds } from '../../analysis/analysisRegion.js';
 
 function rng(seed) {
   let s = seed >>> 0;

@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { inpaintWithModel, TILE, CONTEXT } from './aiInpaint.js';
+import { inpaintWithModel, TILE, CONTEXT } from '../inference/aiInpaint.js';
 import { amendDustDelta, applyStrokePatch, copyImageRect, pasteImageRect } from './dustStrokeHistory.js';
 import { createRepairStamps } from './repairReuse.js';
 import { createAiModelLoader } from './aiModelLoading.js';

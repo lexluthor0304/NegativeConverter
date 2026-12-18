@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { ISOLATION_PROBE } from './crossOriginIsolation.js';
+import { ISOLATION_PROBE } from '../runtime/crossOriginIsolation.js';
 import { probeWorker, collectIsolationReport, formatIsolationLine, WORKER_PROBES } from './isolationReport.js';
 
 const here = dirname(fileURLToPath(import.meta.url));

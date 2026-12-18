@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createDustWorkerClient } from './dustWorkerClient.js';
 import { poolRepairMask, repoolRepairMaskRect, countPooledCells } from './repairedPreview.js';
-import { displayTargetFor, isDisplayTarget, displayLevelGeometry } from './displayPreview.js';
+import { displayTargetFor, isDisplayTarget, displayLevelGeometry } from '../render/displayPreview.js';
 import { applyStrokePatch, applyDustDelta } from './dustStrokeHistory.js';
 import { displaySessionStubs, DISPLAY_SESSION_HELPERS } from './displaySessionHarness.mjs';
 

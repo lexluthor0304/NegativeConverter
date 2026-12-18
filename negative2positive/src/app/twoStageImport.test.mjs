@@ -46,14 +46,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createSharedDecodes } from './sharedDecodes.js';
-import { rawDecodePlan, knownImageDimensions, rememberImageDimensions, resolveHalfDecodeFullSize } from './imageDimensions.js';
+import { rawDecodePlan, knownImageDimensions, rememberImageDimensions, resolveHalfDecodeFullSize } from '../codecs/imageDimensions.js';
 import {
   TWO_STAGE_MIN_MP_DEFAULT, twoStageMinPixels, stageTwoStartMode, createExactGeometry, windowEdits, overlayWindowEdits,
   geometryEdits, hasWindowEdits, analysisAreaEdited, confirmedImageArea
 } from './provisionalPhoto.js';
-import { imageAreaFromWorkingRect, imageAreaFromDetection, resolveAnalysisRegion } from './analysisRegion.js';
-import { isSameAnalysisFrame, workingPointsToBase, buildCropDetectionInput } from './cropColorAnalysis.js';
-import { rotatedDimensions, sanitizeCropRect, normalizeAngleDegrees } from './imageGeometry.js';
+import { imageAreaFromWorkingRect, imageAreaFromDetection, resolveAnalysisRegion } from '../analysis/analysisRegion.js';
+import { isSameAnalysisFrame, workingPointsToBase, buildCropDetectionInput } from '../analysis/cropColorAnalysis.js';
+import { rotatedDimensions, sanitizeCropRect, normalizeAngleDegrees } from '../pipeline/imageGeometry.js';
 import { mergeStudioColors } from './studioSettings.js';
 import { MEMORY_FUNCTIONS, memoryGlobals } from './memoryHarness.mjs';
 import { createMemoryBudget } from './memoryBudget.js';
@@ -64,7 +64,7 @@ import { applyLearnedDefaults, learnedDefaultsKey, snapLearnedDefaults } from '.
 import { decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget, ROLL_MONOCHROME } from './rollFilmType.js';
 import { createSemanticAnalyzer } from './semanticModel.js';
 import { sanitizeSemanticMap } from './semanticAnchors.js';
-import { declinedFlatFieldId } from './flatField.js';
+import { declinedFlatFieldId } from '../pipeline/flatField.js';
 
 const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
 function functionSource(name) {
@@ -1820,7 +1820,7 @@ async function automaticRollAfterFailure({ old = false } = {}) {
 // brought preview planes back under Apply Crop's full-base F (controls).
 {
   const { createHarness, makeBase, exportChain, samePixels, settle, applyCropHandlerSource, geometry } = await import('./geometryTestHarness.mjs');
-  const { isSameAnalysisFrame, workingPointsToBase, buildCropDetectionInput } = await import('./cropColorAnalysis.js');
+  const { isSameAnalysisFrame, workingPointsToBase, buildCropDetectionInput } = await import('../analysis/cropColorAnalysis.js');
   const plain = value => JSON.parse(JSON.stringify(value));
   const FULL_BASE = { width: 96, height: 64 }, STAND_IN = { width: 48, height: 32 };
   const PASS = { rotationAngle: 1.3, mirrored: false, cropRegion: { left: 8, top: 6, width: 78, height: 50 } };

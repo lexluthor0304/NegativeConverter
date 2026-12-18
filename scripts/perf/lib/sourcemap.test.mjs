@@ -25,22 +25,22 @@ const dist = mkdtempSync(join(tmpdir(), 'nc-perf-map-'));
 try {
   mkdirSync(join(dist, 'assets'));
   // Line 0: "function a(){x()}" from src/app/main.js:10 (name "createStudioThumbnail")
-  // Line 1: "function b(){y()}" from src/app/imageDataOps.js:62
+  // Line 1: "function b(){y()}" from src/runtime/imageDataOps.js:62
   writeFileSync(join(dist, 'assets', 'main-abc.js'), 'function a(){x()}\nfunction b(){y()}\n');
   writeFileSync(join(dist, 'assets', 'main-abc.js.map'), JSON.stringify({
     version: 3,
-    sources: ['../../src/app/main.js', '../../src/app/imageDataOps.js'],
+    sources: ['../../src/app/main.js', '../../src/runtime/imageDataOps.js'],
     names: ['createStudioThumbnail'],
     mappings: `${segment([0, 0, 9, 4, 0])};${segment([0, 1, 52, -4])}`
   }));
   const mapper = createSourceMapper({ distDir: dist, origin: 'http://127.0.0.1:5297' });
   const url = 'http://127.0.0.1:5297/assets/main-abc.js';
   assert.deepEqual(mapper.map(url, 0, 3), { source: 'src/app/main.js', line: 10, column: 4, name: 'createStudioThumbnail' });
-  assert.equal(mapper.label(url, 1, 2), 'src/app/imageDataOps.js:62');
+  assert.equal(mapper.label(url, 1, 2), 'src/runtime/imageDataOps.js:62');
   assert.equal(mapper.label('http://elsewhere/x.js', 4, 0), 'x.js:5', 'other origins stay unmapped');
   assert.equal(mapper.map('http://127.0.0.1:5297/../../etc/passwd', 0, 0), null, 'paths cannot escape the dist dir');
   // LoAF gives a character position: line 1 starts at offset 18.
-  assert.equal(mapper.mapCharPosition(url, 20).source, 'src/app/imageDataOps.js');
+  assert.equal(mapper.mapCharPosition(url, 20).source, 'src/runtime/imageDataOps.js');
   assert.deepEqual(charPositionToLineColumn('ab\ncd\nef', 4), { line: 1, column: 1 });
   assert.equal(normalizeSourcePath('../../node_modules/libraw-wasm/dist/index.js'), 'node_modules/libraw-wasm/dist/index.js');
   assert.equal(normalizeSourcePath('webpack://app/./src/app/x.js'), 'src/app/x.js');

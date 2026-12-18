@@ -143,7 +143,7 @@ const files = [
 // (flatField.js): the block is optional, so a project without maps reads as
 // it always did and the version stays 1.
 {
-  const { packFlatFieldMap, unpackFlatFieldMap } = await import('./flatField.js');
+  const { packFlatFieldMap, unpackFlatFieldMap } = await import('../pipeline/flatField.js');
   const gains = new Float32Array(64 * 64 * 3);
   for (let i = 0; i < 64 * 64; i++) gains.fill(1 + (i % 64) / 90 + Math.floor(i / 64) / 300, i * 3, i * 3 + 3);
   const map = { id: 'flat-roll-abc-0', source: 'L1000001.DNG – L1000006.DNG', width: 64, height: 64, gains, transfer: 'rec709', stats: { roll: true, frames: 6, measured: true, cornerFalloff: 0.3 } };

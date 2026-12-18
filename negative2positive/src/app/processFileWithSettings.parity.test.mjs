@@ -18,15 +18,15 @@ import v8 from 'node:v8';
 globalThis.ImageData = class ImageData {
   constructor(data, width, height) { this.data = data; this.width = width; this.height = height; }
 };
-const { applyGeometryChainToImageData, applyRotationToImageData, mirrorImageDataHorizontal, sanitizeCropRect, normalizeAngleDegrees, rotatedDimensions } = await import('./imageGeometry.js');
-const { cropImageDataRegion, downsampleImageDataForMaxDim } = await import('./imageDataOps.js');
-const { applyPreparedAdjustmentsToBuffer, applyPreparedAdjustmentsToBuffer16 } = await import('./adjustmentPipeline.js');
-const { markOwnedPlanes, planeBuffersOf, sharesPlaneBuffers, releaseOwnedPlanes, configurePlaneRelease } = await import('./planeRelease.js');
-const { reducedTileGeometry, renderReducedGeometry, tileGeometryKey } = await import('./reducedGeometry.js');
+const { applyGeometryChainToImageData, applyRotationToImageData, mirrorImageDataHorizontal, sanitizeCropRect, normalizeAngleDegrees, rotatedDimensions } = await import('../pipeline/imageGeometry.js');
+const { cropImageDataRegion, downsampleImageDataForMaxDim } = await import('../runtime/imageDataOps.js');
+const { applyPreparedAdjustmentsToBuffer, applyPreparedAdjustmentsToBuffer16 } = await import('../pipeline/adjustmentPipeline.js');
+const { markOwnedPlanes, planeBuffersOf, sharesPlaneBuffers, releaseOwnedPlanes, configurePlaneRelease } = await import('../runtime/planeRelease.js');
+const { reducedTileGeometry, renderReducedGeometry, tileGeometryKey } = await import('../analysis/reducedGeometry.js');
 const { HEAD_PROCESS_FILE_WITH_SETTINGS } = await import('./processFileWithSettings.reference.mjs');
 const { ROLL_MONOCHROME } = await import('./rollFilmType.js');
-const { knownImageDimensions, resolveHalfDecodeFullSize } = await import('./imageDimensions.js');
-const { isRawLikeFileName } = await import('./imageFileLoaders.js');
+const { knownImageDimensions, resolveHalfDecodeFullSize } = await import('../codecs/imageDimensions.js');
+const { isRawLikeFileName } = await import('../codecs/imageFileLoaders.js');
 
 const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
 function functionSource(name) {

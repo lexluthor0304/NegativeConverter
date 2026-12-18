@@ -5,10 +5,10 @@ import { createCoreReprocessGates, previewDispatchAction, CORE_FULL_REPROCESS_DE
 import {
   displayPreviewSize, resizeDisplayPreview, resizeDisplayPreviewInBands, displayTargetFor, isDisplayTarget, displaySizeServes,
   noteDisplayFilter, displayLevelFactor, displayLevelGeometry, resampleDisplayLevel
-} from './displayPreview.js';
+} from '../render/displayPreview.js';
 import { previewTierMaxPixels, capBackingSize, PREVIEW_TIER_REDUCED_MAX_PIXELS } from './previewTier.js';
 import { routeCoreConversion, keepsFullPlaneOnDowngrade, viewportRefreshBranch } from './fullResolutionRouting.js';
-import { isLargeImage } from './imageMemoryBudget.js';
+import { isLargeImage } from '../runtime/imageMemoryBudget.js';
 import { DISABLED_GPU_PREVIEW_SCHEDULER } from './gpuPreviewScheduler.js';
 import { displaySessionStubs, DISPLAY_SESSION_HELPERS } from './displaySessionHarness.mjs';
 import { poolRepairMask, repoolRepairMaskRect, countPooledCells } from './repairedPreview.js';

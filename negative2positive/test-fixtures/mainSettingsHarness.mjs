@@ -7,18 +7,18 @@ import { DEFAULT_COLOR_MODEL, sanitizeCoreColorModel } from '../src/app/colorMod
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { exactSettingsKey } from '../src/app/settingsKey.js';
-import { normalizeAngleDegrees } from '../src/app/imageGeometry.js';
+import { normalizeAngleDegrees } from '../src/pipeline/imageGeometry.js';
 import { sanitizeSemanticMap } from '../src/app/semanticAnchors.js';
-import { sanitizeFilmEdgeForSettings } from '../src/app/filmEdgeReader.js';
+import { sanitizeFilmEdgeForSettings } from '../src/analysis/filmEdgeReader.js';
 import { sanitizeRollFrameForSettings } from '../src/app/rollAnalysis.js';
 import { normalizePaperId, normalizeToningId } from '../src/silvercore/engine/PaperProfiles.js';
-import { sanitizeLocalExposureForSettings } from '../src/app/localExposure.js';
+import { sanitizeLocalExposureForSettings } from '../src/pipeline/localExposure.js';
 import { sanitizeRepairStrokes } from '../src/app/repairBrush.js';
 import { sanitizeLookForSettings } from '../src/app/labMatch.js';
 import { sanitizeExpiredRescueParams, sanitizeExpiredAnalysis, EXPIRED_RESCUE_DEFAULTS } from '../src/pipeline/expiredRescue.js';
 import { sanitizeFrameMetadata } from '../src/app/analogMetadata.js';
 import { computeSpline } from '../src/app/curveMath.js';
-import { sanitizeFilmBaseForSettings } from '../src/app/filmBaseDetection.js';
+import { sanitizeFilmBaseForSettings } from '../src/analysis/filmBaseDetection.js';
 import { sanitizeFilmTypeOverride, isMonochromePositive, isMonochromeFilm, filmTypeChoiceOf, filmTypeFieldsOfChoice, filmEdgeChoice } from '../src/app/filmTypeOverride.js';
 
 const source = readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8');

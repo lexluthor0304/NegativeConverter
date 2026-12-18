@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createConversionWorkerClient, WORKER_CRASHED, WORKER_UNAVAILABLE, CONVERSION_FAILED, WORKER_ABORTED } from './conversionWorkerClient.js';
-import { isLargeImage } from './imageMemoryBudget.js';
+import { isLargeImage } from '../runtime/imageMemoryBudget.js';
 globalThis.ImageData = class {
   constructor(data, width, height) { Object.assign(this, { data, width, height }); }
 };

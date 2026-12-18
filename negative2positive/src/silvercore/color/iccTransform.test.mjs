@@ -4,10 +4,10 @@ import * as pako from 'pako';
 import { transformRgba, convertOutput16, normalizeScanColor } from './iccTransform.js';
 import { outputProfile, P3_PROFILE, ADOBE_PROFILE, SRGB_PROFILE } from './profiles.js';
 import { attachMetadataToBlob } from '../../app/exportMetadata.js';
-import { encodePng16Blob, encodeTiffBlob } from '../../workers/imageEncoders.js';
-import { loadPngFile } from '../../app/pngFileLoader.js';
-import { loadPngImageData } from '../../app/imageFileLoaders.js';
-import { decodeTiffBuffer } from '../../app/tiffFileLoader.js';
+import { encodePng16Blob, encodeTiffBlob } from '../../codecs/imageEncoders.js';
+import { loadPngFile } from '../../codecs/pngFileLoader.js';
+import { loadPngImageData } from '../../codecs/imageFileLoaders.js';
+import { decodeTiffBuffer } from '../../codecs/tiffFileLoader.js';
 
 globalThis.ImageData ??= class ImageData {
   constructor(data, width, height) { Object.assign(this, { data, width, height }); }

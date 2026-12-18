@@ -9,7 +9,7 @@
 // <= 32 KB), which is the acceptance check for the Leica M11 roll.
 import { openAsBlob, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { isTiffContainerRawName, locateEmbeddedPreviews, pickForTile, pickForViewer } from '../negative2positive/src/app/rawEmbeddedPreview.js';
+import { isTiffContainerRawName, locateEmbeddedPreviews, pickForTile, pickForViewer } from '../negative2positive/src/codecs/rawEmbeddedPreview.js';
 
 const args = process.argv.slice(2);
 const dir = args.find(arg => !arg.startsWith('--'));

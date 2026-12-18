@@ -12,12 +12,12 @@ import { live as adapter } from '../pipeline/oracle/adapterParity.mjs';
 import {
   sanitizeLocalExposureForSettings, sanitizeLocalExposureStrokes, sanitizeStrokePoint, workingPointToBase, basePointToWorking,
   strokeBrush, createLiveStrokeCoverage, addLiveStrokePoints, unionRect, MAX_STROKE_POINTS,
-} from './localExposure.js';
+} from '../pipeline/localExposure.js';
 import {
   BRUSH_FEEDBACK_STYLES, pointerSamples, movedEnough, resampleStrokePoints, createStrokeRecorder, DENSE_STROKE_POINTS,
 } from './brushFeedback.js';
-import { buildDustTint, buildDustTintRect } from './dustTint.js';
-import { applyPreparedAdjustmentsToBuffer, createAdjustmentLutScratch } from './adjustmentPipeline.js';
+import { buildDustTint, buildDustTintRect } from '../analysis/dustTint.js';
+import { applyPreparedAdjustmentsToBuffer, createAdjustmentLutScratch } from '../pipeline/adjustmentPipeline.js';
 
 const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
 function functionSource(name) {
@@ -530,7 +530,7 @@ console.log('brushWiring: the live dust dab is drawn at the centre of the disc D
 // (adoptLiveComposite) and the pen-up frame leaves it (applyPreviewFrame): no
 // pixel outside the rectangles changes, and the texture is not uploaded again.
 for (const cpu of [false, true]) {
-  const { displayFilterOf, displayResampleMode } = await import('./displayPreview.js');
+  const { displayFilterOf, displayResampleMode } = await import('../render/displayPreview.js');
   adapter.invalidateSilverCoreCache();
   const f = liveFixture({ cpu });
   const landing = { applyProcessed: 0 };

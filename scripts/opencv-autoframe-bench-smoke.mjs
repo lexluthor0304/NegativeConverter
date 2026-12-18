@@ -26,7 +26,7 @@ export async function runOpenCvAutoFrameBenchSmoke({ send, evaluate, waitFor, fa
     const input = await send('DOM.querySelector', { nodeId: doc.result.root.nodeId, selector: '#opencvBenchInput' });
     await send('DOM.setFileInputFiles', { nodeId: input.result.nodeId, files: [path] });
     const row = await evaluate(`(async () => {
-      const { loadRawFile } = await import('/src/app/rawFileLoader.js');
+      const { loadRawFile } = await import('/src/codecs/rawFileLoader.js');
       const { analyzeFrameInWorker } = await import('/src/app/autoFrameWorkerClient.js');
       const file = document.getElementById('opencvBenchInput').files[0];
       const decodeStart = performance.now();

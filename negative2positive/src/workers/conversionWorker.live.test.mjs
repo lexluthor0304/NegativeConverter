@@ -4,7 +4,7 @@
 // strokes without their first points are refused.
 import assert from 'node:assert/strict';
 import { convertFrameWithRouter } from '../pipeline/conversionRouter.js';
-import { sanitizeLocalExposureForSettings, sanitizeLocalExposureStrokes } from '../app/localExposure.js';
+import { sanitizeLocalExposureForSettings, sanitizeLocalExposureStrokes } from '../pipeline/localExposure.js';
 
 globalThis.ImageData = class {
   constructor(data, width, height) { Object.assign(this, { data, width, height }); }

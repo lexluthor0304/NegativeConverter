@@ -3,12 +3,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { knownImageDimensions, rememberImageDimensions, resolveHalfDecodeFullSize } from './imageDimensions.js';
-import { createThumbnailSourceCache } from './thumbnailSources.js';
-import { reducedTileGeometry, renderReducedGeometry, reducedGeometryExact, tileGeometryKey } from './reducedGeometry.js';
-import { planGeometry, renderGeometry, sanitizeCropRect } from './imageGeometry.js';
-import { markOwnedPlanes, planeBuffersOf, sharesPlaneBuffers } from './planeRelease.js';
-import { buildRollSample } from './rollSample.js';
+import { knownImageDimensions, rememberImageDimensions, resolveHalfDecodeFullSize } from '../codecs/imageDimensions.js';
+import { createThumbnailSourceCache } from '../analysis/thumbnailSources.js';
+import { reducedTileGeometry, renderReducedGeometry, reducedGeometryExact, tileGeometryKey } from '../analysis/reducedGeometry.js';
+import { planGeometry, renderGeometry, sanitizeCropRect } from '../pipeline/imageGeometry.js';
+import { markOwnedPlanes, planeBuffersOf, sharesPlaneBuffers } from '../runtime/planeRelease.js';
+import { buildRollSample } from '../analysis/rollSample.js';
 import { createExactGeometry, hasWindowEdits, overlayWindowEdits } from './provisionalPhoto.js';
 
 globalThis.ImageData = class ImageData {

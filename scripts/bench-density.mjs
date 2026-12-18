@@ -1,4 +1,5 @@
 // Optional first argument is a trusted checkout of the previous algorithm.
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { evaluateDensity } from '../negative2positive/test-fixtures/densitySuite.mjs';
@@ -10,8 +11,9 @@ const summary = [];
 for (const [version, dir] of [['baseline', process.argv[2]], ['current', resolve(import.meta.dirname, '..')]]) {
   if (!dir) continue;
   const get = file => import(pathToFileURL(resolve(dir, 'negative2positive/src', file)));
-  const engine = { ...await get('pipeline/silverAdapter.js'), ...await get('app/filmBaseDetection.js'),
-    ...await get('app/filmTypeDetection.js') };
+  const analysis = existsSync(resolve(dir, 'negative2positive/src/analysis/filmBaseDetection.js')) ? 'analysis' : 'app';
+  const engine = { ...await get('pipeline/silverAdapter.js'), ...await get(analysis + '/filmBaseDetection.js'),
+    ...await get(analysis + '/filmTypeDetection.js') };
   const all = [];
   for await (const row of evaluateDensity(engine)) all.push(row);
   for (const bits of [16, 8]) {

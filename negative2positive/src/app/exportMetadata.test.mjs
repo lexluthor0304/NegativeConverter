@@ -4,8 +4,8 @@ const { inflate } = pako;
 import { readFileSync } from 'node:fs';
 import { SRGB_PROFILE } from './srgbProfile.js';
 import { attachMetadataToBlob, listPngChunks, listJpegSegments } from './exportMetadata.js';
-import { encodePng16Blob, encodeTiffBlob, createPngChunk } from '../workers/imageEncoders.js';
-import { parseTiff } from '../workers/tiffWriter.js';
+import { encodePng16Blob, encodeTiffBlob, createPngChunk } from '../codecs/imageEncoders.js';
+import { parseTiff } from '../codecs/tiffWriter.js';
 assert.deepEqual(SRGB_PROFILE, new Uint8Array(readFileSync(new URL('../../public/color/sRGB-v4.icc', import.meta.url))));
 const samples = new Uint16Array(16).fill(32768);
 for (const metadata of [null, { xmp: '<test/>' }]) {

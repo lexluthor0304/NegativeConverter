@@ -25,8 +25,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   buildTiffParts, asciiEntry, shortEntry, longEntry, bytesEntry, rationalEntry, srationalEntry, TIFF_TAGS, TIFF_TYPES
-} from '../../negative2positive/src/workers/tiffWriter.js';
-import { DNG_TAGS, XYZ_TO_LINEAR_SRGB } from '../../negative2positive/src/app/linearDng.js';
+} from '../../negative2positive/src/codecs/tiffWriter.js';
+import { DNG_TAGS, XYZ_TO_LINEAR_SRGB } from '../../negative2positive/src/codecs/linearDng.js';
 import { freeDiskBytes, GiB, evaluateRunGuards } from './lib/guards.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));

@@ -26,11 +26,11 @@ globalThis.ImageData = class ImageData {
 };
 
 const { createPng16BandPool, createExportWorkerBridge, computeWorkerTimeoutMs, isAbortError, resetWorkerFallbackWarnings } = await import('./workerBridge.js');
-const { encodePng16Blob } = await import('./imageEncoders.js');
+const { encodePng16Blob } = await import('../codecs/imageEncoders.js');
 const { encodePng16Blob: mainThreadEncodePng16 } = await import('../app/exportImageEncoders.js');
-const { planPng16Bands } = await import('./png16Bands.js');
+const { planPng16Bands } = await import('../codecs/png16Bands.js');
 // The deflater the in-process workers use (#301).
-const png16Zlib = await (await import('./pngDeflateWasm.js')).loadPng16Zlib();
+const png16Zlib = await (await import('../codecs/pngDeflateWasm.js')).loadPng16Zlib();
 
 /**
  * A worker that answers asynchronously with the real handler. `behaviour`
