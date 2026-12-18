@@ -133,7 +133,7 @@ export async function importPhotos(ctx, paths, { settle = true, window = 'import
   const changeT = changeTime(session.events, before);
   const settledT = settle ? await waitSettled(ctx, { from: changeT ?? before }) : null;
   const windowData = await session.endWindow();
-  const metrics = importMetrics(session.events, { changeT: changeT ?? before, until: settledT ?? Infinity });
+  const metrics = importMetrics(session.events, { changeT: changeT ?? before, until: settledT ?? Infinity, settledT });
   metrics.window = windowData;
   metrics.readyByPollMs = readyByPollMs;
   metrics.changeT = changeT ?? before;
@@ -170,6 +170,7 @@ export function recordImportMetrics(ctx, prefix, metrics) {
   const keys = ['firstProvisionalPixelsMs', 'provisionalKind', 'firstEmbeddedPreviewMs', 'firstPixelsDrawnMs', 'firstPhotoVisibleMs',
     'firstPositiveVisibleMs', 'readyMs', 'settledMs', 'librawDecodes', 'changeToLibrawOpenMs'];
   for (const key of keys) ctx.record(`${prefix}.${key}`, metrics[key]);
+  if (prefix === 's1') ctx.record('s1.fullSourceReadyMs', metrics.fullSourceReadyMs);
   ctx.record(`${prefix}.longTaskCount`, metrics.longTasks.n);
   ctx.record(`${prefix}.longTaskTotalMs`, metrics.longTasks.totalMs);
   ctx.record(`${prefix}.maxLongTaskMs`, metrics.longTasks.maxMs);

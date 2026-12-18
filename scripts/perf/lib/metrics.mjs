@@ -449,7 +449,7 @@ export function settledAt(events, from, { quietMs = 2500, until = Infinity } = {
  * neither the loading overlay nor the photo-switch veil covers them. The
  * provisional pixels (#235) are the target's own pixels on the veil itself.
  */
-export function importMetrics(events, { changeT, canvasIds = [GL_CANVAS, CPU_CANVAS], until = Infinity }) {
+export function importMetrics(events, { changeT, canvasIds = [GL_CANVAS, CPU_CANVAS], until = Infinity, settledT }) {
   const after = events.filter(event => event.t >= changeT);
   // New content only: a GL draw of a freshly uploaded source texture, or a 2D put/draw.
   const pics = canvasIds.flatMap(id => pictures(after, id))
@@ -468,7 +468,21 @@ export function importMetrics(events, { changeT, canvasIds = [GL_CANVAS, CPU_CAN
   }
   const provisional = firstProvisional(events, { from: changeT, until });
   const ready = first ? firstReady(events, changeT) : null;
-  const settled = settledAt(events, changeT, { until });
+  // The live harness has already waited through the quiet interval. Its
+  // settled timestamp is the last message, so using it as the observation
+  // cutoff a second time loses that interval (and every settledMs result).
+  const settled = settledT === undefined ? settledAt(events, changeT, { until }) : settledT;
+  // "ready" can fire with a provisional sensor image. Only the converted
+  // mark (or an installed trace on engines without mark details) proves the
+  // full base and its automatic settings are in place. A failed/interrupted
+  // attempt must never look like a fast one-pass import.
+  const swaps = byKind(after, 'umk').filter(mark => mark.n?.startsWith('nc:twoStageSettle:'));
+  const traces = byKind(after, 'um').filter(entry => entry.n === 'nc:twoStageSettle');
+  const converted = swaps.find(mark => mark.n === 'nc:twoStageSettle:converted');
+  const installed = traces.find(entry => entry.detail?.status === 'installed');
+  const exact = converted?.t ?? (installed ? installed.s + installed.d : null);
+  const fullReady = ready === null ? null : Number.isFinite(exact)
+    ? Math.max(ready, exact) : swaps.length || traces.length ? null : ready;
   const rel = t => (t === null || t === undefined ? null : round(t - changeT));
   const requests = byKind(after, 'req');
   const results = byKind(after, 'res');
@@ -489,6 +503,7 @@ export function importMetrics(events, { changeT, canvasIds = [GL_CANVAS, CPU_CAN
     firstPhotoVisibleMs: rel(firstVisible),
     firstPositiveVisibleMs: rel(firstPositive),
     readyMs: rel(ready),
+    fullSourceReadyMs: rel(fullReady),
     settledMs: rel(settled),
     librawDecodes: librawOpens.length,
     changeToLibrawOpenMs: librawOpens.length ? rel(librawOpens[0].t) : null,

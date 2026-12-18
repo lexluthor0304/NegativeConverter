@@ -105,6 +105,7 @@ export function metricsFromSelfDriven(report, { record } = {}) {
       for (const key of ['firstProvisionalPixelsMs', 'provisionalKind', 'firstEmbeddedPreviewMs', 'firstPixelsDrawnMs', 'firstPhotoVisibleMs', 'firstPositiveVisibleMs', 'readyMs', 'librawDecodes']) {
         if (key !== 'librawDecodes' || (Array.isArray(part.events) && (observedWindow || m[key] > 0))) put(`${scenario}.${key}`, m[key]);
       }
+      if (scenario === 's1') put('s1.fullSourceReadyMs', m.fullSourceReadyMs);
       for (const [key, value] of Object.entries(webkitWindowMetrics(window))) put(`${scenario}.${key}`, value);
     } else if (part.name.startsWith('drag:')) {
       if (!window) continue;
@@ -363,7 +364,7 @@ async function safariImport(wd, names, events) {
   const window = await wd.execute('return globalThis.__ncPerf.endWindow()');
   await safariDrain(wd, events);
   const changeT = byKind(events, 'input').find(event => event.type === 'change' && event.id === 'fileInput')?.t ?? before;
-  return { metrics: importMetrics(events, { changeT, until: settled ?? Infinity }), window, changeT };
+  return { metrics: importMetrics(events, { changeT, until: settled ?? Infinity, settledT: settled }), window, changeT };
 }
 
 async function safariRoute(wd, events, prefix, record, from = -Infinity) {
@@ -421,7 +422,7 @@ export async function safariScenario(id, { wd, origin, fixture, roll, record, no
   const dpr = Math.round(await wd.execute('return devicePixelRatio'));
   if (id === 's1') {
     const { metrics, window, changeT } = await safariImport(wd, [fixture.name], events);
-    for (const key of ['firstProvisionalPixelsMs', 'provisionalKind', 'firstEmbeddedPreviewMs', 'firstPixelsDrawnMs', 'firstPhotoVisibleMs', 'firstPositiveVisibleMs', 'readyMs', 'settledMs', 'librawDecodes', 'changeToLibrawOpenMs']) record(`s1.${key}`, metrics[key]);
+    for (const key of ['firstProvisionalPixelsMs', 'provisionalKind', 'firstEmbeddedPreviewMs', 'firstPixelsDrawnMs', 'firstPhotoVisibleMs', 'firstPositiveVisibleMs', 'readyMs', 'fullSourceReadyMs', 'settledMs', 'librawDecodes', 'changeToLibrawOpenMs']) record(`s1.${key}`, metrics[key]);
     for (const [key, value] of Object.entries(webkitWindowMetrics(window))) record(`s1.${key}`, value);
     await safariRoute(wd, events, 's1.photo0', record, changeT);
     return;
