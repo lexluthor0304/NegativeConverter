@@ -1,3 +1,4 @@
+import { studioSource } from './controllerTestSource.mjs';
 // Standalone Node test for the export plane lifecycle in main.js (#250). The
 // real export functions run in a vm context against the real bridge, whose
 // worker is the real exportWorker.js running in-process (every message
@@ -25,7 +26,6 @@
 //   attempt's planes before it decodes again.
 import { MEMORY_FUNCTIONS, memoryGlobals } from './memoryHarness.mjs';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { INERT_FOCUS_STAGE } from './focusStage.js';
 
@@ -116,7 +116,7 @@ const { downconvertPlane16 } = await import('../pipeline/pixelAdjustments16.js')
 configurePlaneRelease({ engine: 'webkit' });
 
 // ------------------------------------------------------ main.js functions
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('exportEncoder', 'exportDestinations');
 function functionSource(name) {
   const start = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source)?.index;
   assert.notEqual(start, undefined, `${name} exists`);

@@ -84,11 +84,12 @@ for (const raw of [null, '', 'nope', '{}', '{"version":"1.0.74"}', '{"version":"
 }
 assert.equal(parseDismissal(serializeDismissal('v1.0.74', t0)).version, '1.0.74');
 
-// --- Wiring in main.js ---------------------------------------------------------
+// --- Controller wiring ---------------------------------------------------------
 // The checks and the menu entry exist only where the shell reports the
 // updater capability (never the App Store or iOS builds, never by user agent).
 const appDir = dirname(fileURLToPath(import.meta.url));
-const mainJs = readFileSync(join(appDir, 'main.js'), 'utf8');
+const mainJs = readFileSync(join(appDir, 'desktopUpdates.js'), 'utf8');
+assert.match(readFileSync(join(appDir, 'main.js'), 'utf8'), /\bstartDesktopUpdates\(\);/);
 const studioJs = readFileSync(join(appDir, 'studioWorkspace.js'), 'utf8');
 assert.match(mainJs, /if \(hasPlatformCapability\('updater'\)\) initDesktopUpdateCheck\(\);/);
 assert.match(mainJs, /function mountDesktopUpdateMenuEntry\(\) \{\n\s+const entry = document\.getElementById\('studioMenuCheckUpdate'\);\n\s+if \(!entry \|\| !hasPlatformCapability\('updater'\)\) return;/);

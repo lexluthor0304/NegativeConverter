@@ -1,10 +1,10 @@
+import { studioSource } from './controllerTestSource.mjs';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
 // Import intent warms the first photo's pipeline at most once per 30 s, and
 // only the triggers call it: nothing runs at page load (#236 part 6).
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('cameraScanning');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists`);

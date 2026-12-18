@@ -126,7 +126,7 @@ try {
   // supplied reservation may resolve despite an abort; no decode may follow.
   const source = fs.readFileSync(new URL('../app/main.js', import.meta.url), 'utf8');
   const start = source.indexOf('    async function loadFileToImageData(');
-  const end = source.indexOf('\n    // PNG16 compression settings.', start);
+  const end = source.indexOf('\n    }\n', start) + 6;
   assert.ok(start > 0 && end > start);
   let bitmapDecodes = 0;
   const load = vm.runInNewContext(`(${source.slice(start, end).trim()})`, {

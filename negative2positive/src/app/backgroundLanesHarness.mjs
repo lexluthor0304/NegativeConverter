@@ -1,10 +1,10 @@
+import { studioSource } from './controllerTestSource.mjs';
 // Test harness for the background photo lanes in main.js (#243): the real
 // scheduler functions, run in a vm context with the real pure modules (gate,
 // shared decodes, job pick, session caches, hidden-job gate) and stubbed
 // decoders and renders. Used by backgroundLanes.test.mjs,
 // thumbnailScheduling.test.mjs and hiddenAdmission.test.mjs.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createBackgroundGate, BACKGROUND_STEP_WAIT_CAP_MS } from './backgroundGate.js';
 import { createSharedDecodes } from './sharedDecodes.js';
@@ -19,7 +19,7 @@ import { MEMORY_FUNCTIONS, memoryGlobals } from './memoryHarness.mjs';
 import { displaySessionStubs, DISPLAY_SESSION_HELPERS } from './displaySessionHarness.mjs';
 import { knownImageDimensions } from '../codecs/imageDimensions.js';
 
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('cameraScanning');
 export function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists in main.js`);

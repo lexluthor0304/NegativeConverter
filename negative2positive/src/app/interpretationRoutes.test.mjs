@@ -1,3 +1,4 @@
+import { studioSource } from './controllerTestSource.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -27,7 +28,7 @@ import { analyzeExpiredFilm, defaultExpiredRescueParams, sanitizeExpiredAnalysis
 // Real production writers, recipe codec, batch processor, conversion, rescue
 // and 8/16 adjustment kernels. UI and spatial-worker availability are leaves.
 // The identical assertions run against an immutable main.js at the pinned base.
-const source = readFileSync(process.env.NC229_CALLER_SOURCE || new URL('./main.js', import.meta.url), 'utf8');
+const source = process.env.NC229_CALLER_SOURCE ? readFileSync(process.env.NC229_CALLER_SOURCE, 'utf8') : studioSource('filmEdgeControls');
 const fn = name => {
   const start = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source)?.index;
   assert.notEqual(start, undefined, name);

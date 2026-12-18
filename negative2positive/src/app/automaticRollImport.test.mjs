@@ -1,8 +1,8 @@
+import { studioSource } from './controllerTestSource.mjs';
 import { DEFAULT_COLOR_MODEL } from './colorModel.js';
 import { MEMORY_FUNCTIONS, memoryGlobals } from './memoryHarness.mjs';
 import * as FILM_TYPE_HELPERS from './filmTypeOverride.js';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { runBatchPipeline } from './batchExportScheduler.js';
 import { createHiddenJobGate } from './hiddenJobGate.js';
@@ -41,7 +41,7 @@ import { applyFlatFieldToImage16, declinedFlatFieldId } from '../pipeline/flatFi
 
 // Test the actual orchestration functions, not a second scheduler. Deferred
 // decoders/analysis replies make navigation and recipe races deterministic.
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('filmEdgeControls');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists`);

@@ -1,5 +1,5 @@
+import { studioSource } from './controllerTestSource.mjs';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createPhotoSessionCache } from './photoSessionCache.js';
 import { createThumbnailSourceCache } from '../analysis/thumbnailSources.js';
@@ -11,7 +11,7 @@ import { displaySessionStubs, DISPLAY_SESSION_HELPERS } from './displaySessionHa
 
 // Execute the actual lifecycle control flow. Only DOM/decoder/AI dependencies
 // are stubbed; deferred worker replies expose intermediate ownership states.
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('correctionConsole');
 function functionSource(name) {
   const start = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source)?.index;
   assert.notEqual(start, undefined, `${name} exists in main.js`);

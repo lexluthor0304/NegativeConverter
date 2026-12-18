@@ -1,3 +1,4 @@
+import { studioSource } from './controllerTestSource.mjs';
 // Watch-folder arrivals through the normal import path (#247 part 4), with the
 // app's own handlers: batched, deduplicated before any read, never converted
 // on arrival. Each arrival's recipe is its own full-resolution one, made by
@@ -6,10 +7,9 @@
 // of them, as at 1703835 (#229 review, R1-124).
 // Run with: node negative2positive/src/app/watchFolderImport.test.mjs
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('cameraScanning');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists`);

@@ -1,9 +1,9 @@
+import { studioSource } from './controllerTestSource.mjs';
 // The import's geometry from sizes only (#251): the real analyzeStudioImportFrame
 // and mergeImportFilmEdge of main.js on a 60 MP frame descriptor that has no
 // pixels. The rotate-180 default and a mirrored edge-text read map the crop
 // across rotatedDimensions; neither may read a pixel or rotate the frame.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { performance } from 'node:perf_hooks';
 import { normalizeAngleDegrees, rotatedDimensions } from '../pipeline/imageGeometry.js';
@@ -11,7 +11,7 @@ import { canAutoApplyImportFrame } from '../analysis/autoFrameFormats.js';
 import { imageAreaFromDetection } from '../analysis/analysisRegion.js';
 import { sanitizeFilmEdgeForSettings } from '../analysis/filmEdgeReader.js';
 
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('filmEdgeControls');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists`);

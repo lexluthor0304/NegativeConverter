@@ -905,7 +905,7 @@ for (const timing of ['during', 'after']) {
   assert.equal(f.state.provisional.start.snapshot.id, 'defaults', 'the snapshot the settle starts from');
   assert.ok(f.state.provisional.passDone, 'the settle waits for this pass');
   f.frames[0].reply.resolve(cropped(f.frames[0].settings));
-  f.edges[0].reply.resolve({ result: { change: {} } });
+  assert.equal(f.edges.length, 0, 'small stand-ins leave barcode recognition to the full scan');
   await f.answer(0);
   await settle();
   // The revision moves during the pass (here by hand): the pass's end counts.
@@ -916,7 +916,7 @@ for (const timing of ['during', 'after']) {
   assert.equal(f.log.filter(entry => entry.learned).length, 0, 'no automaticDefaults from the stand-in');
   assert.equal(f.item.automaticDefaults, undefined);
   assert.deepEqual(typed.map(options => options.record), [false], 'the stand-in does not vote into the roll decision');
-  assert.deepEqual(edgeOptions.map(options => options.rollDate), [false], 'nor sets the roll date');
+  assert.equal(edgeOptions.length, 0, 'the stand-in never updates film metadata or roll date');
   assert.ok(!f.log.includes('semantic'), 'semantic colour waits for the full decode');
   assert.equal(f.conversions[1].settings.cropRegion.exact, true, 'the final settings are back in full-resolution units');
   assert.equal(f.state.provisional.settledSnapshot.id, f.state.live.id, 'the window edits are measured from the settled settings');

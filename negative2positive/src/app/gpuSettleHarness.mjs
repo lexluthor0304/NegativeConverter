@@ -1,3 +1,4 @@
+import { studioSource } from './controllerTestSource.mjs';
 // Test-only fixture for the GPU preview's settle paths in main.js (#239, #229
 // review R1-046 to R1-048): the real reprocess scheduler, preview lane,
 // retained-plane commit, GPU take test and profile loader run in a vm against
@@ -5,14 +6,13 @@
 // draws and profile loads are recorded and answered by the test. Never
 // imported by the app.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createCoreReprocessGates, previewDispatchAction, CORE_FULL_REPROCESS_DELAY_MS } from './coreReprocessDispatcher.js';
 import { routeCoreConversion, keepsFullPlaneOnDowngrade } from './fullResolutionRouting.js';
 import { createGpuPreviewScheduler, GPU_INPUT_RETRY_MS } from './gpuPreviewScheduler.js';
 import { displaySessionStubs, DISPLAY_SESSION_HELPERS } from './displaySessionHarness.mjs';
 
-export const mainSource = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+export const mainSource = studioSource('correctionConsole', 'printControls', 'filmEdgeControls');
 
 export function mainFunction(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(mainSource);

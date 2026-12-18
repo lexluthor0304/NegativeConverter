@@ -1,3 +1,4 @@
+import { studioSource } from './controllerTestSource.mjs';
 // Standalone Node test: the measurements that persist settings wait for
 // their inputs (#229 review R1-023, R1-071, R1-073). Runs the real main.js
 // functions in the geometry harness - run with:
@@ -20,7 +21,6 @@
 // - Parity: the same clicks at once and after waiting leave the same state.
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createHarness, makeBase, applyCropHandlerSource, settle, functionSource } from './geometryTestHarness.mjs';
 import { imageAreaFromWorkingRect, resolveAnalysisRegion, analysisPixelBounds } from '../analysis/analysisRegion.js';
@@ -32,7 +32,7 @@ import {
   analyzeExpiredFilm, defaultExpiredRescueParams, EXPIRED_RESCUE_DEFAULTS, EXPIRED_RESCUE_KEYS
 } from '../pipeline/expiredRescue.js';
 
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('labMatchControls');
 // A callback main.js passes inline (a Studio option or a click listener), as
 // a named function: from `marker` to the first line equal to `close`.
 function inlineSource(name, marker, close) {

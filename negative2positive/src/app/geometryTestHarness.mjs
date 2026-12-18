@@ -1,10 +1,10 @@
+import { studioSource } from './controllerTestSource.mjs';
 import { DEFAULT_COLOR_MODEL } from './colorModel.js';
 import { EXPIRED_RESCUE_KEYS } from '../pipeline/expiredRescue.js';
 // Test-only harness for the geometry chain state of main.js (#244): runs the
 // real functions in a vm with the real geometry core and pool. UI helpers
 // that are not listed fall back to no-ops. Never imported by the app.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { DISABLED_GPU_PREVIEW_SCHEDULER } from './gpuPreviewScheduler.js';
 import { step3FrameReference } from './displayCanvas.js';
@@ -32,7 +32,7 @@ const { compactDustSteps, runSteps } = await import('./dustColdState.js');
 
 export { geometry, imageDataOps, backingBuffers, createPhotoSessionCache };
 
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('labMatchControls');
 export function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `runtime function exists: ${name}`);

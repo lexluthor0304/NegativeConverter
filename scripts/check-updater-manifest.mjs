@@ -109,19 +109,20 @@ try {
 // the site serves as is. Vercel answers the other one with a 308
 // (`trailingSlash` in vercel.json), with no CORS headers.
 const read = (...parts) => readFileSync(join(repoRoot, ...parts), 'utf8');
-const mainJs = read('negative2positive', 'src', 'app', 'main.js');
+const feedbackJs = read('negative2positive', 'src', 'app', 'feedbackDialog.js');
+const desktopJs = read('negative2positive', 'src', 'app', 'desktopUpdates.js');
 const SITE_ORIGIN = 'https://negative-converter.tokugai.com';
 
-const feedback = mainJs.match(/const FEEDBACK_ENDPOINT = isTauriRuntime\(\)\s*\?\s*'([^']*)'\s*:\s*'([^']*)';/);
-assert.ok(feedback, "main.js: `const FEEDBACK_ENDPOINT = isTauriRuntime() ? '<native>' : '<web>';` not found");
+const feedback = feedbackJs.match(/const FEEDBACK_ENDPOINT = isTauriRuntime\(\)\s*\?\s*'([^']*)'\s*:\s*'([^']*)';/);
+assert.ok(feedback, "feedbackDialog.js: `const FEEDBACK_ENDPOINT = isTauriRuntime() ? '<native>' : '<web>';` not found");
 const [, nativeFeedback, webFeedback] = feedback;
 assert.ok(existsSync(join(repoRoot, 'negative2positive', 'api', 'feedback.mjs')), 'the feedback function is no longer /api/feedback');
 for (const config of ['vercel.json', join('negative2positive', 'vercel.json')]) {
   const trailingSlash = JSON.parse(read(config)).trailingSlash === true;
   const path = trailingSlash ? '/api/feedback/' : '/api/feedback';
   const why = `${config} has trailingSlash: ${trailingSlash}`;
-  assert.equal(webFeedback, path, `main.js: the web feedback endpoint must be ${path} (${why})`);
-  assert.equal(nativeFeedback, `${SITE_ORIGIN}${path}`, `main.js: the native feedback endpoint must be ${SITE_ORIGIN}${path} (${why})`);
+  assert.equal(webFeedback, path, `feedbackDialog.js: the web feedback endpoint must be ${path} (${why})`);
+  assert.equal(nativeFeedback, `${SITE_ORIGIN}${path}`, `feedbackDialog.js: the native feedback endpoint must be ${SITE_ORIGIN}${path} (${why})`);
 }
 // The function answers both desktop webview origins in production, and the
 // desktop's CSP lets the webview connect to the site.
@@ -171,12 +172,12 @@ function assertPublished(urls, name, where) {
   }
 }
 
-const desktopList = mainJs.match(/const DESKTOP_UPDATE_MANIFEST_URLS = \[([^\]]*)\];/)?.[1];
-assert.ok(desktopList !== undefined, 'main.js: `const DESKTOP_UPDATE_MANIFEST_URLS = [...];` not found');
+const desktopList = desktopJs.match(/const DESKTOP_UPDATE_MANIFEST_URLS = \[([^\]]*)\];/)?.[1];
+assert.ok(desktopList !== undefined, 'desktopUpdates.js: `const DESKTOP_UPDATE_MANIFEST_URLS = [...];` not found');
 assert.equal(desktopList.replace(/'[^']*'/g, '').replace(/\/\/[^\n]*/g, '').replace(/[\s,]/g, ''), '',
-  'main.js: DESKTOP_UPDATE_MANIFEST_URLS must list plain string URLs');
+  'desktopUpdates.js: DESKTOP_UPDATE_MANIFEST_URLS must list plain string URLs');
 const desktopManifestUrls = [...desktopList.matchAll(/'([^']*)'/g)].map((m) => m[1]);
-assertPublished(desktopManifestUrls, 'latest.json', 'main.js DESKTOP_UPDATE_MANIFEST_URLS');
+assertPublished(desktopManifestUrls, 'latest.json', 'desktopUpdates.js DESKTOP_UPDATE_MANIFEST_URLS');
 for (const url of desktopManifestUrls) {
   const { origin } = new URL(url);
   assert.ok(connectSrc.includes(origin), `tauri.conf.json: connect-src must allow ${origin}`);
