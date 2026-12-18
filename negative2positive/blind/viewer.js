@@ -30,10 +30,10 @@ export function createViewer(view, scale) {
   let x = 0.5, y = 0.5, zoom = 1, redraw = 0, drag = null;
   const clamp = (v, low, high) => Math.max(low, Math.min(high, v));
 
-  function geometry(canvas) {
+  function geometry(canvas, image = images[0]) {
     const ratio = window.devicePixelRatio || 1;
     const { width, height } = canvas.getBoundingClientRect();
-    const aspect = images[0].width / images[0].height;
+    const aspect = image.width / image.height;
     const w = Math.min(width, height * aspect) * zoom;
     const h = w / aspect;
     const ox = 0.5 * Math.min(1, width / w);
@@ -44,9 +44,9 @@ export function createViewer(view, scale) {
   }
   function draw() {
     redraw = 0;
-    panes.forEach(({ canvas, figure }, i) => {
+    panes.forEach(({ canvas, figure, framing }, i) => {
       if (figure.hidden || !canvas.clientWidth || !canvas.clientHeight) return;
-      const { ratio, width, height, w, h } = geometry(canvas);
+      const { ratio, width, height, w, h } = geometry(canvas, framing ? images[i] : images[0]);
       const px = Math.round(width * ratio), py = Math.round(height * ratio);
       if (canvas.width !== px || canvas.height !== py) {
         canvas.width = px;
@@ -120,9 +120,10 @@ export function createViewer(view, scale) {
     view.replaceChildren();
     magnify(0);
   }
-  function install(loaded, single) {
+  function install(loaded, single, { framing = false } = {}) {
     clear();
     images = loaded;
+    view.classList.toggle('framing', framing);
     panes = images.map((_, i) => {
       const figure = document.createElement('figure');
       const caption = document.createElement('figcaption');
@@ -131,11 +132,11 @@ export function createViewer(view, scale) {
       const name = document.createElement('span');
       const canvas = document.createElement('canvas');
       canvas.setAttribute('aria-label', '版本 ' + letters[i]);
-      enableGestures(canvas);
+      if (!framing) enableGestures(canvas);
       caption.append(letter, name);
       figure.append(caption, canvas);
       view.append(figure);
-      return { canvas, name, figure };
+      return { canvas, name, figure, framing };
     });
     view.classList.toggle('three', images.length === 3);
     view.classList.toggle('four', images.length === 4);

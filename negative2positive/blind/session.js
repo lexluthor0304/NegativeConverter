@@ -1,5 +1,5 @@
 export const letters = 'ABCD';
-export const groups = { studio: 'Studio 默认成片', film: '引擎实拍', synthetic: '合成测试图', local: '自选照片' };
+export const groups = { studio: 'Studio 默认成片', framing: '自动取景', film: '引擎实拍', synthetic: '合成测试图', local: '自选照片' };
 export const reasons = ['整体观感', '颜色自然', '肤色', '高光与阴影', '细节与颗粒'];
 const supported = /\.(?:jpe?g|png|webp|tiff?)$/i;
 
@@ -56,7 +56,8 @@ export function startSession(scenes, draw = uniform) {
   if (!scenes.length) throw new Error('没有找到可用照片。');
   return scenes.map(scene => {
     checkCount(scene.entries.length);
-    return { ...scene, entries: shuffle(scene.entries, draw), vote: null, reason: reasons[0], note: '' };
+    const reason = scene.type === 'framing' ? groups.framing : reasons[0];
+    return { ...scene, entries: shuffle(scene.entries, draw), vote: null, reason, note: '' };
   });
 }
 
@@ -66,12 +67,12 @@ export function report(scenes) {
     if (!(vote === 'tie' || vote === 'skip' || Number.isInteger(vote) && entries[vote])) {
       throw new Error('请先完成每组评分，可以跳过不适合比较的照片。');
     }
-    const candidates = entries.map(({ name, sha256 }, slot) => {
+    const candidates = entries.map(({ name, sha256, geometry }, slot) => {
       const key = JSON.stringify([type, name]);
       if (!tally.has(key)) tally.set(key, { type, name, win: 0, loss: 0, tie: 0, skip: 0 });
       const result = typeof vote === 'string' ? vote : slot === vote ? 'win' : 'loss';
       tally.get(key)[result]++;
-      return { label: letters[slot], name, sha256, result };
+      return { label: letters[slot], name, sha256, geometry, result };
     });
     return { frame: index + 1, id, type, input, candidates, note, reason, credit };
   });

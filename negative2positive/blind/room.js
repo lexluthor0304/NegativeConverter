@@ -19,6 +19,7 @@ let demo = [], scenes = [], frame = 0, chosen = 0, generation = 0;
 let single = false, manualMode = false;
 let revealed = false, loading = false, unavailable = false;
 for (const reason of reasons) add(el('reason'), 'option', reason);
+const framingOption = add(el('reason'), 'option', groups.framing);
 
 function announce(text = '') {
   el('message').textContent = text;
@@ -43,7 +44,10 @@ function sync() {
   el('prev').disabled = frame === 0;
   el('next').disabled = frame >= scenes.length - 1;
   el('origin').textContent = scene ? groups[scene.type] : '本地照片';
-  el('reason').disabled = revealed || !scene || loading;
+  const framing = scene?.type === 'framing';
+  framingOption.hidden = !framing;
+  el('reason').disabled = revealed || !scene || loading || framing;
+  el('actual').hidden = el('scale').parentElement.hidden = framing;
   el('reason').value = scene?.reason || reasons[0];
   el('annotate').disabled = revealed || !scene || loading;
   el('annotate').classList.toggle('marked', Boolean(scene?.note));
@@ -55,7 +59,8 @@ function sync() {
   el('submit').textContent = revealed ? '查看结果' : complete ? '揭晓来源' : '下一组';
   el('progress').textContent = !scene ? '照片只在本机处理' : revealed ? '已揭晓，可逐张复看'
     : count ? '已评分 ' + count + ' / ' + scenes.length : '选出你更喜欢的版本';
-  el('hints').textContent = scene?.type === 'synthetic' ? '左侧看灰阶，右侧看主体颜色' : '滚轮缩放，拖动同步查看细节';
+  el('hints').textContent = framing ? '查看画面边缘与主体位置' :
+    scene?.type === 'synthetic' ? '左侧看灰阶，右侧看主体颜色' : '滚轮缩放，拖动同步查看细节';
   if (revealed && scene) viewer.reveal(scene.entries);
   switchView(single);
 }
@@ -98,16 +103,18 @@ async function show(index) {
       loaded.push(bitmap);
     }
     const first = loaded[0];
-    if (loaded.some(b => Math.abs(b.width * first.height / (b.height * first.width) - 1) > .005)) {
+    const framing = scene.type === 'framing';
+    if (!framing && loaded.some(b => Math.abs(b.width * first.height / (b.height * first.width) - 1) > .005)) {
       throw new ComparisonError('照片长宽比不一致，请用相同裁切重新导入，或跳过这组。');
     }
-    announce(loaded.every(b => b.width === first.width && b.height === first.height) ? '' :
+    announce(framing ? '自动裁切范围不同。这组只评取景，单独计分。' :
+      loaded.every(b => b.width === first.width && b.height === first.height) ? '' :
       '各版本分辨率不同，已对齐画面。判断细节时建议用相同尺寸。');
     if (!manualMode) {
       const compact = matchMedia('(max-width: 730px)').matches;
       single = compact && (loaded.length > 2 || first.width < first.height || innerHeight < innerWidth * 1.65);
     }
-    viewer.install(loaded.splice(0), single);
+    viewer.install(loaded.splice(0), single, { framing });
   } catch (error) {
     if (current !== generation) return;
     unavailable = true;

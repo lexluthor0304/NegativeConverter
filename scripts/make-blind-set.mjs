@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { chromium } from 'playwright-core';
 import * as pako from 'pako';
 import { encodePng16BandsSerially } from '../negative2positive/src/codecs/png16Bands.js';
@@ -74,15 +75,17 @@ if (studio) {
     sessions.push(await studioProof({ checkout: directory, name: 'Studio ' + revision,
       directory: resolve(samples), dest, verify: directory === here }));
   }
+  if (sessions[0].length !== sessions[1].length) throw new Error('Different Studio sample counts');
   for (const [i, current] of sessions[1].entries()) {
     const previous = sessions[0][i];
-    if (previous?.credit.sha256 !== current.credit.sha256) throw new Error('Different source frames');
-    if (previous.width !== current.width || previous.height !== current.height) {
-      throw new Error(current.id + ' has different automatic crops. Compare these exports manually.');
-    }
+    if (previous.id !== current.id || !current.credit.sha256 ||
+        previous.credit.sha256 !== current.credit.sha256) throw new Error('Different source frames');
+    // Preserve both JPEGs exactly. Score different crops only for composition.
+    const type = isDeepStrictEqual(previous.entry.geometry, current.entry.geometry) ? 'studio' : 'framing';
+    if (type === 'framing') console.log('Separate framing comparison:', current.id);
     const credit = { ...current.credit,
       changes: 'Studio default import, automatic film detection, framing and JPEG export. Adapted under CC BY-SA 4.0.' };
-    scenes.push({ type: 'studio', id: current.id, input: credit.sha256, credit,
+    scenes.push({ type, id: current.id, input: credit.sha256, credit,
       entries: [previous.entry, current.entry] });
   }
 }

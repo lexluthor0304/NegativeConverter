@@ -52,6 +52,13 @@ async function render(browser, origin, source, probe) {
     await page.setInputFiles('#fileInput', source);
     await page.waitForSelector('body.studio-ready:not([data-studio-busy])');
     await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    // Two exports can have the same size yet show different parts of a scan.
+    // Record only the framing, never the file queue or complete recipe.
+    const geometry = await page.evaluate(() => {
+      const { settings, liveCrop, base } = window.__ncTwoStage.status();
+      return { base, rotation: settings.rotationAngle ?? 0, mirrored: Boolean(settings.mirrored), crop: liveCrop };
+    });
+    assert.equal(geometry.base?.scale, 1, 'sample must be at full resolution before comparing crops');
     const surface = page.locator('#canvas:visible, #glCanvas:visible').first();
     const screenshot = await surface.screenshot({ animations: 'disabled', scale: 'css' });
     const preview = await signature(probe, { name: 'preview.png', mimeType: 'image/png', buffer: screenshot });
@@ -70,7 +77,7 @@ async function render(browser, origin, source, probe) {
     assert.ok(Math.abs(preview.width * result.height / (preview.height * result.width) - 1) < .01, 'crop changed');
     const shift = Math.max(...result.channels.flatMap((c, i) =>
       c.map((v, j) => Math.abs(v - preview.channels[i][j]))));
-    return { bytes, width: result.width, height: result.height, shift };
+    return { bytes, width: result.width, height: result.height, geometry, shift };
   } finally {
     await page.close();
   }
@@ -88,7 +95,7 @@ export async function studioProof({ checkout, name, directory, dest, verify }) {
     const probe = await browser.newPage();
     await probe.setContent('<input type="file">');
     for await (const { input, id, credit } of verifiedFilmSamples(directory)) {
-      const { bytes, width, height, shift } = await render(browser, origin, input, probe);
+      const { bytes, width, height, geometry, shift } = await render(browser, origin, input, probe);
       console.log(name, id, width + '×' + height, 'max inner RGB quantile shift', shift);
       // This is a large colour-drift detector. It does not require identical
       // resampling, film grain or quantization across screen and JPEG.
@@ -96,7 +103,7 @@ export async function studioProof({ checkout, name, directory, dest, verify }) {
       const sha256 = createHash('sha256').update(bytes).digest('hex');
       const file = sha256.slice(0, 20) + '.jpg';
       if (dest) await writeFile(resolve(dest, file), bytes);
-      rows.push({ id, credit, entry: { name, file, sha256 }, width, height });
+      rows.push({ id, credit, entry: { name, file, sha256, geometry: { ...geometry, width, height } }, width, height });
     }
     return rows;
   } finally {
