@@ -105,6 +105,7 @@ try {
   await page.goto(origin);
   assert.ok(await page.evaluate(() => crossOriginIsolated && typeof SharedArrayBuffer === 'function'));
   if (!remote) {
+    assert.match(await page.locator('meta[name="nc-build-id"]').getAttribute('content'), /^[0-9a-f]{16}$/);
     const cover = await page.evaluate(() => {
       const link = document.querySelector('link[rel=preload][as=image][type="image/webp"]');
       return link && {
