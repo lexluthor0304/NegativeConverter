@@ -102,6 +102,19 @@ try {
   });
   await page.goto(origin);
   assert.ok(await page.evaluate(() => crossOriginIsolated && typeof SharedArrayBuffer === 'function'));
+  if (!remote) {
+    const cover = await page.evaluate(() => {
+      const link = document.querySelector('link[rel=preload][as=image][type="image/webp"]');
+      return link && {
+        priority: link.fetchPriority,
+        count: performance.getEntriesByName(link.href).length,
+        painted: getComputedStyle(document.querySelector('.studio-negative-icon')).backgroundImage.includes(link.href),
+      };
+    });
+    assert.deepEqual(cover, { priority: 'high', count: 1, painted: true });
+    assert.deepEqual([...localAssets].filter(file => /^(qrcode-|ort[.-])|\.(wasm|onnx)$/.test(file)), [],
+      'Landing must not load the QR encoder, models or decoders');
+  }
   await page.evaluate(() => {
     const auto = document.getElementById('importFilmTypeAuto');
     if (auto.checked) auto.click();
@@ -117,6 +130,13 @@ try {
     assert.ok([...localAssets].some(name => /^png-decode-.*\.wasm$/.test(name)), 'local PNG decoder');
     const model = page.locator('#coreColorModelStep2');
     assert.equal(await model.inputValue(), 'neutral-axis');
+    await page.evaluate(() => {
+      document.getElementById('recipeCode').value = 'NC1.local';
+      document.getElementById('recipeQrBtn').click();
+    });
+    await page.waitForFunction(() => !document.getElementById('recipeQrCanvas').hidden);
+    assert.ok([...localAssets].some(name => /^qrcode-.*\.js$/.test(name)), 'lazy QR encoder');
+    console.log('Single station preview, deferred decoders and on-demand recipe QR passed');
     await page.evaluate(() => {
       const set = (id, value) => {
         const input = document.getElementById(id);

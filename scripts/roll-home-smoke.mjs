@@ -170,6 +170,7 @@ async function runRecipeScenario({ evaluate, waitFor, wait, fail }) {
   console.log('roll home recipe:', code.length, 'chars');
   if (code.length > 300) fail('recipe code too long: ' + code.length);
   await evaluate(`document.getElementById('recipeQrBtn').click()`);
+  await waitFor('recipe QR rendered', "!document.getElementById('recipeQrCanvas').hidden", 10_000);
   const qr = await evaluate(`(() => { const c = document.getElementById('recipeQrCanvas'); return { hidden: c.hidden, width: c.width }; })()`);
   if (qr.hidden || qr.width < 100) fail('QR not drawn: ' + JSON.stringify(qr));
   await evaluate(`(async () => {
@@ -182,6 +183,7 @@ async function runRecipeScenario({ evaluate, waitFor, wait, fail }) {
   await evaluate(`(() => {
     const box = document.getElementById('recipeCode');
     box.value = ''; box.dispatchEvent(new Event('input', { bubbles: true }));
+    if (!document.getElementById('recipeQrCanvas').hidden) throw new Error('edited recipe kept a stale QR');
     const input = document.getElementById('recipeQrInput');
     const files = new DataTransfer();
     files.items.add(new File([window.__recipeQrBlob], 'friend-recipe.png', { type: 'image/png' }));
