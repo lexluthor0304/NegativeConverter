@@ -120,9 +120,9 @@ Now one driver (`runBatchExport` in `main.js`) runs the per-file pipeline
   writes a standard ZIP32/ZIP64 data descriptor. The CRC runs in the
   archive's own `workers/zipCrcWorker.js` (#293): the entry's Blob is posted
   by reference, the worker streams it in 256 KiB chunks through the
-  slice-by-8 register (`workers/crc32.js`, eight bytes per step, identical
+  slice-by-8 register (`codecs/crc32.js`, eight bytes per step, identical
   values; shared with the PNG chunk CRCs, the chunking in
-  `workers/blobCrc32.js`) and only the 32-bit value comes back; meanwhile
+  `codecs/blobCrc32.js`) and only the 32-bit value comes back; meanwhile
   the main thread hands the whole Blob to the `FileSystemWritableFileStream`
   in one `write`, whose bytes the browser process copies to the file, so no
   byte of a 362 MB TIFF16 entry passes through the main thread and the local
@@ -135,7 +135,7 @@ Now one driver (`runBatchExport` in `main.js`) runs the per-file pipeline
   `window.__ncBatchPipeline.diagnostics.lastZip` counts the entries each
   path checksummed. Opaque PNG16/TIFF files store RGB; real transparency
   remains RGBA. PNG16 uses lossless Sub filtering.
-- PNG16 is encoded in row bands (#257, `workers/png16Bands.js`). The rows
+- PNG16 is encoded in row bands (#257, `codecs/png16Bands.js`). The rows
   are split into bands of about 16 MiB of filtered bytes (whole rows; 22
   bands at 60 MP, 9 at 24 MP). The layout depends only on width, height and
   channel count, so the file is byte-identical whoever encodes the bands.
@@ -148,7 +148,7 @@ Now one driver (`runBatchExport` in `main.js`) runs the per-file pipeline
   size differ (a few bytes per band, and the deflater below), so a PNG16
   parity check compares decoded samples, not file hashes.
   - The deflater (#301): every path takes it from `loadPng16Zlib()`
-    (`workers/pngDeflateWasm.js`): zlib-rs 0.6.8, a Rust port of zlib-ng,
+    (`codecs/pngDeflateWasm.js`): zlib-rs 0.6.8, a Rust port of zlib-ng,
     compiled to WebAssembly from `wasm/png-deflate`, behind pako's
     `Deflate` interface. The SIMD module runs where `wasmSimdSupported()`
     holds, the scalar one elsewhere; both write the same bytes. On real
@@ -292,7 +292,7 @@ Now one driver (`runBatchExport` in `main.js`) runs the per-file pipeline
   `processFileWithSettings` created (decode, geometry, conversion, repairs),
   the adjusted frame and the sprocket frame are stamped export-owned and
   released once the file is encoded (`releaseOwnedPlanes` in
-  `app/planeRelease.js`: `transfer(0)` on WebKit, every iOS browser
+  `runtime/planeRelease.js`: `transfer(0)` on WebKit, every iOS browser
   included, a throwaway worker on Chromium), instead of stacking under the
   next frame's decode until the next major GC. A plane that the editor, a
   photo session or history still references is never transferred or
@@ -348,7 +348,7 @@ other holders count with their reservations (the batch's own lanes are
 counted by the rows above instead). A prepared decode rechecks at the loader
 gate after asynchronous waits and reads, then takes a non-waiting reservation.
 The gate travels into the real loaders: PNG/TIFF transfer only after scan-worker
-readiness, PNG8/ordinary bitmaps after header reads, and UPNG/UTIF, native-image
+readiness, PNG8/ordinary bitmaps after header reads, and PNG/TIFF workers, native-image
 and HEIF retries after their imports or factories. RAW checks again after a
 decode-slot wait, threaded readiness, a native-to-WASM retry and post-decode
 readiness. Scan callbacks keep `{ kind: 'scan' }`; RAW uses its metadata size,
@@ -592,7 +592,7 @@ Roll analysis has its own lane plan and its own per-frame worker (#252):
   (#249: neither the spill nor the persistent store holds it): its planes
   come back with the sample for `fillDisplayProxy`.
 - **Fallbacks per frame.** Scans and TIFFs, the pre-LibRaw branches (the
-  heavy IIQ preview, UTIF DNGs), garbled output, a lost worker and a worker
+  heavy IIQ preview, legacy Apple scan fallback), garbled output, a lost worker and a worker
   that does not answer keep today's path (garbled and lost go through the
   lazy embedded preview). A frame whose worker detection or film-edge read
   fails is measured once more in the worker, then on the page, as before; so

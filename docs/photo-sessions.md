@@ -360,10 +360,10 @@ build's decoder and code hashes (`scripts/display-proxy-hashes.mjs`, stamped
 by `vite.config.js`) and the proxy's key. The decoder hash covers libraw-wasm
 (#264's decoders count too: the decoder choice, the desktop's native plane and
 its transfer, libraw-wasm's threaded build, and on the dev server the
-`LIBRAW_WASM_DIST` package it resolves), the pinned UTIF decoder for
-TIFF scans, the HEIF codec in `public/codecs` and the local Lensfun package
+`LIBRAW_WASM_DIST` package it resolves), the HEIF codec in `public/codecs` and the local Lensfun package
 (database, WASM, classic core and JS entry points, #278).
-The code hash covers the PNG decoder WASM, its loader and the modules that
+The code hash covers the PNG, TIFF and ICC WebAssembly modules, their
+loaders, the built-in profiles and the modules that
 shape a stored proxy and its
 colour-analysis sample: the decode, geometry, display-level, lens remap
 (`lensMaps.js`, with the map step and request), record and

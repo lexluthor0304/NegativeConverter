@@ -26,7 +26,7 @@ Everything below is decided at runtime from `sharedMemoryAvailable()`:
 WKWebView has the first without the second). A page or webview without both
 keeps the copy path it always had, with the same pixels.
 
-- **Shared 16-bit planes** (`src/app/crossOriginIsolation.js`). The editor's
+- **Shared 16-bit planes** (`src/runtime/crossOriginIsolation.js`). The editor's
   decodes (`sharedPlanes: true`: the photo that is opened, its two-stage full
   decode, and the background lanes' decodes that the editor adopts,
   prefetches or analyses) build their RGBA16 plane in a `SharedArrayBuffer`
@@ -76,11 +76,11 @@ keeps the copy path it always had, with the same pixels.
     plane (the isolation smoke step runs with it); `?planeGuard=0` turns the
     guard off.
   - `?sharedPlanes=0` keeps the copy path on an isolated page.
-- **ONNX Runtime threads** (`src/app/inferenceRuntime.js`): min(4, cores - 2)
+- **ONNX Runtime threads** (`src/runtime/inferenceRuntime.js`): min(4, cores - 2)
   in an isolated worker, one elsewhere and on the main thread. MI-GAN (AI
   repair) uses them; EfficientViT (semantic colour) stays on one thread
   because its logits depend on the thread count (see below).
-- **A threaded LibRaw build** (`src/app/librawRuntime.js`, #264 Part D),
+- **A threaded LibRaw build** (`src/codecs/librawRuntime.js`, #264 Part D),
   shipped by the vendored deterministic libraw-wasm since #302
   (`LibRaw.features.threads`): `new LibRaw({ threads })` only where shared
   memory is available (min(cores, 8) in the foreground, 2 in a background
@@ -114,7 +114,7 @@ runs WASM SIMD.
   change the worker model and the macOS app has no shared memory.
 
 The page decides once, when `src/app/opencvModule.js` evaluates and before
-any OpenCV fetch (`chooseOpenCvVariant` in `src/app/opencvRuntime.js`),
+any OpenCV fetch (`chooseOpenCvVariant` in `src/runtime/opencvRuntime.js`),
 compiles that build's wasm once and answers each OpenCV worker's request with
 the compiled `WebAssembly.Module` **and the variant**; the worker imports the
 matching glue and instantiates the Module (a worker that gets no reply at all

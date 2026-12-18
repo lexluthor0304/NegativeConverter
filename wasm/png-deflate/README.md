@@ -2,7 +2,7 @@
 
 Raw deflate for the 16-bit PNG export (#301): [zlib-rs](https://github.com/trifectatechfoundation/zlib-rs)
 0.6.8, a Rust port of zlib-ng, compiled to WebAssembly behind a small C ABI.
-`negative2positive/src/workers/pngDeflateWasm.js` wraps it in pako's
+`negative2positive/src/codecs/pngDeflateWasm.js` wraps it in pako's
 streaming `Deflate` interface for `png16Bands.js`, so the band encoder and
 its layout are unchanged (`docs/batch-export-pipeline.md`).
 
@@ -42,8 +42,8 @@ checkout; the build info's hashes are the check.
 
 To update zlib-rs: change the exact version in `Cargo.toml`, run
 `cargo update -p zlib-rs` here, rebuild, and run
-`node negative2positive/src/workers/pngDeflateWasm.test.mjs`,
-`node negative2positive/src/workers/png16Bands.test.mjs` and
+`node negative2positive/src/codecs/pngDeflateWasm.test.mjs`,
+`node negative2positive/src/codecs/png16Bands.test.mjs` and
 `npm run test:smoke -- --png16-only`. A new zlib-rs may compress to other
 bytes; decoded samples must not change.
 

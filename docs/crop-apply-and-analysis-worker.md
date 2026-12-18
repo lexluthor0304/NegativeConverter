@@ -3,7 +3,7 @@
 Issue: [#245](https://github.com/lexluthor0304/NegativeConverter/issues/245)
 (part of the performance program #229). Builds on the geometry chain of #244
 (`docs/geometry-chain.md`) and the shared yield helper of #241
-(`app/yieldToPaint.js`).
+(`runtime/yieldToPaint.js`).
 
 ## Apply Crop paints first
 
@@ -162,7 +162,7 @@ Crop-area detection, the expired rescue's fog surface and lab match's
 alignment used to boot a second OpenCV.js in the page (about 145 MB for the
 rest of the session) and run on the main thread. Each is now split into a
 page half that builds a small input and an OpenCV half the auto-frame worker
-runs (`app/openCvAnalysisTasks.js`):
+runs (`analysis/openCvAnalysisTasks.js`):
 
 | request | page half | worker half |
 |---|---|---|

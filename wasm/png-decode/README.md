@@ -18,7 +18,7 @@ still image and passes an embedded iCCP profile to the host for
 ## Checks
 
 ```sh
-node negative2positive/src/app/pngFileLoader.test.mjs
+node negative2positive/src/codecs/pngFileLoader.test.mjs
 node negative2positive/src/app/scanPlanes.shared.test.mjs
 node negative2positive/src/app/decodeAheadLoaders.test.mjs
 node negative2positive/src/app/displayProxyHashes.test.mjs

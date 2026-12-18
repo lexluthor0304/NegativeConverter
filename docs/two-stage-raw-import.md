@@ -1,24 +1,22 @@
 # Two-stage RAW imports (#255)
 
-A 60 MP RAW takes about 5 s to decode fully in LibRaw (WASM, one thread),
-plus the defect pass (a verified desktop decodes natively instead, and a page
-with shared memory runs libraw-wasm's threaded build once a release ships it:
-`docs/raw-decoding.md`). A half-size 16-bit decode of the same file takes about 2 s. The
-two-stage import shows an editable half-size stand-in first and installs the
-exact full decode behind it. Exports and every other exact consumer only
-ever see the full decode.
+A large RAW can show an editable 16-bit sensor preview while the exact
+decode runs. If the full decode finishes first, show it immediately.
+Export, analysis that requires the original and other exact consumers
+wait for the full decode. See [RAW decoding](raw-decoding.md) for decoder
+selection and recovery.
 
 ## The plan
 
 `rawDecodePlan(file, { buffer, minPixels })` (`imageDimensions.js`) decides
-from the TIFF/DNG header, not from the compressed size:
+from the TIFF/DNG header. The compressed size supplies the legacy fallback.
 
 | file | stages |
 |---|---|
-| CFA mosaic (PhotometricInterpretation 32803) of at least `minPixels` | 2 |
+| CFA mosaic (PhotometricInterpretation 32803) of at least `minPixels` | 2 if the ledger admits a preview or the file exceeds 100 MiB, otherwise 1 |
 | CFA below `minPixels` | 1 |
 | LinearRaw (34892): LibRaw cannot shrink demosaiced data | 1 |
-| `.tif`/`.tiff`, iPhone DNGs (routed to UTIF), non-RAW files | 1 |
+| `.tif`/`.tiff`, non-RAW files, Apple DNGs without a recognizable RAW IFD | 1 |
 | header unreadable (CR3, RAF, a truncated file, ...) | 2 above `RAW_SIZE_HEAVY` (100 MiB), else 1 |
 
 `loadFile` passes the whole file it has read, so an IFD0 stored at the end of
@@ -34,37 +32,38 @@ heavy-IIQ shortcut.
 
 `twoStageMinMp` (URL `?twoStageMinMp=N`, else localStorage
 `nc_two_stage_min_mp`, else `TWO_STAGE_MIN_MP_DEFAULT` in
-`provisionalPhoto.js`) sets `minPixels`. The default is **off** until the
-parity criteria below pass on real 60 MP files; then it becomes 40
-(`TWO_STAGE_MIN_MP_TARGET`). Off keeps today's gate for every file: two
-stages above 100 MiB. Everything else here (stage-1 options, crop units,
-held-back analyses, barriers, lifecycle) applies to whatever goes two-stage,
-so files over 100 MiB are exact today whatever the flag. Before #255, such a
-file could export its half-size stand-in, clamp and double its crop, and lose
-stage 2 to crop mode or a failure.
+`provisionalPhoto.js`) sets `minPixels`. The default is **40 MP**.
+`?twoStageMinMp=off` selects the old size rule. It still uses two stages
+above 100 MiB except for Apple DNGs, so use a file below that limit to
+compare one stage with two. A confirmed CFA or LinearRaw IFD in an Apple
+DNG follows the same pixel rule as other cameras.
+
+`rawStageBudget` in `src/codecs/` subtracts retained and reserved bytes
+from the current budget. A new two-stage import must have room for the
+full decode, compressed input and both half-size planes. Concurrent
+decoding also needs a second input and the separate preview heap.
+Reservations are still made at the loader gate.
 
 ## Stage 1 and stage 2
 
-- **Stage 1**: `loadRawFile(buffer, name, { preview: true, halfSize: true,
-  outputBps: 16, suppressSensorDefects: false })`, on the file's own buffer,
-  through the #232 post-decode worker. 16-bit output costs the same as 8-bit.
-  The defect pass is skipped because it is slower on binned data, and stage 2
-  runs it. `loadRawFile` no longer derives half size or 8-bit output from the
-  byte size or `preview`; the caller states them (`preview` only shortens the
-  timeouts). The result carries `__decodeScale` 0.5 and `__fullSize` (LibRaw's
-  metadata size, else the file header's raw IFD, else twice its own). A result
-  LibRaw did not halve (LinearRaw: at the reported size, or of a LinearRaw IFD)
-  carries neither. It is logged and still provisional, since it had no defect
-  pass.
-- **Stage 2**: a full decode (`loadRawImageData`) of a second
-  `file.arrayBuffer()`. Nothing is copied on the main thread and no buffer is
-  pinned in state. It starts with stage 1 in a second LibRaw worker when
-  `navigator.deviceMemory >= 8 && hardwareConcurrency >= 6` (Chromium only).
-  Everywhere else (WKWebView on the macOS desktop, WebKitGTK, Safari, smaller
-  devices) it starts when stage 1's LibRaw worker is gone
-  (`onLibRawReleased`), before stage 1's post-decode work and analyses.
-  `?twoStageMode=sequential|concurrent` forces either. If stage 1 fails, the
-  full decode becomes the load.
+- **Stage 1** uses `preview: true`, `halfSize: true`, `outputBps: 16`,
+  `compactPreview: true` and `suppressSensorDefects: false`. LibRaw bins
+  the sensor. If the result exceeds 8 MP and the full dimensions are
+  known, the post-decode worker averages another 2 × 2 block per output
+  pixel in 16 bits before packing the planes. The scale is then 0.25,
+  otherwise 0.5. The worker retains the measured full dimensions and
+  original preview size so odd edges and crops use the correct units.
+  The exact pass handles sensor defects and film-edge reading.
+- **Stage 2** uses the normal full-size path on a second read of the file.
+  When the budget admits both heaps, `navigator.deviceMemory >= 8`
+  and `hardwareConcurrency >= 6`, it can start immediately. Otherwise it
+  starts as soon as the preview decoder releases its heap. The debug
+  override is `?twoStageMode=sequential` or `?twoStageMode=concurrent`.
+- **First result** is coordinated in `src/app/interactiveRaw.js`. A full
+  decode that wins cancels the preview. An 8-second watchdog abandons
+  the preview without cancelling the full decode. Uncertain half sizes
+  wait for the exact result. A failing full decode remains retryable.
+  When the plan identifies the sensor IFD both stages require sensor data.
 - **Memory** (#258): stage 1 takes the activation's foreground reservation at
   the loader gate with its half-size decode peak. Stage 2 takes a foreground
   reservation of its own there with the full size, released when its decode
@@ -72,8 +71,8 @@ stage 2 to crop mode or a failure.
   base with the open photo (`record.decodedImage`), which the record takes
   before the reservation goes: releasing it admits the requests waiting in
   the budget at once, and that admission already sees the full base.
-  Foreground requests never wait, so the budget does not choose between the
-  concurrent and the sequential start.
+  The earlier budget decision selects the start mode. Neither reservation
+  has to wait behind a background request.
 - A lane's decode of the same file (#243 `sharedDecodes`), or the next
   photo's base in the prefetch slot, is adopted instead of both stages. A
   photo without a recipe opened that way gets its recipe from that full
@@ -472,15 +471,19 @@ previously configured photos, hits, misses and manual confirmations.
   directly. The two-stage runs use `?twoStageMinMp=40`
   (`TWO_STAGE_PARITY_MIN_MP` sets another threshold, so smaller RAWs can go
   two-stage too). Run one 60 MP file at a time: a file takes several
-  minutes. So far it has passed on `_DSC3111.NEF` (10.7 MP, concurrent
-  mode) with `TWO_STAGE_PARITY_MIN_MP=1`; the 60 MP files with the default
-  threshold are still to run.
+  minutes. Use `TWO_STAGE_SCENES=settle,during,crop` to compare exports
+  while editing and after promotion. This passed at 40 MP on a Sigma
+  fp L DNG, Sony ILCE-7RM4 ARW and Leica M10-R DNG from
+  [raw.pixls.us](https://raw.pixls.us/). The samples verify decoder
+  behaviour and contain ordinary camera scenes.
 - Latency and memory: the #230 benchmark (S1 import on `L1000617.DNG`, S7 cold
   switches over `L1000617…628.DNG`), with and without `?twoStageMinMp=40`, in
   concurrent and in forced sequential mode (`&twoStageMode=sequential`). Take
   `window.__ncTwoStage.diagnostics` (plans, stage-1 sizes, stage-2 times and
   mode, swaps) and the `twoStageSettle` perf trace (`?perf=1`).
-- The flag's default moves to 40 only after both pass.
+- For a portable synthetic timing baseline use the 60 MP CFA fixture in
+  the interactive benchmark. Report first image and full readiness
+  separately. Keep device pressure controls on during measurements.
 
 ## Not done here
 

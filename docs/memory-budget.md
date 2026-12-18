@@ -94,7 +94,7 @@ memory is really gone.
 
 **One chokepoint.** `loadRawFile` awaits `options.reserveDecode(size)` before
 every branch decodes: with LibRaw's `width`, `height` and `estimatedBytes`
-after `metadata()`, and without a size before a UTIF, embedded-preview or
+after `metadata()`, and without a size before a LibTIFF, embedded-preview or
 browser decode. A native desktop decode (`docs/native-raw-decode.md`)
 reserves the same estimate at the same point, before the shell unpacks;
 its LibRaw heap lives in the app process, so the reservation over-counts

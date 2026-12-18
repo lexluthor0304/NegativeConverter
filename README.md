@@ -32,7 +32,7 @@ optional. See the [automation design](docs/simplicity-automation.md),
 
 ## 🌟 Features
 
-- 📷 **Supports HEIC/HEIF, PNG/JPG file uploads** (including 16-bit PNGs via UPNG.js and camera RAW files via LibRaw-Wasm: Canon CR2/CR3/CRW, Nikon NEF/NEFX/NRW, Sony ARW/SRF/SR2, Fujifilm RAF, Panasonic RW2/RAW, Olympus/OM System ORF, Pentax PEF, Leica RWL, DNG and more)
+- 📷 **Opens HEIC/HEIF, JPEG, PNG, TIFF and camera RAW locally** (including 16-bit PNG/TIFF scans and camera RAW via LibRaw: Canon CR2/CR3/CRW, Nikon NEF/NEFX/NRW, Sony ARW/SRF/SR2, Fujifilm RAF, Panasonic RW2/RAW, Olympus/OM System ORF, Pentax PEF, Leica RWL, DNG and more)
 - 🔄 **Rotation correction** via slider or number input
 - ✂️ **Visual cropping** with drag-and-drop overlay and a film-format ratio lock (135, 120, 4×5/8×10, 5×7)
 - ⚖️ **One-click white balance** by clicking a gray area in the image
@@ -90,9 +90,11 @@ optional. See the [automation design](docs/simplicity-automation.md),
 
 ## ⚙️ Technical Highlights
 
-- Uses [`UPNG.js`](https://github.com/photopea/UPNG.js) to decode 16-bit PNGs  
-- Uses the [`libraw-wasm`](https://www.npmjs.com/package/libraw-wasm) npm package to support camera RAW formats such as `.cr2`, `.cr3`, `.nef`, `.nefx`, `.arw`, `.raf`, `.rw2`, `.orf`, `.pef` and `.dng` (the full list is in `negative2positive/src/app/importFormats.js`)
-- Uses UTIF.js + an in-app PNG encoder path to support TIFF export and 16-bit PNG/TIFF output options  
+- [png-rs](wasm/png-decode/README.md) and [LibTIFF](wasm/tiff-decode/README.md) decode 16-bit scans locally.
+- Neutral Axis estimates the film base and channel response from the scan. You can sample the film base, use the standard model or match a compatible roll.
+- [Two-stage RAW import](docs/two-stage-raw-import.md) gives large mosaics an editable sensor preview while the exact image is developing.
+- Uses the [`libraw-wasm`](https://www.npmjs.com/package/libraw-wasm) npm package to support camera RAW formats such as `.cr2`, `.cr3`, `.nef`, `.nefx`, `.arw`, `.raf`, `.rw2`, `.orf`, `.pef` and `.dng` (the full list is in `negative2positive/src/codecs/importFormats.js`)
+- [ICC colour management](wasm/icc-transform/README.md) reads tagged PNG/TIFF scans and can export 16-bit scans in sRGB, Display P3 or Adobe RGB-compatible colour.
 - Color adjustment logic is based on RGB ↔ HSL and RGB ↔ CMY conversions  
 - Film preset metadata lives in `FilmPresets.js` and is grouped dynamically by film type in the UI
 - Optional lens correction uses [`@neoanaloglabkk/lensfun-wasm`](https://www.jsdelivr.com/package/npm/@neoanaloglabkk/lensfun-wasm) with **npm local assets first + CDN fallback**  
@@ -117,7 +119,18 @@ npm ci
 npm run dev:web
 ```
 
-### Vercel deployment (important)
+### Cloudflare hosting
+
+See [Cloudflare build and local verification](cloudflare/README.md) for the
+site, streaming model assets, Web Analytics and feedback API at
+`https://negative-converter.tokugai.com`. Photos are processed on the
+device. Only an explicit feedback submission can send a chosen attachment.
+
+For side-by-side comparisons, run `npm run blind:set` and open `/blind/`
+on the local development server. The evaluation tool and generated images
+are excluded from the public build.
+
+### Legacy Vercel deployment
 
 This app must be deployed from the **Vite build output**, not by serving source files directly.
 
@@ -132,7 +145,7 @@ Required settings (as recorded in `.vercel/project.json`):
 
 Because the Root Directory is `negative2positive`, Vercel reads `negative2positive/vercel.json` (cache and security headers); the repository-root `vercel.json` is not applied to the deployment.
 
-If Vercel serves `negative2positive/index.html` directly, module imports like `pako` / `utif` / `jszip` will not resolve in browser and upload buttons can stop working.
+If Vercel serves `negative2positive/index.html` directly, module imports like `pako` / `jszip` will not resolve in browser and upload buttons can stop working.
 
 #### Feedback endpoint
 

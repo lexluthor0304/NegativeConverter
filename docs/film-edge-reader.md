@@ -29,7 +29,7 @@ base*), as a toast, and as a badge on the film strip thumbnail. A file whose
 rebate is not visible stores `checked: true, found: false` and is not analysed
 again.
 
-## How the reader works (`src/app/filmEdgeReader.js`)
+## How the reader works (`src/analysis/filmEdgeReader.js`)
 
 1. **Perforations.** A nearest-neighbour raster (long side 1400 px) is
    thresholded at 86 % of its brightest level; white connected components with
@@ -59,9 +59,9 @@ again.
 
 DX part 1 (7 bits) and part 2 (4 bits) form the four-digit "DX extract"
 `part1 * 16 + part2`, the key used by The Big Film Database.
-`src/app/dxFilmTable.js` is derived from that database
+`src/analysis/dxFilmTable.js` is derived from that database
 (`scripts/derive-dx-film-table.mjs`; CC BY-SA 4.0, attribution in the file
-header) and `src/app/dxFilmDatabase.js` classifies the trade name into film
+header) and `src/analysis/dxFilmDatabase.js` classifies the trade name into film
 kind and starting preset.
 
 `sprocketFrame.js` (the border renderer) computed the DX parity bit from the
