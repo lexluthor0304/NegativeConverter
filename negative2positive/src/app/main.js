@@ -231,6 +231,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // the stylesheet shows; `isTauriMobile()` below decides what runs.
     const platformInfo = await resolvePlatform();
     applyPlatformClasses(platformInfo);
+    let desktopUsage = null;
     // AI repair on the GPU in the macOS app, where the system's WebKit allows it.
     allowWebKitGpuInference(webKitGpuInferenceSafe(platformInfo));
     const mobileRecovery = platformInfo.capabilities.sourceRecovery && !platformInfo.simulated
@@ -6653,6 +6654,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
             previewFirst: hasPreviewSource,
             outputPixels: getImageDataPixelCount(processed)
           });
+          // A provisional render may become the final image without a second
+          // pass. Count this first usable conversion, never the embedded JPEG.
+          if (desktopUsage && isCurrentConversion()) desktopUsage.mark('develop');
           // The overlay hides in this task; its CSS delay keeps a fast
           // conversion from flashing it at all.
           // Auto-run dust detection if enabled
@@ -16031,7 +16035,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         overlay.hide();
       }
 
-      if (result?.saved) await learnFromExport(currentItem);
+      if (result?.saved) {
+        desktopUsage?.mark('export');
+        await learnFromExport(currentItem);
+      }
       return result;
     }
 
@@ -17122,6 +17129,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           learnsInSink: true,
           sink: async (job, blob) => {
             const saved = await writeBlobToDesktopDirectory(blob, targetDirectory, job.outputName, exportInfo.mimeType);
+            if (saved?.saved) desktopUsage?.mark('export');
             // Recorded only once the native write returned (after its rename
             // or copy and sync), so a recorded file is complete. The recovery
             // copy then carries the recipe this frame was exported with.
@@ -24904,6 +24912,16 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         onOpenProject: () => { const input = document.getElementById('projectInput'); if (input) { input.value = ''; input.click(); } },
         onRestoreProject: (options) => { restoreRecoveredProject(options); }
       });
+      // An ordinary browser, including the desktop layout preview, never
+      // loads the consent panel or starts a desktop reporting session.
+      if (import.meta.env.MODE !== 'agent' && platformInfo.shell === 'tauri'
+          && !platformInfo.mobile && !platformInfo.simulated && !platformInfo.fallback) {
+        void import('./desktopUsagePanel.js').then(async ({ attachDesktopUsage }) => {
+          desktopUsage = await attachDesktopUsage({
+            platform: platformInfo, invoke: window.__TAURI__?.core?.invoke, getText: getLocalizedText
+          });
+        }).catch(() => { /* Usage reporting is optional, even on older shells. */ });
+      }
       if (import.meta.env.MODE !== 'agent') Object.defineProperty(state, 'scanStation', { value: mountScanStation({
         state, processFileWithSettings, releaseOwnedPlanes, queueItemHash, decodeReferenceImage, alignLabPair,
         registerFlatField, openProjectFile, loadFileToImageData, saveBlob, switchToFile, toast: showToast,

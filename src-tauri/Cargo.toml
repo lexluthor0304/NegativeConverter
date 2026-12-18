@@ -24,6 +24,8 @@ cc = "1"
 default = ["updater"]
 # Only the local performance launcher enables this isolated cache path.
 perf-harness = []
+# Set by scripts/build-mas.sh. Disabling updates alone doesn't imply App Store distribution.
+mac-app-store = []
 # Self-test builds that embed negative2positive/public/p0-fixtures (#298):
 # build.rs refuses a `dist/p0-fixtures` directory unless NC_P0_FIXTURES=1 or
 # this feature is on. `tauri ios build` runs cargo from an Xcode script phase
@@ -48,6 +50,10 @@ sha2 = "0.11"
 [target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
 notify = "9"
 rfd = "0.18"
+# Use the updater's rustls/ring stack for the fixed opt-in endpoint, including
+# standalone builds compiled without the updater. No WebView cookies or URLs.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 tauri-plugin-updater = { version = "2", optional = true }
 tauri-plugin-process = { version = "2", optional = true }
 

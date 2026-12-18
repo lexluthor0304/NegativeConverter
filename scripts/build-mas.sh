@@ -31,7 +31,7 @@ echo "==> Building universal .app with App Store config"
 # `-- --no-default-features` drops the `updater` cargo feature: the App Store
 # build must not carry the self-update plugin (tauri.appstore.conf.json also
 # leaves the `updater` capability out so the ACL still resolves).
-npx tauri build --bundles app --target universal-apple-darwin \
+npx tauri build --bundles app --target universal-apple-darwin --features mac-app-store \
   --config src-tauri/tauri.appstore.conf.json \
   -- --no-default-features
 

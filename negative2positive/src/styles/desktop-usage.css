@@ -1,0 +1,88 @@
+/* This sheet loads with the desktop panel only. */
+#studioDesktopUsage,
+#desktopUsageDialog .usage-panel > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+#studioDesktopUsage {
+  width: 100%;
+  margin-bottom: 8px;
+  text-align: left;
+}
+#studioDesktopUsage:hover { background: var(--bg-hover); }
+:is(#studioDesktopUsage, #desktopUsageDialog) .usage-state {
+  color: var(--text-muted);
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
+}
+:is(#studioDesktopUsage, #desktopUsageDialog)[data-active="true"] .usage-state {
+  color: var(--accent);
+}
+#desktopUsageDialog {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  background: transparent;
+  border: 0;
+  margin: auto;
+  padding: 18px;
+  width: 100%;
+  max-width: 500px;
+  max-height: 100%;
+  color: var(--text-primary);
+  font: 14px/1.62 var(--station-type);
+}
+#desktopUsageDialog:not([open]) { display: none; }
+#desktopUsageDialog::backdrop { background: rgb(5 6 7 / 67%); }
+#desktopUsageDialog .usage-panel {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-light);
+  border-radius: 12px;
+  padding: 24px;
+  box-shadow: 0 12px 42px rgb(0 0 0 / 40%);
+}
+#desktopUsageDialog h2 {
+  font: 600 19px/1.38 var(--station-type);
+  color: var(--text-primary);
+  margin: 0;
+}
+#desktopUsageDialog p {
+  margin: 14px 0 0;
+  font: inherit;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+#desktopUsageDialog .usage-preview,
+#desktopUsageDialog .usage-error {
+  color: var(--accent);
+  border-left: 2px solid currentColor;
+  padding-left: 12px;
+}
+#desktopUsageDialog .usage-actions {
+  margin-top: 20px;
+  padding-top: 16px;
+  display: flex;
+  gap: 12px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--border-light);
+}
+#desktopUsageDialog button {
+  background: transparent;
+  color: var(--text-primary);
+  border: 1px solid var(--border-light);
+  border-radius: 6px;
+  padding: 9px 16px;
+  cursor: pointer;
+  font: 500 14px/1.45 var(--station-type);
+}
+#desktopUsageDialog button:hover { background: var(--bg-hover); }
+#desktopUsageDialog #usageApply { color: var(--accent); }
+#desktopUsageDialog button:focus-visible,
+#studioDesktopUsage:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}

@@ -1,4 +1,5 @@
 import { splitAssetType } from './large-assets.js';
+import { desktopUsage } from './desktop-usage.js';
 import { handleFeedback } from '../negative2positive/api/_lib/feedback-service.mjs';
 import { MAX_REQUEST_BYTES } from '../negative2positive/api/_lib/feedback-core.mjs';
 
@@ -67,6 +68,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
+    if (path === '/api/desktop-usage') return desktopUsage(request, env);
     if (['/index.html', '/ja/index.html', '/zh/index.html'].includes(path)) {
       url.pathname = path.slice(0, -'index.html'.length);
       return Response.redirect(url, 308);
