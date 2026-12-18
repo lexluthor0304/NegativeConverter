@@ -132,9 +132,11 @@ See [Cloudflare build and local verification](cloudflare/README.md) for the
 site, streaming model assets, Web Analytics and feedback API at
 `https://negative-converter.tokugai.com`. Photos are processed on the
 device. Only an explicit feedback submission can send a chosen attachment.
-Only selected public [guides](docs/guide-ads.md) can load a single fixed
-AdSense placement below the footer. Readers can hide it on the privacy page.
-The editor and packaged apps contain no ad loader.
+The web editor can show one [320 × 50 AdSense unit](docs/guide-ads.md)
+between the brand and controls when a photo is ready and space permits.
+Selected guides place the same unit below the footer. The privacy page
+can disable both placements. Packaged apps contain no ad loader.
+Run `npm run dev:web` on localhost to see a toolbar sample without Google requests.
 
 For side-by-side comparisons, run `npm run blind:set` and open `/blind/`
 on the local development server. The evaluation tool and generated images

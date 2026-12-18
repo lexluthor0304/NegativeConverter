@@ -77,13 +77,17 @@ from site visits. See [the setup and consent notes](../docs/desktop-usage.md)
 and [the seven-day panel query](desktop-usage.sql). The dataset is created
 on the first write. A dry run does not create the dashboard or publish data.
 
-## AdSense on the reading pages
+## Manual AdSense placements
 
-The ten paths in [guide-ads.js](guide-ads.js) run the Worker before assets.
-Only an eligible production request receives the [guide module](guide-display.js)
-after the footer. It waits for the footer to approach the viewport and
-requests one fixed 320 × 50 unit. The editor, desktop builds and all other
-pages stay free of the module. The root domain already lists the publisher.
+The Worker checks the production host, country and privacy signals before
+inserting a module. The [web editor](studio-display.js) on `/` waits for a
+converted photo and enough space between the brand and the actions. It
+keeps COEP require-corp even if that blocks third-party creative frames.
+The [guide module](guide-display.js) waits for the footer to approach the
+viewport on ten reading pages. Both use the same [fixed unit](display-unit.js)
+and browser preference. Only the guide responses can relax COEP.
+From the repository root, `npm run dev:web` shows a local sample after import.
+Packaged apps and static previews do not include the placement.
 Review the [placement, privacy and Auto ads settings](../docs/guide-ads.md)
 before publishing. Normal local previews do not contact Google.
 
