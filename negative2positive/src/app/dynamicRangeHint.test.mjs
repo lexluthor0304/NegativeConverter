@@ -12,8 +12,67 @@ import assert from 'node:assert/strict';
 const { encodeRecipe, decodeRecipe, RECIPE_KEYS } = await import('./recipes.js');
 const { pickStudioColors, STUDIO_COLOR_KEYS } = await import('./studioSettings.js');
 const { deepCopySanitizedSettings } = await import('./settingsSnapshot.js');
-const { createDrcSampler, drcHintWanted, drcAutoSettings, drcPlaneOf, drcHintGain } = await import('./dynamicRangeHint.js');
+const { createDrcIdleQueue, createDrcSampler, drcHintWanted, drcAutoSettings, drcPlaneOf, drcHintGain } = await import('./dynamicRangeHint.js');
 const drc = await import('../pipeline/dynamicRange.js');
+
+// Timers can fire before a full-resolution swap, after a change of photo,
+// or after a second conversion of the very same File.
+{
+  const state = { loadedFile: {}, provisional: null };
+  let time = 0, ran = 0, timer = null, waiting = null;
+  const queue = createDrcIdleQueue(state, {
+    now: () => time,
+    setTimer: (fn, ms) => (timer = { fn, ms }),
+    cancelTimer: t => { if (t === timer) timer = null; },
+    idle: fn => { waiting = fn; }
+  });
+  const count = () => { ran++; };
+  const run = () => { timer.fn(); waiting(); };
+  queue(count);
+  assert.equal(timer.ms, 1200);
+  timer.fn();
+  const stale = waiting;
+  queue(count);
+  stale();
+  assert.equal(ran, 0);
+  state.loadedFile = {};
+  run();
+  assert.equal(ran, 0);
+  queue(count);
+  run();
+  assert.equal(ran, 1);
+
+  state.provisional = { swapped: false };
+  queue(count);
+  time += 750;
+  queue(count);
+  assert.equal(timer, null, 'no background work on a temporary RAW');
+  state.provisional.swapped = true;
+  queue(count);
+  assert.equal(timer.ms, 450, 'the automatic preview already waited 750 ms');
+  run();
+  assert.equal(ran, 1, 'swapping the base is not sufficient for analysis');
+  state.provisional = null;
+  run();
+  assert.equal(ran, 2);
+
+  state.provisional = { swapped: false };
+  queue(count);
+  time += 2300;
+  state.provisional.swapped = true;
+  queue((current, tries) => {
+    assert.equal(current(), true);
+    if (!tries) return false;
+    return count();
+  });
+  assert.equal(timer.ms, 120);
+  state.provisional = null;
+  run();
+  assert.equal(timer.ms, 1200, 'retry a busy editor after the usual pause');
+  run();
+  assert.equal(ran, 3);
+}
+
 
 const DRC = { drcAmount: 45, drcDetail: 30, drcShadows: 70, drcHighlights: 55, drcLocalContrast: 20, drcSaturation: 80 };
 
