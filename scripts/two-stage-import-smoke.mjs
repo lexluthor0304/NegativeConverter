@@ -357,10 +357,24 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
     .filter(key => JSON.stringify(a?.[key]) !== JSON.stringify(b?.[key]));
   const same = (label, a, b) => {
     if (JSON.stringify(a) === JSON.stringify(b)) return;
-    const keys = a && b && typeof a === 'object' && typeof b === 'object' ? differingKeys(a, b) : [];
-    const detail = keys.length ? keys.map(key => `  ${key}: ${JSON.stringify(a?.[key])?.slice(0, 300)} | one decode: ${JSON.stringify(b?.[key])?.slice(0, 300)}`).join('\n')
-      : `${JSON.stringify(a)?.slice(0, 600)}\n${JSON.stringify(b)?.slice(0, 600)}`;
-    fail(`${label} differs from one full decode:\n${detail}`);
+    // Settings may be nested by filename. Printing the first 300 bytes of
+    // two identical crop records hides a differing field further down.
+    const changes = [];
+    function describe(x, y, path) {
+      if (changes.length >= 12 || JSON.stringify(x) === JSON.stringify(y)) return;
+      const keys = x && y && typeof x === 'object' && typeof y === 'object'
+        ? differingKeys(x, y) : [];
+      if (keys.length) {
+        for (const key of keys) {
+          describe(x[key], y[key], path ? path + '.' + key : key);
+          if (changes.length >= 12) break;
+        }
+      } else {
+        changes.push(`  ${path || 'value'}: ${JSON.stringify(x)?.slice(0, 160)} | one decode: ${JSON.stringify(y)?.slice(0, 160)}`);
+      }
+    }
+    describe(a, b, '');
+    fail(`${label} differs from one full decode:\n${changes.join('\n')}`);
   };
   // `bytes: false` after a roll analysis (a new roll id in the metadata).
   const sameExport = (label, actual, expected, { bytes = true } = {}) => {
