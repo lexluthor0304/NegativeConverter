@@ -79,7 +79,7 @@ const { cropImageDataRegion, downsampleImageDataForMaxDim } = await import('../r
 const { reducedTileGeometry, renderReducedGeometry, reducedGeometryExact, tileGeometryKey } = await import('../analysis/reducedGeometry.js');
 const { markOwnedPlanes, planeBuffersOf, sharesPlaneBuffers } = await import('../runtime/planeRelease.js');
 
-const source = studioSource('cameraScanning', 'filmEdgeControls', 'recipeValues', 'settingsValidation', 'importDefaults');
+const source = studioSource('cameraScanning', 'filmEdgeControls', 'recipeValues', 'settingsValidation', 'importDefaults', 'frameDevelopment', 'importFilmTypes');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists`);

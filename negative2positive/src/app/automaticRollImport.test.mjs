@@ -1,3 +1,4 @@
+import { sanitizeLensCorrection, guessFocalFromLensProfile } from './recipeValues.js';
 import { studioSource } from './controllerTestSource.mjs';
 import { DEFAULT_COLOR_MODEL } from './colorModel.js';
 import { DEFAULT_ADJUSTMENTS } from './defaultAdjustments.js';
@@ -42,7 +43,7 @@ import { applyFlatFieldToImage16, declinedFlatFieldId } from '../pipeline/flatFi
 
 // Test the actual orchestration functions, not a second scheduler. Deferred
 // decoders/analysis replies make navigation and recipe races deterministic.
-const source = studioSource('filmEdgeControls', 'learningControls', 'recipeValues', 'settingsValidation', 'importDefaults');
+const source = studioSource('filmEdgeControls', 'learningControls', 'recipeValues', 'settingsValidation', 'importDefaults', 'frameDevelopment', 'batchPlanning', 'importFilmTypes');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists`);
@@ -108,7 +109,10 @@ function fixture({ count = 4, prepared = false, realRoll = false, verdicts = nul
     // #249: no photo here takes a display form.
     ...displaySessionStubs(),
     state, console, Map, Set, AbortController, structuredClone,
-    AUTO_ROLL_KEY: 'auto', automaticRollRevision: 0, automaticRollPendingItems: new Set(),
+    AUTO_ROLL_KEY: 'auto', automaticRollRevision: 0,
+    getRollRevision: () => context.automaticRollRevision,
+    getLoadGeneration: () => context.loadGeneration, getLanguage: () => context.currentLang,
+    automaticRollPendingItems: new Set(),
     automaticRollImportRunning: false, automaticRollAnalysisRunning: false,
     studioAutoFrameRunning: false, processNegativeInFlight: null,
     loadGeneration: 1, manualEditRevision: 0, off: false,
@@ -991,6 +995,7 @@ function useRealMerge(f) {
     detectedImportSettings, cachedDetectFilmType, cachedAutoDetectFilmBase, EXPIRED_RESCUE_DEFAULTS, startsColorCorrected: () => true, startingSaturationOf: () => 100, sanitizeFrameMetadata,
     canAutoApplyImportFrame, imageAreaFromDetection, sanitizeFilmEdgeForSettings, normalizeAngleDegrees,
     recordPerfStages: () => {}, updateMetadataUI: () => {},
+    sanitizeLensCorrection, guessFocalFromLensProfile,
     // #278: no frame's focal length or aperture is known.
     shotMetadataByFile: new WeakMap()
   });

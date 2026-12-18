@@ -116,7 +116,7 @@ const { downconvertPlane16 } = await import('../pipeline/pixelAdjustments16.js')
 configurePlaneRelease({ engine: 'webkit' });
 
 // ------------------------------------------------------ main.js functions
-const source = studioSource('exportEncoder', 'exportDestinations');
+const source = studioSource('exportEncoder', 'exportDestinations', 'frameDevelopment', 'batchPlanning', 'batchRenderer');
 function functionSource(name) {
   const start = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source)?.index;
   assert.notEqual(start, undefined, `${name} exists`);
@@ -287,6 +287,7 @@ function createContext({ gainMap = 'on' } = {}) {
     },
     createDustWorkerClient: () => ({ dispose() {} }),
     conversionWorkerBroken: false,
+    conversionUnavailable: () => context.conversionWorkerBroken,
     usesSilverCoreConversion: () => true,
     createConversionWorkerPool: () => { const convert = async () => assert.fail('no conversion in this fixture'); convert.dispose = () => {}; return convert; },
     convertFrameWithRouter: async () => assert.fail('no main-thread conversion in this fixture'),

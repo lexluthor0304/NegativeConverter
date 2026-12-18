@@ -1,8 +1,8 @@
+import { studioSource } from './controllerTestSource.mjs';
 // Roll-analysis lane planning (#252 part 1) and the decode slots its lanes
 // share (part 3): never below the export planner, exactly today's plan
 // without a known RAM above 8 GiB, and 2 frames in flight at 60 MP on 16 GB.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import {
   planRollAnalysis, planBatchParallelism, rollAnalysisFootprint, createDecodeSlots,
@@ -97,7 +97,7 @@ function pick(plan) { return [plan.decodeSlots, plan.framesInFlight]; }
 // run, each with its own decoder. The reviewers' 24-50 MP x 16/24/32/64 GiB
 // configurations on 8 cores, at every integer MP, with the web's capped
 // deviceMemory and without one (the desktop app's WebViews).
-const mainSource = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const mainSource = studioSource('batchPlanning');
 function mainFunction(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(mainSource);
   assert.ok(match, `${name} exists`);

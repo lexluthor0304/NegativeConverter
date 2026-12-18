@@ -1,13 +1,13 @@
+import { studioSource } from '../src/app/controllerTestSource.mjs';
 // Run the actual recipe modules in the caller's realm. Only the remaining
 // Studio callbacks need source extraction for the simulated UI.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { exactSettingsKey } from '../src/app/settingsKey.js';
 import { createImportDefaults } from '../src/app/importDefaults.js';
 import { createSettingsValidation } from '../src/app/settingsValidation.js';
 import { sanitizeNumeric, clampBetween } from '../src/app/recipeValues.js';
 
-const source = readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8');
+const source = studioSource('frameDevelopment');
 export function functionSource(name) {
   const start = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source)?.index;
   assert.notEqual(start, undefined, `${name} exists in main.js`);

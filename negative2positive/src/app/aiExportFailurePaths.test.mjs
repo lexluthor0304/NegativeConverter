@@ -1,3 +1,4 @@
+import { studioSource } from './controllerTestSource.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -6,7 +7,7 @@ import { markOwnedPlanes, planeBuffersOf, sharesPlaneBuffers } from '../runtime/
 
 // Real single/batch callers, shared dust pass and inpainter; only decoding,
 // inference and encoding leaves are deterministic 64x40 stand-ins.
-const source = readFileSync(process.env.NC229_CALLER_SOURCE || new URL('./main.js', import.meta.url), 'utf8');
+const source = process.env.NC229_CALLER_SOURCE ? readFileSync(process.env.NC229_CALLER_SOURCE, 'utf8') : studioSource('frameDevelopment');
 const fn = name => {
   const start = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source)?.index;
   assert.notEqual(start, undefined, name);

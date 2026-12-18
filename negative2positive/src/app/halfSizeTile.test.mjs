@@ -1,3 +1,4 @@
+import { studioSource } from './controllerTestSource.mjs';
 // R1-080: exercise the loader, held roll caller and canonical tile/cache
 // orchestration, not just a size helper. Every fixture is at most 240x160.
 import assert from 'node:assert/strict';
@@ -14,7 +15,7 @@ import { createExactGeometry, hasWindowEdits, overlayWindowEdits } from './provi
 globalThis.ImageData = class ImageData {
   constructor(data, width, height) { Object.assign(this, { data, width, height }); }
 };
-const source = readFileSync(process.env.NC229_ROLL_SIZING_MAIN || new URL('./main.js', import.meta.url), 'utf8');
+const source = process.env.NC229_ROLL_SIZING_MAIN ? readFileSync(process.env.NC229_ROLL_SIZING_MAIN, 'utf8') : studioSource('frameDevelopment');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   if (!match && name === 'reconcileHalfSizeImage') return '';

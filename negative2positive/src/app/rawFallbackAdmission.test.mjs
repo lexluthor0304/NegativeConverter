@@ -1,3 +1,4 @@
+import { studioSource } from './controllerTestSource.mjs';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
@@ -12,7 +13,7 @@ globalThis.ImageData ||= class ImageData {
   constructor(data, width, height) { this.data = data; this.width = width; this.height = height; }
 };
 
-const main = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const main = studioSource('batchRenderer');
 const rawSource = readFileSync(new URL('../codecs/rawFileLoader.js', import.meta.url), 'utf8')
   .replace(/^import .*\n/gm, '').replace(/^export \{[^\n]*\n/gm, '').replace(/\bexport (?=(async )?function)/g, '');
 function fn(name) {

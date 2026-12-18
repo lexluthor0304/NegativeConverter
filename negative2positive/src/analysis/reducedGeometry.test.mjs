@@ -1,7 +1,7 @@
 // Standalone Node test for reducedGeometry.js (#247) - run with:
 // node negative2positive/src/analysis/reducedGeometry.test.mjs
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { studioSource } from '../app/controllerTestSource.mjs';
 import vm from 'node:vm';
 
 globalThis.ImageData = class ImageData {
@@ -68,7 +68,7 @@ function headBuildRollAnalysisSample(imageData, settings) {
 }
 
 // The app's buildRollAnalysisSample, as main.js defines it.
-const source = readFileSync(new URL('../app/main.js', import.meta.url), 'utf8');
+const source = studioSource('frameDevelopment');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists`);

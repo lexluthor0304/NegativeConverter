@@ -29,7 +29,7 @@ const { canPublishThumbnail } = await import('./thumbnailRank.js');
 const { exactSettingsKey } = await import('./settingsKey.js');
 const { convertColorWithSilverCore } = await import('../pipeline/silverAdapter.js');
 
-const source = studioSource('recipeValues', 'settingsValidation');
+const source = studioSource('recipeValues', 'settingsValidation', 'frameDevelopment');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists in main.js`);

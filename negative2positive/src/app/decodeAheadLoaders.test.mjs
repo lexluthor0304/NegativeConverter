@@ -1,6 +1,6 @@
+import { studioSource } from './controllerTestSource.mjs';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { readFileSync } from 'node:fs';
 import { createMemoryBudget } from './memoryBudget.js';
 import { planDecodeAhead } from './batchExportScheduler.js';
 import { estimateRawDecodeBytes } from '../codecs/rawDecodeEstimate.js';
@@ -10,7 +10,7 @@ import { encodePng16Blob, encodeTiffBlob } from '../codecs/imageEncoders.js';
 import { loadPngFile } from '../codecs/pngFileLoader.js';
 import { decodeTiffBuffer } from '../codecs/tiffFileLoader.js';
 
-const main = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const main = studioSource('batchRenderer');
 function fn(name) {
   const start = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(main)?.index;
   assert.notEqual(start, undefined, name);

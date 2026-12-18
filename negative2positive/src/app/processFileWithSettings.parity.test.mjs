@@ -28,7 +28,7 @@ const { ROLL_MONOCHROME } = await import('./rollFilmType.js');
 const { knownImageDimensions, resolveHalfDecodeFullSize } = await import('../codecs/imageDimensions.js');
 const { isRawLikeFileName } = await import('../codecs/imageFileLoaders.js');
 
-const source = studioSource('learningControls', 'recipeValues', 'settingsValidation', 'importDefaults');
+const source = studioSource('learningControls', 'recipeValues', 'settingsValidation', 'importDefaults', 'frameDevelopment', 'importFilmTypes');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists`);
@@ -383,6 +383,8 @@ console.log(`processFileWithSettings batch options: ${batchCases} cases match HE
       structuredClone, hasWindowEdits, overlayWindowEdits, geometryEdits, getCurrentQueueItem: () => null,
       learnedReady: Promise.resolve(), learnedRecords: new Map([[learnedKey, { version: 1, key: learnedKey, rolls: [{ id: 'r1', frames: { f1: { contrast: 20 } } }] }]]),
       applyLearnedDefaults, learnedDefaultsKey, importFilmTypeRolls: new Map(), automaticRollRevision: 0,
+      getRollRevision: () => context.automaticRollRevision,
+      getLoadGeneration: () => context.loadGeneration, getLanguage: () => context.currentLang,
       snapLearnedDefaults, sliderBindingMap: new Map(),
       decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget, ROLL_MONOCHROME,
       applyAutomaticFilmType, sanitizeFilmTypeOverride, scheduleImportFilmTypeUpdate: () => {}

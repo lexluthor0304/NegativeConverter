@@ -33,7 +33,7 @@ globalThis.ImageData = class ImageData {
   constructor(data, width, height) { this.data = data; this.width = width; this.height = height; }
 };
 const source = process.env.NC229_ROLL_SIZING_MAIN ? readFileSync(process.env.NC229_ROLL_SIZING_MAIN, 'utf8')
-  : studioSource('recipeValues', 'settingsValidation', 'importDefaults');
+  : studioSource('recipeValues', 'settingsValidation', 'importDefaults', 'importFilmTypes');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   if (!match && name === 'autoFrameDetectionFilmType') return functionSource('autoFrameSelectedFilmType')

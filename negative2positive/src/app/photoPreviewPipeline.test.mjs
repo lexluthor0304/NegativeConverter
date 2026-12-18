@@ -1,6 +1,6 @@
+import { studioSource } from './controllerTestSource.mjs';
 import { largeRepair } from './conversionReview.js';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { downsampleImageDataForMaxDim } from '../runtime/imageDataOps.js';
 import { createAdjustedPhotoPreview } from './photoPreview.js';
@@ -19,7 +19,7 @@ class TestImageData {
   constructor(data, width, height) { Object.assign(this, { data, width, height }); }
 }
 globalThis.ImageData = TestImageData;
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+const source = studioSource('frameDevelopment');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists`);

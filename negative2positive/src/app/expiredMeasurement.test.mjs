@@ -402,6 +402,8 @@ async function openRescued(filmType, { filmTypeReason = filmType === 'positive' 
     // skips the conversion (#229 review R1-015); a type change converts.
     conversionKey: settings => importConversionKey({ router: settings, adjustment: settings, meta: settings.autoFrameMeta || null }),
     automaticRollItemKey: () => '', automaticRollRevision: 0,
+    getRollRevision: () => h.target.automaticRollRevision,
+    getLoadGeneration: () => h.target.loadGeneration, getLanguage: () => h.target.currentLang,
     persistCurrentFileSettings: () => { item.settings = Object.fromEntries(RECIPE_KEYS.map(key => [key, structuredClone(h.state[key])])); return true; },
     convertFromCurrentSource: async () => {
       h.conversions.push({ source: h.state.conversionSourceImageData });

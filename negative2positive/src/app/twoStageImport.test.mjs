@@ -67,7 +67,7 @@ import { createSemanticAnalyzer } from './semanticModel.js';
 import { sanitizeSemanticMap } from './semanticAnchors.js';
 import { declinedFlatFieldId } from '../pipeline/flatField.js';
 
-const source = studioSource('learningControls', 'recipeValues', 'settingsValidation', 'importDefaults');
+const source = studioSource('learningControls', 'recipeValues', 'settingsValidation', 'importDefaults', 'frameDevelopment', 'batchPlanning', 'importFilmTypes');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists`);
@@ -620,6 +620,8 @@ function flowFixture({ twoStage, learnedKeys = [LEARNED_KEY] }) {
   state.fileQueue.push(...['B.DNG', 'C.DNG'].map((name, i) => ({ id: `other-${i}`, file: { name, size: 1 }, selected: true, settings: null, isDirty: false })));
   Object.assign(target, {
     manualEditRevision: 0, automaticRollRevision: 0,
+    getRollRevision: () => target.automaticRollRevision,
+    getLoadGeneration: () => target.loadGeneration, getLanguage: () => target.currentLang,
     learnedReady: Promise.resolve(), learnedRecords: new Map(learnedKeys.map(key => [key, learnedRecord(key)])),
     applyLearnedDefaults, learnedDefaultsKey, snapLearnedDefaults, sliderBindingMap: new Map()
   });
@@ -809,7 +811,10 @@ assert.equal(JSON.parse(reference).coreExposure, 18);
     if (leftInWindow) Object.assign(items[lockAt], { userEdited: true, pendingUserEdited: false });
     const state = { fileQueue: items, importFilmTypeAuto: true, rollReference: { applyLock: false }, rollMetadata: {} };
     const context = vm.createContext({
-      state, structuredClone, Map, Set, Promise, automaticRollRevision: 0, importFilmTypeRolls: new Map(),
+      state, structuredClone, Map, Set, Promise, automaticRollRevision: 0,
+      getRollRevision: () => context.automaticRollRevision,
+      getLoadGeneration: () => context.loadGeneration, getLanguage: () => context.currentLang,
+      importFilmTypeRolls: new Map(),
       learnedReady: Promise.resolve(), learnedRecords: new Map(['color', 'bw', 'positive'].map(type => learnedDefaultsKey({ filmType: type }))
         .map(key => [key, learnedRecord(key)])), applyLearnedDefaults, learnedDefaultsKey, snapLearnedDefaults, sliderBindingMap: new Map(),
       decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget, ROLL_MONOCHROME,
@@ -1721,7 +1726,10 @@ async function automaticRollAfterFailure({ old = false } = {}) {
         fullDecode: { status }, rawDecodePending: failed, provisional: failed ? {} : null
       },
       document: { body: { dataset: {} } }, processNegativeInFlight: null, isDesktopBatchExportLocked: () => false,
-      loadGeneration: 1, automaticRollRevision: 0, ROLL_MONOCHROME, Promise,
+      loadGeneration: 1, automaticRollRevision: 0,
+      getRollRevision: () => target.automaticRollRevision,
+      getLoadGeneration: () => target.loadGeneration, getLanguage: () => target.currentLang,
+      ROLL_MONOCHROME, Promise,
       isCurrentLoad: () => true, getCurrentQueueItem: () => item, importFilmTypeActive: () => true,
       importFilmTypeTarget: () => ({ filmType: 'color', confidence: 'medium', reason: 'roll' }), sanitizeFilmTypeOverride,
       applyFilmTypeOverride: settings => settings,

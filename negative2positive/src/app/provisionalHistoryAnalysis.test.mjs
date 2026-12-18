@@ -1,3 +1,4 @@
+import { studioSource } from './controllerTestSource.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -16,11 +17,11 @@ import { createConversionWorkerClient } from './conversionWorkerClient.js';
 
 // Real history capture, source installation, restore, undo/redo, geometry,
 // Silver conversion, automatic WB and 8/16 adjustment samples. Detection is a leaf.
-const source = readFileSync(process.env.NC229_CALLER_SOURCE || new URL('./main.js', import.meta.url), 'utf8');
+const source = process.env.NC229_CALLER_SOURCE ? readFileSync(process.env.NC229_CALLER_SOURCE, 'utf8') : studioSource('frameDevelopment');
 const fn = name => {
   const pattern = new RegExp(`^    (?:async )?function ${name}\\(`, 'm');
   // A frozen earlier caller never invokes the new provenance helpers.
-  const body = pattern.test(source) ? source : readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+  const body = pattern.test(source) ? source : studioSource('frameDevelopment');
   const start = pattern.exec(body)?.index;
   assert.notEqual(start, undefined, name);
   return body.slice(start, body.indexOf('\n    }', start) + 6);

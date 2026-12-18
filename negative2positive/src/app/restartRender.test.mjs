@@ -17,7 +17,7 @@ import { INERT_FOCUS_STAGE } from './focusStage.js';
 // Exercise the actual browser lifecycle functions without loading a DOM,
 // OpenCV, or ONNX. Only their UI and expensive conversion dependencies are
 // replaced; deferred conversion replies make the failing ordering repeatable.
-const source = studioSource('learningControls', 'settingsValidation', 'importDefaults');
+const source = studioSource('learningControls', 'settingsValidation', 'importDefaults', 'displayContext', 'rangeControls', 'importFilmTypes');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `runtime function exists: ${name}`);
@@ -953,6 +953,8 @@ for (const timing of ['during', 'after']) {
       restoreSettings: (settings, options) => { restore(settings, options); for (const key of FILM_KEYS) f.state[key] = settings[key]; },
       learnedReady: Promise.resolve(), learnedRecords: new Map([[LEARNED_KEY, { version: 1, key: LEARNED_KEY, rolls: [{ id: 'r1', frames: { f1: { coreTemperature: 20 } } }] }]]),
       applyLearnedDefaults, learnedDefaultsKey, importFilmTypeRolls: new Map(), automaticRollRevision: 0,
+      getRollRevision: () => f.context.automaticRollRevision,
+      getLoadGeneration: () => f.context.loadGeneration, getLanguage: () => f.context.currentLang,
       snapLearnedDefaults, sliderBindingMap: new Map(),
       decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget, ROLL_MONOCHROME,
       applyAutomaticFilmType, sanitizeFilmTypeOverride, scheduleImportFilmTypeUpdate: () => {}
