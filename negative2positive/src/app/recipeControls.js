@@ -1,7 +1,6 @@
 import { applyInterpretationPatch, isMonochromePositive } from './filmTypeOverride.js';
 import { showToast } from '../ui/toast.js';
 import { encodeRecipe, decodeRecipe, recipeDiff, describeRecipeChange, RECIPE_KEYS } from './recipes.js';
-import qrcode from 'qrcode-generator';
 
 export function mountRecipeControls({
   state, hasPendingCropDetection, getLoadGeneration, settlePendingCropDetection, isCurrentLoad,
@@ -58,12 +57,34 @@ export function mountRecipeControls({
       showToast(getLocalizedText('recipeShown', 'Recipe code shown below; copy it from the box.'));
     }
     const canvas = document.getElementById('recipeQrCanvas');
-    if (canvas && !canvas.hidden) drawRecipeQr(code);
+    if (canvas && !canvas.hidden) await drawRecipeQr(code);
   }
 
-  function drawRecipeQr(code) {
+  // A QR code is requested only when sharing a recipe. Keep its encoder
+  // out of the import path and ignore results after the text changes.
+  let qrRequest = 0;
+  function hideRecipeQr() {
+    qrRequest++;
+    const canvas = document.getElementById('recipeQrCanvas');
+    if (canvas) canvas.hidden = true;
+  }
+
+  async function drawRecipeQr(code) {
     const canvas = document.getElementById('recipeQrCanvas');
     if (!canvas || !code) return;
+    const request = ++qrRequest;
+    try {
+      const { default: qrcode } = await import('qrcode-generator');
+      if (request !== qrRequest || document.getElementById('recipeCode')?.value.trim() !== code) return;
+      paintRecipeQr(canvas, code, qrcode);
+    } catch {
+      if (request !== qrRequest) return;
+      canvas.hidden = true;
+      showToast(getLocalizedText('recipeQrError', 'Could not display the QR. Copy the recipe code instead.'), 3500);
+    }
+  }
+
+  function paintRecipeQr(canvas, code, qrcode) {
     const qr = qrcode(0, 'M');
     qr.addData(code, 'Byte');
     qr.make();
@@ -86,14 +107,14 @@ export function mountRecipeControls({
   async function toggleRecipeQr() {
     const canvas = document.getElementById('recipeQrCanvas');
     if (!canvas) return;
-    if (!canvas.hidden) { canvas.hidden = true; return; }
+    if (!canvas.hidden) { hideRecipeQr(); return; }
     const box = document.getElementById('recipeCode');
     let code = box?.value.trim() || '';
     if (!code && state.currentStep >= 3 && state.processedImageData) {
       code = await currentRecipeCode() || '';
       if (box) box.value = code;
     }
-    if (code) drawRecipeQr(code);
+    if (code) await drawRecipeQr(code);
   }
 
   function readRecipeFromBox() {
@@ -230,6 +251,7 @@ export function mountRecipeControls({
   async function importRecipeQrImage(file) {
     if (!file || recipeImageReading) return;
     recipeImageReading = true;
+    hideRecipeQr();
     decodedRecipe = null;
     const recipeBox = document.getElementById('recipeCode');
     if (recipeBox) recipeBox.value = '';
@@ -284,6 +306,7 @@ export function mountRecipeControls({
     }
     for (const track of stream.getTracks()) track.stop();
     if (found) {
+      hideRecipeQr();
       const box = document.getElementById('recipeCode');
       if (box) box.value = found;
       readRecipeFromBox();
@@ -304,7 +327,7 @@ export function mountRecipeControls({
   document.getElementById('recipeDecodeBtn')?.addEventListener('click', readRecipeFromBox);
   document.getElementById('recipeApplyBtn')?.addEventListener('click', applyRecipeToCurrent);
   document.getElementById('recipeApplySelectedBtn')?.addEventListener('click', applyRecipeToSelected);
-  document.getElementById('recipeCode')?.addEventListener('input', () => { decodedRecipe = null; updateRecipeUI(); });
+  document.getElementById('recipeCode')?.addEventListener('input', () => { hideRecipeQr(); decodedRecipe = null; updateRecipeUI(); });
 
   return {
     updateRecipeUI
