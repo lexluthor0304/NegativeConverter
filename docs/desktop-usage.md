@@ -50,4 +50,6 @@ node negative2positive/api/_lib/desktop-usage.test.mjs
 
 Cloudflare 的构建、绑定和本地请求检查见[运行手册](../cloudflare/README.md)。SQL 的本地 dry run 可检查请求形状。实际账号权限、数据集和面板结果需要在正式部署并收到首条自愿事件后核验。
 
-Mac App Store 版本由 `scripts/build-mas.sh` 显式启用 `mac-app-store` 功能。提交新版本前，请按实际发布包检查 [App Store 隐私披露](https://developer.apple.com/app-store/app-privacy-details/)，特别是用于 Analytics 的 Usage Data → Product Interaction。将可选统计、用户主动反馈和网站广告分开评估。
+Mac App Store 版本由 `scripts/build-mas.sh` 显式启用 `mac-app-store` 功能。Apple 的[隐私披露说明](https://developer.apple.com/app-store/app-privacy-details/)要求披露用户首次授权后持续收集的数据。发布前按实际包复核用于 Analytics 的 Usage Data → Product Interaction，并分别评估用户主动提交的反馈和网页广告。
+
+Mac 和 iOS [共用同一条应用记录](ios-release.md)。[App Store Connect 的隐私答复](https://developer.apple.com/help/app-store-connect/manage-app-information/manage-app-privacy/)覆盖该记录的所有平台。iOS 不发送桌面统计，复核时仍需包含 Mac 版的收集行为。网页指南中的广告脚本不随应用分发。
