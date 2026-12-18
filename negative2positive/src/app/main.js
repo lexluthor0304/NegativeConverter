@@ -17369,7 +17369,17 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         onWorkerError: err => console.warn('Auto-frame worker unavailable, using fallback:', err),
         onReadError: err => console.warn('Film edge worker unavailable, reading on the main thread:', err)
       });
-      const outcome = frame ? await withDetectionOverlay(silent, run) : await run();
+      let outcome;
+      try {
+        outcome = frame ? await withDetectionOverlay(silent, run) : await run();
+      } finally {
+        // A lone large scan has no next frame to warm for. Return the
+        // temporary 8-bit mirror and OpenCV heaps before rendering its crop.
+        // releaseIdle refuses a pending request or a roll analysis hold.
+        if (source.width * source.height >= 40e6 && analyzer === analyzeFrameInWorker && state.fileQueue.length <= 1) {
+          analyzer.releaseIdle();
+        }
+      }
       if (frame && autoFrame.onImport && outcome.image && !outcome.detection?.error
           && (frameFilmType || filmType) === 'color') {
         const result = refineGate(outcome.image, outcome.detection?.result);
@@ -27187,15 +27197,18 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         const snapshot = extractCurrentSettings();
         const detectFrame = !userGeometry && !item?.settings?.autoFrameMeta && !state.cropRegion && state.autoFrame.enabled && !expiredImportKeepsFullFrame(snapshot);
         // Read the rebate once per file: perforations, DX edge barcode, film base.
-        const readEdge = !snapshot.filmEdge?.checked;
+        const needsEdge = !snapshot.filmEdge?.checked;
         const applyEdgeDefaults = freshFile && state.importFilmTypeAuto;
         if (provisional) {
           if (item) provisional.item = item;
           provisional.start = {
-            ...(provisional.start || { fresh: false }), snapshot, detectFrame, readEdge, applyEdgeDefaults,
+            ...(provisional.start || { fresh: false }), snapshot, detectFrame, readEdge: needsEdge, applyEdgeDefaults,
             autoFrame: { ...state.autoFrame }, userEdited: importUserEdited(item), pendingEdits
           };
         }
+        // A quarter-size sensor preview cannot reliably resolve edge text
+        // or DX modules. Read the rebate once at full size on promotion.
+        const readEdge = needsEdge && !provisional;
         // The stand-in's analyses work in its units: the crop installed on it.
         const analysisSnapshot = provisional ? { ...snapshot, cropRegion: state.cropRegion ? { ...state.cropRegion } : null } : snapshot;
         let settings = snapshot;

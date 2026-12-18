@@ -78,12 +78,14 @@ export function planLibRawThreads({ isolated = false, hardwareConcurrency = 4, b
  * waits for the instance to start (`startTimeoutMs`) and otherwise runs the
  * decode on `new LibRaw()`; its `threads` then reads 1.
  */
-export function createLibRaw({ background = false, LibRawClass = LibRaw, env = globalThis, startTimeoutMs = THREADED_START_TIMEOUT_MS, beforeDecode = null } = {}) {
+export function createLibRaw({ background = false, previewOnly = false, LibRawClass = LibRaw, env = globalThis, startTimeoutMs = THREADED_START_TIMEOUT_MS, beforeDecode = null } = {}) {
   const support = librawThreadSupport(LibRawClass);
   // Threads need shared memory, not only the isolation flag: macOS WKWebView
   // reports crossOriginIsolated without a SharedArrayBuffer constructor.
   const isolated = sharedMemoryAvailable(env);
-  if (!support || !isolated || threadedStartFailed) return { raw: watchLibRawWorker(new LibRawClass()), threads: 1, threaded: false };
+  // A second pthread pool for the short-lived, half-size sensor preview
+  // can retain the first WASM heap while the exact render is being built.
+  if (previewOnly || !support || !isolated || threadedStartFailed) return { raw: watchLibRawWorker(new LibRawClass()), threads: 1, threaded: false };
   const threads = planLibRawThreads({
     isolated, background, maxThreads: support.maxThreads,
     hardwareConcurrency: env?.navigator?.hardwareConcurrency
