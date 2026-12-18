@@ -1,6 +1,6 @@
-// Media-query notifications cover display moves and browser zoom. Some hosts
-// change the ratio without a resize or query event when the CSS viewport stays
-// the same. Check again before input, including after restoring a suspended page.
+// A screen change can arrive without a resize or media-query event when
+// the CSS viewport stays the same. The resolution query also covers zoom.
+// Recheck before input for hosts without either signal or after suspension.
 // No polling or pointer-move listener is needed.
 export function watchDisplayScale({ host = window, invalidateCanvasDisplayFit, refitCanvasToContainer, syncBrushTools }) {
   let ratio = host.devicePixelRatio || 1;
@@ -8,6 +8,7 @@ export function watchDisplayScale({ host = window, invalidateCanvasDisplayFit, r
   function detach() {
     if (query?.removeEventListener) query.removeEventListener('change', check);
     else query?.removeListener?.(check);
+    query = null;
   }
   function listen() {
     query = host.matchMedia?.(`(resolution: ${ratio}dppx), (-webkit-device-pixel-ratio: ${ratio})`);
@@ -27,10 +28,14 @@ export function watchDisplayScale({ host = window, invalidateCanvasDisplayFit, r
     syncBrushTools({ resize: true });
   }
   listen();
+  const screen = host.screen;
+  screen?.addEventListener?.('change', check);
   const events = ['focus', 'pageshow', 'pointerdown', 'keydown'];
-  for (const name of events) host.addEventListener(name, check, { capture: true, passive: true });
+  const options = { capture: true, passive: true };
+  for (const name of events) host.addEventListener(name, check, options);
   return () => {
     detach();
-    for (const name of events) host.removeEventListener(name, check, true);
+    screen?.removeEventListener?.('change', check);
+    for (const name of events) host.removeEventListener(name, check, options);
   };
 }
