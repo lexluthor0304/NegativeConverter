@@ -4,12 +4,13 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Miniflare } from 'miniflare';
-import { guidePaths, eligibleGuide } from './guide-ads.js';
+import { guidePaths, eligiblePage } from './guide-ads.js';
 
 const origin = 'https://negative-converter.tokugai.com';
 const adUrl = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1069480025527043';
 const beacon = 'https://static.cloudflareinsights.com/beacon.min.js';
 const display = '<script type="module" src="/guide-display.js"></script>';
+const studioDisplay = '<script type="module" src="/studio-display.js"></script>';
 const shots = process.env.NC_GUIDE_SCREENSHOTS;
 
 function createEdge() {
@@ -36,12 +37,17 @@ function createEdge() {
 async function checkRoutes(edge, pages) {
   const article = origin + '/guide.html';
   const get = (url, country = 'JP', options = {}) => edge.dispatchFetch(url, { cf: { country }, ...options });
-  const expect = async (response, enabled, name) => {
+  const expect = async (response, enabled, name, studio = false) => {
     assert.equal(response.status, 200, name);
     assert.equal(response.headers.get('cross-origin-opener-policy'), 'same-origin', name);
     assert.equal(response.headers.get('cross-origin-embedder-policy'), enabled ? 'unsafe-none' : 'require-corp', name);
     const body = await response.text();
     assert.equal(body.split(display).length - 1, enabled ? 1 : 0, name);
+    assert.equal(body.split(studioDisplay).length - 1, studio ? 1 : 0, name);
+    if (studio) {
+      assert.equal(response.headers.get('cache-control'), 'private, no-store');
+      assert.doesNotMatch(response.headers.get('permissions-policy') || '', /camera=\(\)/);
+    }
     assert.doesNotMatch(body, /amp-ad|ampproject\.org|adsbygoogle|googlesyndication|6608793497/);
     if (!enabled) return;
     assert.ok(body.indexOf('</footer>') < body.indexOf(display));
@@ -51,12 +57,16 @@ async function checkRoutes(edge, pages) {
   };
   assert.equal(new Set(guidePaths).size, 10);
   for (const path of guidePaths) assert.ok(pages.some(p => p.pathname === path));
-  for (const page of pages) await expect(await get(page.href), guidePaths.includes(page.pathname), page.pathname);
+  for (const page of pages) await expect(await get(page.href), guidePaths.includes(page.pathname), page.pathname, page.pathname === '/');
+  await expect(await get(origin + '/?lang=zh'), false, 'localized Studio', true);
+  await expect(await get(origin + '/', 'DE'), false, 'Studio region');
+  await expect(await get(origin + '/', 'JP', { headers: { 'Sec-GPC': '1' } }), false, 'Studio privacy');
+  await expect(await get('https://example.invalid/'), false, 'Studio preview');
   for (const country of ['DE', 'GB', 'CH', 'NO', 'IE', 'IS', 'LI', 'FR', 'XX', 'T1']) {
     await expect(await get(article, country), false, country);
   }
   for (const country of [undefined, null, '', 'jP', 'T1', 'XX', 'ZZ']) {
-    assert.equal(eligibleGuide({ url: article, cf: { country }, headers: new Headers() }), false);
+    assert.equal(eligiblePage({ url: article, cf: { country }, headers: new Headers() }), false);
   }
   for (const headers of [{ 'Sec-GPC': '1' }, { DNT: '1' }, { 'Save-Data': 'on' }, { 'Sec-Fetch-Dest': 'iframe' }]) {
     await expect(await get(article, 'JP', { headers }), false, JSON.stringify(headers));
@@ -125,6 +135,10 @@ async function checkDisplay(browser, edge) {
       const body = route.request().postData();
       if (body) reports.push(body);
       return route.fulfill({ status: 204, headers: stub });
+    }
+    if (target.protocol === 'blob:' && target.origin === origin) return route.continue();
+    if (url === 'https://api.github.com/repos/lexluthor0304/NegativeConverter') {
+      return route.fulfill({ json: { stargazers_count: 0 }, headers: stub });
     }
     if (!url.startsWith(origin + '/') || route.request().method() !== 'GET') {
       errors.push(url);
@@ -285,6 +299,47 @@ async function checkDisplay(browser, edge) {
       assert.deepEqual(requests, [], signal);
       assert.equal(await area.count(), 0);
     }
+    // Actual Studio import on a narrow window must not contact the ad
+    // service. Widen it after conversion and exercise the in-flow unit.
+    await begin('filled', 1024, '/');
+    assert.ok(await page.evaluate(() => crossOriginIsolated));
+    await page.setInputFiles('#fileInput', {
+      name: 'sample.png', mimeType: 'image/png',
+      buffer: readFileSync('../negative2positive/test-fixtures/negative-gradient-16.png'),
+    });
+    await page.waitForSelector('body.studio-ready:not([data-studio-busy])', { timeout: 90000 });
+    await settle();
+    assert.deepEqual(requests, []);
+    await page.evaluate(() => localStorage.setItem('nc_hide_guide_ads_v1', '1'));
+    const resize = async width => {
+      await page.setViewportSize({ width, height: 820 });
+      await settle();
+    };
+    await resize(1440);
+    assert.deepEqual(requests, []);
+    const actions = page.locator('#studioHeader .studio-actions');
+    const before = await actions.boundingBox();
+    await page.evaluate(() => {
+      localStorage.removeItem('nc_hide_guide_ads_v1');
+      dispatchEvent(new Event('storage'));
+    });
+    const unit = page.locator('#studioHeader ins.adsbygoogle[data-ad-status="filled"]');
+    await unit.waitFor();
+    const rect = await unit.boundingBox();
+    const after = await actions.boundingBox();
+    const brand = await page.locator('#studioHeader .studio-brand').boundingBox();
+    // Firefox reports fractional device coordinates even for integer CSS widths.
+    assert.ok(Math.abs(rect.width - 320) < 0.01 && Math.abs(rect.height - 50) < 0.01);
+    assert.ok(Math.abs(after.x - before.x) < 0.01);
+    assert.ok(rect.x - brand.x - brand.width >= 56 && after.x - rect.x - rect.width >= 56);
+    assert.equal(await page.locator('#studioHeader').evaluate(el => el.offsetHeight), 55);
+    assert.ok(await page.evaluate(() => crossOriginIsolated));
+    if (shots) await page.locator('#studioHeader').screenshot({ path: shots + '/studio-header.png' });
+    await resize(960);
+    assert.equal(await area.count(), 0);
+    await resize(1440);
+    assert.deepEqual(requests, [adUrl]);
+    assert.equal(await page.evaluate(() => window.calls.length), 1);
     assert.deepEqual(errors, []);
   } finally {
     await context.close();
@@ -296,7 +351,7 @@ export async function checkGuideAds(browser, pages) {
   try {
     await checkRoutes(edge, pages);
     await checkDisplay(browser, edge);
-    console.log('Guide ads: 10 guides, reader privacy, no live ads, filled/empty/blocked and article geometry passed');
+    console.log('Web ads: Studio toolbar, 10 guides, reader privacy, no live ads, filled/empty/blocked and article geometry passed');
   } finally {
     await edge.dispose();
   }
