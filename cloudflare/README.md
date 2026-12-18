@@ -24,7 +24,24 @@ Run the build script before each preview. It prepares an independent Vite
 site in build/site before cf builds the Worker and assets. Calling cf build
 alone can reuse stale files. The regular web and Tauri builds do not use
 this package. Vercel Analytics is omitted in this build.
-The production zone injects Cloudflare Web Analytics. To repeat the smoke
+
+## Referral reporting
+
+The Cloudflare build adds the public [Web Analytics snippet](https://developers.cloudflare.com/web-analytics/get-started/)
+from `analytics.html` to each page. It runs only on the production origin. The
+[zone can also inject the beacon](https://developers.cloudflare.com/web-analytics/faq/).
+The module checks the parsed document first so the page loads one beacon.
+If activating zone injection, verify its token matches the manual site token.
+Local previews, desktop builds and CLI conversions do not load this module.
+
+The local smoke intercepts every request in a simulated production context.
+With `NC_TEST_BEACON_FILE=/path/to/beacon.min.js npm test` the smoke replays a
+local copy of the public beacon and checks the site token and referring origin
+in intercepted reports. No test views go to Cloudflare. The default smoke uses
+a stand-in so it can run offline. Real referral reporting still depends on
+browsers forwarding a referrer and allowing the beacon.
+
+To repeat the smoke
 against the deployed assets from the same build use
 `NC_VERIFY_ORIGIN=https://negative-converter.tokugai.com npm test` in this directory.
 
@@ -35,9 +52,9 @@ against the deployed assets from the same build use
   keep query strings. Static headers come from the root vercel.json, including
   isolation for SharedArrayBuffer and the camera permission.
 * [Workers limits](https://developers.cloudflare.com/workers/platform/limits/)
-  cap a single asset at 25 MiB. Split only the large MI-GAN file on disk
+  cap a single asset at 25 MiB. Split the large MI-GAN model and ORT WebGPU runtime on disk
   and stream the two halves at the original fingerprinted URL. Smoke tests
-  compare both model hashes to the source files. No R2 bucket is required.
+  check the hashes of both models and the WebAssembly runtimes against the source files. No R2 bucket is required.
 * Both feedback paths accept OPTIONS and POST without a redirect. Set
   FEEDBACK_GITHUB_TOKEN as a Worker secret to enable direct submission
   to the intended repository. Until the secret is configured, only production POST requests
