@@ -34,7 +34,7 @@ export const DISPLAY_PROXY_CODE_FILES = [
   'codecs/rawFileLoader.js', 'codecs/rawPostDecode.js', 'codecs/rawPostDecodeClient.js', 'workers/rawPostDecodeWorker.js',
   'codecs/rawResultToRgb16.js', 'silvercore/util/image16.js', 'silvercore/util/sensorDefects.js',
   'codecs/tiffFileLoader.js', 'codecs/canvasLimits.js', 'workers/tiff-decode.wasm', 'runtime/compileWasm.js', 'codecs/imageFileLoaders.js', 'codecs/importFormats.js', 'workers/scanDecodeWorker.js',
-  'pipeline/imageGeometry.js', 'runtime/imageDataOps.js', 'render/geometryPool.js', 'workers/geometryWorker.js',
+  'pipeline/imageGeometry.js', 'runtime/imageDataOps.js', 'runtime/planeRelease.js', 'render/geometryPool.js', 'workers/geometryWorker.js',
   'app/lensfunLoader.js', 'pipeline/lensMaps.js', 'render/displayPreview.js', 'render/displayProxy.js',
   'codecs/librawRuntime.js', 'codecs/nativeRawDecoder.js', 'codecs/nativeRawTransfer.js', 'workers/nativeRawFetchWorker.js',
   'analysis/analysisRegion.js', 'silvercore/analysis/analysisRegion.js', 'codecs/pngFileLoader.js', 'workers/png-decode.wasm', 'codecs/heifLoader.js', 'codecs/scanDecodeClient.js',
