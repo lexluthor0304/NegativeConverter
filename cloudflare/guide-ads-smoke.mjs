@@ -89,6 +89,8 @@ async function checkDisplay(browser, edge) {
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
   let scenario;
+  let releaseDownload;
+  const delayedDownload = new Promise(resolve => { releaseDownload = resolve; });
   const errors = [];
   const requests = [];
   // Replay the public beacon only on the first visit. Check that revealing
@@ -108,6 +110,10 @@ async function checkDisplay(browser, edge) {
     }
     if (url === adUrl) {
       requests.push(url);
+      if (scenario === 'delayed') {
+        await delayedDownload;
+        return route.abort();
+      }
       if (scenario === 'blocked') return route.abort();
       const body = '(' + mockAd.toString() + ')(' + JSON.stringify(scenario) + ')';
       return route.fulfill({ contentType: 'text/javascript', headers: stub, body });
@@ -224,6 +230,18 @@ async function checkDisplay(browser, edge) {
       assert.equal(await area.count(), 0);
     }
 
+    // The footer must remain usable even if the external host never responds.
+    await begin('delayed');
+    try {
+      const pending = page.waitForRequest(adUrl);
+      await scroll();
+      await pending;
+      assert.equal(await area.count(), 0);
+      await page.locator('footer a[href="/privacy.html"]').click();
+      await page.waitForURL(origin + '/privacy.html');
+    } finally {
+      releaseDownload();
+    }
     await page.goto(origin + '/privacy.html?lang=zh');
     const setting = page.locator('.guide-choice input:visible');
     await setting.check();
