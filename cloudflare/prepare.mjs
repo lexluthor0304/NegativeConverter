@@ -30,10 +30,14 @@ for (const name of readdirSync(site, { recursive: true })) {
   unlinkSync(path);
 }
 
-// The production zone injects Cloudflare Web Analytics. Keep the original
-// wording for Vercel builds and the desktop site.
-for (const page of ['privacy.html', 'about.html', 'zh/index.html', 'ja/index.html']) {
+// Only the Cloudflare output carries this snippet. Cover every entry point,
+// including pages added to the sitemap in a later build.
+const analytics = readFileSync(new URL('./analytics.html', import.meta.url), 'utf8');
+for (const page of readdirSync(site, { recursive: true }).filter(name => name.endsWith('.html'))) {
   const path = resolve(site, page);
-  const html = readFileSync(path, 'utf8');
-  writeFileSync(path, html.replaceAll('Vercel Web Analytics', 'Cloudflare Web Analytics'));
+  const html = readFileSync(path, 'utf8').replaceAll('Vercel Web Analytics', 'Cloudflare Web Analytics');
+  if (!html.includes('</body>') || html.includes('data-cf-beacon')) {
+    throw new Error('Unexpected analytics markup: ' + page);
+  }
+  writeFileSync(path, html.replace('</body>', () => analytics + '</body>'));
 }

@@ -1,0 +1,12 @@
+<!-- Cloudflare Web Analytics -->
+<template id="nc-web-analytics"><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "c54ec4c198244ad08a841fec699691b4"}'></script></template>
+<script type="module">
+  // Deferred modules see the complete document, including a zone-injected beacon.
+  const snippet = document.getElementById('nc-web-analytics');
+  if (location.origin === 'https://negative-converter.tokugai.com' && !window.__TAURI__
+      && !document.querySelector('script[data-cf-beacon], script[src^="https://static.cloudflareinsights.com/beacon.min.js"]')) {
+    document.body.append(document.importNode(snippet.content, true));
+  }
+  snippet.remove();
+</script>
+<!-- End Cloudflare Web Analytics -->
