@@ -23520,6 +23520,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         state.photoSwitchPhase = null;
         delete document.body.dataset.photoSwitching;
         delete document.body.dataset.studioBusy;
+        updateBeforeAfterButtonState();
       }
       photoSessions.retainKeys(state.fileQueue);
       photoPreviews.retainKeys(state.fileQueue);
@@ -23872,6 +23873,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           state.photoSwitchPhase = null;
           delete document.body.dataset.photoSwitching;
           delete document.body.dataset.studioBusy;
+          // The display negative can finish before the switch unlocks.
+          // Its ready callback saw the lock and left Compare disabled.
+          updateBeforeAfterButtonState();
           updateFileListUI();
           studioWorkspace?.sync();
           // A failed target can leave the outgoing photo active too.
