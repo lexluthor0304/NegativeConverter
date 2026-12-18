@@ -194,42 +194,53 @@ function buildAnalysisRaster(imageData, maxSide) {
   const step = Math.ceil(scale);
   const w = Math.max(1, Math.floor(width / step));
   const h = Math.max(1, Math.floor(height / step));
-  const lum = new Float32Array(w * h);
-  const minChannel = new Float32Array(w * h);
+  const isByte = data instanceof Uint8ClampedArray || data instanceof Uint8Array;
+  const minChannel = isByte ? new Uint8Array(w * h) : new Float32Array(w * h);
   for (let y = 0; y < h; y++) {
-    const sy = y * step;
-    for (let x = 0; x < w; x++) {
-      const sx = x * step;
-      const idx = (sy * width + sx) * 4;
-      const r = data[idx];
-      const g = data[idx + 1];
-      const b = data[idx + 2];
-      lum[y * w + x] = (r + g + b) / 3;
-      minChannel[y * w + x] = Math.min(r, g, b);
+    let pixel = y * step * width * 4;
+    for (let x = 0; x < w; x++, pixel += 4 * step) {
+      minChannel[y * w + x] = Math.min(data[pixel], data[pixel + 1], data[pixel + 2]);
     }
   }
-  return { width: w, height: h, step, lum, minChannel };
-}
 
-function percentile(values, fraction) {
-  const sample = values.length > 200000 ? values.filter((_, i) => i % Math.ceil(values.length / 200000) === 0) : values;
-  const sorted = Float32Array.from(sample).sort();
-  return sorted[clamp(Math.floor(sorted.length * fraction), 0, sorted.length - 1)];
+  // The former Float32 raster was sampled at this exact stride and sorted.
+  // Byte input has just 766 possible RGB sums. Count those directly and
+  // round the selected mean once, as the Float32 raster did.
+  const stride = Math.ceil(w * h / 200000);
+  const count = Math.ceil(w * h / stride);
+  const rank = Math.floor(count * 0.995);
+  const sums = isByte ? new Uint32Array(766) : null;
+  const samples = isByte ? null : new Float32Array(count);
+  for (let i = 0, pos = 0; i < count; i++, pos += stride) {
+    const pixel = (Math.floor(pos / w) * width + pos % w) * step * 4;
+    const sum = data[pixel] + data[pixel + 1] + data[pixel + 2];
+    if (isByte) sums[sum]++;
+    else samples[i] = sum / 3;
+  }
+  let bright;
+  if (isByte) {
+    let seen = 0;
+    for (let i = 0; i < sums.length; i++) {
+      seen += sums[i];
+      if (seen > rank) { bright = Math.fround(i / 3); break; }
+    }
+  } else {
+    bright = samples.sort()[rank];
+  }
+  return { width: w, height: h, step, bright, minChannel };
 }
 
 function labelWhiteComponents(raster, threshold) {
   const { width, height, minChannel } = raster;
   const mask = new Uint8Array(width * height);
   for (let i = 0; i < mask.length; i++) mask[i] = minChannel[i] >= threshold ? 1 : 0;
-  const labels = new Int32Array(width * height);
   const components = [];
   const stack = new Int32Array(width * height);
-  let next = 1;
   for (let start = 0; start < mask.length; start++) {
-    if (!mask[start] || labels[start]) continue;
+    if (!mask[start]) continue;
     let top = 0;
     stack[top++] = start;
-    labels[start] = next;
+    mask[start] = 0;
     let area = 0;
     let minX = width; let maxX = -1; let minY = height; let maxY = -1;
     let sumX = 0; let sumY = 0;
@@ -243,10 +254,10 @@ function labelWhiteComponents(raster, threshold) {
       if (x < minX) minX = x; if (x > maxX) maxX = x;
       if (y < minY) minY = y; if (y > maxY) maxY = y;
       if (x === 0 || y === 0 || x === width - 1 || y === height - 1) touchesBorder = true;
-      if (x > 0 && mask[idx - 1] && !labels[idx - 1]) { labels[idx - 1] = next; stack[top++] = idx - 1; }
-      if (x < width - 1 && mask[idx + 1] && !labels[idx + 1]) { labels[idx + 1] = next; stack[top++] = idx + 1; }
-      if (y > 0 && mask[idx - width] && !labels[idx - width]) { labels[idx - width] = next; stack[top++] = idx - width; }
-      if (y < height - 1 && mask[idx + width] && !labels[idx + width]) { labels[idx + width] = next; stack[top++] = idx + width; }
+      if (x > 0 && mask[idx - 1]) { mask[idx - 1] = 0; stack[top++] = idx - 1; }
+      if (x < width - 1 && mask[idx + 1]) { mask[idx + 1] = 0; stack[top++] = idx + 1; }
+      if (y > 0 && mask[idx - width]) { mask[idx - width] = 0; stack[top++] = idx - width; }
+      if (y < height - 1 && mask[idx + width]) { mask[idx + width] = 0; stack[top++] = idx + width; }
     }
     components.push({
       area,
@@ -254,7 +265,6 @@ function labelWhiteComponents(raster, threshold) {
       cx: sumX / area, cy: sumY / area,
       touchesBorder
     });
-    next++;
   }
   return components;
 }
@@ -333,7 +343,7 @@ export function detectPerforationLanes(imageData, options = {}) {
   const opts = { ...DEFAULTS, ...options };
   if (!imageData || !imageData.data || imageData.width < 16 || imageData.height < 16) return null;
   const raster = buildAnalysisRaster(imageData, opts.maxAnalysisSide);
-  const bright = percentile(raster.lum, 0.995);
+  const { bright } = raster;
   if (!(bright > 0)) return null;
   const threshold = bright * opts.whiteFraction;
   const components = labelWhiteComponents(raster, threshold);

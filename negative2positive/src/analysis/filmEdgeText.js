@@ -1,3 +1,4 @@
+import { selectKth } from './orderStatistics.js';
 import { readMonopanPrint } from './monopanPrint.js';
 import { KODAK_YEAR_CODES, YEAR_SYMBOL_BITMAPS, decodeKodakYear } from './kodakYearCodes.js';
 import { BITMAP_FONT } from './bitmapFont.js';
@@ -36,7 +37,8 @@ function matches(line, template, cv) {
       src = cv.matFromArray(7, line.width, cv.CV_32FC1, line.data);
       target = cv.matFromArray(7, template.width, cv.CV_32FC1, template.data); scores = new cv.Mat();
       cv.matchTemplate(src, target, scores, cv.TM_CCOEFF_NORMED);
-      for (let x = 0; x < scores.cols; x++) if (scores.data32F[x] >= 0.94) found.push({ x, score: scores.data32F[x] });
+      const values = scores.data32F;
+      for (let x = 0; x < values.length; x++) if (values[x] >= 0.94) found.push({ x, score: values[x] });
     } finally { src?.delete(); target?.delete(); scores?.delete(); }
   } else {
     const crop = new Float32Array(template.data.length);
@@ -87,16 +89,22 @@ export function readEdgeTextLine(line, { cv = null } = {}) {
   const filmName = `${maker ? maker.word + ' ' : ''}${stock?.word || ''}`.trim();
   return { text: filmName, filmName, ...classifyFilmName(filmName), frameNumber: numbers[0]?.word || null, confidence: stock?.score || maker.score, year: date.year, yearCandidates: date.candidates };
 }
-// Median of the finite samples of a band. A typed copy sorts numerically
-// without a comparator: the same order as spreading the ~700k Float32 samples
-// of a 60 MP frame into an array and sorting with (a, b) => a - b, at a quarter
-// of the cost. A plain-array caller keeps its exact values (no Float32 rounding)
-// and its Number.isFinite filter on the original entries.
+// Select only the middle finite sample. Keep the band untouched because
+// both print polarities and the geometric transforms still read its values.
 export function bandMedian(values) {
-  const finite = ArrayBuffer.isView(values)
-    ? values.filter(Number.isFinite).sort()
-    : Float64Array.from(Array.prototype.filter.call(values, Number.isFinite)).sort();
-  return finite.length ? finite[Math.floor(finite.length * 0.5)] : null;
+  const finite = values instanceof Float32Array ? new Float32Array(values.length) : new Float64Array(values.length);
+  let count = 0;
+  for (let i = 0; i < values.length; i++) if (Number.isFinite(values[i])) finite[count++] = values[i];
+  if (!count) return null;
+  const rank = Math.floor(count / 2);
+  const median = selectKth(finite, rank, count);
+  // TypedArray.sort orders -0 before +0, even when the partition sees a tie.
+  if (median === 0) {
+    let below = 0;
+    for (let i = 0; i < count; i++) if (finite[i] < 0 || Object.is(finite[i], -0)) below++;
+    return below > rank ? -0 : 0;
+  }
+  return median;
 }
 function readBand(band, options) {
   const hits = [];
@@ -105,8 +113,8 @@ function readBand(band, options) {
   const base = bandMedian(band.values);
   if (base === null) return [];
   const lines = [];
+  const ink = new Uint8Array(band.values.length);
   for (const polarity of [-1, 1]) {
-    const ink = new Float32Array(band.values.length);
     const occupied = [];
     for (let y = 0; y < band.rows; y++) {
       let n = 0;
