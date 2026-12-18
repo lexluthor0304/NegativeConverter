@@ -1,6 +1,6 @@
 import {
   sanitizeNumeric, sanitizeLensCorrection, createDefaultLensCorrectionSettings, sanitizeDustRemoval,
-  makeLinearCurveLut
+  makeLinearCurveLut, guessFocalFromLensProfile
 } from './recipeValues.js';
 import { DEFAULT_ADJUSTMENTS } from './defaultAdjustments.js';
 import { isMonochromePositive, sanitizeFilmTypeOverride } from './filmTypeOverride.js';
@@ -55,13 +55,21 @@ export function createImportDefaults({
     const borderBuffer = inputs.borderBuffer;
     const borderBufferBorderValue = sanitizeNumeric(state.coreBorderBufferBorderValue, 10, 0, 30);
     const filmBase = autoDetectFilmBase(imageData, borderBuffer);
-    // The editor's lens block carries over to the next photo of the roll,
-    // with the photo's own focal length and aperture where its file gives
-    // them, over values carried from another photo, typed ones too (#278).
-    const lensCorrection = state.lensCorrection
-      ? sanitizeLensCorrection(state.lensCorrection, createDefaultLensCorrectionSettings())
-      : createDefaultLensCorrectionSettings();
-    if (item?.file) applyShotMetadata(lensCorrection.params, shotMetadataFor(item.file), { replaceUser: true });
+    // Profile choices and unsourced or typed defaults can carry over.
+    // Measured shot values only apply to their own file, even if the next
+    // RAW has no EXIF or the previous file was still a provisional preview.
+    const defaults = createDefaultLensCorrectionSettings();
+    const lensCorrection = sanitizeLensCorrection(state.lensCorrection, defaults);
+    const { params, selectedLens } = lensCorrection;
+    if (params.focalSource === 'metadata') {
+      params.focal = selectedLens ? Math.max(1, guessFocalFromLensProfile(selectedLens)) : defaults.params.focal;
+      delete params.focalSource;
+    }
+    if (params.apertureSource === 'metadata') {
+      params.aperture = defaults.params.aperture;
+      delete params.apertureSource;
+    }
+    if (item?.file) applyShotMetadata(params, shotMetadataFor(item.file), { replaceUser: true });
     trace.end();
     return {
       cropRegion: null,

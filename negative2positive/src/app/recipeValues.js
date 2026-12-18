@@ -79,6 +79,18 @@ function createDefaultLensCorrectionSettings() {
   };
 }
 
+function guessFocalFromLensProfile(lens) {
+  if (!lens || typeof lens !== 'object') return 50;
+  const minFocal = sanitizeNumeric(lens.minFocal, NaN, 0, 10_000);
+  const maxFocal = sanitizeNumeric(lens.maxFocal, NaN, 0, 10_000);
+  if (Number.isFinite(minFocal) && Number.isFinite(maxFocal) && maxFocal >= minFocal && maxFocal > 0) {
+    if (minFocal > 0 && maxFocal > 0) return (minFocal + maxFocal) / 2;
+  }
+  if (Number.isFinite(minFocal) && minFocal > 0) return minFocal;
+  if (Number.isFinite(maxFocal) && maxFocal > 0) return maxFocal;
+  return 50;
+}
+
 function createInitialLensCorrectionState() {
   const base = createDefaultLensCorrectionSettings();
   return {
@@ -321,5 +333,5 @@ export {
   clampBetween, createInitialLensCorrectionState, sanitizeDustRemoval, sanitizePresetType,
   inferFilmTypeFromLegacyPreset, sanitizeNumeric, sanitizeFilmBase, sanitizeLensCorrection,
   sanitizeCoreEnhancedProfile, sanitizeCurvePointChannel, sanitizeCurveLut, buildCurveLutFromPoints,
-  sanitizeLensSelection, createDefaultLensCorrectionSettings, makeLinearCurveLut
+  sanitizeLensSelection, createDefaultLensCorrectionSettings, makeLinearCurveLut, guessFocalFromLensProfile
 };
