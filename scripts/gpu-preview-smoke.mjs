@@ -118,14 +118,15 @@ function installGpuProbe() {
 
 // A synthetic colour negative: film base rebate, a graded image area with colour
 // patches, and a dense block in the top-left corner (upright check).
-async function importSyntheticNegative(name) {
+async function importSyntheticNegative(name, scale) {
   for (const id of ['studioImportAutoCrop', 'importFilmTypeAuto', 'autoRollOnImport']) {
     const input = document.getElementById(id); if (input?.checked) input.click();
   }
   document.querySelector('.film-type-btn[data-type="color"]').click();
   const surface = document.createElement('canvas');
-  surface.width = 1500; surface.height = 1000;
+  surface.width = 1500 * scale; surface.height = 1000 * scale;
   const context = surface.getContext('2d');
+  context.scale(scale, scale);
   context.fillStyle = 'rgb(215,150,100)'; context.fillRect(0, 0, 1500, 1000);
   const gradient = context.createLinearGradient(80, 80, 1420, 920);
   gradient.addColorStop(0, 'rgb(190,125,80)'); gradient.addColorStop(0.5, 'rgb(150,95,70)'); gradient.addColorStop(1, 'rgb(95,70,55)');
@@ -443,7 +444,11 @@ export async function runGpuPreviewSmoke({ send, evaluate, waitFor, fail, instal
       document.getElementById('resetLearnedDefaults').click();
     })()`);
     await until('learned defaults reset', `window.__gpuLearnedReset && document.getElementById('learnedDefaultsCount').textContent.trim() === 'Learned defaults: 0 stocks'`);
-    await evaluate(`(${importSyntheticNegative.toString()})(${JSON.stringify(name)})`);
+    // A SwiftShader frame can exceed the 150 ms idle threshold. Keep the
+    // drag continuous on software CI without changing the app's timer or
+    // the number of frames, worker assertions or pixel tolerances.
+    const scale = process.platform === 'linux' && process.env.CI ? 0.4 : 1;
+    await evaluate(`(${importSyntheticNegative.toString()})(${JSON.stringify(name)}, ${scale})`);
     await until(`${name} converted`, `${ready} && document.getElementById('studioFilename').textContent === ${JSON.stringify(name)}`, 120_000);
     await evaluate(`(() => {
       document.getElementById('studioTab-edit').click();
