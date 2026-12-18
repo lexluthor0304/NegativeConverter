@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { inferenceThreadCount, loadedInferenceThreads } from './inferenceRuntime.js';
+import { inferenceAdapter, inferenceThreadCount, loadedInferenceThreads } from './inferenceRuntime.js';
 
 // ORT threads (#264 Part A phase 1): min(4, cores - 2) in an isolated worker,
 // one everywhere else.
@@ -13,4 +13,13 @@ assert.equal(inferenceThreadCount({ isolated: false, worker: true, hardwareConcu
 assert.equal(inferenceThreadCount({ isolated: true, worker: false, hardwareConcurrency: 8 }), 1, 'the page\'s main-thread fallback: one thread');
 assert.equal(inferenceThreadCount(), 1, 'Node: not isolated, not a worker');
 assert.equal(loadedInferenceThreads(), 1, 'nothing loaded yet');
+const adapter = { info: { isFallbackAdapter: false } };
+assert.equal(await inferenceAdapter({ requestAdapter: async () => adapter }), adapter);
+for (const gpu of [
+  null, {}, { requestAdapter: () => null }, { requestAdapter: () => { throw new Error('denied'); } },
+  { requestAdapter: async () => { throw new Error('driver failure'); } },
+  { requestAdapter: () => new Promise(() => {}) },
+  { requestAdapter: async () => ({ isFallbackAdapter: true }) },
+  { requestAdapter: async () => ({ info: { isFallbackAdapter: true } }) },
+]) assert.equal(await inferenceAdapter(gpu, 10), null);
 console.log('inferenceRuntime tests passed');

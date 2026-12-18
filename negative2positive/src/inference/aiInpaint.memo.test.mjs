@@ -280,11 +280,26 @@ const dab = ({ x, y }) => ({ size: 0.02, points: [{ x: (x + 17) / W, y: (y + 11)
   assert.equal(session.memoStats().bytes, 0);
 }
 
+// Some browsers expose the API but cannot supply an adapter.
+{
+  const providers = [];
+  const result = await createInpaintSession(new Uint8Array(1), { prefer: 'webgpu' }, {
+    loadRuntime: async () => ({ hasGpuAdapter: false, Tensor, InferenceSession: {
+      create: async (_, { executionProviders }) => { providers.push(...executionProviders); return modelSession(); }
+    } }),
+    backends: () => ({ webgpu: true, wasm: true })
+  });
+  assert.deepEqual(providers, ['wasm']);
+  assert.equal(result.provider, 'wasm');
+  await result.release();
+}
+
 // A WebGPU session that fails its warm-up is rebuilt on WASM with its own,
 // empty memo; a model reload creates a new session and so a new memo.
 {
   const providers = [];
-  const runtime = { Tensor, InferenceSession: { create: async (bytes, { executionProviders }) => {
+  const runtime = { hasGpuAdapter: true, Tensor, InferenceSession: { create: async (bytes, { executionProviders }) => {
+    assert.equal(executionProviders.length, 1);
     providers.push(executionProviders[0]);
     return executionProviders[0] === 'webgpu' ? modelSession({ async run() { throw new Error('unsupported operator'); } }) : modelSession();
   } } };
