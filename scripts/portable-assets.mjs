@@ -6,6 +6,18 @@ import { join, resolve } from 'node:path';
 
 const userPaths = ['/Users/', '\\Users\\', '\\\\Users\\\\', '/var/folders/'].map(p => Buffer.from(p));
 
+// The performance harness emits maps outside the checkout and can share
+// node_modules with another worktree. Keep enough of each original path
+// for the trace mapper without including the directories above the project.
+// Unknown sources still pass through the build-path check below.
+export function portableSourcePath(source) {
+  const path = source.replaceAll('\\', '/');
+  const project = path.match(/(?:^|\/)((?:negative2positive|node_modules)\/.+)$/);
+  if (project) return project[1];
+  const app = path.match(/^(?:\.{1,2}\/)*((?:src|vendor)\/.+|[^/]+\.html(?:\?.*)?)$/);
+  return app ? 'negative2positive/' + app[1] : path;
+}
+
 export function containsBuildPath(bytes, info = false) {
   if (userPaths.some(token => bytes.includes(token))) return true;
   // Emscripten's virtual filesystem and the upstream scalar OpenCV package

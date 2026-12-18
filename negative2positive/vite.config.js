@@ -3,7 +3,7 @@ import { realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { uiFontsPlugin } from '../scripts/build-ui-fonts.mjs';
-import { portableAssetsPlugin } from '../scripts/portable-assets.mjs';
+import { portableAssetsPlugin, portableSourcePath } from '../scripts/portable-assets.mjs';
 import { studioBuildIdPlugin } from '../scripts/studio-build-id.mjs';
 import { displayProxyBuildHashes } from '../scripts/display-proxy-hashes.mjs';
 import { opencvAssetsPlugin } from '../scripts/opencv-assets.mjs';
@@ -33,6 +33,10 @@ function localLibRawPlugin(dist) {
       return source === 'libraw-wasm' ? join(dist, 'index.js') : null;
     }
   };
+}
+
+function studioOutput() {
+  return { ...isolatedOutputNames(), sourcemapPathTransform: portableSourcePath };
 }
 
 export default defineConfig({
@@ -90,7 +94,7 @@ export default defineConfig({
     plugins: () => [opencvAssetsPlugin()],
     // Script names no build before cross-origin isolation produced, for the
     // worker bundles as for the page (scripts/cross-origin-isolation.mjs).
-    rollupOptions: { output: isolatedOutputNames() },
+    rollupOptions: { output: studioOutput() },
   },
   build: {
     outDir: 'dist',
@@ -118,7 +122,7 @@ export default defineConfig({
       // Every script gets a name no build before cross-origin isolation
       // produced: browsers keep those from /assets/ without COEP, and an
       // isolated page refuses such a copy as a worker (#229 review R2-041).
-      output: isolatedOutputNames(),
+      output: studioOutput(),
     },
   },
 });
