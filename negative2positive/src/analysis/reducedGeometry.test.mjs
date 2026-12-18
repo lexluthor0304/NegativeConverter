@@ -67,7 +67,7 @@ function headBuildRollAnalysisSample(imageData, settings) {
   return working;
 }
 
-// The app's buildRollAnalysisSample, as main.js defines it.
+// Exercise the live roll and tile consumers with the shared analysis sampler.
 const source = studioSource('frameDevelopment');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
@@ -80,8 +80,8 @@ const { TILE_ANALYSIS_REFERENCE_PIXELS } = await import('../analysis/thumbnailSo
 const rollSample = await import('../analysis/rollSample.js');
 const app = vm.createContext({ buildReducedGeometrySample, sampleAnalysisArea, TILE_ANALYSIS_REFERENCE_PIXELS, reducedTileGeometry,
   renderReducedGeometry, sanitizeCropRegionForImage: sanitizeCropRect, STUDIO_TILE_PREVIEW_MAX: 288,
-  buildRollAnalysisSampleOf: rollSample.buildRollAnalysisSample, buildRollSampleOf: rollSample.buildRollSample });
-vm.runInContext(['buildRollAnalysisSample', 'buildRollSample', 'tileAnalysisReference'].map(functionSource).join('\n'), app);
+  buildRollSampleOf: rollSample.buildRollSample });
+vm.runInContext(['buildRollSample', 'tileAnalysisReference'].map(functionSource).join('\n'), app);
 
 const recipes = [
   {},
@@ -100,7 +100,7 @@ for (const [width, height] of [[1980, 1320], [1320, 1980], [640, 427]]) {
   const base = makeBase(width, height, width + height);
   for (const recipe of recipes) {
     const expected = headBuildRollAnalysisSample(base, recipe);
-    assertSame(app.buildRollAnalysisSample(base, recipe), expected, `roll sample ${width}x${height} ${JSON.stringify(recipe)}`);
+    assertSame(rollSample.buildRollAnalysisSample(base, recipe), expected, `roll sample ${width}x${height} ${JSON.stringify(recipe)}`);
     assertSame(buildReducedGeometrySample(base, recipe, { maxDim: 900 }), expected, `maxDim 900 ${JSON.stringify(recipe)}`);
   }
 }
