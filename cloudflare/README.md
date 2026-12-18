@@ -52,7 +52,9 @@ in intercepted reports. This covers all 16 HTML pages, a direct visit, an
 explicit referral, an automatically injected script and separate Studio
 sessions importing a 16-bit PNG and a synthetic CFA DNG. The DNG check
 also verifies that the packaged LibRaw module loads through the Worker.
-A real navigation can withhold the referrer.
+The guide test follows a link from another site, shows a simulated ad, scrolls
+away and back, and checks that only one page view carries the browser's
+original referrer. A real navigation can withhold the referrer.
 The test checks the browser-provided value, one load per navigation, and
 that readable Studio payloads contain neither the file name nor image URLs.
 No test views go to Cloudflare. The default smoke uses
