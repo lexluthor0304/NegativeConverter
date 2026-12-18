@@ -12903,8 +12903,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         // The decoded full base from its return to the swap: no plane holds
         // it yet, so the memory ledger counts it with the open photo (#258).
         decodedImage: null,
-        settle: null, urgent: false, wake: null, waiters: []
+        settle: null, exactPending: null, urgent: false, wake: null, waiters: []
       };
+      abort.signal.addEventListener('abort', () => noteFullDecodeChange(record), { once: true });
       record.start = () => {
         if (record.started || abort.signal.aborted) return;
         record.started = true;
@@ -13088,9 +13089,19 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     async function ensureFullDecode({ reason = 'export' } = {}) {
       const record = state.fullDecode;
       if (!record || record.status === 'installed') return true;
+      // A roll operation, an export and a tool can request the same source
+      // while its retry is running. They must share the retry *and* failure.
+      // A later user action may start a new group after this one finishes.
+      if (record.exactPending) return record.exactPending;
+      record.exactPending = waitForFullDecode(record, reason);
+      try { return await record.exactPending; }
+      finally { record.exactPending = null; }
+    }
+
+    async function waitForFullDecode(record, reason) {
       let retried = false;
       for (;;) {
-        if (state.fullDecode !== record || record.status === 'abandoned') return false;
+        if (state.fullDecode !== record || record.status === 'abandoned' || record.abort.signal.aborted) return false;
         if (record.status === 'installed') return true;
         if (record.status === 'failed') {
           if (retried) {
