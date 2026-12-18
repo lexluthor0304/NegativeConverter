@@ -292,7 +292,10 @@ export async function runDisplaySessionSmoke({ send, evaluate, waitFor, fail, in
     await open(0, X, { before: 'await window.__ncDisplaySessions.drop(0)' });
     expect((await counts(X)).reads > beforeCold.reads, 'the cold open did not read the file');
     const cold = await view();
-    expect(cold.gpu !== null && cold.wb.confidence, 'the cold open drew no GPU frame or estimated no white balance: ' + JSON.stringify({ gpu: cold.gpu, wb: cold.wb }));
+    expect(cold.gpu !== null, 'the cold open drew no GPU frame');
+    expect(cold.settings.coreColorModel === 'neutral-axis' && cold.wb.confidence === null
+      && cold.wb.r === 1 && cold.wb.g === 1 && cold.wb.b === 1,
+    'the cold open did not preserve Neutral Axis as the sole automatic balance: ' + JSON.stringify(cold.wb));
     const sameView = (actual, label) => {
       expect(actual.gpu === cold.gpu, `${label}: GPU pixels differ from the cold open (${actual.gpu} vs ${cold.gpu})`);
       expect(JSON.stringify(actual.wb) === JSON.stringify(cold.wb), `${label}: white balance differs from the cold open: ` + JSON.stringify({ actual: actual.wb, cold: cold.wb }));

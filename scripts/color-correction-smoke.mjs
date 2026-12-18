@@ -146,14 +146,12 @@ export async function runColorCorrectionSmoke({ send, evaluate, waitFor, wait, f
     const added = await view();
     if (!added.correction.photos[3]) fail('a photo added to a corrected roll starts without the correction: ' + JSON.stringify(added.correction));
 
-    // Off for one photo: the roll keeps its choice, the photo gets an
-    // automatic gray point (it never had one), and the roll's button offers
-    // to switch the roll off. Its gray point is not the first photo's: only a
-    // photo opened without a recipe has the semantic pass refine it.
+    // Off for one photo. The roll keeps its choice. Neutral Axis already
+    // balances the negative, so this must not apply another grey point.
     await press('studioColorCorrect', 'the second photo switched off', pressed('false'));
     const one = await view();
     if (one.correction.photos.join() !== 'true,false,true,true' || !one.correction.roll) fail('switching one photo off: ' + JSON.stringify(one.correction));
-    if (!one.wb.wbAutoConfidence || neutral(one.wb)) fail('a photo that started corrected has no automatic gray point when switched off: ' + JSON.stringify(one.wb));
+    if (one.wb.wbAutoConfidence || !neutral(one.wb)) fail('extra grey point over Neutral Axis: ' + JSON.stringify(one.wb));
     if (one.roll !== 'Turn it off for the whole roll') fail('the roll button on the photo switched off: ' + JSON.stringify(one.roll));
     const secondPlain = await exportPixels();
     if (secondPlain === secondRescued) fail('switching a photo that started corrected off did not change its export');
@@ -178,6 +176,24 @@ export async function runColorCorrectionSmoke({ send, evaluate, waitFor, wait, f
     // Reset color follows the roll's choice: with the roll corrected again,
     // it brings the correction back to a photo that had it switched off.
     await press('studioColorCorrect', 'the third photo corrected', pressed('true'));
+    // Retain the previous grey-point test for a photo explicitly developed
+    // with Standard. Switching back must remove those automatic gains.
+    const useModel = async model => {
+      await evaluate(`(() => {
+        const select = document.getElementById('coreColorModelStep2');
+        select.value = ${JSON.stringify(model)};
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`);
+      await settle(model);
+    };
+    await useModel('standard');
+    await press('studioColorCorrect', 'Standard uncorrected', pressed('false'));
+    const legacy = await view();
+    if (!legacy.wb.wbAutoConfidence || neutral(legacy.wb)) fail('Standard did not restore the automatic grey point: ' + JSON.stringify(legacy.wb));
+    await useModel('neutral-axis');
+    const restored = await view();
+    if (restored.wb.wbAutoConfidence || !neutral(restored.wb)) fail('Standard grey point survived the model change');
+    await press('studioColorCorrect', 'the third photo corrected again', pressed('true'));
     await press('studioColorCorrectRoll', 'the roll corrected again', `window.__ncAnalysis.colorCorrection().roll`);
     await press('studioColorCorrect', 'the third photo switched off', pressed('false'));
     await press('studioReset', 'Reset color', pressed('true'));

@@ -575,10 +575,12 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
     // R2-052: the stand-in's crop detector hits, then the photo is left
     // before the full base installs. Export All must replay the same edits
     // and measure the image window on the full base, as one decode does.
-    // Once as a new photo (the automatic gray point measured on the full
-    // base) and once corrected (the rescue's one measurement of it).
-    if (runs('crop-leave')) for (const corrected of [false, true]) {
-      const label = `${fileLabel}${corrected ? ' corrected' : ''}`;
+    // New photos use only the Neutral Axis response. Explicit Standard
+    // still measures an automatic grey point. Test both and the rescue.
+    if (runs('crop-leave')) for (const mode of ['standard', 'neutral-axis', 'corrected']) {
+      const corrected = mode === 'corrected';
+      const model = corrected ? 'neutral-axis' : mode;
+      const label = `${fileLabel} ${mode}`;
       const cropMode = `document.getElementById('canvasContainer').classList.contains('crop-mode')`;
       const flow = async (held, cropRecipe = null) => {
         const scene = `${label} crop then leave, ${held ? 'two stages' : 'one stage'}`;
@@ -587,6 +589,15 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
         if (held) await evaluate('window.__ncTwoStage.holdFullDecodes()');
         await importFiles([cropFile, b]);
         await waitFor(scene + ': first photo', `${ready} && ${filename(basename(cropFile))} && ${held ? `${status}.pending` : exact}`, 150_000);
+        if (model === 'standard') {
+          await evaluate(`(() => {
+            const select = document.getElementById('coreColorModelStep2');
+            select.value = 'standard';
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+          })()`);
+          await waitFor(scene + ': Standard', `${status}.settings.coreColorModel === 'standard' && ${ready}`, 30000);
+          await evaluate('window.__ncAnalysis.settle()');
+        }
         const base = (await evaluate(status)).base;
         const scale = held ? base.scale : 1;
         const confirm = cropRecipe?.confirm || {
@@ -667,7 +678,15 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
       if (Boolean(resolved.settings.expiredEnabled) !== corrected || corrected !== Boolean(resolved.settings.expiredAnalysis)) {
         fail(label + ': crop then leave ' + (corrected ? 'without the correction it started with' : 'corrected although it started without'));
       }
-      if (!corrected && !resolved.settings.wbAutoConfidence) fail(label + ': crop then leave has no automatic gray point: ' + JSON.stringify(wb(resolved.settings)));
+      for (const { settings } of [resolved, reference]) {
+        same(label + ' colour model after leaving the crop', settings.coreColorModel, model);
+        if (model === 'standard') {
+          if (!settings.wbAutoConfidence) fail(label + ': crop then leave has no automatic gray point: ' + JSON.stringify(wb(settings)));
+        } else {
+          same(label + ': no automatic grey-point pass over Neutral Axis', wb(settings),
+            { wbR: 1, wbG: 1, wbB: 1, wbAutoConfidence: null, wbUserOverride: false });
+        }
+      }
       for (const format of Object.keys(single.all)) sameExports(`${label}: crop then leave Export All ${format}`, staged.all[format], single.all[format]);
       console.log(`ok: ${label}: crop-hit then leave before stage 2 exports one stage's decoded samples in every format, with learned defaults`);
     }
@@ -1089,7 +1108,8 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
       ];
       for (const { before, after } of choices) {
         const scene = `${label} interpretation history ${before.join('/')} -> ${after.join('/')}`;
-        const seed = { ...reference.recipe, filmType: before[0], positiveMode: before[1], filmTypeSource: 'manual',
+        // This old saved recipe carries Standard's automatic grey-point gains.
+        const seed = { ...reference.recipe, coreColorModel: 'standard', filmType: before[0], positiveMode: before[1], filmTypeSource: 'manual',
           wbR: 1.17, wbG: 1, wbB: .86, wbAutoConfidence: 'high', wbUserOverride: false, grayPointSampled: false, wbSemanticApplied: false,
           semanticMap: null, expiredAnalysis: null, rollFrame: null, coreExposure: 19, expiredEnabled: true,
           filmBase: { ...reference.recipe.filmBase, method: 'manual' }, filmBaseSet: true,
