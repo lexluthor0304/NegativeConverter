@@ -59,6 +59,13 @@ function workerError(message, code) {
   return err;
 }
 
+// Mirror the adapter's source order. A roll analysis sample can be a
+// standalone 16-bit plane with no 8-bit display image attached.
+function inputPlane16(image) {
+  if (image?.data instanceof Uint16Array) return image;
+  return image?.__image16?.data instanceof Uint16Array ? image.__image16 : null;
+}
+
 // 原寸の書き出しと操作中のプレビューでキューを共有しない。
 export function createConversionWorkerClient({ cacheInput = false, retainWorker = false, workerFactory = () => new Worker(
   new URL('../workers/conversionWorker.js', import.meta.url), { type: 'module' }
@@ -207,17 +214,17 @@ export function createConversionWorkerClient({ cacheInput = false, retainWorker 
 
     // The adapter works from __image16 when present, so for genuinely 16-bit
     // sources we skip cloning the redundant 8-bit plane (~370 MB on big scans).
-    const src16 = imageData.__image16;
+    const src16 = inputPlane16(imageData);
     const exactBuffer = (data) => data.byteOffset === 0 && data.byteLength === data.buffer.byteLength
       ? data.buffer : data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
     const transfers = [];
     const moving = !cacheInput && (handoff === 'lend' || handoff === 'consume')
-      && src16 && src16.data instanceof Uint16Array
+      && src16
       && src16.data.byteOffset === 0 && src16.data.byteLength === src16.data.buffer.byteLength
       && mayTransferBuffer(src16.data.buffer);
     const lent = moving && handoff === 'lend';
     if (!message.reuseSource) {
-      if (src16 && src16.data instanceof Uint16Array) {
+      if (src16) {
         message.image16 = exactBuffer(src16.data);
         if (moving) {
           transfers.push(message.image16);
@@ -484,7 +491,7 @@ export function createConversionWorkerClient({ cacheInput = false, retainWorker 
       assertDetailAllocation(target.width, target.height, DETAIL_MAX_OUTPUT_PIXELS, DETAIL_MAX_DIMENSION);
     }
     if (geometry) assertDetailGeometry(geometry, image.width, image.height);
-    const plane = image.__image16?.data instanceof Uint16Array ? image.__image16.data : image.data instanceof Uint16Array ? image.data : null;
+    const plane = inputPlane16(image)?.data;
     const body = { width: image.width, height: image.height, target: { width: target.width, height: target.height } };
     if (detail) body.detail = true;
     if (geometry) body.geometry = geometry;
@@ -958,8 +965,8 @@ export function createConversionBandPool({
    * lost a handed-over plane does.
    */
   async function convert(request, { bands = poolSize, signal = null, releaseSource = false, keepResident = false } = {}) {
-    const source = request?.imageData?.__image16;
-    if (!source || !(source.data instanceof Uint16Array)) throw workerError('Bands need a 16-bit plane', WORKER_UNAVAILABLE);
+    const source = inputPlane16(request?.imageData);
+    if (!source) throw workerError('Bands need a 16-bit plane', WORKER_UNAVAILABLE);
     if (broken || disposed) throw workerError('Band pool unavailable', WORKER_UNAVAILABLE);
     const { width, height } = source;
     const rowWords = width * 4;
