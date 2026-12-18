@@ -14,7 +14,7 @@ export default defineConfig({
     compatibilityFlags: ['nodejs_compat'],
     assets: {
       htmlHandling: 'none',
-      runWorkerFirst: ['/index.html', '/ja/index.html', '/zh/index.html', ...guidePaths],
+      runWorkerFirst: ['/index.html', '/ja/index.html', '/zh/index.html', '/', ...guidePaths],
     },
     env: {
       ASSETS: bindings.assets(),

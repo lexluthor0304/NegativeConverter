@@ -21,28 +21,40 @@ const excluded = new Set((
   'IS LI NO GB UK CH AX GF GP MQ RE YT MF EU XX ZZ'
 ).split(' '));
 
-export function eligibleGuide(request) {
+export function eligiblePage(request) {
   const { origin, pathname } = new URL(request.url);
   const country = request.cf?.country;
-  return origin === 'https://negative-converter.tokugai.com' && guidePaths.includes(pathname)
+  return origin === 'https://negative-converter.tokugai.com' && (guidePaths.includes(pathname) || pathname === '/')
     && typeof country === 'string' && /^[A-Z]{2}$/.test(country) && !excluded.has(country)
     && request.headers.get('Sec-GPC') !== '1' && request.headers.get('DNT') !== '1'
     && request.headers.get('Save-Data')?.toLowerCase() !== 'on'
     && !['frame', 'iframe'].includes(request.headers.get('Sec-Fetch-Dest'));
 }
 
-export async function serveGuide(request, env) {
-  if (!eligibleGuide(request)) return env.ASSETS.fetch(request);
+export async function servePage(request, env) {
+  const url = new URL(request.url);
+  const studio = url.pathname === '/';
+  if (studio) url.pathname += 'index.html';
+  if (!eligiblePage(request)) return env.ASSETS.fetch(studio ? new Request(url, request) : request);
 
-  // Fetch the full article. A cached partial or conditional response from
+  // Fetch the full document. A cached partial or conditional response from
   // the static variant cannot be used to produce a visitor-specific page.
-  const source = await env.ASSETS.fetch(request.url);
+  const source = await env.ASSETS.fetch(url.href);
   if (source.status !== 200 || !source.headers.get('Content-Type')?.startsWith('text/html')) return source;
   const response = new Response(request.method === 'HEAD' ? null : source.body, source);
   if (request.method === 'HEAD') await source.body?.cancel();
   const { headers } = response;
   for (const key of ['ETag', 'Last-Modified', 'Content-Length', 'Accept-Ranges']) headers.delete(key);
   headers.set('Cache-Control', 'private, no-store');
+  if (studio) {
+    // Keep isolation and camera permissions intact on all Studio routes.
+    if (request.method === 'HEAD') return response;
+    return new HTMLRewriter().on('body', {
+      element(body) {
+        body.append('<script type="module" src="/studio-display.js"></script>', { html: true });
+      },
+    }).transform(response);
+  }
   // AdSense embeds cross-origin frames. Only these read-only articles have
   // this exception. Keep COOP and disable camera access on the same page.
   headers.set('Cross-Origin-Embedder-Policy', 'unsafe-none');

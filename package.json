@@ -16,7 +16,7 @@
     "vite": "^8.4.4"
   },
   "scripts": {
-    "dev:web": "vite --config negative2positive/vite.config.js",
+    "dev:web": "vite --config scripts/web-dev.config.mjs",
     "build:web": "vite build --config negative2positive/vite.config.js && node scripts/sync-web-dist.mjs",
     "preview:web": "vite preview --config negative2positive/vite.config.js",
     "test": "node scripts/run-tests.mjs",

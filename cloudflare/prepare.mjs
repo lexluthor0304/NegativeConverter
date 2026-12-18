@@ -11,8 +11,10 @@ execFileSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--con
   cwd: '..', stdio: 'inherit', env: { ...process.env, VITE_NC_CLOUDFLARE: '1' },
 });
 
-// Only the production Worker inserts this module into eligible guides.
-copyFileSync(new URL('./guide-display.js', import.meta.url), site + '/guide-display.js');
+// Browser-only modules, excluded from desktop builds.
+for (const name of ['guide-display.js', 'studio-display.js', 'display-unit.js']) {
+  copyFileSync(new URL('./' + name, import.meta.url), site + '/' + name);
+}
 for (const path of guidePaths) {
   const html = readFileSync(site + path, 'utf8');
   if (html.match(/<footer\b/g)?.length !== 1 || !/<main\b/.test(html)) {
