@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { createMemoryBudget } from './memoryBudget.js';
 import { planDecodeAhead } from './batchExportScheduler.js';
 import { estimateRawDecodeBytes } from '../codecs/rawDecodeEstimate.js';
+import { isSilverFastNegativeDng } from '../codecs/silverFastDng.js';
 import { createEmbeddedPreviewSource } from '../codecs/nefJpegPreview.js';
 import { makeRawResult } from './rawPostDecode.fixtures.mjs';
 import { handleRawPostDecodeMessage } from '../codecs/rawPostDecode.js';
@@ -63,6 +64,7 @@ function fixture(boundary) {
     dispose() { f.rawReleases++; }
   };
   const rawContext = vm.createContext({
+    isSilverFastNegativeDng,
     console: { info() {}, warn() {}, error() {} }, setTimeout, clearTimeout, DOMException,
     Uint8Array, Uint16Array, Uint8ClampedArray, ArrayBuffer, ImageData, estimateRawDecodeBytes, markDerivedEightBit,
     isIPhoneDngHeader: () => false, createEmbeddedPreviewSource, startRawPostDecode,

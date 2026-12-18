@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { createMemoryBudget } from './memoryBudget.js';
 import { planDecodeAhead } from './batchExportScheduler.js';
 import { estimateRawDecodeBytes } from '../codecs/rawDecodeEstimate.js';
+import { isSilverFastNegativeDng } from '../codecs/silverFastDng.js';
 import { createEmbeddedPreviewSource, decodeNefPreviewJpeg, tryNefJpegPreview } from '../codecs/nefJpegPreview.js';
 import { fromImageData8 } from '../silvercore/util/image16.js';
 import { decodeJpegInWorker } from '../codecs/scanDecodeClient.js';
@@ -66,6 +67,7 @@ function fixture(route = 'open-timeout', { retry = false, fails = false, workerS
   };
   workers.push(raw, post);
   const rawContext = vm.createContext({
+    isSilverFastNegativeDng,
     console: { info() {}, warn() {}, error() {} }, setTimeout, clearTimeout, DOMException,
     Uint8Array, Uint16Array, Uint8ClampedArray, ArrayBuffer,
     RAW_SIZE_HEAVY: route === 'iiq' ? 1 : 100e6, isIPhoneDngHeader: () => false, estimateRawDecodeBytes, fromImageData8,
