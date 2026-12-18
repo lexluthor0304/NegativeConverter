@@ -1,7 +1,7 @@
 // Film statistics per decoded plane (#232 part 4).
 //
 // `autoDetectFilmBase` and the automatic `detectFilmType` are pure functions
-// of the plane, so a result computed once for an ImageData stays valid for as
+// of the plane and its scanner polarity hint, so a result computed once for an ImageData stays valid for as
 // long as nobody rewrites that plane in place (nothing in the app does: every
 // geometry step produces a new ImageData; a future in-place writer must call
 // forgetFilmStats). Entries are keyed by the ImageData object in a WeakMap and
@@ -24,9 +24,10 @@ export const filmStatsCounters = { filmBaseComputed: 0, filmBaseHits: 0, filmTyp
 
 function entryFor(imageData) {
   const image16 = imageData.__image16 || null;
+  const scannerNegative = imageData.__scannerNegative === true;
   let entry = entries.get(imageData);
-  if (!entry || entry.data !== imageData.data || entry.image16 !== image16) {
-    entry = { data: imageData.data, image16, filmBase: new Map(), filmType: null };
+  if (!entry || entry.data !== imageData.data || entry.image16 !== image16 || entry.scannerNegative !== scannerNegative) {
+    entry = { data: imageData.data, image16, scannerNegative, filmBase: new Map(), filmType: null };
     entries.set(imageData, entry);
   }
   return entry;
@@ -78,6 +79,7 @@ export function cachedDetectFilmType(imageData) {
  */
 export function primeFilmStats(imageData, { borderBufferPct, filmBase = null, filmType = null } = {}) {
   if (!cacheable(imageData)) return;
+  if (filmType?.reason === 'scannerNegative') imageData.__scannerNegative = true;
   const entry = entryFor(imageData);
   if (filmBase && typeof filmBase === 'object') {
     entry.filmBase.set(normalizeBorderBufferPct(borderBufferPct), { ...filmBase });
@@ -88,13 +90,15 @@ export function primeFilmStats(imageData, { borderBufferPct, filmBase = null, fi
 /**
  * `to` holds the very bytes of `from` (a frame whose buffer went to a
  * worker and came back, #251): its statistics move with it instead of being
- * computed again. Nothing moves when `from` has no valid entry.
+ * computed again. A scanner hint belongs to the plane even before analysis.
  */
 export function carryFilmStats(from, to) {
   if (!cacheable(from) || !cacheable(to) || from === to) return;
+  if (from.__scannerNegative === true) to.__scannerNegative = true;
   const entry = entries.get(from);
   if (!entry || entry.data !== from.data || entry.image16 !== (from.__image16 || null)) return;
-  entries.set(to, { data: to.data, image16: to.__image16 || null, filmBase: new Map(entry.filmBase), filmType: entry.filmType });
+  if (entry.scannerNegative !== (to.__scannerNegative === true)) return;
+  entries.set(to, { ...entry, data: to.data, image16: to.__image16 || null, filmBase: new Map(entry.filmBase) });
 }
 
 /** Drop everything cached for this ImageData (call after writing its pixels in place). */
@@ -107,5 +111,6 @@ export function hasCachedFilmBase(imageData, borderBufferPct = 10) {
   if (!cacheable(imageData)) return false;
   const entry = entries.get(imageData);
   return Boolean(entry && entry.data === imageData.data && entry.image16 === (imageData.__image16 || null)
+    && entry.scannerNegative === (imageData.__scannerNegative === true)
     && entry.filmBase.has(normalizeBorderBufferPct(borderBufferPct)));
 }

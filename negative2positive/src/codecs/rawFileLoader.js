@@ -1,3 +1,4 @@
+import { isSilverFastNegativeDng } from './silverFastDng.js';
 import { createLibRaw } from './librawRuntime.js';
 import { markDerivedEightBit, allocPlane16, sharedPlanesAvailable } from '../runtime/crossOriginIsolation.js';
 import { decodeScanInWorker } from './scanDecodeClient.js';
@@ -397,8 +398,9 @@ export async function loadRawFile(buffer, fileName, options = {}) {
   // out now, because LibRaw detaches `buffer` on open().
   const previewSource = createEmbeddedPreviewSource(buffer, options.sourceBlob || null);
 
+  const scannerNegative = normalizedFileName.endsWith('.dng') && isSilverFastNegativeDng(buffer);
   const filmStatsRequest = options.filmStats && typeof options.filmStats === 'object'
-    ? { borderBufferPct: options.filmStats.borderBufferPct }
+    ? { borderBufferPct: options.filmStats.borderBufferPct, ...(scannerNegative ? { scannerNegative } : {}) }
     : null;
 
   // LibRaw keeps a dedicated worker with a 256 MB+ shared WASM heap alive until
@@ -665,6 +667,7 @@ export async function loadRawFile(buffer, fileName, options = {}) {
     imageData.__image16 = { width: outcome.width, height: outcome.height, data: outcome.rgba16 };
     // The post-decode pass built the 8-bit plane as the 16-bit one >>> 8.
     markDerivedEightBit(imageData);
+    if (scannerNegative) imageData.__scannerNegative = true;
     if (outcome.filmStats) primeFilmStats(imageData, outcome.filmStats);
     // The size the recipe's crop, strokes and analysis area refer to. LibRaw
     // shrinks only mosaic data: a result at the reported full size, or of a

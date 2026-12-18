@@ -89,9 +89,9 @@ export function packRawResult(result, { releaseSource = true, sharedPlanes = fal
  * Step 6 on the final planes, exactly as the main thread would compute them
  * on the returned ImageData (whose `__image16` is this plane).
  */
-export function computeFilmStats(image16, rgba8, borderBufferPct) {
+export function computeFilmStats(image16, rgba8, borderBufferPct, scannerNegative = false) {
   const { width, height } = image16;
-  const probe = { width, height, data: rgba8, __image16: image16 };
+  const probe = { width, height, data: rgba8, __image16: image16, __scannerNegative: scannerNegative };
   const buffer = normalizeBorderBufferPct(borderBufferPct);
   const filmType = detectFilmType(probe);
   return { borderBufferPct: buffer, filmType, filmBase: autoDetectFilmBase(probe, buffer, { detection: filmType }) };
@@ -116,7 +116,9 @@ export function finishRawPostDecode(image16, options = {}, { from = 'packed', de
     if (progress) { progress.stage = 'repaired'; progress.defects = defects; }
   }
   const rgba8 = toRGBA8(image16).data;
-  const filmStats = options.filmStats ? computeFilmStats(image16, rgba8, options.filmStats.borderBufferPct) : null;
+  const filmStats = options.filmStats
+    ? computeFilmStats(image16, rgba8, options.filmStats.borderBufferPct, options.filmStats.scannerNegative)
+    : null;
   return {
     garbled: false,
     width: image16.width,

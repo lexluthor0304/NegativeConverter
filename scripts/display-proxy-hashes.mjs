@@ -31,7 +31,7 @@ export const DISPLAY_PROXY_ENTRY_FILES = [
 // and worker imports): displayProxyHashes.test.mjs computes it and fails on
 // a module missing here. Relative to negative2positive/src.
 export const DISPLAY_PROXY_CODE_FILES = [
-  'codecs/rawFileLoader.js', 'codecs/rawPostDecode.js', 'codecs/rawPostDecodeClient.js', 'workers/rawPostDecodeWorker.js',
+  'codecs/rawFileLoader.js', 'codecs/silverFastDng.js', 'codecs/rawPostDecode.js', 'codecs/rawPostDecodeClient.js', 'workers/rawPostDecodeWorker.js',
   'codecs/rawResultToRgb16.js', 'silvercore/util/image16.js', 'silvercore/util/sensorDefects.js',
   'codecs/tiffFileLoader.js', 'codecs/canvasLimits.js', 'workers/tiff-decode.wasm', 'runtime/compileWasm.js', 'codecs/imageFileLoaders.js', 'codecs/importFormats.js', 'workers/scanDecodeWorker.js',
   'pipeline/imageGeometry.js', 'runtime/imageDataOps.js', 'runtime/planeRelease.js', 'render/geometryPool.js', 'workers/geometryWorker.js',

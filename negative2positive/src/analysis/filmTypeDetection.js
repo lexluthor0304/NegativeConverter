@@ -262,6 +262,10 @@ export function detectFilmType(image, { fallback = 'positive', filmEdge = null, 
       return { filmType: 'positive', confidence: 'low', reason: 'nearMonochrome' };
     }
   }
+  // Only break an otherwise unsupported no-mask decision. DX text, visible
+  // rebates and monochrome evidence still take priority. A manual choice
+  // bypasses auto detection entirely.
+  if (image.__scannerNegative === true) return { filmType: 'color', confidence: 'medium', reason: 'scannerNegative' };
   return { filmType: 'positive', confidence: 'medium', reason: 'noMask' };
 }
 
