@@ -30,7 +30,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 // copy and screenshots under fastlane/ios, is a new version.
 export const IGNORED_PATHS = [
   '.github/**', '.gitattributes', '.gitignore', 'CLAUDE.md', 'LICENSE', 'README.md', 'img/**',
-  'docs/**', 'vercel.json', 'negative2positive/vercel.json',
+  'docs/**', 'cloudflare/**', 'vercel.json', 'negative2positive/vercel.json',
   'negative2positive/**/*.test.mjs', 'negative2positive/test-fixtures/**',
   'scripts/**/*.test.mjs', 'scripts/perf/**', 'scripts/run-tests.mjs', 'scripts/smoke-test.mjs',
   'scripts/*-smoke.mjs', 'scripts/bench*.mjs', 'scripts/benchmark-*.mjs', 'scripts/eval-*.mjs',

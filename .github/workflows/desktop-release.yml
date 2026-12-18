@@ -9,6 +9,9 @@ on:
     paths-ignore:
       # Test, CI and documentation changes release nothing: the app is the
       # same build. A pull request that also changes the app still releases.
+      # The separate Cloudflare Worker and its assets are never packaged.
+      - 'cloudflare/**'
+      - '.github/workflows/desktop-release.yml'
       - '.github/workflows/desktop-ci.yml'
       - 'scripts/run-tests.mjs'
       - 'scripts/smoke-test.mjs'
