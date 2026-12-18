@@ -73,6 +73,12 @@ Reservations are still made at the loader gate.
   the budget at once, and that admission already sees the full base.
   The earlier budget decision selects the start mode. Neither reservation
   has to wait behind a background request.
+- The full RAW is private until installation. When the sensor plane is
+  shared, its existing 8-bit mirror can travel to frame and film-edge
+  detection and back. The worker ledger counts the mirror while the page's
+  buffer is detached. On a missing reply or worker crash, the high bytes
+  of the shared plane reproduce it. A cancelled activation drops it.
+  Live editor frames keep their own buffers.
 - A lane's decode of the same file (#243 `sharedDecodes`), or the next
   photo's base in the prefetch slot, is adopted instead of both stages. A
   photo without a recipe opened that way gets its recipe from that full
@@ -487,13 +493,11 @@ previously configured photos, hits, misses and manual confirmations.
 
 ## Not done here
 
-- **Part 7** (unpack once in the LibRaw-Wasm fork, `imageData({ halfSize })`
-  after one `unpack()`) belongs to the local, gitignored `LibRaw-Wasm/` fork.
-  The app ships npm `libraw-wasm`. It would save about 1.2 s of shared unpack
-  per two-stage open. First check that `half_size` toggles cleanly between
-  `dcraw_process()` calls for DNG.
-- Zoom detail levels beyond the stand-in (#248). The concurrent start still
-  follows `stageTwoStartMode`, not the memory budget (#258).
+- The two decodes still read and unpack the RAW separately. Sharing one
+  unpack would require changes to the [vendored LibRaw build](../negative2positive/vendor/libraw-wasm/README.md)
+  and a parity check for both half-size and full-size postprocessing.
+  Concurrent starts require both the device policy and available memory.
+- Zoom detail levels beyond the stand-in (#248).
 
 The crop-interpretation history smoke includes 34 encoded scenarios: the twelve prior endpoint flows, eight intermediate type/mode flows, twelve warm/full-source manual-base, semantic-map and roll-input flows across rescue off/on, and two post-hit rescue dispatch cases. The post-hit cases hold a real worker result after hit diagnostics arrive, edit type before that result lands, and test Undo/Redo against independently remeasured full-source rescue. Manual bases use real canvas pointer clicks with rescue off. With rescue on, the held detector keeps the loading overlay over the canvas; controlled click delivery to the production sampler exercises the otherwise blocked intermediate input state without changing the overlay or pixels. Geometry must be settled and the sampler active in both cases. Semantic/roll updates use bounded input leaves injected only into the test response; roll histogram/density measurements use real image data downsampled to at most 256 pixels per side. Production capture, measurement, Undo/Redo and PNG8/TIFF16 encoding remain intact. Each intermediate recipe is checked on two Undo/Redo rounds against actual batch and independent full-source exports, preserving its base, semantic anchors and roll inputs. These synthetic correctness checks do not establish historical noMask/positive baseline parity, Safari functionality or native/60MP performance targets.
 

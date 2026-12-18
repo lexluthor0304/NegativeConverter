@@ -90,14 +90,16 @@ optional. See the [automation design](docs/simplicity-automation.md),
 
 ## ⚙️ Technical Highlights
 
+See the [imaging pipeline notes and local test results](docs/imaging-pipeline-v2.md) (中文).
+
 - [png-rs](wasm/png-decode/README.md) and [LibTIFF](wasm/tiff-decode/README.md) decode 16-bit scans locally.
 - Neutral Axis estimates the film base and channel response from the scan. You can sample the film base, use the standard model or match a compatible roll.
 - [Two-stage RAW import](docs/two-stage-raw-import.md) gives large mosaics an editable sensor preview while the exact image is developing.
-- Uses the [`libraw-wasm`](https://www.npmjs.com/package/libraw-wasm) npm package to support camera RAW formats such as `.cr2`, `.cr3`, `.nef`, `.nefx`, `.arw`, `.raf`, `.rw2`, `.orf`, `.pef` and `.dng` (the full list is in `negative2positive/src/codecs/importFormats.js`)
+- Uses a [pinned LibRaw WASM build](negative2positive/vendor/libraw-wasm/README.md) to support camera RAW formats such as `.cr2`, `.cr3`, `.nef`, `.nefx`, `.arw`, `.raf`, `.rw2`, `.orf`, `.pef` and `.dng` (the full list is in `negative2positive/src/codecs/importFormats.js`)
 - [ICC colour management](wasm/icc-transform/README.md) reads tagged PNG/TIFF scans and can export 16-bit scans in sRGB, Display P3 or Adobe RGB-compatible colour.
 - Color adjustment logic is based on RGB ↔ HSL and RGB ↔ CMY conversions  
 - Film preset metadata lives in `FilmPresets.js` and is grouped dynamically by film type in the UI
-- Optional lens correction uses [`@neoanaloglabkk/lensfun-wasm`](https://www.jsdelivr.com/package/npm/@neoanaloglabkk/lensfun-wasm) with **npm local assets first + CDN fallback**  
+- Optional lens correction loads the [Lensfun bridge, database and WASM](negative2positive/vendor/lensfun-wasm/BUILD.md) together from the app.
 - Auto frame detection uses [`@techstark/opencv-js`](https://www.npmjs.com/package/@techstark/opencv-js) loaded dynamically from the npm package asset URL  
 - Performance optimizations include:
   - Cached DOM access

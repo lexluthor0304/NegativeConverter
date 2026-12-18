@@ -1,0 +1,162 @@
+# 第二轮影像架构升级
+
+2026-12-18 · `feat/imaging-pipeline-v2` · 本地验证
+
+本轮基于[第一轮中性轴引擎](architecture-review-2026-12-18.md)的 `2b0932eb`。新导入和重置时，彩负默认选择「中性轴」。已保存的显式选择仍然有效，旧配方保留兼容路径。标准模式可以用来对照。工作区、批量处理和本地 CLI 继续共用引擎。
+
+## 在本机试用
+
+在仓库根目录执行 `npm ci`、`npm run dev:web`，打开终端给出的本地地址。按以下顺序可以验证几个容易混淆的行为。
+
+1. 导入有橙色片基的整张负片，再试一张裁掉片边的底片。看识别置信度。已知片种时可选彩负，选取未曝光片基可以覆盖自动估计。
+2. 在同一张片上切换中性轴和标准模式，检查灰墙、阴影、中间调、高光和本来有颜色的物体。用同卷匹配时分开不同片种、冲洗批次和翻拍光源。场景平衡、参考配置和修复仍按需启用。
+3. 打开大幅 RAW，预览出现时可以先调色。立刻导出一次，再等全尺寸就绪后导出。两次都应使用完整原图。手动裁切、跳到别张再回来和撤销也应保留相应编辑。
+4. 选择 16 位 PNG 或 TIFF 时可指定输出 ICC。在有色彩管理的查看器里比较，查看文件的位深、尺寸和嵌入配置。
+5. 从相同开发地址打开 `/blind/`。将同一批底片的各软件输出分目录载入，或用本地样片盲测。完成评分后再揭晓身份。比较页不会打包进线上站点。
+
+## 各层负责什么
+
+| 目录 | 职责 |
+|---|---|
+| `runtime` | 共享内存能力、缓冲区所有权、推理运行库入口 |
+| `silvercore` | 密度、响应曲线、通道统计、16 位像素运算 |
+| `pipeline` | 调用转换引擎、整卷分析、几何处理、GPU 选择 |
+| `analysis`、`render` | 片种、片基、片窗、片边检测，以及显示缩放和几何分块 |
+| `codecs`、`inference` | 扫描件与 RAW 解码、导出编码、语义分析和修复 |
+| `workers` | 线程边界、消息协议和资源释放 |
+| `app` | 编辑器状态、配方迁移、导入、相机、裁切、批处理和界面交互 |
+
+[`architecture.test.mjs`](../negative2positive/src/architecture.test.mjs) 用 Vite 解析导入、再导出和字面量动态导入，检查 182 个影像模块的依赖方向及静态循环。影像层不能导入编辑器。测试用的历史实现与运行代码分开。跨线程的 URL 和运行时计算的模块路径还需要构建和浏览器测试覆盖。
+
+`main.js` 从 35,570 行减到 27,424 行。编辑器状态、默认调整、配方校验、相机扫描、批处理计划与渲染、单帧显影、显示上下文、裁切手柄和滑块等已拆出。主文件仍管理当前照片的激活与切换、历史、工具间同步及一部分 UI 事件。后续拆分优先让同一模块拥有整个操作及其取消逻辑，避免在各个模块之间传递大批可变引用。
+
+## 彩负去色罩
+
+- 保留手动片基优先。紧裁照片缺少可靠片边时，从稀疏网格找互相支持的橙色片基候选。片窗检测利用片孔和连续边界。低置信度结果保留复核提示。
+- [密度响应](../negative2positive/src/silvercore/analysis/densityResponse.js)在片基补偿后逆转 sRGB 传递曲线，用 `−log10(T)` 估计相对密度。这里的透射率来自工作空间像素。它只能估计通道间的相对关系，不能代替标定过的密度计。背景可参阅 [Kodak 感光测量手册](https://www.kodak.com/content/products-brochures/Film/Basic-Photographic-Sensitometry-Workbook.pdf)。
+- 将 16 位数据按绿色通道划分为 64 个区间。用稳健拟合、交错区间验证和单调约束在简单线性修正与非线性响应之间选择。曲线保存在 `channelData.densityResponse`，65 个节点进入现有查找表。预览、全图、分块处理和配方重放共用这一表示。
+- 中性样本太少、亮度范围过窄或不能解释某个通道时，拒绝不可靠的拟合。严重偏色的回退路径另检查色度协方差和各明度段的通道分布，限制对场景原色的修正。少量证据从回退结果逐渐过渡到拟合结果。
+- [整卷估计](../negative2positive/src/silvercore/analysis/neutralAxis.js)要求至少三帧相容的样本。每段需要多帧支持，使用中位数和多数一致性剔除离群点。至少六段有效才继续。保存摘要数据，避免为估色长期保留各张全图。
+
+### 怎么理解合成测试
+
+在两个本地工作树之间运行 `node scripts/bench-density.mjs /path/to/reference`。参考版本为 `2b0932eb`。五种片基、三种染料响应、四种画面主色、两种位深共 120 组，灰阶位置已知。检测和彩负转换分开计分。
+
+| 指标 | 参考版 | 本轮 |
+|---|---:|---:|
+| 自动片种识别为彩负 | 47 / 120 | 114 / 120 |
+| 16 位输入的灰阶平均通道差 | 42.124 | 0.666 |
+| 8 位输入的灰阶平均通道差 | 43.847 | 1.944 |
+
+灰阶指标固定彩负、自动片基、内缩 10%，取每个灰阶像素的 `(max(R,G,B) − min(R,G,B)) / 257`，以 8 位等效码值表示。每种位深 60 组。六例弱琥珀色样本仍被判为正片。共 73 例标为低置信度，包含判对的样本。低灰阶残色不等于整体色准、肤色或审美偏好。
+
+### 实拍负片与盲测
+
+下列原片来自 Play Raw，按 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 在本地处理。对比图是经翻转、调整、裁切、缩放或重新编码的派生作品。保留作者、来源与相同许可。仓库没有提交原片或生成的对比图。
+
+| 原片讨论和作者 | 三个浏览器的自动裁切导出尺寸 |
+|---|---:|
+| [Joachim Braun](https://discuss.pixls.us/t/negadoctor-color-negative/43472) | 6032 × 4032 |
+| [Hans Petter](https://discuss.pixls.us/t/negatives-and-color-profiles/20293) | 5314 × 3546 |
+| [Gustavo Adolfo，Bumba Meu Boi](https://discuss.pixls.us/t/negative-bumba-meu-boi/16916) | 3529 × 2306 |
+| [Gustavo Adolfo，海边岩石](https://discuss.pixls.us/t/deeply-messed-up-negative/16778) | 3370 × 2220 |
+
+自动片种识别从 2/4 提升到 4/4，其中一张仍提示低置信度。片窗缩略图改用固定小数点双线性采样。第一次没有候选且四边橙色遮框证据充分时才重试面积平均，避免覆盖已有裁切。详见[裁切回归记录](auto-frame-regression.md)。
+
+`node scripts/studio-export-proof.mjs /path/to/play-raw` 通过浏览器导入、显影和下载 JPEG，比较画面中心 80% 的预览与导出 RGB 分位数。这里测的是预览一致性。四张都用于开发，缺少参考正片和色卡，海边岩石仍可能偏蓝。
+
+`npm run blind:set -- /path/to/reference /path/to/play-raw --studio` 生成 12 组本地对比，包含 4 组 Studio 完整流程、5 组共用同一输入的引擎对比和 3 组合成图。样片文件名与归属见[样片清单](../scripts/blind-film-samples.mjs)。比较页支持 2 至 4 个来源、逐组随机排序、同步放大、平局、跳过、笔记及 JSON 和 CSV 导出。要比较 Negative Lab Pro、FilmLab、Grain2Pixel，需要另行提供它们对同一批原片的输出。建议按整卷隔离新样本，统一裁切、分辨率和输出色彩空间，记录各软件版本及手调时间，再分别评价灰阶、肤色、细节和偏好。本轮没有取得这些软件的实测排名。
+
+## RAW 导入、片边和内存
+
+[两阶段导入](two-stage-raw-import.md)默认考虑至少 4,000 万像素的 CFA 马赛克 RAW。先核对内存预算、解码器占用和相机类型，预算不足时降低并发或只做精确解码。未知格式仍有文件大小判断。LinearRaw 已去马赛克，直接走完整解码。
+
+- 第一阶段用 16 位传感器数据生成可编辑正像。半尺寸仍大于 800 万像素时，在打包前再合并 2 × 2。保留真实尺寸和变换关系。若全尺寸先完成，取消预览。超时或预览失败不阻止全尺寸完成。
+- 第二阶段读取完整传感器和片边信息。导出等待精确解码。手动设置优先，跨照片切换会清除上一张相机的 EXIF。动态范围建议只针对最终图。共享 16 位原图时，允许尚未显示的 8 位副本转移至检测线程再归还，异常时可以重新生成。活跃编辑帧继续保留自己的缓冲。
+- 片边分析用 766 桶的整数直方图保留原有分位数。对二值字模用错位像素数推算相关系数上界，只有全部位置都达不到 0.90 才跳过。实际识别仍要求 0.94。对 6,000 行随机文字与噪声逐一核对，保留了所有可能匹配。OpenCV 标量和 SIMD 两个版本各核对 48 组，识别结果、年份、帧号和分数与穷举一致。
+- 对 Apple DNG 优先检查 CFA 或 LinearRaw 子图，避免把内嵌 JPEG 当作原图。用 [raw.pixls.us](https://raw.pixls.us/) 的 iPhone 6s Plus、XS 和 12 Pro 文件（915、3372、4264）复测。前两张从 852 × 640 的 8 位预览恢复到 4032 × 3024 的 16 位解码，第三张在 3024 × 4032 保留 16 位。三张解码数据的 SHA-256 各自匹配直接调用 LibRaw 的结果。这里的 16 位指解码缓冲的位深。
+
+### 与本地基线交替测量
+
+Apple M5 Pro，24 GiB 内存，Chrome 159，DPR 2。参考提交 `fa27e053` 已升级运行库，尚未切换两阶段导入策略。使用同一版本的基准脚本，在彩负模式从文件选择事件开始计时。表格按次序给出参考版与本轮的中位数。首张正像、编辑器可交互和完整原图可用是三个时间点。峰值是浏览器渲染进程的采样值。
+
+| 样本 | 首张正像 ms | 可交互 ms | 全尺寸 ms | 峰值 MiB |
+|---|---:|---:|---:|---:|
+| [Sony ILCE-7RM4](https://raw.pixls.us/getfile.php/3480/nice/Sony%20-%20ILCE-7RM4%20-%2014bit%2014bit%20compressed%20%283:2%29.ARW)，61 MP | 2674 → 1278 | 3609 → 2133 | 3609 → 3568 | 2944 → 2463 |
+| [Leica M10-R](https://raw.pixls.us/getfile.php/7853/nice/Leica%20-%20M10-R%20-%2016bit%20compressed%20%283:2%29.DNG)，41 MP | 2483 → 1338 | 3723 → 2560 | 3723 → 3679 | 2136 → 1778 |
+| [Sigma fp L](https://raw.pixls.us/getfile.php/6949/nice/Sigma%20-%20fp%20L%20-%2014bit%20%283:2%29.DNG)，60.5 MP | 4171 → 1854 | 6343 → 2447 | 6343 → 5553 | 2430 → 2491 |
+| 合成 CFA DNG，60 MP | 2750 → 1546 | 3492 → 1918 | 3492 → 3110 | 3553 → 2992 |
+
+三张相机 RAW 来自 [raw.pixls.us 的 CC0 样本库](https://raw.pixls.us/)，按公开清单核对 SHA-256，各交替三轮，测试提交 `263367f6`。这些是普通场景，用于测量性能，不能评价去色罩效果。首张正像提前 46.1% 至 55.5%。Sigma 的片边阶段从 860.4 ms 降至 74.7 ms，但渲染进程峰值增加约 61 MiB。合成图交替五轮。设备负载、镜头参数、压缩方式、存储与并发策略都影响实际表现。
+
+```sh
+npm run bench:interactive -- --compare fa27e053 HEAD --scenarios s1 \
+  --fixture synthetic-60mp-cfa.dng --film-type color --dpr 2 --reps 5 --no-profile
+
+NC_PERF_RAW_DIR=/path/to/samples \
+NC_PERF_RAW_FILES='["cc0-3480.arw","cc0-7853.dng","cc0-6949.dng"]' \
+npm run bench:interactive -- --compare fa27e053 HEAD --fixtures real \
+  --scenarios s1 --film-type color --dpr 2 --reps 3 --no-profile
+```
+
+[基准说明](performance-benchmark.md)列出内存保护、报告和计时定义。`npm run test:promotion` 对同一合成 DNG 走单阶段、共享和非共享两阶段，在三种浏览器中确认 16 位 PNG 解码像素相同。真实相机文件还覆盖预览期间导出、裁切、失败、切换、整卷和复用解码。复现要求将 `TWO_STAGE_PARITY_FILES` 设为本地样片路径列表，在 macOS 上用冒号分隔，再运行 `node scripts/smoke-test.mjs --two-stage-only`。
+
+## 16 位、ICC 和 TIFF
+
+[LibTIFF 解码器](../wasm/tiff-decode/)取代生产路径上的 UTIF，按条带或瓦片读取，处理独立平面、灰度、Alpha 及方向。UTIF 仅用于开发对照。`node scripts/check-tiff-decode.mjs` 对照原生写出的 32 组文件，核对 16 位样本、8 位副本和嵌入配置。
+
+[ICC 转换](../wasm/icc-transform/README.md)使用 moxcms 0.9.3，在本地按 16,384 像素分块，对带有受支持 RGB 或灰度 ICC 的 16 位 PNG 与 TIFF 执行相对色度转换。导出 PNG16 或 TIFF16 可选 sRGB、Display P3 或 Adobe RGB 兼容配置。色值转换后嵌入[对应的 ICC](../negative2positive/public/color/README.md)。普通 8 位 PNG 与 JPEG 仍交给浏览器解码。
+
+**编辑空间仍是 sRGB。** 导入时超出 sRGB 的颜色可能被裁切。选择广色域导出会重新编码当前颜色，无法还原已丢失的色彩。JPEG 和 DNG 沿用各自的输出规则。
+
+`npm run test:color` 导入带 Display P3 配置的 16 位分平面瓦片 TIFF，经编辑器导出三种配置，再检查元数据和像素。测试样图从导出配置回到 sRGB 后，相对同次 sRGB 输出的通道平均绝对差小于 0.77，最大差 19，量程 65,535。这里测的是输出来回转换误差，不包含片基估计或拍摄设备的色准。
+
+## 加速与模型
+
+- [WebGPU](../negative2positive/src/pipeline/axisAccelerator.js)只接管通过设备验证的中性轴直方图与统计。首张由 CPU 处理，后台使用生成的数据核对整数计数。预热后中位耗时至少降低 10% 才启用。小图、资源不足、设备丢失或计算繁忙时继续用 CPU。原来的 WASM 解码和推理路径保留。
+- `npm run bench:gpu` 比较 8 种输入、5 种线程路径及整卷统计。Apple Metal 上约 808 万像素的中性样本，含拷入及读回，Chrome 从 76.9 ms 到 13.8 ms，WebKit 从 80 ms 到 15 ms。该数值只适用于分析步骤。Firefox 在测试机上没有可用适配器，使用 `--expect-cpu` 验证回退。直方图、曲线和 16 位转换输出都与 CPU 对照一致。
+- [ONNX Runtime Web](https://onnxruntime.ai/docs/tutorials/web/deploy.html) 1.19.2 → 1.31.1。按需载入推理模块和模型，先检查可用适配器，GPU 建立会话失败时切回 WASM。结束后释放张量和会话。在 Cloudflare 本地预览中验证了 Chrome 的 WebGPU 和 WebKit、Firefox 的 WASM。对照旧版单线程 WASM 时，MI-GAN 的 786,432 个输出值和 EfficientViT 的 614,400 个分类分数全部相同。这只适用于确定性测试样本与指定运行环境。
+
+```sh
+npm install --prefix build/ort-trial --ignore-scripts onnxruntime-web@1.19.2
+node scripts/compare-ort.mjs
+```
+
+首页提前请求首屏照片，延后生成像素字体索引和加载二维码。相同机器的本地生产构建中，Chrome 预热后交替五轮，首屏脚本和图片合计减少 143,927 字节，最大内容绘制中位数从 86.15 ms 降至 65.19 ms。公网表现还取决于网络、缓存与访问设备。
+
+## Cloudflare、流量来源与反馈
+
+域名保持 `https://negative-converter.tokugai.com`。Cloudflare 托管静态站点、模型与反馈 API，照片解码、转换和推理在设备上执行。反馈表单只会在用户主动提交时发送填写的内容和选择的附件。
+
+- [构建说明](../cloudflare/README.md)包括本地 Worker、构建前处理与回退方式。受 [Workers 单文件大小上限](https://developers.cloudflare.com/workers/platform/limits/)约束，MI-GAN 和 ORT WebGPU 的 WASM 拆成小文件，按带指纹的原路径流式返回。测试逐字节核对模型和运行库，确认隔离头、缓存、API 预检和本地推理。
+- [Web Analytics 代码](../cloudflare/analytics.html)随 Cloudflare 构建加入全部 16 个 HTML 页面。仅在正式域名启动，检测到区域自动插入时避免重复加载。开发服务器、预览、桌面和本地盲测不主动上报。正式构建不加载 Vercel Analytics。
+- 使用真实的公开统计脚本副本在三个浏览器内回放，拦截所有统计上报。每种浏览器核对 19 次页面载入，包括直接访问、外部引荐和模拟自动注入。完整 Studio 导入 16 位 PNG 也只记录一次浏览。可读的统计载荷中未见文件名或图片内容。浏览器可能隐去引荐来源，WebKit 也未向测试提供所有离页上报的请求体。
+- 这些测试没有生成线上访问记录。配置的站点令牌、区域自动注入状态及仪表盘数据仍需在实际发布后核对。核验真实来源时，可从另一站点经普通链接进入，再对照无引荐的直接访问。不要在链接中放置文件名或私密信息。
+
+## 本地复测
+
+以下命令在仓库根目录执行。完整浏览器回归按六份运行。每次单独运行无需并发。
+
+```sh
+npm ci
+TEST_JOBS=4 npm test
+npm run build:web
+node scripts/check-dist-asset-names.mjs
+npm run test:seo
+npm run test:promotion
+npm run test:color
+npm run test:blind
+npm run bench:gpu
+npm run test:hsl-sweep
+node scripts/agent-smoke.mjs
+for i in 1 2 3 4 5 6
+do
+  SMOKE_SHARD="$i/6" node scripts/smoke-test.mjs || exit 1
+done
+npm run test:rust -- --locked
+npm run test:rust -- --locked --no-default-features
+```
+
+- 可用 `NC_TEST_BROWSER=webkit` 或 `NC_TEST_BROWSER=firefox` 重跑配色、两阶段、盲测、GPU、实拍导出和 Cloudflare 测试，需要本地对应的 Playwright 浏览器。Firefox 支持 `NC_TEST_FIREFOX_BIN` 指定独立可执行文件。测试使用 Chrome 159、WebKit 27.2、Firefox 162.0.1。macOS 27 的 Firefox 测试使用隔离的测试应用目录，背景见 [Playwright 问题记录](https://github.com/microsoft/playwright/issues/42768)。
+- 桌面依赖升级到 Tauri 2.13.1 与 [带内存压力设置的 Wry 0.58.2](../src-tauri/vendor/wry/NEGATIVE-CONVERTER.md)。macOS 两种特性组合各 115 个 Rust 测试通过。Debian 13 ARM64 虚拟机通过 116 个 Rust 测试，使用 Xvfb 启动并核实 WebKitGTK 内存限制。iOS 模拟器目标仅做 `cargo check --target aarch64-apple-ios-sim --manifest-path src-tauri/Cargo.toml --no-default-features --locked`，仍有编译警告。未验证实体 iPhone、iPad 或 Windows。
+- [桌面 CI](../.github/workflows/desktop-ci.yml)增加了本地 Cloudflare、两阶段、色彩和盲测回归。以上为本机证据，未触发远程 CI、推送分支、部署站点或修改 DNS。

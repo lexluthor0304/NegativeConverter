@@ -405,6 +405,12 @@ photo never waits for it. It comes once per photo per session; Not now,
 Apply, or moving Amount above 0 keeps it away for good (`drcHintDismissed`,
 saved with the photo).
 
+For a two-stage RAW, the pause starts with the first automatic preview.
+Only the installed source can consume the suggestion or warm the default
+map. A new conversion invalidates old idle callbacks, even for the same
+file. Estimates are weakly keyed by the actual source (or its preview
+when only a display proxy is present), so they do not retain old frames.
+
 The measure and the threshold were chosen by looking, on the 66 real
 negatives and the 32 public frames (`.cache/drc/proto/hintset.mjs`, each
 frame converted at 1600 px; `.cache/drc/hint/`: `hinted_*.png`,

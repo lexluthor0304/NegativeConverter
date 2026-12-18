@@ -56,6 +56,16 @@ together with every other setting).
 
 ## Pool and ordering
 
+With shared RAW input and output, workers read the shared 16-bit rows and
+write their own 16-bit output rows in place. For a marked RAW source, the
+8-bit data is the high byte of each sample. Index operations extract it
+directly from the finished band, including the crop's opaque alpha rule.
+A quarter-turn band can cover all source rows, so materializing the full
+8-bit source in each worker would be particularly expensive. An independent
+8-bit source still travels with the band. Once a shared render with at least
+32 MiB of 8-bit output finishes, the temporary band replies pass through
+the same live-reference check as export buffers before release.
+
 `geometryPool.js` splits the output window into 4–6 row bands (pool size
 `min(6, hardwareConcurrency - 2)`). Each band's source rectangle is the
 bounding box of its corner pixels' source positions, padded by two pixels

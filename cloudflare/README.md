@@ -37,7 +37,12 @@ Local previews, desktop builds and CLI conversions do not load this module.
 The local smoke intercepts every request in a simulated production context.
 With `NC_TEST_BEACON_FILE=/path/to/beacon.min.js npm test` the smoke replays a
 local copy of the public beacon and checks the site token and referring origin
-in intercepted reports. No test views go to Cloudflare. The default smoke uses
+in intercepted reports. This covers all 16 HTML pages, a direct visit, an
+explicit referral, an automatically injected script and an isolated Studio
+session with a PNG import. A real navigation can withhold the referrer.
+The test checks the browser-provided value, one load per navigation, and
+that readable Studio payloads contain neither the file name nor image URLs.
+No test views go to Cloudflare. The default smoke uses
 a stand-in so it can run offline. Real referral reporting still depends on
 browsers forwarding a referrer and allowing the beacon.
 
@@ -59,9 +64,9 @@ against the deployed assets from the same build use
   FEEDBACK_GITHUB_TOKEN as a Worker secret to enable direct submission
   to the intended repository. Until the secret is configured, only production POST requests
   pass through to the existing Vercel origin. Other hosts return 503.
-  The Vercel credential failed a repository check on 2026-12-18. Do not
-  copy it to this Worker or assume issue creation is operational. See ../negative2positive/api/feedback.mjs
-  for scopes. Keep local-origin access disabled in production. Throttling
+  Use a dedicated Worker credential. The Vercel credential failed a repository
+  check on 2026-12-18. Seeing the Worker secret name confirms the binding
+  only. See [feedback scopes](../negative2positive/api/feedback.mjs). Keep local-origin access disabled in production. Throttling
   remains per isolate and is best effort. Tests mock all GitHub writes.
 * The fetch trigger covers only negative-converter.tokugai.com/*.
   Running cf deploy from this directory targets production.
@@ -83,17 +88,23 @@ The CLI and Vite plugin live here to avoid loading Cloudflare tooling into
 the desktop app. The feedback service returns standard Responses and is
 shared with the Vercel adapter. The conversion engine has no Worker binding.
 
-Run `node scripts/compare-ort.mjs` from the repo root after installing the
-isolated trial as described in its header. With Chrome 159 on one WASM
-thread, 1.19.2 and 1.31.1 returned identical MI-GAN samples and semantic
-logits on the two deterministic probes. This does not cover WebGPU,
-WebKit, memory pressure or real rolls. The candidate JSEP binary is
-29,520,971 bytes and its WASM loader uses different URL options. Keep the
-pin until those paths and binary delivery are tested.
+The app loads [ONNX Runtime Web](https://onnxruntime.ai/docs/tutorials/web/deploy.html)
+1.31.1 on demand. Each worker registers one provider bundle. Before opting
+into the GPU bundle, request an adapter with a timeout and pass it through
+[env.webgpu.adapter](https://onnxruntime.ai/docs/api/js/interfaces/Env.WebGpuFlags.html).
+A missing, stalled, denied or software adapter selects the 14,848,852-byte
+CPU binary. The WebGPU bundle uses the 28,747,738-byte Asyncify binary,
+served through the same split-file mechanism as MI-GAN. Prefer the CPU
+path on WebKit. If GPU session creation fails, try WASM in that realm.
+Keep the onnxruntime-web package, its JS modules and its binaries together.
 
-Next, separate import, session state and export orchestration in main.js
-behind the existing browser smoke tests. Compare a TIFF decoder candidate
-on planar and interleaved 16-bit scans, both byte orders, tiled sources,
-peak memory and pixel digests. Verify HEIF updates against the actual
-vendored JS and WASM pair. Test OpenCV changes against crop and dust
-fixtures on SIMD and scalar paths. Preserve LibRaw native/WASM parity.
+Run `node scripts/compare-ort.mjs` from the repo root after installing the
+isolated 1.19.2 trial described in its header. The single-threaded Chrome
+probes returned the same 786,432 MI-GAN values and 614,400 semantic logits
+on both versions. Separately, the local Worker smoke exercises inference,
+release, MIME types and reassembled asset hashes. Use `NC_TEST_BROWSER=webkit`
+or `NC_TEST_BROWSER=firefox` with matching Playwright browsers installed to
+repeat that smoke. `NC_TEST_FIREFOX_BIN` can point at an isolated test launcher.
+
+See the [imaging upgrade notes](../docs/imaging-pipeline-v2.md) for RAW,
+LibTIFF, colour conversion, performance results and remaining limitations.
