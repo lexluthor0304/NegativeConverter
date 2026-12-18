@@ -31,6 +31,15 @@ export function eligiblePage(request) {
     && !['frame', 'iframe'].includes(request.headers.get('Sec-Fetch-Dest'));
 }
 
+// Chromium 137+ on desktop supports per-document isolation. COEP would
+// also require every embedded frame to opt in, including AdSense frames.
+// Unknown clients, mobile and browsers without hints retain COEP.
+function desktopDocumentIsolation(headers) {
+  const version = headers.get('Sec-CH-UA')?.match(/"Chromium";\s*v="(\d+)"/);
+  return Number(version?.[1]) >= 137 && headers.get('Sec-CH-UA-Mobile') === '?0'
+    && ['"Windows"', '"macOS"', '"Linux"', '"Chrome OS"'].includes(headers.get('Sec-CH-UA-Platform'));
+}
+
 export async function servePage(request, env) {
   const url = new URL(request.url);
   const studio = url.pathname === '/';
@@ -47,7 +56,13 @@ export async function servePage(request, env) {
   for (const key of ['ETag', 'Last-Modified', 'Content-Length', 'Accept-Ranges']) headers.delete(key);
   headers.set('Cache-Control', 'private, no-store');
   if (studio) {
-    // Keep isolation and camera permissions intact on all Studio routes.
+    // Only the top-level editor changes. Keep COOP, camera policy and
+    // the existing COEP headers on scripts, workers and model assets.
+    if (desktopDocumentIsolation(request.headers)) {
+      headers.delete('Cross-Origin-Embedder-Policy');
+      headers.set('Document-Isolation-Policy', 'isolate-and-require-corp');
+      headers.append('Vary', 'Sec-CH-UA, Sec-CH-UA-Mobile, Sec-CH-UA-Platform');
+    }
     if (request.method === 'HEAD') return response;
     return new HTMLRewriter().on('body', {
       element(body) {
