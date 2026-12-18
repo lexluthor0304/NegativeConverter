@@ -20,6 +20,7 @@
     "build:web": "vite build --config negative2positive/vite.config.js && node scripts/sync-web-dist.mjs",
     "preview:web": "vite preview --config negative2positive/vite.config.js",
     "test": "node scripts/run-tests.mjs",
+    "test:color": "node scripts/color-management-smoke.mjs",
     "test:smoke": "node scripts/smoke-test.mjs",
     "bench:interactive": "node scripts/perf/bench-interactive.mjs",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
