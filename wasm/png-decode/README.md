@@ -1,8 +1,8 @@
 # PNG scan decoder
 
 Run `sh scripts/build-png-decode-wasm.sh` at the repository root to rebuild
-with the pinned toolchain and Cargo.lock. The committed module is 120148 bytes,
-SHA-256 `c3df631b59de4991c1b4ec318e2b6f3beddda12b7302de1bef6256ebb6f35e46`.
+with the pinned toolchain and Cargo.lock. The committed module is 120666 bytes,
+SHA-256 `cbdb757475ab446e622a1efffa58bc77dcbf183076a4c3ce952ef0def32913be`.
 Check the licence texts under `negative2positive/public/licenses` on upgrades.
 Changing the binary changes the display proxy code hash.
 

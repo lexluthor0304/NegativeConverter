@@ -1,7 +1,7 @@
 # png-deflate
 
 Raw deflate for the 16-bit PNG export (#301): [zlib-rs](https://github.com/trifectatechfoundation/zlib-rs)
-0.6.8, a Rust port of zlib-ng, compiled to WebAssembly behind a small C ABI.
+0.6.10, a Rust port of zlib-ng, compiled to WebAssembly behind a small C ABI.
 `negative2positive/src/codecs/pngDeflateWasm.js` wraps it in pako's
 streaming `Deflate` interface for `png16Bands.js`, so the band encoder and
 its layout are unchanged (`docs/batch-export-pipeline.md`).

@@ -35,8 +35,8 @@ npm run test:color
 
 The build checks the source archive and uses Emscripten's zlib 1.3.2 and
 JPEG 9f ports. The resulting `negative2positive/src/workers/tiff-decode.wasm`
-is 771593 bytes with SHA-256
-`6a954ae06706e9c414253b7ec121883ad2cfa100a1fbe935f6bcd9fbe75fab51`.
+is 771558 bytes with SHA-256
+`40df51845b4eb10d3ea1ee9a5d8e893862ad3b0e56b49bd8ee0268228f1753f3`.
 The independent writer test uses `cc`, `pkg-config` and a native
 `libtiff-4`. It compares every channel of a 307 × 217 image across
 32 strip, tile, compression, planar and byte-order combinations.

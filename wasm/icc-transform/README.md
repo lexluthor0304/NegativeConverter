@@ -2,8 +2,8 @@
 
 Run `sh scripts/build-icc-transform-wasm.sh` from the repository root with
 rustup installed. The pinned build of [moxcms](https://github.com/awxkee/moxcms)
-0.9.3 produces 267142 bytes with SHA-256
-`51819d698f135d50357e910ff2fcaf1b6cd5e005c6d9df37a51dc709ab22285a`.
+0.9.3 produces 266966 bytes with SHA-256
+`4315753cf6695e0dae97671002f1e896aa46da3c45ea014f23ecadbf20625123`.
 Update the notices in `negative2positive/public/licenses` when changing dependencies.
 
 The decoder hands a tagged greyscale or RGB scan to the local colour engine

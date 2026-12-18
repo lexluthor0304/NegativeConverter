@@ -144,6 +144,13 @@ node scripts/compare-ort.mjs
 
 首页提前请求首屏照片，延后生成像素字体索引和加载二维码。相同机器的本地生产构建中，Chrome 预热后交替五轮，首屏脚本和图片合计减少 143,927 字节，最大内容绘制中位数从 86.15 ms 降至 65.19 ms。公网表现还取决于网络、缓存与访问设备。
 
+## 构建产物和依赖复核
+
+- 保留浏览器端解码。更新 PNG16 导出的 [zlib-rs](https://github.com/trifectatechfoundation/zlib-rs/releases/tag/v0.6.10) 至 0.6.10，并同步 png-rs 的依赖锁和许可。普通与 SIMD 模块输出相同。两条路径均有 pako 后备。网页和桌面不需要在线安装解码库。
+- PNG、ICC、TIFF、Lensfun 和 OpenCV 的重建脚本或说明增加路径映射。OpenCV SIMD 保留原来的 5.0.0 提交和构建选项。清理生成的构建报告中的机器名和用户目录。对照旧成品，新加入的 [Vite 构建检查](../scripts/portable-assets.mjs)在旧站点发现 6 个带本机信息的文件，新站点未发现同类路径。校验覆盖 JavaScript、源映射、WASM 和文本文件。
+- 根目录、Cloudflare 和离线 MCP 包分别执行 `npm audit`。2026-12-18 检查时均未报告已知漏洞。对桌面应用、PNG 解码、PNG 压缩和 ICC 的四份锁文件执行 [RustSec](https://rustsec.org/) 的 `cargo audit`，没有命中已知漏洞。这只覆盖工具识别的依赖与已有公告。
+- 桌面锁文件列出三个停止维护的独立包，见 [RUSTSEC-2026-0370](https://rustsec.org/advisories/RUSTSEC-2026-0370.html)、[0371](https://rustsec.org/advisories/RUSTSEC-2026-0371.html)、[0372](https://rustsec.org/advisories/RUSTSEC-2026-0372.html)。它们由 `tauri-plugin-opener` 的 BSD 与 Linux 分支间接引用。此项目仅在移动端引入该插件。逐项检查 macOS、iOS 设备与模拟器、Android、Linux ARM64 与 x86-64、Windows x86-64 的 `cargo tree --locked --target …`，七份目标依赖树均没有这些包。保留告警，不添加忽略规则。依赖树检查不能替代实机测试。
+
 ## Cloudflare、流量来源与反馈
 
 域名保持 `https://negative-converter.tokugai.com`。Cloudflare 托管静态站点、模型与反馈 API，照片解码、转换和推理在设备上执行。反馈表单只会在用户主动提交时发送填写的内容和选择的附件。

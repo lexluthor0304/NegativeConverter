@@ -148,7 +148,7 @@ Now one driver (`runBatchExport` in `main.js`) runs the per-file pipeline
   size differ (a few bytes per band, and the deflater below), so a PNG16
   parity check compares decoded samples, not file hashes.
   - The deflater (#301): every path takes it from `loadPng16Zlib()`
-    (`codecs/pngDeflateWasm.js`): zlib-rs 0.6.8, a Rust port of zlib-ng,
+    (`codecs/pngDeflateWasm.js`): zlib-rs 0.6.10, a Rust port of zlib-ng,
     compiled to WebAssembly from `wasm/png-deflate`, behind pako's
     `Deflate` interface. The SIMD module runs where `wasmSimdSupported()`
     holds, the scalar one elsewhere; both write the same bytes. On real
