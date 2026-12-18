@@ -1,3 +1,4 @@
+import { uncertainFilmStatus } from './filmTypeStatus.js';
 import {
   clampBetween, createInitialLensCorrectionState, sanitizeDustRemoval, sanitizePresetType,
   inferFilmTypeFromLegacyPreset, sanitizeNumeric, sanitizeLensCorrection, sanitizeLensSelection,
@@ -13924,11 +13925,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const detectionStatus = document.getElementById('filmTypeDetectionStatus');
       if (detectionStatus) {
         const automatic = state.filmTypeSource === 'auto' && state.filmTypeConfidence;
-        // The monochrome line says the photo is treated as a B&W negative:
-        // a recipe saved before #231 kept such a frame positive with the same
-        // reason (#229 review R1-019).
         const key = !automatic ? 'filmTypeManual' : state.filmTypeConfidence === 'low'
-          ? (state.filmTypeReason === 'monochrome' && state.filmType === 'bw' ? 'filmTypeMonochrome' : 'filmTypeUncertain')
+          ? uncertainFilmStatus(state)
           : state.filmTypeReason === ROLL_MONOCHROME.reason ? 'filmTypeRollMonochrome'
           : state.filmTypeConfidence === 'high' ? 'filmTypeDetected' : 'filmTypeSuggested';
         detectionStatus.dataset.i18n = key;
@@ -20230,7 +20228,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       };
     }
 
-    // Files LibRaw decodes (TIFF scans take the UTIF path and stay on the page).
+    // Files LibRaw decodes (TIFF scans use the LibTIFF worker).
     function rollFrameDecodable(file) {
       const name = String(file?.name || '').toLowerCase();
       return isRawLikeFileName(name) && !/\.tiff?$/.test(name);
@@ -24034,7 +24032,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         if (filmEdgeToast) showToast(filmEdgeToast, 3200);
         else if (freshFile && settings.filmTypeConfidence === 'low') {
           filmTypeDeferred = deferImportFilmTypeToast(item, settings);
-          if (!filmTypeDeferred) showToast(i18n[currentLang][settings.filmTypeReason === 'monochrome' ? 'filmTypeMonochrome' : 'filmTypeUncertain'], 6500);
+          if (!filmTypeDeferred) showToast(i18n[currentLang][uncertainFilmStatus(settings)], 6500);
         }
         if (settings.filmEdge?.found) updateFileListUI();
         if (freshFile) {

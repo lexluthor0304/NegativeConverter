@@ -14,7 +14,7 @@ export const CAMERA_RAW_EXTENSIONS = Object.freeze([
   '.raw', '.rw2', '.rwl', '.sr2', '.srf', '.srw', '.x3f'
 ]);
 
-// Routed like RAW: TIFF goes through UTIF first, LibRaw after.
+// Routed like RAW: TIFF goes through LibTIFF first, LibRaw after.
 export const RAW_LIKE_EXTENSIONS = Object.freeze([...CAMERA_RAW_EXTENSIONS, '.tif', '.tiff']);
 
 // Decoded by the browser, or by libheif when it cannot (HEIC/HEIF).
