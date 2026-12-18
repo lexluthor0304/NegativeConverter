@@ -1,5 +1,8 @@
 // Local adversarial comparison. No test pixels or results leave this browser.
 // Includes uploads, chunking, mapping and restoring the CPU data structure.
+// --expect-cpu explicitly tests an unavailable hardware adapter (e.g. a
+// Firefox build with navigator.gpu but no Metal support). The normal mode
+// always requires real GPU measurements.
 import { launchStudioBrowser } from './studio-browser.mjs';
 import { createServer } from 'vite';
 
@@ -22,17 +25,22 @@ try {
     return route.continue();
   });
   await page.goto(origin);
-  await page.evaluate(async ({ repetitions }) => {
+  await page.evaluate(async ({ repetitions, expectCpu }) => {
     const { createWebGpuAxis } = await import('/src/silvercore/analysis/webGpuAxis.js');
     const { analysisBoundsFor, accumulateAnalysisHistograms, createAnalysisHistograms, channelLevelsFromHistograms } =
       await import('/src/silvercore/engine/ImageProcessor.js');
-    if (!navigator.gpu) throw new Error('WebGPU unavailable');
+    if (expectCpu) {
+      const adapter = await navigator.gpu?.requestAdapter();
+      if (adapter && !adapter.isFallbackAdapter && !adapter.info?.isFallbackAdapter) {
+        throw new Error('This browser can supply a hardware adapter. Run the GPU benchmark.');
+      }
+    } else if (!navigator.gpu) throw new Error('WebGPU unavailable');
     const errors = [];
     let device;
-    const runner = createWebGpuAxis({
+    const runner = expectCpu ? createWebGpuAxis() : createWebGpuAxis({
       gpu: { requestAdapter: async () => {
         const adapter = await navigator.gpu.requestAdapter();
-        if (!adapter) throw new Error('WebGPU adapter unavailable');
+        if (!adapter || adapter.isFallbackAdapter || adapter.info?.isFallbackAdapter) throw new Error('WebGPU hardware adapter unavailable');
         console.log('Adapter', adapter.info.vendor, adapter.info.architecture);
         return { info: adapter.info, requestDevice: async () => (device = await adapter.requestDevice()) };
       } },
@@ -85,7 +93,7 @@ try {
     }
     const cpu = (image, crop) => accumulateAnalysisHistograms(image, crop, params, createAnalysisHistograms());
     let last;
-    for (const [width, height, kind, padding = 0] of [
+    for (const [width, height, kind, padding = 0] of expectCpu ? [] : [
       [1024, 640, 'edges'], [23, 73, 'clear', 2],
       [641, 479, 'neutrals'], [1200, 800, 'neutrals', 95],
       [2048, 1024, 'colour', 7], [2048, 1024, 'neutrals', 7],
@@ -134,10 +142,12 @@ try {
       await new Promise(resolve => setTimeout(resolve, 5));
     }
     console.log('Automatic analysis backend:', axisAccelerator.status);
+    if (expectCpu && axisAccelerator.status !== 'cpu') throw new Error('CPU fallback not active');
     let jobs = 0;
     const checked = { request(image, params) {
       return runner.histogram(image, analysisBoundsFor(image.width, image.height, params)).then(result => {
-        if (!result) throw new Error('Missing GPU measurement');
+        if (expectCpu && result) throw new Error('GPU result returned with no adapter');
+        if (!expectCpu && !result) throw new Error('Missing GPU measurement');
         jobs++;
         return result;
       });
@@ -161,12 +171,17 @@ try {
     compare(roll, actualRoll, 'roll.evidence');
     axisAccelerator.dispose();
     console.log('5 worker paths, roll evidence, 16-bit density rendering exact');
+    if (expectCpu) {
+      runner.dispose();
+      console.log('Unavailable hardware adapter: CPU fallback passed');
+      return;
+    }
     device.destroy();
     await device.lost;
     if (await runner.histogram(...last)) throw new Error('Lost device returned pixels');
     runner.dispose();
     console.log('Device loss fallback passed');
-  }, { repetitions: Number(process.env.GPU_REPS || 7) });
+  }, { repetitions: Number(process.env.GPU_REPS || 7), expectCpu: process.argv.includes('--expect-cpu') });
 } finally {
   await browser?.close();
   await server.close();

@@ -64,6 +64,14 @@ async function scenario(kind) {
 for (const kind of ['unsupported', 'wrong', 'slow', 'ok', 'lost']) await scenario(kind);
 
 const rect = { left: 0, top: 0, width: 900, height: 600 };
+for (const adapter of [null, { isFallbackAdapter: true }, { info: { isFallbackAdapter: true } }]) {
+  let asked = false;
+  if (adapter) adapter.requestDevice = () => { asked = true; };
+  const fallback = createWebGpuAxis({ gpu: { requestAdapter: async () => adapter } });
+  assert.equal(await fallback.histogram(image, rect), null);
+  assert.equal(asked, false);
+  fallback.dispose();
+}
 let release, destroyed = false, errors = [];
 const never = new Promise(resolve => { release = resolve; });
 const slow = createWebGpuAxis({
