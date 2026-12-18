@@ -4,31 +4,17 @@ import { rotatedDimensions } from '../pipeline/imageGeometry.js';
 import { sanitizeFilmEdgeForSettings, formatFilmEdgeFrames } from '../analysis/filmEdgeReader.js';
 import { loadDxFilmTable, describeDxFilm, shortFilmName } from '../analysis/dxFilmDatabase.js';
 import { sanitizeFilmBaseForSettings } from '../analysis/filmBaseDetection.js';
-import { loadFilmPresets } from '../silvercore/engine/filmPresetsLoader.js';
 
 export function mountFilmEdgeControls({
   state, updateMetadataUI, getInterpolatedText, getLocalizedText, syncSprocketEdgeSettingsUI,
   requiresFilmBase, pushUndo, setFilmTypeButtons, setStep2Mode, suggestStep2Mode, updateFilmModeUI,
-  applyFilmPresetSettingsToState, markCurrentFileDirty, updateSlidersFromState,
+  selectFilmPreset, markCurrentFileDirty, updateSlidersFromState,
   remeasureExpiredAfterRetype, usesSilverCoreConversion, scheduleSilverSourceRefresh,
   schedulePreviewUpdate, updateFilmBasePreview
 }) {
   // ===========================================
   // Film edge: perforation lanes, DX edge barcode, rebate film base
   // ===========================================
-  // Mirrors applyFilmPresetSettingsToState for a detached settings object.
-  async function applyFilmPresetToSettings(settings, presetId) {
-    const filmPresets = await loadFilmPresets();
-    const preset = filmPresets[presetId];
-    if (!preset || !preset.settings) return false;
-    const s = preset.settings;
-    settings.coreFilmPreset = presetId;
-    if (s.enhancedProfile) settings.coreEnhancedProfile = s.enhancedProfile;
-    const fields = { saturation: 'coreSaturation', glow: 'coreGlow', fade: 'coreFade', shadows: 'coreShadows', highlights: 'coreHighlights', blacks: 'coreBlacks', whites: 'coreWhites' };
-    for (const [from, to] of Object.entries(fields)) if (s[from] !== undefined) settings[to] = s[from];
-    return true;
-  }
-
   function rebateFilmBaseForSettings(filmBase) {
     return sanitizeFilmBaseForSettings({ ...filmBase, method: 'rebate', confidence: 0.92, precision: 8 });
   }
@@ -167,31 +153,37 @@ export function mountFilmEdgeControls({
     baseBtn.style.display = edge.filmBase && requiresFilmBase() ? '' : 'none';
   }
 
-  async function applyDetectedFilmToCurrent() {
+  function applyDetectedFilmToCurrent() {
     const edge = state.filmEdge;
     if (!edge?.found || !state.originalImageData) return;
-    pushUndo('filmEdgeApply');
     const target = filmEdgeChoice(edge);
     const filmTypeChanged = Boolean(target) && target !== filmTypeChoiceOf(state);
-    if (filmTypeChanged) {
-      Object.assign(state, applyInterpretationPatch(state, filmTypeFieldsOfChoice(target)));
-      setFilmTypeButtons(state.filmType);
-      if (requiresFilmBase()) setStep2Mode(suggestStep2Mode());
-      else updateFilmModeUI();
-    }
-    if (edge.presetId && (!edge.filmKind || edge.filmKind === state.filmType)) {
-      state.frontierGuideStep2ChoiceTouched = true;
-      await applyFilmPresetSettingsToState(edge.presetId);
-    }
-    state.filmEdge = { ...edge, appliedPreset: Boolean(edge.presetId), appliedFilmType: true };
-    markCurrentFileDirty();
-    updateSlidersFromState();
-    updateFilmEdgeUI();
-    const label = edge.shortName || edge.filmName || edge.dxNumber;
-    showToast(getInterpolatedText('filmEdgeAppliedPreset', { name: label }, `Applied the ${label} preset.`));
-    if (filmTypeChanged) remeasureExpiredAfterRetype();
-    if (usesSilverCoreConversion(state)) scheduleSilverSourceRefresh({ commit: true });
-    else schedulePreviewUpdate();
+    const interpretation = filmTypeChanged ? filmTypeFieldsOfChoice(target) : null;
+    const preset = (!edge.filmKind || edge.filmKind === (interpretation?.filmType ?? state.filmType))
+      ? edge.presetId : null;
+    return selectFilmPreset(preset, patch => {
+      if (state.filmEdge !== edge) return;
+      pushUndo('filmEdgeApply');
+      if (filmTypeChanged) {
+        Object.assign(state, applyInterpretationPatch(state, interpretation));
+        setFilmTypeButtons(state.filmType);
+        if (requiresFilmBase()) setStep2Mode(suggestStep2Mode());
+        else updateFilmModeUI();
+      }
+      if (preset) {
+        state.frontierGuideStep2ChoiceTouched = true;
+        Object.assign(state, patch);
+      }
+      state.filmEdge = { ...edge, appliedPreset: Boolean(preset), appliedFilmType: true };
+      markCurrentFileDirty();
+      updateSlidersFromState();
+      updateFilmEdgeUI();
+      const label = edge.shortName || edge.filmName || edge.dxNumber;
+      showToast(getInterpolatedText('filmEdgeAppliedPreset', { name: label }, `Applied the ${label} preset.`));
+      if (filmTypeChanged) remeasureExpiredAfterRetype();
+      if (usesSilverCoreConversion(state)) scheduleSilverSourceRefresh({ commit: true });
+      else schedulePreviewUpdate();
+    });
   }
 
   function useFilmEdgeBaseForCurrent() {

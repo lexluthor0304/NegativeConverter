@@ -1,3 +1,4 @@
+import { createFilmPresetSelection } from './filmPresetSelection.js';
 import { createEditorBindings } from './editorBindings.js';
 import { mountSamplingGuide } from './samplingGuide.js';
 import { createExportProgress } from './exportProgress.js';
@@ -893,8 +894,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     });
     stateReady = true;
     const { updateGrayPointGuideUI, resetFrontierGuideImageState, updateSamplingModeUI,
-      startWhiteBalanceSampling, applyFilmPresetSettingsToState } = mountSamplingGuide({
-      state, usesSilverCoreConversion, syncAllSelectsFromState, syncSliderFromState, getLocalizedText,
+      startWhiteBalanceSampling } = mountSamplingGuide({
+      state, usesSilverCoreConversion, getLocalizedText,
       getWorkspace: () => studioWorkspace, exitBeforeAfter, updateBeforeAfterButtonState,
       hideLoupe: () => hideLoupe()
     });
@@ -13171,11 +13172,22 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       scheduleSilverSourceRefresh({ commit: true });
     }
 
+    const selectFilmPreset = createFilmPresetSelection({
+      frameGeneration: () => loadGeneration, editRevision: () => manualEditRevision,
+      restoreSelection: syncAllSelectsFromState,
+      onFailure: () => showToast(getLocalizedText('filmPresetLoadFailed', 'Could not load the film preset. Please try again.'))
+    });
+
     function handleFilmPresetChange(presetId) {
-      state.frontierGuideStep2ChoiceTouched = true;
-      // A profile that failed to load gets another try with the new preset.
-      gpuPreview.profile.failed.clear();
-      void applyFilmPresetSettingsToState(presetId).then(() => {
+      return selectFilmPreset(presetId, patch => {
+        if (state.coreFilmPreset === patch.coreFilmPreset) return;
+        pushUndo('coreFilmPreset');
+        state.frontierGuideStep2ChoiceTouched = true;
+        gpuPreview.profile.failed.clear();
+        Object.assign(state, patch);
+        markCurrentFileDirty();
+        syncAllSelectsFromState();
+        for (const key of Object.keys(patch)) syncSliderFromState(key);
         scheduleSilverSourceRefresh({ commit: true });
       });
     }
@@ -13215,7 +13227,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       onChange: handleCoreColorModelChange
     });
     setupSelect('filmPreset', 'coreFilmPreset', {
-      onChange: handleFilmPresetChange
+      onSelect: handleFilmPresetChange
     });
     setupSelect('coreEnhancedProfile', 'coreEnhancedProfile', {
       onChange: () => scheduleCoreReprocess({ full: true })
@@ -21003,7 +21015,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     const { updateFilmEdgeUI, mergeImportFilmEdge } = mountFilmEdgeControls({
       state, updateMetadataUI, getInterpolatedText, getLocalizedText, syncSprocketEdgeSettingsUI,
       requiresFilmBase, pushUndo, setFilmTypeButtons, setStep2Mode, suggestStep2Mode, updateFilmModeUI,
-      applyFilmPresetSettingsToState, markCurrentFileDirty, updateSlidersFromState,
+      selectFilmPreset, markCurrentFileDirty, updateSlidersFromState,
       remeasureExpiredAfterRetype, usesSilverCoreConversion, scheduleSilverSourceRefresh,
       schedulePreviewUpdate, updateFilmBasePreview
     });

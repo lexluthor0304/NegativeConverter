@@ -1,68 +1,13 @@
 import { isMonochromeFilm } from './filmTypeOverride.js';
-import { loadFilmPresets } from '../silvercore/engine/filmPresetsLoader.js';
 
 export function mountSamplingGuide({
-  state, usesSilverCoreConversion, syncAllSelectsFromState, syncSliderFromState, getLocalizedText,
+  state, usesSilverCoreConversion, getLocalizedText,
   getWorkspace, exitBeforeAfter, updateBeforeAfterButtonState, hideLoupe
 }) {
   function isGrayPointGuideAvailable() {
     return state.currentStep >= 3
       && usesSilverCoreConversion(state)
       && !isMonochromeFilm(state);
-  }
-
-  async function applyFilmPresetSettingsToState(presetId) {
-    const nextPresetId = String(presetId || 'none');
-    state.coreFilmPreset = nextPresetId;
-    if (nextPresetId === 'none') {
-      syncAllSelectsFromState();
-      return false;
-    }
-
-    const filmPresets = await loadFilmPresets();
-    const preset = filmPresets[nextPresetId];
-    if (!preset || !preset.settings) {
-      syncAllSelectsFromState();
-      return false;
-    }
-
-    const s = preset.settings;
-    if (s.enhancedProfile) {
-      state.coreEnhancedProfile = s.enhancedProfile;
-    }
-    if (s.saturation !== undefined) {
-      state.coreSaturation = s.saturation;
-    }
-    if (s.glow !== undefined) {
-      state.coreGlow = s.glow;
-    }
-    if (s.fade !== undefined) {
-      state.coreFade = s.fade;
-    }
-    if (s.shadows !== undefined) {
-      state.coreShadows = s.shadows;
-    }
-    if (s.highlights !== undefined) {
-      state.coreHighlights = s.highlights;
-    }
-    if (s.blacks !== undefined) {
-      state.coreBlacks = s.blacks;
-    }
-    if (s.whites !== undefined) {
-      state.coreWhites = s.whites;
-    }
-
-    syncAllSelectsFromState();
-    [
-      'coreSaturation',
-      'coreGlow',
-      'coreFade',
-      'coreShadows',
-      'coreHighlights',
-      'coreBlacks',
-      'coreWhites'
-    ].forEach(syncSliderFromState);
-    return true;
   }
 
   function updateGrayPointGuideUI() {
@@ -166,6 +111,6 @@ export function mountSamplingGuide({
 
   return {
     updateGrayPointGuideUI, resetFrontierGuideImageState, updateSamplingModeUI,
-    startWhiteBalanceSampling, applyFilmPresetSettingsToState
+    startWhiteBalanceSampling
   };
 }

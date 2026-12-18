@@ -150,6 +150,9 @@ export function createEditorBindings({
     }
 
     select.addEventListener('change', () => {
+      // Deferred choices own their undo point. A second selection, even
+      // reverting to the current value, must cancel a pending choice.
+      if (options.onSelect) return options.onSelect(select.value);
       if (state[stateKey] === select.value) return;
       pushUndo(stateKey);
       state[stateKey] = select.value;
