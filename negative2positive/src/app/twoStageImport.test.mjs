@@ -67,7 +67,7 @@ import { createSemanticAnalyzer } from './semanticModel.js';
 import { sanitizeSemanticMap } from './semanticAnchors.js';
 import { declinedFlatFieldId } from '../pipeline/flatField.js';
 
-const source = studioSource('learningControls', 'recipeValues', 'settingsValidation', 'importDefaults', 'frameDevelopment', 'batchPlanning', 'importFilmTypes');
+const source = studioSource('fullResolution', 'learningControls', 'recipeValues', 'settingsValidation', 'importDefaults', 'frameDevelopment', 'batchPlanning', 'importFilmTypes');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists`);
@@ -221,6 +221,7 @@ function fixture({ search = '?twoStageMinMp=40&twoStageMode=sequential', settled
   vm.runInContext([
     'supersedeActivation', 'beginActivation', 'invalidatePhotoActivation', 'isCurrentLoad', 'loadFile', 'adoptSharedDecode',
     'twoStageMinPixelsSetting', 'stageTwoMode', 'noteTwoStagePlan', 'noteTwoStageEvent', 'liveGeometry', 'provisionalUnits',
+    'acceptFullMetadata',
     'createFullDecode', 'beginFullDecodeAttempt', 'noteFullDecodeChange', 'nextFullDecodeChange', 'failFullDecode', 'reportFullDecodeFailure',
     'retryFullDecode', 'beginProvisionalPhoto', 'abandonFullDecode', 'currentPhotoExact', 'ensureFullDecode', 'waitForFullDecode',
     'ensureFullDecodeWithNotice', 'whenCropModeClosed', 'startProvisionalSettle', 'waitForProvisionalSwap',

@@ -6,7 +6,7 @@ import { dirname, resolve, relative, sep } from 'node:path';
 import { parseSync } from 'vite';
 
 const root = import.meta.dirname;
-const layers = {
+const imaging = {
   runtime: [],
   silvercore: ['runtime'],
   pipeline: ['runtime', 'silvercore'],
@@ -16,12 +16,16 @@ const layers = {
   inference: ['runtime'],
   workers: ['runtime', 'silvercore', 'pipeline', 'analysis', 'render', 'codecs', 'inference'],
 };
+const layers = { ...imaging, ui: [], app: [...Object.keys(imaging), 'ui'] };
+const editor = resolve(root, 'app/main.js');
+let imagingCount = 0;
 const edges = new Map();
 for (const [name, allowed] of Object.entries(layers)) {
   const dir = resolve(root, name);
   for (const file of readdirSync(dir, { recursive: true })) {
     if (!file.endsWith('.js') || file.startsWith('oracle' + sep)) continue;
     const path = resolve(dir, file);
+    if (Object.hasOwn(imaging, name)) imagingCount++;
     const source = readFileSync(path, 'utf8');
     const { module, errors } = parseSync(path, source);
     assert.equal(errors.length, 0, path);
@@ -39,6 +43,7 @@ for (const [name, allowed] of Object.entries(layers)) {
       if (!target.endsWith('.js')) continue;
       const [layer, folder] = relative(root, target).split(sep);
       assert.ok(layer === name || allowed.includes(layer), path + ' cannot import ' + request);
+      assert.notEqual(target, editor, path + ' must not initialise Studio as a side effect');
       assert.notEqual(folder, 'oracle', path + ' must not pull a test oracle into the application');
       if (requests.includes(request)) deps.push(target);
     }
@@ -53,4 +58,5 @@ function visit(path, chain = []) {
   done.add(path);
 }
 for (const path of edges.keys()) visit(path);
-console.log('Checked', done.size, 'imaging modules, no editor dependencies or static cycles');
+console.log('Checked', imagingCount, 'imaging and', done.size - imagingCount,
+  'editor/UI modules, no reverse dependencies, entry-point imports or static cycles');

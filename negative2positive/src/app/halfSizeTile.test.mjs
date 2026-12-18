@@ -15,7 +15,7 @@ import { createExactGeometry, hasWindowEdits, overlayWindowEdits } from './provi
 globalThis.ImageData = class ImageData {
   constructor(data, width, height) { Object.assign(this, { data, width, height }); }
 };
-const source = process.env.NC229_ROLL_SIZING_MAIN ? readFileSync(process.env.NC229_ROLL_SIZING_MAIN, 'utf8') : studioSource('frameDevelopment');
+const source = process.env.NC229_ROLL_SIZING_MAIN ? readFileSync(process.env.NC229_ROLL_SIZING_MAIN, 'utf8') : studioSource('fullResolution', 'frameDevelopment');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   if (!match && name === 'reconcileHalfSizeImage') return '';
