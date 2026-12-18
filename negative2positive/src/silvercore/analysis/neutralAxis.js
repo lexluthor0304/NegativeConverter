@@ -3,7 +3,7 @@ import { fitDensityResponse, inverseResponse } from './densityResponse.js';
 // of achromatic material as functions of green. A hue that fills the frame
 // should not become the white-balance target. All counters are additive,
 // including across row bands. No pixels are retained.
-const BANDS = 32;
+const BANDS = 64;
 const RADIUS = 80;
 const STEP = 64;
 const STRIDE = 2 * RADIUS + 1;
@@ -42,7 +42,7 @@ export function observeAxis(stats, r, g, b) {
   // Opposing dye shifts can place red and blue on different sides of
   // green. Keep each channel close to the anchor and cap their total span.
   if (Math.max(Math.abs(dr), Math.abs(db)) > limit || Math.abs(r - b) > 1.6 * limit) return;
-  const band = g >>> 11;
+  const band = g >>> 10;
   const center = band * STRIDE + RADIUS;
   stats.red[center + Math.round(dr / STEP)]++;
   stats.blue[center + Math.round(db / STEP)]++;
@@ -73,10 +73,14 @@ function fit(points, key) {
   const offset = median(points.map(p => p[key] - slope * p.g));
   const errors = points.map(p => Math.abs(p[key] - slope * p.g - offset));
   const line = { gain: 1 + slope, offset };
-  const response = fitDensityResponse(points, key, line);
-  if (response) return { gain: 1, offset: 0, response };
-  if (Math.abs(slope) > 0.12 || Math.abs(offset) > 1536 || median(errors) > 192) return null;
-  return line;
+  const usable = Math.abs(slope) <= 0.12 && Math.abs(offset) <= 1536 && median(errors) <= 192;
+  // A line with a large intercept can look accurate in midtones, but clip
+  // a channel in the shadows. Only compare against a line we can apply.
+  // A bounded curve must still predict the held-out tones in either case.
+  const identity = { gain: 1, offset: 0 };
+  const response = fitDensityResponse(points, key, usable ? line : identity);
+  if (response) return { ...identity, response };
+  return usable ? line : null;
 }
 
 function anchors(stats) {

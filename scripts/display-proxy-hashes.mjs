@@ -41,7 +41,7 @@ export const DISPLAY_PROXY_CODE_FILES = [
   'silvercore/color/iccTransform.js', 'silvercore/color/profiles.js', 'workers/icc-transform.wasm',
   'app/embeddedPreviewRender.js', 'app/rawEmbeddedPreview.js', 'app/jpegHeader.js', 'app/nefJpegPreview.js',
   'app/crossOriginIsolation.js', 'workers/isolationProbe.js', 'app/imageDimensions.js', 'app/rawDecodeEstimate.js', 'app/rawStageBudget.js',
-  'app/filmStatsCache.js', 'app/filmBaseDetection.js', 'app/filmTypeDetection.js', 'app/orderStatistics.js',
+  'app/filmStatsCache.js', 'app/filmBaseDetection.js', 'silvercore/analysis/unframedBase.js', 'app/filmTypeDetection.js', 'app/orderStatistics.js',
   'silvercore/util/garbledCheck.js', 'app/rawColour.js', 'silvercore/util/starvedChroma.js'
 ];
 

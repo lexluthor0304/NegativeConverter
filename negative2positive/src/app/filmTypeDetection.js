@@ -63,6 +63,39 @@ class PixelSet {
   }
 }
 
+// Comparing the darkest reds with the brightest blues can miss a mask
+// when a tight crop spans a wide exposure range. Check the same pixels
+// across many different tones. A meaningful patch of neutral or cool
+// daylight is contrary evidence. Warm prints can still be ambiguous, so
+// this route never sets a high-confidence verdict or overrides DX.
+function persistentMaskEvidence(pixels) {
+  if (pixels.length < 512 || pixels.fraction('orange') < 0.06) return null;
+  const count = new Uint32Array(32), warm = new Uint32Array(32);
+  let n = 0, contrary = 0, evidence = 0;
+  for (let i = 0; i < pixels.length; i++) {
+    const r = pixels.channel('r', i), g = pixels.channel('g', i), b = pixels.channel('b', i);
+    if (g < 0.08 || g > 0.95) continue;
+    n++;
+    if (r < b * 1.05 || r < g * 0.85 || Math.max(r, g, b) < 1.10 * Math.min(r, g, b)) contrary++;
+    const band = Math.floor(g * count.length);
+    count[band]++;
+    if (r > 1.22 * g && r < 1.95 * g && b > 0.42 * g && b < 0.81 * g) {
+      warm[band]++;
+      evidence++;
+    }
+  }
+  if (n < pixels.length * 0.65 || contrary > n * 0.40 || evidence < n * 0.12) return null;
+  let supported = 0, first = -1, last = 0;
+  for (let i = 0; i < count.length; i++) {
+    if (warm[i] < Math.max(8, 0.003 * n, 0.10 * count[i])) continue;
+    if (first < 0) first = i;
+    last = i;
+    supported++;
+  }
+  if (supported < 8 || last - first < 9) return null;
+  return contrary <= n * 0.015 ? 'consistent' : 'ambiguous';
+}
+
 // Pixel evidence is advisory: without a rebate/DX code, polarity is not
 // uniquely recoverable (a grayscale positive and negative are both gray).
 // Keep this bounded and independent of file names, camera metadata and format.
@@ -164,6 +197,8 @@ export function detectFilmType(image, { fallback = 'positive', filmEdge = null, 
   // a strip) leaves the film too dark for the orange tests above, whose
   // floors are absolute.
   if (orangeUnderLight(all)) return { filmType: 'color', confidence: 'medium', reason: 'orangeUnderLight' };
+  const persistence = persistentMaskEvidence(all);
+  if (persistence === 'consistent') return { filmType: 'color', confidence: 'low', reason: 'orangeMask' };
   // Camera white balance and the film base can tint a monochrome scan.
   // Require nearly all pixels to follow the same RGB ratios after a bounded
   // gain correction; low saturation alone also describes many colour scenes.
@@ -195,7 +230,7 @@ export function detectFilmType(image, { fallback = 'positive', filmEdge = null, 
   const rebate = paleRebate(sides, inner, all);
   const bareFilm = rebate ? bareFilmOf(source, maximum, rebate) : null;
   if (bareFilm) return { filmType: 'color', confidence: 'medium', reason: 'paleRebate', bareFilm };
-  if (orangeFraction > .35) return { filmType: fallback, confidence: 'low', reason: 'warmScene' };
+  if (orangeFraction > .35 || persistence === 'ambiguous') return { filmType: fallback, confidence: 'low', reason: 'warmScene' };
   // Nearly monochrome: a dense frame of a camera-scanned B&W roll whose
   // grain spreads the samples past the tight tolerance above, while its tint
   // still follows the density. On a B&W reversal roll (FP4 Plus as slides,

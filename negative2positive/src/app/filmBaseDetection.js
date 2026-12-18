@@ -1,3 +1,4 @@
+import { estimateUnframedBase } from '../silvercore/analysis/unframedBase.js';
 import { selectKth, minFrom } from './orderStatistics.js';
 import { detectFilmType } from './filmTypeDetection.js';
 
@@ -345,7 +346,8 @@ export function autoDetectFilmBase(imageData, borderBufferPct = 10, { detection 
   // Bare film of a negative without an orange mask is its base, whatever
   // its hue; the candidates below look for an orange one and would take a
   // warm part of the picture instead (the sky of a Phoenix frame).
-  const bareFilm = (detection || detectFilmType(imageData)).bareFilm;
+  const verdict = detection || detectFilmType(imageData);
+  const bareFilm = verdict.bareFilm;
   if (bareFilm) {
     const { r16, g16, b16 } = bareFilm.base;
     return makeFilmBaseResult(r16, g16, b16, UINT16_MAX, { method: 'auto', precision: source.precision, confidence: 0.9 });
@@ -382,7 +384,13 @@ export function autoDetectFilmBase(imageData, borderBufferPct = 10, { detection 
   const selectedCount = clamp(Math.max(3, Math.ceil(pool.length * 0.25)), 1, Math.min(9, pool.length));
   const selected = pool.slice(0, selectedCount);
 
-  return combineCandidates(scored, selected, eligible.length > 0);
+  const estimate = combineCandidates(scored, selected, eligible.length > 0);
+  if (!eligible.length || verdict.reason === 'orangeRebate') return estimate;
+  const alternate = estimateUnframedBase(source, estimate, DEFAULT_FILM_BASE);
+  if (!alternate) return estimate;
+  return makeFilmBaseResult(alternate.r16, alternate.g16, alternate.b16, UINT16_MAX, {
+    method: 'auto', precision: source.precision, samples: alternate.samples, confidence: alternate.confidence,
+  });
 }
 
 export function sanitizeFilmBaseForSettings(input, fallback = null) {

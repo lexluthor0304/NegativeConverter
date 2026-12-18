@@ -113,7 +113,7 @@ export function inverseResponse(curve, x) {
 
 export function fitDensityResponse(points, key, line) {
   const lo = points[0].g, hi = points.at(-1).g;
-  if (points.length < 9 || hi - lo < 15360) return null;
+  if (points.length < 12 || hi - lo < 10240) return null;
   if (points.some((p, i) => i && p.g - points[i - 1].g > 6656)) return null;
   const baseline = score(points.map(p => Math.abs(p[key] - ((line.gain - 1) * p.g + line.offset))));
   if (baseline < 80) return null;
@@ -123,14 +123,40 @@ export function fitDensityResponse(points, key, line) {
   const local = validationError(piecewise, points, key);
   const limit = Math.min(125, baseline * 0.60);
   if (!(Math.min(quadratic, local) < limit)) return null;
-  const fit = local * 1.25 < quadratic || quadratic >= limit ? piecewise(points, key) : regress(points, key);
+  const model = local * 1.25 < quadratic || quadratic >= limit ? piecewise : regress;
+  const fit = model(points, key);
   if (!fit) return null;
-  // Anchor both endpoints. Outside the measured range, fade the correction
-  // to zero rather than extrapolating a polynomial into deep shadows.
+  // A border inset can exclude tones that are still inside the picture.
+  // At a validated edge, carry its local slope at most four bands farther.
+  // The extra correction is bounded, monotone and fades to zero at both
+  // endpoints. An uncertain edge simply fades from its last measurement.
+  const extension = Math.min(4096, (hi - lo) / 5);
+  const edge = (first, last, sign) => {
+    const x = first.g;
+    const inner = sign < 0 ? points.slice(1) : points.slice(0, -1);
+    const heldOut = model(inner, key);
+    const shift = fit(x) - x;
+    if (!heldOut || Math.abs(heldOut(x) - x - first[key]) > 200) return { x, shift };
+    const step = Math.min(1024, Math.abs(last.g - x)) * sign;
+    const slope = (shift - (fit(x - step) - x + step)) / step;
+    const span = Math.min(extension, (sign < 0 ? x : MAX - x) * 0.5);
+    if (!Number.isFinite(slope) || Math.abs(slope) > 0.38) return { x, shift };
+    const target = x + sign * span;
+    const amount = shift + Math.max(-1024, Math.min(1024, slope * span * sign));
+    if (Math.abs(amount) > Math.min(5120, 0.44 * (sign < 0 ? target : MAX - target))) return { x, shift };
+    return { x: target, shift: amount };
+  };
+  const left = edge(points[0], points[1], -1);
+  const right = edge(points.at(-1), points.at(-2), 1);
   const knots = Array.from({ length: INTERVALS + 1 }, (_, i) => {
-    const x = i * STEP, t = Math.min(hi, Math.max(lo, x));
-    const fade = x < lo ? x / lo : x > hi ? (MAX - x) / (MAX - hi) : 1;
-    return Math.round((fit(t) - t) * fade) || 0;
+    const x = i * STEP;
+    if (x <= left.x) return Math.round(left.shift * x / left.x) || 0;
+    if (x >= right.x) return Math.round(right.shift * (MAX - x) / (MAX - right.x)) || 0;
+    const t = Math.max(lo, Math.min(hi, x));
+    const shift = fit(t) - t;
+    if (x === t) return Math.round(shift) || 0;
+    const end = x < t ? left : right;
+    return Math.round(shift + (end.shift - shift) * (x - t) / (end.x - t)) || 0;
   });
   return checkedResponse(knots);
 }
