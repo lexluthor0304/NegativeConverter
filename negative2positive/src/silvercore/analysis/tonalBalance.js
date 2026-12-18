@@ -115,7 +115,12 @@ function response(level, samples, index, strength) {
 export function balanceUncalibrated(stats, levels) {
   if (!stats.chroma || stats.total < 4096) return levels;
   const usable = stats.count.filter(v => v >= Math.max(8, stats.total * .00025));
-  if (usable.length < 6 || usable.reduce((a, b) => a + b, 0) < .04 * stats.total) return levels;
+  // Downsampling and demosaicing can move a few percent of a scan into
+  // or out of the candidate bands. Fade in instead of switching the
+  // entire correction on at one ratio of near-neutral samples.
+  const support = usable.reduce((a, b) => a + b, 0) / stats.total;
+  const confidence = clamp((support - .015) / .015, 0, 1);
+  if (usable.length < 6 || !confidence) return levels;
   const spans = levels.map(c => c.blackPointOrigin - c.whitePointOrigin);
   if (Math.min(...spans) < 8192) return levels;
   const quantiles = levels.map((c, i) => positions(stats.range[i], stats.total, c.whitePointOrigin, spans[i]));
@@ -137,7 +142,7 @@ export function balanceUncalibrated(stats, levels) {
     separation = Math.max(separation, steady);
   }
   if (separation < .025) return levels;
-  const strength = colourSupport(stats.chroma) * clamp((separation - .025) / .045, 0, 1);
+  const strength = confidence * colourSupport(stats.chroma) * clamp((separation - .025) / .045, 0, 1);
   if (!strength) return levels;
   const curves = levels.map((c, i) => response(c, samples, i, strength));
   if (curves.some(c => !c)) return levels;

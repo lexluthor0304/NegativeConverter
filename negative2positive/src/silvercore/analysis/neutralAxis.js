@@ -154,6 +154,17 @@ export function rollAxisLevels(frames) {
 
 function calibratedLevels(points, bounds, range, total) {
   if (points.at(-1).g - points[0].g < 10240) return null;
+  // A compact cluster in the middle of a scan can predict its own held-out
+  // medians while explaining almost none of a channel's shadows. A single
+  // range would then lift the dark end of that channel across the frame.
+  // Guard against extrapolating more than the observed span in both the
+  // anchors and the narrowest channel. A wide wedge still supports a scene
+  // dominated by one hue, and a naturally low-contrast grey still qualifies.
+  const extent = Math.max(...bounds.map(c => c.max)) - Math.min(...bounds.map(c => c.min));
+  const anchorSpan = points.at(-1).g - points[0].g;
+  const narrowest = Math.min(...bounds.map(c => c.max - c.min));
+  if (Math.max(narrowest, anchorSpan) * 2 < extent) return null;
+
   const lines = [fit(points, 'r'), { gain: 1, offset: 0 }, fit(points, 'b')];
   if (lines.includes(null)) return null;
 
