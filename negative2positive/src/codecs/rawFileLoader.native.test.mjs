@@ -119,7 +119,7 @@ const core = {
     await Promise.resolve();
     switch (command) {
       case 'native_raw_info':
-        return { available: true, openmp: true, maxThreads: 8, libraw: '0.22.1-Release', platform: scene.platform, scheme: 'rawdecode', uploadChunkBytes: 8 * 1024 * 1024 };
+        return { available: true, openmp: true, maxThreads: 8, libraw: '0.22.3-Release', platform: scene.platform, scheme: 'rawdecode', uploadChunkBytes: 8 * 1024 * 1024 };
       case 'native_raw_begin':
         scene.sessions++;
         scene.uploads = [];
