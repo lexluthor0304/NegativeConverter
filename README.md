@@ -90,7 +90,7 @@ optional. See the [automation design](docs/simplicity-automation.md),
 
 ## ⚙️ Technical Highlights
 
-See the [imaging pipeline notes and local test results](docs/imaging-pipeline-v2.md) (中文).
+See the [scan channel benchmarks](docs/imaging-pipeline-v3.md) and [previous imaging pipeline results](docs/imaging-pipeline-v2.md) (中文).
 
 - [png-rs](wasm/png-decode/README.md) and [LibTIFF](wasm/tiff-decode/README.md) decode 16-bit scans locally.
 - Neutral Axis estimates the film base and channel response from the scan. You can sample the film base, use the standard model or match a compatible roll.
@@ -284,4 +284,4 @@ Your work was an essential reference and greatly accelerated development.
 
 HEIC/HEIF decoding uses the browser when supported, then the bundled libheif WASM decoder in a worker. See `negative2positive/public/codecs/README.md` for licence and replacement instructions.
 
-The desktop app can decode RAW files with LibRaw 0.22.1 linked natively (used under CDDL-1.0; source in `src-tauri/vendor/libraw`, notices in `negative2positive/public/licenses/raw-decoder-notices.txt`). See `docs/native-raw-decode.md`.
+The desktop app can decode RAW files with LibRaw 0.22.3 linked natively (used under CDDL-1.0; source in `src-tauri/vendor/libraw`, notices in `negative2positive/public/licenses/raw-decoder-notices.txt`). See `docs/native-raw-decode.md`.

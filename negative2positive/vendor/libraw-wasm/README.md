@@ -3,7 +3,7 @@
 The app's RAW decoder in WebAssembly: libraw-wasm built from
 [lexluthor0304/LibRaw-Wasm@45b40c0](https://github.com/lexluthor0304/LibRaw-Wasm/commit/45b40c07e08f46a3330a7aa2945f5d389daf592a),
 the head of the upstream pull request ybouane/LibRaw-Wasm#30, which upstream
-has not released on npm. It is the 1.6.0 package plus that PR:
+has not released on npm. It pairs the 1.6.0 bindings from that PR with LibRaw 0.22.3.
 
 - **Deterministic decoding.** No `-ffast-math`, `-ffp-contract=off`, and
   LibRaw's `pow`/`powf`/`exp`/`log`/`logf`/`cos` from bundled musl 1.2.6, so
@@ -18,8 +18,8 @@ has not released on npm. It is the 1.6.0 package plus that PR:
 `package.json` (repository root) depends on it as
 `"libraw-wasm": "file:negative2positive/vendor/libraw-wasm"`, so every import
 of `libraw-wasm` stays as it was. `LIBRAW_WASM_VERSION` in
-`src/app/nativeRawDecoder.js` names this version
-(`1.6.0-deterministic.45b40c0`), and `scripts/check-pinned-versions.mjs`
+`src/codecs/nativeRawDecoder.js` names this version
+(`1.6.0-deterministic.45b40c0.raw0223`), and `scripts/check-pinned-versions.mjs`
 holds the two together.
 
 ## Pixels
@@ -35,15 +35,16 @@ samples at the auto-bright white point are gone.
 bash scripts/build-libraw-wasm.sh
 ```
 
-The script checks out the pinned commit, runs the PR's own build
-(`FORCE_LIBS=1 bash compileLibraw.sh`, which ends with `node build.js`) and copies `dist/`
+The script derives `compile-pinned.sh` from the pinned wrapper build, changes
+the LibRaw tag, checks the decoder commit before compilation, runs
+`FORCE_LIBS=1 bash compile-pinned.sh` and copies `dist/`
 here. It also writes `package.json` and `BUILD-INFO.txt`, which holds the
 SHA-256 of every file.
 
 It needs:
 - Emscripten 6.0.4;
 - autotools;
-- network access for LibRaw 0.22.1 and Little-CMS 2.19.1.
+- network access for LibRaw 0.22.3 and Little-CMS 2.19.1.
 
 The build is deterministic: the same commit and toolchain give the same
 bytes, so compare `BUILD-INFO.txt`.
@@ -63,7 +64,7 @@ When upstream publishes #30, follow these steps:
 ## Licences
 
 libraw-wasm is ISC. Inside the modules:
-- LibRaw 0.22.1, used under the CDDL-1.0;
+- LibRaw 0.22.3, used under the CDDL-1.0;
 - Little-CMS 2.19.1, MIT;
 - the Independent JPEG Group's libjpeg 9f;
 - musl's math functions, MIT;
