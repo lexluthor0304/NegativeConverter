@@ -24805,6 +24805,16 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     {
       // 共通コントロールを唯一の暗室 UI に配置する。
       studioWorkspace = mountStudioWorkspace({
+        onFloatLab: async () => {
+          const item = getCurrentQueueItem();
+          if (!item || !await ensureFullDecodeWithNotice('float-lab')) return;
+          try {
+            const { openFloatLab } = await import('./floatLab.js');
+            if (item !== getCurrentQueueItem() || singleExportActive || isDesktopBatchExportLocked()) return;
+            openFloatLab({ current: item.file, selected: getSelectedFiles().map(x => x.item.file),
+              language: currentLang, decode: loadFileToImageData, saveBlob, createBrowserZipWritable });
+          } catch (error) { showToast(error.message); }
+        },
         getText: key => getLocalizedText(key),
         getState: () => state,
         getLanguage: () => currentLang,
