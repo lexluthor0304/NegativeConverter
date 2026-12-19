@@ -3,15 +3,15 @@
 Compiled into the desktop app by `src-tauri/native/build_libraw.rs`; see
 `docs/native-raw-decode.md`. Nothing here is modified.
 
-## libraw/ — LibRaw 0.22.1
+## libraw/ — LibRaw 0.22.3
 
-- Source: https://github.com/LibRaw/LibRaw, tag `0.22.1`, commit
-  `b860248a89d9082b8e0a1e202e516f46af9adb29` (the release libraw-wasm 1.6.0
-  and its deterministic rebuild compile).
+- Source: https://github.com/LibRaw/LibRaw, tag `0.22.3`, commit
+  `cf02d66eb5c19d4e46df7aee0582e47a4918509a` (also pinned by the local
+  deterministic WASM build).
 - Contents: the library's translation units (`src-tauri/native/libraw-sources.txt`,
   LibRaw's `lib_libraw_a_SOURCES`), `libraw/` and `internal/` headers,
   `COPYRIGHT`, `LICENSE.CDDL`, `LICENSE.LGPL`, `README.md`, extracted with
-  `git archive b860248 <paths>`.
+  `git archive cf02d66 <paths>`.
 - Licence: LGPL-2.1 or CDDL-1.0; the app uses CDDL-1.0 (see the doc and
   `negative2positive/public/licenses/raw-decoder-notices.txt`).
 - Updating: replace the directory with the new tag's files, update

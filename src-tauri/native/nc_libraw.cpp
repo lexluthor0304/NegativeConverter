@@ -40,7 +40,7 @@ public:
   // of get_mem_image_format()'s size. Rows run on `threads` OpenMP threads
   // and are skipped once `cancelled` is set. The part above the pixel loop
   // is copy_mem_image()'s own code (src/postprocessing/mem_image.cpp, LibRaw
-  // 0.22.1); the parity tests hold the result to dcraw_make_mem_image() for
+  // 0.22.3); the parity tests hold the result to dcraw_make_mem_image() for
   // every orientation and both output depths.
   int pack_rgba16(uint16_t *out, size_t samples, int threads, const std::atomic<int> &cancelled)
   {

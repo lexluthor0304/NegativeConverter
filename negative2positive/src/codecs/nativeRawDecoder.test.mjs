@@ -77,15 +77,14 @@ console.warn = () => {};
   assert.equal(decideNativeRawDecode({ info: { ...info, platform: 'windows-x86_64' }, parity, librawWasm: '1.7.0' }).reason, 'platform-unverified');
   assert.equal(decideNativeRawDecode({ info, parity, librawWasm: '1.7.0', override: 'off' }).enabled, false);
   assert.equal(decideNativeRawDecode({ info: { ...info, platform: 'linux-x86_64' }, parity, override: 'on' }).enabled, true, 'support override');
-  // What ships (#302): the page runs the vendored deterministic build, verified
-  // on macOS arm64 and x86_64, so macOS decodes natively and nothing else does.
+  // Recheck each native platform when the decoder changes.
   assert.equal(NATIVE_RAW_PARITY.librawWasm, LIBRAW_WASM_VERSION);
   assert.deepEqual(decideNativeRawDecode({ info }), { enabled: true, reason: 'parity' });
-  assert.equal(decideNativeRawDecode({ info: { ...info, platform: 'macos-x86_64' } }).enabled, true);
+  assert.equal(decideNativeRawDecode({ info: { ...info, platform: 'macos-x86_64' } }).reason, 'platform-unverified');
   assert.equal(decideNativeRawDecode({ info: { ...info, platform: 'linux-x86_64' } }).reason, 'platform-unverified');
   assert.equal(decideNativeRawDecode({ info: { ...info, platform: 'windows-x86_64' } }).reason, 'platform-unverified');
-  // ios-aarch64 (#298 P0): verified against the macOS export of the same files on the device, not by the hash tests yet.
-  assert.deepEqual([...NATIVE_RAW_PARITY.platforms], ['macos-aarch64', 'macos-x86_64', 'ios-aarch64']);
+  assert.equal(decideNativeRawDecode({ info: { ...info, platform: 'ios-aarch64' } }).reason, 'platform-unverified');
+  assert.deepEqual([...NATIVE_RAW_PARITY.platforms], ['macos-aarch64']);
 }
 
 // --- the probe asks once and stays off outside the desktop app -----------------------
@@ -93,7 +92,7 @@ console.warn = () => {};
   resetNativeRawProbe();
   let asked = 0;
   const core = { invoke: async (command) => { asked++; assert.equal(command, 'native_raw_info'); return { available: true, platform: 'macos-aarch64' }; } };
-  assert.deepEqual((await probeNativeRawDecoder({ core, override: null })).enabled, true, 'macOS arm64 is verified (#302)');
+  assert.deepEqual((await probeNativeRawDecoder({ core, override: null })).enabled, true, 'macOS arm64 is verified');
   assert.equal((await probeNativeRawDecoder({ core, override: 'off' })).enabled, true, 'cached per page');
   assert.equal(asked, 1);
   resetNativeRawProbe();

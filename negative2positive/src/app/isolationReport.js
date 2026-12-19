@@ -15,6 +15,7 @@ const PROBE_TIMEOUT_MS = 20_000;
 // once, so these are the same scripts the clients start.
 export const WORKER_PROBES = Object.freeze({
   conversion: () => new Worker(new URL('../workers/conversionWorker.js', import.meta.url), { type: 'module' }),
+  floatNegative: () => new Worker(new URL('../workers/floatNegativeWorker.js', import.meta.url), { type: 'module' }),
   conversionBand: () => new Worker(new URL('../workers/conversionBandWorker.js', import.meta.url), { type: 'module' }),
   geometry: () => new Worker(new URL('../workers/geometryWorker.js', import.meta.url), { type: 'module' }),
   rawPostDecode: () => new Worker(new URL('../workers/rawPostDecodeWorker.js', import.meta.url), { type: 'module' }),

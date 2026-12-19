@@ -23,10 +23,13 @@ for (const module of ['dist/libraw.wasm', 'dist/libraw-threaded.wasm']) assert.o
 const script = readFileSync(new URL('../../../scripts/build-libraw-wasm.sh', import.meta.url), 'utf8');
 const commit = script.match(/^COMMIT=([0-9a-f]{40})$/m)?.[1];
 assert.ok(commit, 'the build script pins a commit');
+const decoder = script.match(/^LIBRAW_COMMIT=([0-9a-f]{40})$/m)?.[1];
+assert.ok(decoder && info.includes('LibRaw 0.22.3 @ ' + decoder));
+assert.ok(readFileSync(new URL('../../../src-tauri/vendor/README.md', import.meta.url), 'utf8').includes(decoder));
 assert.equal(pkg.gitHead, commit, 'package.json names the pinned commit');
 assert.ok(info.includes(commit), 'BUILD-INFO.txt names the pinned commit');
 assert.equal(pkg.name, 'libraw-wasm');
-assert.equal(pkg.version, `1.6.0-deterministic.${commit.slice(0, 7)}`);
+assert.equal(pkg.version, `1.6.0-deterministic.${commit.slice(0, 7)}.raw0223`);
 assert.equal(LIBRAW_WASM_VERSION, pkg.version, 'the page names the vendored version');
 
 console.log('librawVendor.test.mjs passed');

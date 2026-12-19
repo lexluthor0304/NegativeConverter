@@ -1,4 +1,4 @@
-# LibRaw 0.22.1 library sources (Makefile.am lib_libraw_a_SOURCES), relative to vendor/libraw.
+# LibRaw 0.22.3 library sources (Makefile.am lib_libraw_a_SOURCES), relative to vendor/libraw.
 # Keep in sync with the vendored release when LibRaw is updated.
 src/decoders/canon_600.cpp
 src/decoders/crx.cpp

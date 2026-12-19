@@ -1,6 +1,9 @@
 // Open a synthetic masked negative in the actual editor. Inspect exported
 // files with the decoders, rather than trusting the control labels.
 import assert from 'node:assert/strict';
+import * as pako from 'pako';
+import { attachMetadataToBlob } from '../negative2positive/src/app/exportMetadata.js';
+import { encodePng16Blob } from '../negative2positive/src/codecs/imageEncoders.js';
 import { readFile, mkdir } from 'node:fs/promises';
 import { launchStudioBrowser } from './studio-browser.mjs';
 import { checkPresetSwitch } from './preset-switch-smoke.mjs';
@@ -28,10 +31,11 @@ try {
   await session.listen();
   const origin = new URL(session.resolvedUrls.local[0]).origin;
   browser = await launchStudioBrowser();
-  const page = await browser.newPage({ acceptDownloads: true, viewport: { width: 1360, height: 860 } });
+  const context = await browser.newContext({ acceptDownloads: true, viewport: { width: 1360, height: 860 } });
+  const page = await context.newPage();
   const errors = [];
-  page.on('pageerror', error => errors.push(error.message));
-  await page.route('**/*', route => {
+  context.on('weberror', event => errors.push(event.error().message));
+  await context.route('**/*', route => {
     const req = route.request();
     // The GitHub star counter is independent of Studio. Answer it locally.
     if (req.method() === 'GET' && req.url() === 'https://api.github.com/repos/lexluthor0304/NegativeConverter') {
@@ -117,6 +121,9 @@ try {
   console.log('Neutral spread in 8-bit codes', err / count / 257, 'blue rows', blue, '/', count);
   assert.ok(err / count / 257 < 4 && blue >= 0.98 * count);
   await page.setViewportSize({ width: 390, height: 844 });
+  // Wait for the responsive layout to close the desktop menu before opening it again.
+  await page.waitForFunction(() => innerWidth === 390);
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   await controls();
   assert.ok(await select.isVisible());
   assert.ok(await page.locator('#exportDropdownMenu').evaluate(el => {
@@ -127,6 +134,45 @@ try {
   assert.deepEqual(errors, []);
   await checkPresetSwitch(page, origin, scan);
   assert.deepEqual(errors, []);
+  await page.close();
+  // Observe the actual Worker result before Studio starts editing it.
+  const deep = wedge('blue', 'strong', {
+    width: 512, height: 384, mask: { r16: 58000, g16: 31000, b16: 11200 },
+  });
+  const png = await attachMetadataToBlob(encodePng16Blob(deep.data, deep.width, deep.height, pako),
+    'png', { xmp: '<x/>' }, 'display-p3');
+  const tiff = scanTiff(deep.data, deep.width, deep.height,
+    { tile: 128, planar: true, channels: 4, alpha: 2, profile: P3_PROFILE, compression: 8 });
+  for (const [ext, bytes] of [['tiff', tiff], ['png', await png.arrayBuffer()]]) {
+    const reader = await context.newPage();
+    await reader.setViewportSize({ width: 390, height: 844 });
+    reader.on('console', msg => {
+      if (msg.type() === 'error' && msg.text().includes('worker crashed')) errors.push(msg.text());
+    });
+    await reader.goto(origin + '/?lang=en');
+    const mode = reader.locator('#studioScanChannels');
+    assert.equal(await mode.isChecked(), false);
+    await mode.check();
+    await reader.evaluate(() => {
+      const post = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function (job, ...args) {
+        if (job?.scanChannels) this.addEventListener('message', ({ data }) => {
+          if (data.image16?.data) window.scanProbe = [job.format, data.image16.data[2], data.scannerNegative];
+        });
+        return post.call(this, job, ...args);
+      };
+    });
+    await reader.setInputFiles('#fileInput', { name: 'deep.' + ext, mimeType: 'image/' + ext, buffer: Buffer.from(bytes) });
+    await reader.waitForSelector('body.studio-ready:not([data-studio-busy])', { timeout: 60000 });
+    const probe = await reader.evaluate(() => window.scanProbe);
+    await reader.waitForFunction(() => !window.__ncAnalysis.converting());
+    assert.equal(probe?.[0], ext);
+    assert.equal(probe[2], true);
+    assert.ok(Math.abs(probe[1] - deep.data[2]) <= 3);
+    console.log(ext, 'scan blue preserved', probe[1]);
+    assert.deepEqual(errors, []);
+    await reader.close();
+  }
   console.log('Studio colour smoke passed');
 } finally {
   await browser?.close();

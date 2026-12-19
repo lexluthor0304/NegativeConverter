@@ -1,7 +1,7 @@
 RAW decoder notices
 ==============================================================================
 
-Negative Converter decodes RAW files with LibRaw 0.22.1, unmodified. The web
+Negative Converter decodes RAW files with LibRaw 0.22.3, unmodified. The web
 app and the desktop apps run it compiled to WebAssembly: a build of the
 libraw-wasm package (https://github.com/lexluthor0304/LibRaw-Wasm, commit
 45b40c07e08f46a3330a7aa2945f5d389daf592a), which is in the app's source
@@ -20,8 +20,8 @@ linked as well.
 LibRaw is offered under LGPL-2.1 or CDDL-1.0; this app uses it under the
 COMMON DEVELOPMENT AND DISTRIBUTION LICENSE (CDDL) Version 1.0, reproduced
 below. The source code of LibRaw is available from
-https://github.com/LibRaw/LibRaw (tag 0.22.1, commit
-b860248a89d9082b8e0a1e202e516f46af9adb29) and, exactly as compiled into this
+https://github.com/LibRaw/LibRaw (tag 0.22.3, commit
+cf02d66eb5c19d4e46df7aee0582e47a4918509a) and, exactly as compiled into this
 app, in the app's source repository under src-tauri/vendor/libraw
 (https://github.com/lexluthor0304/NegativeConverter).
 

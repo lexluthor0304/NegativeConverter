@@ -2,7 +2,7 @@ import { assertCanvasSize, imageTooLargeError, looksLikeBlankReadback } from './
 export * from './canvasLimits.js';
 import { allocPlane16, sharedPlanesAvailable, markDerivedEightBit } from '../runtime/crossOriginIsolation.js';
 import { isSilverFastNegativeDng } from './silverFastDng.js';
-import { settleRawColour, noteRawDecode, RAW_COLOUR_CAMERA, RAW_COLOUR_SCANNER } from './rawColour.js';
+import { scanChannelsOf, settleRawColour, noteRawDecode, RAW_COLOUR_CAMERA, RAW_COLOUR_SCANNER } from './rawColour.js';
 
 // The lists live in importFormats.js (#268, #321); kept here for importers.
 export { RAW_LIKE_EXTENSIONS, isRawLikeFileName } from './importFormats.js';
@@ -78,6 +78,7 @@ export function isPngFile(file) {
 // embedded preview before its first decode and the same for every later one.
 async function withRawColour(options, buffer, fileName) {
   const file = options?.sourceBlob;
+  if (scanChannelsOf(file)) options = { ...options, scanChannels: true };
   const decided = !file || typeof file.name !== 'string' || options.cameraColour !== undefined;
   const dng = /\.dng$/i.test(fileName);
   const scannerNegative = dng && isSilverFastNegativeDng(buffer);
@@ -114,7 +115,7 @@ function throwIfAborted(signal) {
  * 1/2/4-bit, interlaced, tRNS — is handed to the browser decoder, which is
  * off-thread, handles every colour type correctly and costs ~1/5 the memory.
  */
-export async function loadPngImageData(buffer, { signal = null, sharedPlanes = false, reserveDecode = null } = {}) {
+export async function loadPngImageData(buffer, { sourceBlob = null, scanChannels = sourceBlob ? scanChannelsOf(sourceBlob) : false, signal = null, sharedPlanes = false, reserveDecode = null } = {}) {
   const aborted = () => signal?.reason?.name === 'AbortError' ? signal.reason
     : new DOMException('PNG decode was aborted', 'AbortError');
   if (signal?.aborted) throw aborted();
@@ -125,7 +126,7 @@ export async function loadPngImageData(buffer, { signal = null, sharedPlanes = f
     catch (error) { admissionError = error; throw error; }
     throwIfAborted(signal);
   };
-  const options = { signal, sharedPlanes, ...(reserveDecode ? { reserveDecode: admit } : {}) };
+  const options = { signal, sharedPlanes, scanChannels, ...(reserveDecode ? { reserveDecode: admit } : {}) };
   const header = sniffImageKind(buffer);
   const sixteenBit = header?.kind === 'png' && header.depth === 16;
 
@@ -158,7 +159,7 @@ export async function loadPngImageData(buffer, { signal = null, sharedPlanes = f
   const image = loadPngFile(buffer, { alloc });
   if (image.__iccProfile) {
     const { normalizeScanColor } = await import('../silvercore/color/iccTransform.js');
-    await normalizeScanColor(image, signal);
+    await normalizeScanColor(image, signal, scanChannels);
   }
   if (image.__image16) markDerivedEightBit(image);
   return image;
@@ -222,7 +223,7 @@ export async function loadStandardImage(file, { signal = null, reserveDecode = n
   if (sniffed?.kind === 'png' && sniffed.depth === 16) {
     const buffer = await file.arrayBuffer();
     throwIfAborted(signal);
-    return loadPngImageData(buffer, { signal, reserveDecode, sharedPlanes });
+    return loadPngImageData(buffer, { signal, reserveDecode, sharedPlanes, scanChannels: scanChannelsOf(file) });
   }
 
   // Preferred path. Chromium decodes Blob-sourced ImageBitmaps off the main

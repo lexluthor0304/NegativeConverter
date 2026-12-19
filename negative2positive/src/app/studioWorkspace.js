@@ -35,6 +35,7 @@ export const studioText = {
     syncCrop: '同步裁剪', syncCropHint: '把当前照片的裁剪框、旋转和镜像复制到其他所选照片，色彩不变。', cropSynced: '裁剪已同步到 {count} 张照片',
     export: '导出', sampleHint: '在照片上点击应为中性灰的区域；按 Esc 取消。',
     retry: '重新转换', advancedHint: '只在需要时展开。这里保留原来的精细控制。',
+    floatLab: '浮点冲洗 · 16 位原片',
     exportSettings: '文件格式与质量', exportSelected: '导出所选 {count} 张', exportCurrent: '导出当前照片', exportCurrentDng: '导出当前照片（线性 DNG）', undo: '撤销', redo: '重做',
     exportIndividualSelected: '逐张下载所选 {count} 张', selectionHint: '勾选照片；按住 Shift 可连续选择。',
     composition: '构图', border: '边框', curves: '曲线', fine: 'RGB / CMY 精调', looks: '全部风格与预设',
@@ -60,6 +61,7 @@ export const studioText = {
     restart: '从原片重新处理…', restartConfirm: '清除当前照片的构图、调色和历史记录，从原片重新转换？请先导出需要保留的结果。',
     settingsConfirm: '将当前照片的处理设置（包括片基、白平衡校正、镜头等）应用到其他所选照片？各照片的构图会保留。',
     borderScope: '边框与边码设置用于本次导出的所有所选照片。', quickColor: '快速定位调色工具',
+    scanChannels: '彩负扫描件保留独立通道（16 位 ICC TIFF / PNG）',
     autoCrop: '自动裁切成像区域（关闭则保留边字与齿孔）', restoreFrame: '恢复完整画面', frameApplied: '已自动裁切 · 查看构图', frameFilm: '已裁到胶片（保留齿孔与边字）· 查看构图', frameReview: '未自动裁切 · 请确认构图',
     detectingFrame: '正在识别成像区域与倾斜角度…', frameAnalysis: '颜色仅分析成像区域', preparingOriginal: '正在准备原图…',
     frameIncomplete: '画格边界不完整 · 已保留全图，请手动确认构图',
@@ -93,6 +95,7 @@ export const studioText = {
     syncCrop: 'Sync crop', syncCropHint: 'Copies this photo\'s crop, rotation and mirroring to the other selected photos. Their color stays.', cropSynced: 'Crop synced to {count} photos',
     export: 'Export', sampleHint: 'Click an area that should be neutral gray. Press Esc to cancel.',
     retry: 'Convert again', advancedHint: 'Optional controls for a more precise finish.',
+    floatLab: 'Float development · 16-bit scans',
     exportSettings: 'File format & quality', exportSelected: 'Export {count} selected', exportCurrent: 'Export current photo', exportCurrentDng: 'Export current photo (linear DNG)', undo: 'Undo', redo: 'Redo',
     exportIndividualSelected: 'Download {count} selected individually', selectionHint: 'Check photos to select. Shift-click selects a range.',
     composition: 'Crop', border: 'Border', curves: 'Curves', fine: 'RGB / CMY fine tuning', looks: 'All styles & presets',
@@ -117,6 +120,7 @@ export const studioText = {
     restart: 'Reprocess from original…', restartConfirm: 'Clear geometry, color and history for this photo and convert the original again? Export any results you want to keep first.',
     settingsConfirm: 'Copy film base, WB gains, lens and other processing settings to the other selected photos? Their geometry will be preserved.',
     borderScope: 'These border and marking settings apply to all photos in this export.', quickColor: 'Jump to color tools',
+    scanChannels: 'Preserve negative channels (16-bit ICC TIFF / PNG)',
     autoCrop: 'Crop image area (off: keep original film edges)', restoreFrame: 'Restore full image', frameApplied: 'Auto-cropped · Review framing', frameFilm: 'Cropped to the film, edges kept · Review framing', frameReview: 'Not auto-cropped · Review framing',
     detectingFrame: 'Detecting the image area and tilt…', frameAnalysis: 'Color analysis uses the image area only', preparingOriginal: 'Preparing original…',
     frameIncomplete: 'Incomplete frame edges · Full image kept; review framing manually',
@@ -150,6 +154,7 @@ export const studioText = {
     syncCrop: '切り抜きを同期', syncCropHint: 'この写真の切り抜き・回転・反転を他の選択写真にコピーします。色は変わりません。', cropSynced: '{count} 枚に切り抜きを同期しました',
     export: '書き出し', sampleHint: '写真の中の無彩色の部分をクリック。Esc で終了します。',
     retry: '再変換', advancedHint: '必要なときだけ使える、細かな仕上げのための設定。',
+    floatLab: '浮動小数点現像 · 16 bit 原版',
     exportSettings: '形式と画質', exportSelected: '選択した {count} 枚を書き出す', exportCurrent: '現在の写真を書き出す', exportCurrentDng: '現在の写真を書き出す（リニア DNG）', undo: '取り消す', redo: 'やり直す',
     exportIndividualSelected: '選択した {count} 枚を個別に保存', selectionHint: 'チェックで選択。Shift を押しながらクリックで範囲を選べます。',
     composition: '構図', border: '枠', curves: 'カーブ', fine: 'RGB / CMY 微調整', looks: '全スタイルとプリセット',
@@ -174,6 +179,7 @@ export const studioText = {
     restart: '元画像から再処理…', restartConfirm: '現在の写真の構図・色・履歴を消去して再変換しますか？必要な結果を先に書き出してください。',
     settingsConfirm: 'ベース・WB補正・レンズなどの処理設定を他の選択写真にコピーしますか？各写真の構図は保持します。',
     borderScope: '枠と端文字の設定は、今回書き出す選択写真すべてに適用します。', quickColor: '色調整ツールへの移動',
+    scanChannels: 'ネガの各色を独立して読み込む（16 bit ICC TIFF / PNG）',
     autoCrop: '撮影窓を切り抜く（オフで元の端文字・穴を保持）', restoreFrame: '画像全体に戻す', frameApplied: '自動切り抜き済み · 構図確認', frameFilm: 'フィルムで切り抜き（穴と端文字を保持）· 構図確認', frameReview: '未切り抜き · 構図を確認',
     detectingFrame: '撮影窓と傾きを検出しています…', frameAnalysis: '撮影窓のみで色を解析', preparingOriginal: '元画像を準備しています…',
     frameIncomplete: '画枠の端が不足 · 全体を保持しました。構図を確認してください',
@@ -432,7 +438,7 @@ export function createPhotoSortControl({ select, onSortFiles }) {
   };
 }
 
-export function mountStudioWorkspace({ getState, getLanguage, getText, isExportLocked, isCropAreaDetecting = () => false, onTabSelect = () => {}, onStyle, onReset, onResetAll, onRestart, onNewSession, onSync, onSyncCrop = () => {}, onSortFiles, onRetry, onConfirm, onExportBorder, onAutoCrop, onRestoreFrame, onConfirmAnalysis, onSplitScans, onMergeShots, onLoupe, onScan, onSaveProject, onOpenProject, onRestoreProject, onExpiredMode, onColorCorrect = () => {}, onColorCorrectRoll = () => {}, colorCorrectRollDiffers = () => false }) {
+export function mountStudioWorkspace({ getState, getLanguage, getText, isExportLocked, isCropAreaDetecting = () => false, onTabSelect = () => {}, onStyle, onReset, onResetAll, onRestart, onNewSession, onSync, onSyncCrop = () => {}, onSortFiles, onRetry, onConfirm, onExportBorder, onFloatLab, onAutoCrop, onRestoreFrame, onConfirmAnalysis, onSplitScans, onMergeShots, onLoupe, onScan, onSaveProject, onOpenProject, onRestoreProject, onExpiredMode, onColorCorrect = () => {}, onColorCorrectRoll = () => {}, colorCorrectRollDiffers = () => false }) {
   const $ = id => document.getElementById(id);
   const t = key => (studioText[getLanguage()] || studioText.en)[key];
   const move = (id, target) => target.append($(id));
@@ -519,6 +525,17 @@ export function mountStudioWorkspace({ getState, getLanguage, getText, isExportL
     exportSettings.append(document.querySelector(selector));
   });
   $('exportSingleBtn').before(exportSettings);
+  const floatLab = document.createElement('button');
+  floatLab.type = 'button';
+  floatLab.id = 'openFloatLab';
+  floatLab.className = 'export-dropdown-item';
+  floatLab.dataset.studio = 'floatLab';
+  floatLab.addEventListener('click', () => {
+    if (isExportLocked()) return;
+    $('exportDropdownMenu').classList.remove('show');
+    onFloatLab?.();
+  });
+  $('exportDropdownMenu').append(floatLab);
   const exportBorder = document.createElement('label');
   exportBorder.className = 'studio-export-border';
   exportBorder.innerHTML = '<input type="checkbox" id="studioExportBorder"><span data-studio="borderExport"></span>';
@@ -597,6 +614,10 @@ export function mountStudioWorkspace({ getState, getLanguage, getText, isExportL
     return label;
   };
   $('uploadPlaceholder').append(makeAutoCropOption('studioImportAutoCrop'));
+  const scanOption = document.createElement('label');
+  scanOption.className = 'studio-auto-crop';
+  scanOption.innerHTML = '<input type="checkbox" id="studioScanChannels" autocomplete="off"><span data-studio="scanChannels"></span>';
+  $('uploadPlaceholder').append(scanOption);
   $('uploadPlaceholder').append($('uploadPlaceholder').querySelector('.upload-privacy-note'));
   const discovery = welcome.querySelector('.studio-discovery');
   if (discovery) $('uploadPlaceholder').append(discovery);

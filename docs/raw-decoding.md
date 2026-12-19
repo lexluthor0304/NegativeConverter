@@ -2,7 +2,7 @@
 
 Every RAW decode goes through one seam, `loadRawFile` in
 `negative2positive/src/codecs/rawFileLoader.js`. It picks one of three decoders,
-all of which run LibRaw 0.22.1 with the same settings
+all of which run LibRaw 0.22.3 with the same settings
 (`librawDecodeSettings()`), and hands the result to the same post-decode pass
 (packing, the sensor-defect pass, the 8-bit mirror; `rawPostDecode.js`).
 Where more than one decoder can run, they are held to the same pixels, so
@@ -24,7 +24,7 @@ loadRawFile ── createRawDecoder (nativeRawDecoder.js)
 
 | where | decoder | threads | when it cannot decode |
 |---|---|---|---|
-| desktop app whose native LibRaw passes the gate (`NATIVE_RAW_PARITY`: the pinned libraw-wasm release and the platform it was verified on; macOS arm64 and x86_64 since #302) | native LibRaw 0.22.1 with OpenMP, in the app process | every core; 2 for a background lane | LibRaw rejects the file (unsupported, corrupt, too big): the embedded JPEG, no second LibRaw attempt. Anything else (IPC, transfer, a step timeout, memory, lossy DNG, other settings): libraw-wasm below, with the same bytes and settings |
+| desktop app whose native LibRaw passes the gate (`NATIVE_RAW_PARITY`: the pinned libraw-wasm release and the platform it was verified on; macOS arm64 for 0.22.3) | native LibRaw 0.22.3 with OpenMP, in the app process | every core; 2 for a background lane | LibRaw rejects the file (unsupported, corrupt, too big): the embedded JPEG, no second LibRaw attempt. Anything else (IPC, transfer, a step timeout, memory, lossy DNG, other settings): libraw-wasm below, with the same bytes and settings |
 | a page with shared memory (`crossOriginIsolated` **and** `SharedArrayBuffer`) and a libraw-wasm that ships the threaded build (`LibRaw.features.threads`: the vendored build since #302, not 1.6.0) | libraw-wasm's threaded build, `new LibRaw({ threads })` | min(cores, 8); 2 for a background lane | an instance that does not start (its worker, pthread pool or 4 GB shared memory; `runtimeInfo()` rejects or does not answer in 8 s) decodes on `new LibRaw()` instead, before any bytes are handed over, and the page stops asking for threads |
 | everywhere else | `new LibRaw()`, exactly as before #264 | 1 | as before |
 
@@ -65,12 +65,13 @@ Export All's decodes (`processFileWithSettings` and the decode-ahead
 `prepare`) run at `'user'` priority, uncapped.
 
 What each target runs today (the vendored deterministic build
-`1.6.0-deterministic.45b40c0`, #302; the native gate on for macOS):
+`1.6.0-deterministic.45b40c0.raw0223`, native on macOS arm64):
 
 | target | isolated | SharedArrayBuffer | RAW decoder |
 |---|---|---|---|
 | Chrome, Vite dev/preview (and the production site, same headers) | yes | yes | the threaded build, `new LibRaw({ threads })`: min(cores, 8), 2 in a background lane |
-| macOS desktop (WKWebView, `tauri://localhost`) | the flag says yes | **no** | native LibRaw on every core (2 for a background lane); a failure that is not the file's own decodes the same bytes with the build's single-threaded module, `new LibRaw()` |
+| Intel macOS and iOS | varies | varies | WASM pending native parity checks with 0.22.3 |
+| Apple Silicon desktop (WKWebView, `tauri://localhost`) | the flag says yes | **no** | native LibRaw on every core (2 for a background lane); a failure that is not the file's own decodes the same bytes with the build's single-threaded module, `new LibRaw()` |
 | Windows WebView2, Linux WebKitGTK | not checked | not checked | `new LibRaw()` (or threaded, if they turn out to share memory); native is not built on Windows and not verified on Linux |
 
 ## Output
@@ -230,7 +231,7 @@ package's `dist/`), so every smoke step, the gate above all, runs against an
 unreleased decoder. `vite build` and `vite preview` ignore it, and `npm test`
 always uses the installed package.
 
-## The vendored deterministic build (#302)
+## Original deterministic build (#302, LibRaw 0.22.1)
 
 Upstream has not released ybouane/LibRaw-Wasm#30, so the app builds it
 itself: `scripts/build-libraw-wasm.sh` vendors the PR's head (commit

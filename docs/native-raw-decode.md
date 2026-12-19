@@ -5,10 +5,9 @@ The web app decodes RAW files with LibRaw compiled to WebAssembly
 links the same LibRaw release natively (`src-tauri/src/native_raw.rs`) and can
 decode on every core with OpenMP, outside WebContent. It does so only where the
 native output is verified bit-identical to the libraw-wasm release the page
-runs; everywhere else the page keeps libraw-wasm. Since #302 that is macOS
-(arm64 and x86_64): the page runs the vendored deterministic build the
-native decoder matches (`docs/raw-decoding.md`), verified again on every
-fixture and the 60 MP M11 DNG (see [The gate](#the-gate)).
+runs; everywhere else the page keeps libraw-wasm. With LibRaw 0.22.3 only macOS arm64 has passed the
+new gate. Intel macOS and iOS use WASM pending new parity results.
+The earlier measurements below refer to 0.22.1.
 
 ## What runs where
 
@@ -100,8 +99,8 @@ decoding where native and WASM output are identical.
 The native build uses exactly the settings of the deterministic libraw-wasm
 rebuild (#264 part B, `notes/264-decoder.md` in the #229 program):
 
-- LibRaw 0.22.1, commit `b860248a89d9082b8e0a1e202e516f46af9adb29` (the
-  annotated tag `0.22.1` upstream), vendored unmodified in
+- LibRaw 0.22.3, commit `cf02d66eb5c19d4e46df7aee0582e47a4918509a` (the
+  annotated tag `0.22.3` upstream), vendored unmodified in
   `src-tauri/vendor/libraw` (all 101 files byte-identical to that commit;
   sources = LibRaw's `lib_libraw_a_SOURCES`, listed in
   `src-tauri/native/libraw-sources.txt`).
@@ -200,10 +199,10 @@ took 5.4 s on one core).
   output was verified against, and the `<os>-<arch>` keys (`native_raw_info`)
   where it was. Native decoding is on only when both match.
 
-Since #302 `librawWasm` is `'1.6.0-deterministic.45b40c0'`, the vendored
+For 0.22.3 `librawWasm` is `'1.6.0-deterministic.45b40c0.raw0223'`, the vendored
 deterministic build `package.json` depends on, and `platforms` lists macOS
-arm64 and x86_64, where that build and the native decoder were verified
-identical (above). When the page moves to another libraw-wasm (an npm
+arm64 after full and half-size RGB16 verification on the three local
+NEF and DNG fixtures at 1, 4 and 8 native threads. When the page moves to another libraw-wasm (an npm
 release of the same PR, or a rebuild), follow `docs/raw-decoding.md` again:
 run the WASM RGB16 gate (`--raw-decode-gate-only`) against
 `src-tauri/native/wasm-parity-hashes.json`, run `npm run test:rust` with the

@@ -65,6 +65,15 @@ export function noteRawDecode(cameraColour) {
   rawColourDecodes[cameraColour ? 'camera' : 'srgb']++;
 }
 
+// Separate file identities, including two rolls with identical filenames
+// and byte lengths. Project restore explicitly replaces the import choice.
+const channelScans = new WeakSet();
+export const scanChannelsOf = file => channelScans.has(file);
+export function setScanChannels(file, enabled) {
+  if (enabled === true && /\.(png|tiff?)$/i.test(file?.name)) channelScans.add(file);
+  else channelScans.delete(file);
+}
+
 export function rawColourKey(file) {
   return `${String(file?.name || '').toLowerCase()}|${Number(file?.size) || 0}`;
 }
@@ -78,12 +87,13 @@ export function rawColourOf(file) {
 export function rawColourRecord(file) {
   const mode = modes.get(rawColourKey(file));
   const pending = (!mode || mode === VOTED_CAMERA) && /\.dng$/i.test(file?.name);
-  return { rawColour: rawColourOf(file), ...(pending ? { rawColourPending: true } : {}) };
+  return { rawColour: rawColourOf(file), ...(scanChannelsOf(file) ? { scanChannels: true } : {}), ...(pending ? { rawColourPending: true } : {}) };
 }
 
 /** Decides `file` without looking at it: a project's record, a test. */
-export function pinRawColour(file, mode, pending = false) {
+export function pinRawColour(file, mode, pending = false, scanChannels = false) {
   if (!file) return;
+  setScanChannels(file, scanChannels);
   const key = rawColourKey(file);
   if (pending === true && /\.dng$/i.test(file.name)) {
     if (mode == null) { modes.delete(key); return; }

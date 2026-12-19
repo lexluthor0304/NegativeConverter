@@ -242,7 +242,12 @@ export function detectFilmType(image, { fallback = 'positive', filmEdge = null, 
       return { filmType: 'color', confidence: 'low', reason: 'magentaMask' };
     }
   }
-  if (orangeFraction > .35 || persistence === 'ambiguous') return { filmType: fallback, confidence: 'low', reason: 'warmScene' };
+  if (orangeFraction > .35 || persistence === 'ambiguous') {
+    // A confirmed scanner negative resolves the polarity of a warm scene.
+    // Keep the uncertainty visible and preserve all stronger evidence above.
+    if (image.__scannerNegative === true) return { filmType: 'color', confidence: 'low', reason: 'scannerNegative' };
+    return { filmType: fallback, confidence: 'low', reason: 'warmScene' };
+  }
   // Nearly monochrome: a dense frame of a camera-scanned B&W roll whose
   // grain spreads the samples past the tight tolerance above, while its tint
   // still follows the density. On a B&W reversal roll (FP4 Plus as slides,
