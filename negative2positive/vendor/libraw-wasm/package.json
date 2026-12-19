@@ -1,6 +1,6 @@
 {
   "name": "libraw-wasm",
-  "version": "1.6.0-deterministic.45b40c0",
+  "version": "1.6.0-deterministic.45b40c0.raw0223",
   "description": "LibRaw WASM bindings to be able to use it in the browser. (deterministic build with the optional multi-threaded module; ybouane/LibRaw-Wasm#30 at 45b40c0, built by scripts/build-libraw-wasm.sh)",
   "type": "module",
   "main": "dist/index.js",

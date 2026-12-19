@@ -417,12 +417,15 @@ char *LibRaw_buffer_datastream::gets(char *s, int sz)
 int LibRaw_buffer_datastream::scanf_one(const char *fmt, void *val)
 {
   int scanf_res;
-  if (streampos > streamsize)
+  if (streampos > streamsize-24) // we assume at least 24 bytes in buffer, same assumption as in bigfile buffered datastream
     return 0;
+  char scanf_buffer[25];
+  memcpy(scanf_buffer, buf + streampos, 24);
+  scanf_buffer[24] = 0;
 #ifndef WIN32SECURECALLS
-  scanf_res = sscanf((char *)(buf + streampos), fmt, val);
+  scanf_res = sscanf(scanf_buffer, fmt, val);
 #else
-  scanf_res = sscanf_s((char *)(buf + streampos), fmt, val);
+  scanf_res = sscanf_s(scanf_buffer, fmt, val);
 #endif
   if (scanf_res > 0)
   {
@@ -461,7 +464,7 @@ int LibRaw_buffer_datastream::jpeg_src(void *jpegdata)
 
 // == LibRaw_bigfile_datastream
 LibRaw_bigfile_datastream::LibRaw_bigfile_datastream(const char *fname)
-    : filename(fname)
+    : filename(fname),_fsize(0)
 #ifdef LIBRAW_WIN32_UNICODEPATHS
       ,
       wfilename()
@@ -495,7 +498,7 @@ LibRaw_bigfile_datastream::LibRaw_bigfile_datastream(const char *fname)
 
 #ifdef LIBRAW_WIN32_UNICODEPATHS
 LibRaw_bigfile_datastream::LibRaw_bigfile_datastream(const wchar_t *fname)
-    : filename(), wfilename(fname)
+    : filename(), _fsize(0), wfilename(fname)
 {
   if (wfilename.size() > 0)
   {

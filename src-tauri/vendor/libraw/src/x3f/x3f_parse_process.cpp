@@ -152,13 +152,13 @@ void LibRaw::parse_x3f()
         if (!strcmp(name, "ISO"))
           imgdata.other.iso_speed = float(atoi(value));
         if (!strcmp(name, "CAMMANUF"))
-          strcpy(imgdata.idata.make, value);
+          strncpy(imgdata.idata.make, value, sizeof(imgdata.idata.make)-1);
         if (!strcmp(name, "CAMMODEL"))
-          strcpy(imgdata.idata.model, value);
+          strncpy(imgdata.idata.model, value, sizeof(imgdata.idata.model) - 1);
         if (!strcmp(name, "CAMSERIAL"))
-          strcpy(imgdata.shootinginfo.BodySerial, value);
+          strncpy(imgdata.shootinginfo.BodySerial, value, sizeof(imgdata.shootinginfo.BodySerial) - 1);
         if (!strcmp(name, "WB_DESC"))
-          strcpy(imgdata.color.model2, value);
+          strncpy(imgdata.color.model2, value, sizeof(imgdata.color.model2) - 1);
         if (!strcmp(name, "TIME"))
           imgdata.other.timestamp = atoi(value);
         if (!strcmp(name, "SHUTTER"))
@@ -377,7 +377,7 @@ void LibRaw::x3f_thumb_loader()
       for (int row = 0; row < (int)ID->rows; row++)
       {
         int offset = row * ID->row_stride;
-        if (offset + ID->columns * 3 > ID->data_size)
+        if (offset + ID->columns * 3 > ID->data_size || offset < 0)
           break;
         char *dest = &imgdata.thumbnail.thumb[row * ID->columns * 3];
         char *src = &src0[offset];
@@ -618,7 +618,11 @@ void LibRaw::x3f_load_raw()
       goto end;
     }
 
-    size_t datasize = S.raw_height * S.raw_width * 3 * sizeof(unsigned short);
+    INT64 datasize = INT64(S.raw_height) * INT64(S.raw_width) * 3LL * sizeof(unsigned short);
+
+	if (datasize > LIBRAW_X3F_ALLOC_LIMIT_MB * 1024ULL * 1024ULL)
+      throw LIBRAW_EXCEPTION_TOOBIG;
+
     S.raw_pitch = S.raw_width * 3 * sizeof(unsigned short);
     if (!(imgdata.rawdata.raw_alloc = malloc(datasize)))
       throw LIBRAW_EXCEPTION_ALLOC;

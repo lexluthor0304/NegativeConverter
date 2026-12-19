@@ -879,13 +879,15 @@ static void print_huffman_tree(x3f_huffnode_t *t, int length, uint32_t code)
 typedef struct bit_state_s
 {
   uint8_t *next_address;
+  uint8_t *last_address;
   uint8_t bit_offset;
   uint8_t bits[8];
 } bit_state_t;
 
-static void set_bit_state(bit_state_t *BS, uint8_t *address)
+static void set_bit_state(bit_state_t *BS, uint8_t *address, uint8_t* last_addr)
 {
   BS->next_address = address;
+  BS->last_address = last_addr;
   BS->bit_offset = 8;
 }
 
@@ -902,6 +904,8 @@ static uint8_t get_bit(bit_state_t *BS)
       byte = byte >> 1;
     }
     BS->next_address++;
+	if (BS->next_address > BS->last_address) 
+		throw LIBRAW_EXCEPTION_IO_CORRUPT;
     BS->bit_offset = 0;
   }
 
@@ -977,7 +981,7 @@ static void true_decode_one_color(x3f_image_data_t *ID, int color)
   x3f_area16_t *area = &TRU->x3rgb16;
   uint16_t *dst = area->data + color;
 
-  set_bit_state(&BS, TRU->plane_address[color]);
+  set_bit_state(&BS, TRU->plane_address[color],(uint8_t*)ID->data+ID->data_size);
 
   row_start_acc[0][0] = seed;
   row_start_acc[0][1] = seed;
@@ -1083,7 +1087,7 @@ static void huffman_decode_row(x3f_info_t * /*I*/, x3f_directory_entry_t *DE,
 
   if (HUF->row_offsets.element[row] > ID->data_size - 1)
 	  throw LIBRAW_EXCEPTION_IO_CORRUPT;
-  set_bit_state(&BS, (uint8_t *)ID->data + HUF->row_offsets.element[row]);
+  set_bit_state(&BS, (uint8_t *)ID->data + HUF->row_offsets.element[row], (uint8_t*)ID->data+ID->data_size);
 
   for (col = 0; col < (int)ID->columns; col++)
   {
@@ -1152,14 +1156,21 @@ static int32_t get_simple_diff(x3f_huffman_t *HUF, uint16_t index)
 }
 
 static void simple_decode_row(x3f_info_t * /*I*/, x3f_directory_entry_t *DE,
-                              int bits, int row, int row_stride)
+                              int bits, int row, uint32_t row_stride)
 {
   x3f_directory_entry_header_t *DEH = &DE->header;
   x3f_image_data_t *ID = &DEH->data_subsection.image_data;
   x3f_huffman_t *HUF = ID->huffman;
 
-  if (row*row_stride > (int)(ID->data_size - (ID->columns*sizeof(uint32_t))))
-	  throw LIBRAW_EXCEPTION_IO_CORRUPT;
+  // 64bit compute to avoid 32 bit overflow
+  uint64_t needed = uint64_t(ID->columns) * sizeof(uint32_t);
+  uint64_t offset = uint64_t(row) * uint64_t(row_stride);
+
+  if (row_stride < needed)
+    throw LIBRAW_EXCEPTION_IO_CORRUPT;
+  if (offset > uint64_t(ID->data_size) || needed > uint64_t(ID->data_size) - offset)
+    throw LIBRAW_EXCEPTION_IO_CORRUPT;
+
   uint32_t *data = (uint32_t *)((unsigned char *)ID->data + row * row_stride);
 
   uint16_t c[3] = {0, 0, 0};
@@ -1223,7 +1234,7 @@ static void simple_decode_row(x3f_info_t * /*I*/, x3f_directory_entry_t *DE,
 }
 
 static void simple_decode(x3f_info_t *I, x3f_directory_entry_t *DE, int bits,
-                          int row_stride)
+                          uint32_t row_stride)
 {
   x3f_directory_entry_header_t *DEH = &DE->header;
   x3f_image_data_t *ID = &DEH->data_subsection.image_data;
@@ -1382,6 +1393,14 @@ static void x3f_load_true(x3f_info_t *I, x3f_directory_entry_t *DE)
 #endif
 
   TRU->plane_address[0] = (uint8_t *)ID->data;
+  // Check for total plane size
+  uint64_t psz = 0;
+  for (i = 0; i < TRUE_PLANES; i++)
+	  psz += (((TRU->plane_size.element[i] + 15) / 16) * 16);
+
+  if (psz > ID->data_size)
+	  throw LIBRAW_EXCEPTION_IO_CORRUPT;
+
   for (i = 1; i < TRUE_PLANES; i++)
     TRU->plane_address[i] = TRU->plane_address[i - 1] +
                             (((TRU->plane_size.element[i - 1] + 15) / 16) * 16);
@@ -1401,7 +1420,12 @@ static void x3f_load_true(x3f_info_t *I, x3f_directory_entry_t *DE)
     TRU->x3rgb16.rows = rows;
     TRU->x3rgb16.channels = channels;
     TRU->x3rgb16.row_stride = columns * channels;
-    TRU->x3rgb16.buf = x3f_limited_malloc(sizeof(uint16_t) * size);
+    TRU->x3rgb16.buf =
+#ifdef LIBRAW_CALLOC_RAWSTORE
+        x3f_limited_calloc(sizeof(uint16_t) * size, 1);
+#else
+		x3f_limited_malloc(sizeof(uint16_t) * size);
+#endif
     TRU->x3rgb16.data = (uint16_t *)TRU->x3rgb16.buf;
 
     columns = Q->plane[2].columns;
@@ -1413,7 +1437,12 @@ static void x3f_load_true(x3f_info_t *I, x3f_directory_entry_t *DE)
     Q->top16.rows = rows;
     Q->top16.channels = channels;
     Q->top16.row_stride = columns * channels;
-    Q->top16.buf = x3f_limited_malloc(sizeof(uint16_t) * size);
+    Q->top16.buf =
+#ifdef LIBRAW_CALLOC_RAWSTORE
+        x3f_limited_calloc(sizeof(uint16_t) * size, 1);
+#else
+        x3f_limited_malloc(sizeof(uint16_t) * size);
+#endif
     Q->top16.data = (uint16_t *)Q->top16.buf;
   }
   else
@@ -1424,7 +1453,12 @@ static void x3f_load_true(x3f_info_t *I, x3f_directory_entry_t *DE)
     TRU->x3rgb16.rows = ID->rows;
     TRU->x3rgb16.channels = 3;
     TRU->x3rgb16.row_stride = ID->columns * 3;
-    TRU->x3rgb16.buf = x3f_limited_malloc(sizeof(uint16_t) * size);
+    TRU->x3rgb16.buf =
+#ifdef LIBRAW_CALLOC_RAWSTORE
+        x3f_limited_calloc(sizeof(uint16_t) * size, 1);
+#else
+        x3f_limited_malloc(sizeof(uint16_t) * size);
+#endif
     TRU->x3rgb16.data = (uint16_t *)TRU->x3rgb16.buf;
   }
 
@@ -1456,7 +1490,7 @@ static void x3f_load_huffman_compressed(x3f_info_t *I,
 
 static void x3f_load_huffman_not_compressed(x3f_info_t *I,
                                             x3f_directory_entry_t *DE, int bits,
-                                            int /*use_map_table*/, int row_stride)
+                                            int /*use_map_table*/, uint32_t row_stride)
 {
   x3f_directory_entry_header_t *DEH = &DE->header;
   x3f_image_data_t *ID = &DEH->data_subsection.image_data;
@@ -1468,7 +1502,7 @@ static void x3f_load_huffman_not_compressed(x3f_info_t *I,
 }
 
 static void x3f_load_huffman(x3f_info_t *I, x3f_directory_entry_t *DE, int bits,
-                             int use_map_table, int row_stride)
+                             int use_map_table, uint32_t row_stride)
 {
   x3f_directory_entry_header_t *DEH = &DE->header;
   x3f_image_data_t *ID = &DEH->data_subsection.image_data;
@@ -1491,7 +1525,12 @@ static void x3f_load_huffman(x3f_info_t *I, x3f_directory_entry_t *DE, int bits,
     HUF->x3rgb16.rows = ID->rows;
     HUF->x3rgb16.channels = 3;
     HUF->x3rgb16.row_stride = ID->columns * 3;
-    HUF->x3rgb16.buf = x3f_limited_malloc(sizeof(uint16_t) * size);
+    HUF->x3rgb16.buf =
+#ifdef LIBRAW_CALLOC_RAWSTORE
+        x3f_limited_calloc(sizeof(uint16_t) * size, 1);
+#else
+        x3f_limited_malloc(sizeof(uint16_t) * size);
+#endif
     HUF->x3rgb16.data = (uint16_t *)HUF->x3rgb16.buf;
     break;
   case X3F_IMAGE_THUMB_HUFFMAN:
@@ -1500,7 +1539,12 @@ static void x3f_load_huffman(x3f_info_t *I, x3f_directory_entry_t *DE, int bits,
     HUF->rgb8.rows = ID->rows;
     HUF->rgb8.channels = 3;
     HUF->rgb8.row_stride = ID->columns * 3;
-    HUF->rgb8.buf = x3f_limited_malloc(sizeof(uint8_t) * size);
+    HUF->rgb8.buf =
+#ifdef LIBRAW_CALLOC_RAWSTORE
+        x3f_limited_calloc(sizeof(uint8_t) * size, 1);
+#else
+		x3f_limited_malloc(sizeof(uint8_t) * size);
+#endif
     HUF->rgb8.data = (uint8_t *)HUF->rgb8.buf;
     break;
   default:
@@ -1600,7 +1644,7 @@ static void x3f_load_camf_decode_type2(x3f_camf_t *CAMF)
   int i;
 
   CAMF->decoded_data_size = CAMF->data_size;
-  CAMF->decoded_data = x3f_limited_malloc(CAMF->decoded_data_size);
+  CAMF->decoded_data = x3f_limited_calloc(CAMF->decoded_data_size, 1);
 
   for (i = 0; i < (int)CAMF->data_size; i++)
   {
@@ -1641,13 +1685,13 @@ static void camf_decode_type4(x3f_camf_t *CAMF)
 
   CAMF->decoded_data_size = dst_size;
 
-  CAMF->decoded_data = x3f_limited_malloc(CAMF->decoded_data_size);
+  CAMF->decoded_data = x3f_limited_calloc(CAMF->decoded_data_size, 1);
   memset(CAMF->decoded_data, 0, CAMF->decoded_data_size);
 
   dst = (uint8_t *)CAMF->decoded_data;
   dst_end = dst + dst_size;
 
-  set_bit_state(&BS, CAMF->decoding_start);
+  set_bit_state(&BS, CAMF->decoding_start,(uint8_t*)CAMF->data+CAMF->data_size);
 
   row_start_acc[0][0] = seed;
   row_start_acc[0][1] = seed;
@@ -1761,11 +1805,11 @@ static void camf_decode_type5(x3f_camf_t *CAMF)
   int32_t i;
 
   CAMF->decoded_data_size = CAMF->t5.decoded_data_size;
-  CAMF->decoded_data = x3f_limited_malloc(CAMF->decoded_data_size);
+  CAMF->decoded_data = x3f_limited_calloc(CAMF->decoded_data_size, 1);
 
   dst = (uint8_t *)CAMF->decoded_data;
 
-  set_bit_state(&BS, CAMF->decoding_start);
+  set_bit_state(&BS, CAMF->decoding_start,(uint8_t*)CAMF->data+CAMF->data_size);
 
   for (i = 0; i < (int)CAMF->decoded_data_size; i++)
   {
@@ -1828,8 +1872,8 @@ static void x3f_setup_camf_property_entry(camf_entry_t *entry)
   uint32_t num = entry->property_num = *(uint32_t *)v;
   uint32_t off = *(uint32_t *)(v + 4);
 
-  entry->property_name = (char **)x3f_limited_malloc(num * sizeof(uint8_t *));
-  entry->property_value = (uint8_t **)x3f_limited_malloc(num * sizeof(uint8_t *));
+  entry->property_name = (char **)x3f_limited_calloc(num * sizeof(uint8_t *), 1);
+  entry->property_value = (uint8_t **)x3f_limited_calloc(num * sizeof(uint8_t *), 1);
 
   for (i = 0; i < (int)num; i++)
   {
@@ -1945,7 +1989,7 @@ static void get_matrix_copy(camf_entry_t *entry)
 static void x3f_setup_camf_matrix_entry(camf_entry_t *entry)
 {
   int i;
-  int totalsize = 1;
+  INT64 totalsize = 1LL;
 
   uint8_t *e = (uint8_t *)entry->entry;
   uint8_t *v = (uint8_t *)entry->value_address;
@@ -1966,12 +2010,16 @@ static void x3f_setup_camf_matrix_entry(camf_entry_t *entry)
     {
     }
 
-    totalsize *= size;
+    totalsize *=  INT64(size);
   }
 
   set_matrix_element_info(type, &entry->matrix_element_size,
                           &entry->matrix_decoded_type);
   entry->matrix_data = (void *)(e + off);
+
+  INT64 alloc_size = (entry->matrix_decoded_type == M_FLOAT ? sizeof(double) : sizeof(uint32_t)) * totalsize;
+  if (alloc_size > LIBRAW_X3F_ALLOC_LIMIT_MB * 1024ULL * 1024ULL)
+    throw LIBRAW_EXCEPTION_TOOBIG;
 
   entry->matrix_elements = totalsize;
   entry->matrix_used_space = entry->entry_size - off;

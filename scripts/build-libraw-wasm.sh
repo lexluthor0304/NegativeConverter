@@ -10,8 +10,8 @@
 #
 # Needs Emscripten 6.0.4 (the version the PR pins), git, node and npm,
 # autotools (autoreconf, and libtoolize or glibtoolize) and network access:
-# the commit below, then LibRaw 0.22.1 and Little-CMS 2.19.1, which
-# compileLibraw.sh clones. It writes dist/, package.json and BUILD-INFO.txt;
+# the commit below, then LibRaw 0.22.3 and Little-CMS 2.19.1, which
+# the patched compile-pinned.sh clones. It writes dist/, package.json and BUILD-INFO.txt;
 # commit them together. Rebuilding the same commit gives the same bytes
 # (the PR's build is deterministic; BUILD-INFO.txt has the hashes to compare).
 set -euo pipefail
@@ -19,7 +19,8 @@ set -euo pipefail
 REPO=https://github.com/lexluthor0304/LibRaw-Wasm.git
 COMMIT=45b40c07e08f46a3330a7aa2945f5d389daf592a
 EMSCRIPTEN=6.0.4
-VERSION="1.6.0-deterministic.${COMMIT:0:7}"
+LIBRAW_COMMIT=cf02d66eb5c19d4e46df7aee0582e47a4918509a
+VERSION="1.6.0-deterministic.${COMMIT:0:7}.raw0223"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$ROOT/negative2positive/vendor/libraw-wasm"
@@ -35,10 +36,16 @@ git clone --quiet --filter=blob:none "$REPO" "$WORK/src"
 git -C "$WORK/src" checkout --quiet "$COMMIT"
 (
   cd "$WORK/src"
+  # Keep the deterministic bindings and pin the decoder separately.
+  # Check the release tag before compiling any of the new sources.
+  sed -e 's/0\.22\.1/0.22.3/g' -e '/git clone .*LibRaw.git LibRawSource/a\
+  test "$(git -C LibRawSource rev-parse HEAD)" = "$LIBRAW_COMMIT" || exit 1
+' compileLibraw.sh > compile-pinned.sh
+  export LIBRAW_COMMIT
   npm ci --ignore-scripts --no-audit --no-fund
   # Builds the libraries, both modules and, last, dist/ (it runs build.js,
   # whose renaming of the threaded glue cannot run twice).
-  FORCE_LIBS=1 bash compileLibraw.sh
+  FORCE_LIBS=1 bash compile-pinned.sh
 )
 
 rm -rf "$OUT/dist"
@@ -67,10 +74,10 @@ EOF
 {
   echo "libraw-wasm ${VERSION} (#302)"
   echo "source:     ${REPO} @ ${COMMIT} (ybouane/LibRaw-Wasm#30)"
-  echo "            LibRaw 0.22.1, Little-CMS 2.19.1, libjpeg 9f (Emscripten port), musl 1.2.6 math (portable-math/)"
+  echo "            LibRaw 0.22.3 @ ${LIBRAW_COMMIT}, Little-CMS 2.19.1, libjpeg 9f (Emscripten port), musl 1.2.6 math (portable-math/)"
   echo "toolchain:  $(emcc --version | head -1)"
   echo "            node $(node --version), esbuild from the commit's package-lock.json"
-  echo "built by:   scripts/build-libraw-wasm.sh (FORCE_LIBS=1 bash compileLibraw.sh, which ends with node build.js)"
+  echo "built by:   scripts/build-libraw-wasm.sh (FORCE_LIBS=1 bash compile-pinned.sh, which ends with node build.js)"
   echo
   echo "file                          sha256"
   (cd "$OUT" && for f in dist/*; do printf '%-29s %s\n' "$f" "$(shasum -a 256 "$f" | cut -d' ' -f1)"; done)
