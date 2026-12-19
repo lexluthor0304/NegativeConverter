@@ -237,7 +237,9 @@ document.addEventListener('dragover', e => e.preventDefault());
 document.addEventListener('drop', e => { e.preventDefault(); loadLocal(e.dataTransfer.files, false); });
 sync();
 try {
-  const response = await fetch('./generated/set.json', { cache: 'no-store' });
+  const pair = new URLSearchParams(location.search).get('pair');
+  const manifest = ['nlp', 'filmlab'].includes(pair) ? pair : 'set';
+  const response = await fetch('./generated/' + manifest + '.json', { cache: 'no-store' });
   if (!response.ok || !response.headers.get('content-type')?.includes('json')) throw new Error();
   demo = await response.json();
   if (!demo.length) throw new Error();
