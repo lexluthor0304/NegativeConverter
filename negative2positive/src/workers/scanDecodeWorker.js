@@ -105,7 +105,7 @@ async function embeddedPreview(message) {
   }
 }
 
-async function scan({ buffer, format, sharedPlanes = false }) {
+async function scan({ buffer, format, sharedPlanes = false, scanChannels = false }) {
   try {
     const decode = await (format === 'png' ? scanLoaders.png() : scanLoaders.tiff());
     // The editor's scan (#264): its 16-bit plane in shared memory, built here;
@@ -114,12 +114,13 @@ async function scan({ buffer, format, sharedPlanes = false }) {
     const result = decode(buffer, { alloc });
     if (result.__iccProfile) {
       const { normalizeScanColor } = await import('../silvercore/color/iccTransform.js');
-      await normalizeScanColor(result);
+      await normalizeScanColor(result, undefined, scanChannels);
     }
     const image16 = result.__image16;
     const transfers = [result.data.buffer];
     if (image16 && image16.data.buffer instanceof ArrayBuffer) transfers.push(image16.data.buffer);
-    self.postMessage({ width: result.width, height: result.height, data: result.data, image16 }, transfers);
+    self.postMessage({ width: result.width, height: result.height, data: result.data, image16,
+      ...(result.__scannerNegative ? { scannerNegative: true } : {}) }, transfers);
   } catch (error) {
     self.postMessage({ error: error.message || String(error), code: error.code });
   }

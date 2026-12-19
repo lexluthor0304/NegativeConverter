@@ -201,8 +201,8 @@ function asDecodeMemoryError(err, width, height) {
  * no 16-bit mirror, so nothing downstream can mistake ×257 padding for real
  * precision (silverAdapter promotes on demand for those).
  */
-async function loadTiffBuffer(buffer, signal = null, sharedPlanes = false, reserveDecode = null) {
-  const decoded = await decodeScanInWorker(buffer, 'tiff', { signal, sharedPlanes, reserveDecode });
+async function loadTiffBuffer(buffer, signal = null, sharedPlanes = false, reserveDecode = null, scanChannels = false) {
+  const decoded = await decodeScanInWorker(buffer, 'tiff', { signal, sharedPlanes, reserveDecode, scanChannels });
   if (decoded) return decoded;
   throwIfAborted(signal);
   if (reserveDecode) await reserveDecode({ kind: 'scan' });
@@ -214,7 +214,7 @@ async function loadTiffBuffer(buffer, signal = null, sharedPlanes = false, reser
   const image = decodeTiffBuffer(buffer, { alloc });
   if (image.__iccProfile) {
     const { normalizeScanColor } = await import('../silvercore/color/iccTransform.js');
-    await normalizeScanColor(image, signal);
+    await normalizeScanColor(image, signal, scanChannels);
   }
   if (image.__image16) markDerivedEightBit(image);
   return image;
@@ -294,13 +294,13 @@ export async function loadRawFile(buffer, fileName, options = {}) {
     if (sniffed && sniffed.kind !== 'tiff') {
       console.warn(`[TIFF] ${fileName} is actually ${sniffed.kind}; decoding it as such`);
       if (onMetadata) onMetadata(null);
-      if (sniffed.kind === 'png') return await loadPngImageData(buffer, { signal, sharedPlanes: options.sharedPlanes === true, reserveDecode: reserve });
+      if (sniffed.kind === 'png') return await loadPngImageData(buffer, { signal, scanChannels: options.scanChannels, sharedPlanes: options.sharedPlanes === true, reserveDecode: reserve });
       const image = await loadStandardImage(new Blob([buffer]), { signal, reserveDecode: reserve });
       throwIfAborted(signal);
       return image;
     }
     try {
-      const imageData = await loadTiffBuffer(buffer, signal, options.sharedPlanes === true, reserve);
+      const imageData = await loadTiffBuffer(buffer, signal, options.sharedPlanes === true, reserve, options.scanChannels);
       if (onMetadata) onMetadata(null);
       return imageData;
     } catch (err) {

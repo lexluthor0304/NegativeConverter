@@ -71,3 +71,67 @@ pub extern "C" fn transform(pixels: usize, from: usize, to: usize) -> u32 {
     }
     0
 }
+
+// A negative is still a set of dye measurements. Colour matching it as
+// a positive can map a whole range of blue transmissions to zero. For
+// matrix/TRC scans we can undo each transfer curve independently. Store
+// those channels in the transfer function the density estimator expects,
+// without applying a primary matrix to the orange negative. This is not
+// a colourimetric conversion of a positive. Never apply it to LUT profiles.
+fn channel_table(curve: &moxcms::ToneReprCurve) -> Option<Vec<u16>> {
+    let evaluate = curve.make_linear_evaluator().ok()?;
+    let mut table = Vec::with_capacity(65536);
+    let mut previous = 0.0;
+    for code in 0..=65535 {
+        let light = evaluate.evaluate_value(code as f32 / 65535.0);
+        if !light.is_finite() || light < previous - 0.00001 || light > 1.0001 {
+            return None;
+        }
+        previous = light;
+        let encoded = if light <= 0.0031308 {
+            12.92 * light
+        } else {
+            1.055 * light.powf(1.0 / 2.4) - 0.055
+        };
+        table.push((encoded * 65535.0).round() as u16);
+    }
+    // Ignore profiles that would lose either end of a scale.
+    (table[0] <= 32 && table[65535] >= 65503).then_some(table)
+}
+
+// 4 requests the normal colour-managed path. Decide before the first
+// write so the original plane is always intact if the profile is unsuitable.
+#[no_mangle]
+pub extern "C" fn negative_channels(pixels: usize, from: usize) -> u32 {
+    let Some(source) = parse(0, from) else {
+        return 1;
+    };
+    if source.color_space != DataColorSpace::Rgb
+        || source.pcs != DataColorSpace::Xyz
+        || source.lut_a_to_b_perceptual.is_some()
+        || source.lut_a_to_b_colorimetric.is_some()
+        || source.lut_a_to_b_saturation.is_some()
+    {
+        return 4;
+    }
+    let mut tables = Vec::with_capacity(3);
+    for curve in [source.red_trc, source.green_trc, source.blue_trc] {
+        let Some(table) = curve.as_ref().and_then(channel_table) else {
+            return 4;
+        };
+        tables.push(table);
+    }
+    let mut data = vec![0u16; BLOCK * 4];
+    for offset in (0..pixels).step_by(BLOCK) {
+        let len = (pixels - offset).min(BLOCK);
+        // SAFETY: The same bounded RGBA16 block contract as transform().
+        unsafe { read(offset, data.as_mut_ptr(), len, 4) };
+        for rgba in data[..len * 4].chunks_exact_mut(4) {
+            for c in 0..3 {
+                rgba[c] = tables[c][rgba[c] as usize];
+            }
+        }
+        unsafe { write(offset, data.as_ptr(), len) };
+    }
+    0
+}

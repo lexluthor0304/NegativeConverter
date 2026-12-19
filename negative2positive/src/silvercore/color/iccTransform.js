@@ -12,7 +12,7 @@ export function profilesEqual(a, b) {
 
 // Source and destination may alias. The scan owner is responsible for
 // discarding the image if the transform fails after writing a block.
-export async function transformRgba(source, from, to, { output = source, signal } = {}) {
+export async function transformRgba(source, from, to, { output = source, signal, scanChannels = false, onChannels } = {}) {
   if (!source?.length || source.length % 4 || output.length !== source.length ||
       !(source instanceof Uint16Array || source instanceof Uint8ClampedArray || source instanceof Uint8Array)
       || output.BYTES_PER_ELEMENT !== source.BYTES_PER_ELEMENT) throw new TypeError('Invalid ICC image plane');
@@ -58,19 +58,27 @@ export async function transformRgba(source, from, to, { output = source, signal 
       }
     },
   } });
-  const status = instance.exports.transform(source.length / 4, from.length, to.length);
+  let status = scanChannels && wide && to === SRGB_PROFILE
+    ? instance.exports.negative_channels(source.length / 4, from.length) : 4;
+  if (status === 0) onChannels?.();
+  if (status === 4) status = instance.exports.transform(source.length / 4, from.length, to.length);
   if (status) throw Object.assign(new Error('Invalid or unsupported ICC colour profile (' + status + ')'), { code: 'ICC_PROFILE_ERROR' });
   return output;
 }
 
 // This is the final write to the decoded plane, before publishing it to the
 // editor or any shared-memory worker. Untagged input follows its existing path.
-export async function normalizeScanColor(image, signal) {
+export async function normalizeScanColor(image, signal, scanChannels = false) {
   const profile = image.__iccProfile;
   if (!profile) return image;
-  if (!profilesEqual(profile, SRGB_PROFILE)) {
+  // The opt-in identifies a negative only when the tagged 16-bit RGB
+  // path applies. A LUT/grey fallback must not change film detection.
+  const confirm = () => { image.__scannerNegative = true; };
+  if (profilesEqual(profile, SRGB_PROFILE)) {
+    if (scanChannels && image.__image16) confirm();
+  } else {
     const samples = image.__image16?.data || image.data;
-    await transformRgba(samples, profile, SRGB_PROFILE, { signal });
+    await transformRgba(samples, profile, SRGB_PROFILE, { signal, scanChannels, onChannels: confirm });
     if (image.__image16) for (let i = 0; i < samples.length; i++) image.data[i] = samples[i] >>> 8;
   }
   delete image.__iccProfile;

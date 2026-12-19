@@ -111,7 +111,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     } from '../pipeline/expiredRescue.js';
     import { sampleExpiredSpatialInputSliced, measureExpiredSpatialMapsFromSample, expiredAnalysisFromMaps } from '../analysis/expiredRescueOpenCv.js';
     import { createOpenCvTaskRunner, cropDetectionMessage, expiredSpatialMessage } from '../analysis/openCvAnalysisTasks.js';
-    import { rawColourRecord, pinRawColour, setRawColourPeers, rawColourDecodes } from '../codecs/rawColour.js';
+    import { setScanChannels, rawColourRecord, pinRawColour, setRawColourPeers, rawColourDecodes } from '../codecs/rawColour.js';
     import { groupAutomaticRollFrames, aggregateRollAnalysis, measureNegativeMean, sanitizeRollFrameForSettings, rollFrameLayers } from './rollAnalysis.js';
     import { buildLayerCurves, describeLayerCurves } from '../pipeline/layerCurves.js';
     import { sanitizeLocalExposureForSettings, sanitizeLocalExposureStrokes, sanitizeStrokePoint, workingPointToBase, basePointToWorking, strokeBrush, MAX_STROKE_POINTS } from '../pipeline/localExposure.js';
@@ -11010,7 +11010,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           const arrayBuffer = await file.arrayBuffer();
           if (signal?.aborted || !isCurrentLoad(generation)) return { status: 'stale' };
           await reserveDecode({ kind: 'scan' });
-          imageData = await loadPngImageData(arrayBuffer, { signal, sharedPlanes: sharedPlanesAvailable() });
+          imageData = await loadPngImageData(arrayBuffer, { signal, sourceBlob: file, sharedPlanes: sharedPlanesAvailable() });
         } else {
           await reserveDecode({ kind: 'scan' });
           imageData = await loadStandardImage(file);
@@ -16664,7 +16664,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         } else if (isPngFile(file)) {
           const arrayBuffer = await file.arrayBuffer();
           if (signal?.aborted) throw aborted();
-          image = await loadPngImageData(arrayBuffer, { signal, sharedPlanes: sharedPlanes && sharedPlanesAvailable(),
+          image = await loadPngImageData(arrayBuffer, { signal, sourceBlob: file, sharedPlanes: sharedPlanes && sharedPlanesAvailable(),
             reserveDecode: size => memoryClaim.atDecode(size) });
         } else {
           image = await loadStandardImage(file, { signal, sharedPlanes: sharedPlanes && sharedPlanesAvailable(),
@@ -18156,6 +18156,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         const id = createQueueItemId(file);
         if (!queuedIds.has(id)) {
           queuedIds.add(id);
+          if (document.getElementById('studioScanChannels')?.checked) setScanChannels(file, true);
           const newItem = {
             id,
             importId,
@@ -22942,7 +22943,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         item.filmTypeOverride = sanitizeFilmTypeOverride(entry.filmTypeOverride);
         // The decode its recipe was measured on: a project saved before
         // camera colour, or without it, keeps the sRGB decode.
-        pinRawColour(file, entry.rawColour, entry.rawColourPending);
+        pinRawColour(file, entry.rawColour, entry.rawColourPending, entry.scanChannels);
         item.settings = sanitizeProjectSettings(entry.settings);
         item.studioColors = entry.studioColors && typeof entry.studioColors === 'object' ? structuredClone(entry.studioColors) : null;
         item.selected = entry.selected !== false;

@@ -20,6 +20,7 @@ export async function decodeScanInWorker(buffer, format, {
   signal = null,
   // The 16-bit plane in shared memory where the page is isolated (#264).
   sharedPlanes = false,
+  scanChannels = false,
   reserveDecode = null
 } = {}) {
   if (signal?.aborted) throw abortError(signal);
@@ -65,7 +66,7 @@ export async function decodeScanInWorker(buffer, format, {
           if (signal?.aborted) { onAbort(); return; }
           if (startupFailed) { finish(null, null); return; }
           try {
-            worker.postMessage({ buffer, format, sharedPlanes }, [buffer]);
+            worker.postMessage({ buffer, format, sharedPlanes, ...(scanChannels ? { scanChannels: true } : {}) }, [buffer]);
             dispatched = true;
           } catch (error) {
             if (buffer.byteLength) finish(null, null);
@@ -87,6 +88,7 @@ export async function decodeScanInWorker(buffer, format, {
         const result = new ImageData(data.data, data.width, data.height);
         if (data.image16) {
           result.__image16 = data.image16;
+          if (data.scannerNegative) result.__scannerNegative = true;
           // A 16-bit TIFF or PNG: the 8-bit plane is the 16-bit one >>> 8.
           markDerivedEightBit(result);
         }

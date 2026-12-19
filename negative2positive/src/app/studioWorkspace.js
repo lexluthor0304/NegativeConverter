@@ -60,6 +60,7 @@ export const studioText = {
     restart: '从原片重新处理…', restartConfirm: '清除当前照片的构图、调色和历史记录，从原片重新转换？请先导出需要保留的结果。',
     settingsConfirm: '将当前照片的处理设置（包括片基、白平衡校正、镜头等）应用到其他所选照片？各照片的构图会保留。',
     borderScope: '边框与边码设置用于本次导出的所有所选照片。', quickColor: '快速定位调色工具',
+    scanChannels: '彩负扫描件保留独立通道（16 位 ICC TIFF / PNG）',
     autoCrop: '自动裁切成像区域（关闭则保留边字与齿孔）', restoreFrame: '恢复完整画面', frameApplied: '已自动裁切 · 查看构图', frameFilm: '已裁到胶片（保留齿孔与边字）· 查看构图', frameReview: '未自动裁切 · 请确认构图',
     detectingFrame: '正在识别成像区域与倾斜角度…', frameAnalysis: '颜色仅分析成像区域', preparingOriginal: '正在准备原图…',
     frameIncomplete: '画格边界不完整 · 已保留全图，请手动确认构图',
@@ -117,6 +118,7 @@ export const studioText = {
     restart: 'Reprocess from original…', restartConfirm: 'Clear geometry, color and history for this photo and convert the original again? Export any results you want to keep first.',
     settingsConfirm: 'Copy film base, WB gains, lens and other processing settings to the other selected photos? Their geometry will be preserved.',
     borderScope: 'These border and marking settings apply to all photos in this export.', quickColor: 'Jump to color tools',
+    scanChannels: 'Preserve negative channels (16-bit ICC TIFF / PNG)',
     autoCrop: 'Crop image area (off: keep original film edges)', restoreFrame: 'Restore full image', frameApplied: 'Auto-cropped · Review framing', frameFilm: 'Cropped to the film, edges kept · Review framing', frameReview: 'Not auto-cropped · Review framing',
     detectingFrame: 'Detecting the image area and tilt…', frameAnalysis: 'Color analysis uses the image area only', preparingOriginal: 'Preparing original…',
     frameIncomplete: 'Incomplete frame edges · Full image kept; review framing manually',
@@ -174,6 +176,7 @@ export const studioText = {
     restart: '元画像から再処理…', restartConfirm: '現在の写真の構図・色・履歴を消去して再変換しますか？必要な結果を先に書き出してください。',
     settingsConfirm: 'ベース・WB補正・レンズなどの処理設定を他の選択写真にコピーしますか？各写真の構図は保持します。',
     borderScope: '枠と端文字の設定は、今回書き出す選択写真すべてに適用します。', quickColor: '色調整ツールへの移動',
+    scanChannels: 'ネガの各色を独立して読み込む（16 bit ICC TIFF / PNG）',
     autoCrop: '撮影窓を切り抜く（オフで元の端文字・穴を保持）', restoreFrame: '画像全体に戻す', frameApplied: '自動切り抜き済み · 構図確認', frameFilm: 'フィルムで切り抜き（穴と端文字を保持）· 構図確認', frameReview: '未切り抜き · 構図を確認',
     detectingFrame: '撮影窓と傾きを検出しています…', frameAnalysis: '撮影窓のみで色を解析', preparingOriginal: '元画像を準備しています…',
     frameIncomplete: '画枠の端が不足 · 全体を保持しました。構図を確認してください',
@@ -597,6 +600,10 @@ export function mountStudioWorkspace({ getState, getLanguage, getText, isExportL
     return label;
   };
   $('uploadPlaceholder').append(makeAutoCropOption('studioImportAutoCrop'));
+  const scanOption = document.createElement('label');
+  scanOption.className = 'studio-auto-crop';
+  scanOption.innerHTML = '<input type="checkbox" id="studioScanChannels" autocomplete="off"><span data-studio="scanChannels"></span>';
+  $('uploadPlaceholder').append(scanOption);
   $('uploadPlaceholder').append($('uploadPlaceholder').querySelector('.upload-privacy-note'));
   const discovery = welcome.querySelector('.studio-discovery');
   if (discovery) $('uploadPlaceholder').append(discovery);
