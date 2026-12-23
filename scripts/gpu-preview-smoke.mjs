@@ -502,12 +502,17 @@ export async function runGpuPreviewSmoke({ send, evaluate, waitFor, fail, instal
   // stalls for as long between two values has made a rest of its own, not a
   // drag: that one is made again. `before` runs ahead of each.
   const steadyDrag = async (id, values, before = async () => {}) => {
+    const from = await evaluate(`document.getElementById(${JSON.stringify(id)}).value`);
     for (let tries = 1; ; tries++) {
       await before();
       const result = await drag(id, values);
       if (!result.rests || tries === 5) return result;
       console.log(`the machine stalled during a drag, again: ${JSON.stringify(result)}`);
+      // From where the first one began: released at the value the photo already
+      // has, a drag leaves the tile exactly as it is.
       await quiet('a drag with a rest in it');
+      await setControl(id, from, { commit: true });
+      await quiet('the drag starts over');
     }
   };
   // GPU frame vs the exact frame that settles it, for the current value of `id`.
