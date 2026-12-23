@@ -1,4 +1,5 @@
 import { getLoadedFilmPresets, loadFilmPresets } from '../silvercore/engine/filmPresetsLoader.js';
+import { presetOnPrint } from '../silvercore/print/printLooks.js';
 
 const fields = {
   saturation: 'coreSaturation', glow: 'coreGlow', fade: 'coreFade',
@@ -7,11 +8,13 @@ const fields = {
 
 // Both the picker and the DX action must prepare all settings before touching
 // the active recipe, its history, the GPU profile or the saved roll.
-function presetPatch(id, presets) {
+function presetPatch(id, presets, prints) {
   const patch = { coreFilmPreset: id };
   if (id === 'none') return patch;
-  const values = presets?.[id]?.settings;
-  if (!values) return null;
+  const settings = presets?.[id]?.settings;
+  if (!settings) return null;
+  // The adapter takes the rest of the preset the same way (withPrintLook).
+  const values = prints && presets[id].category !== 'positive' ? presetOnPrint(settings) : settings;
   if (values.enhancedProfile) patch.coreEnhancedProfile = values.enhancedProfile;
   for (const [from, to] of Object.entries(fields)) {
     if (values[from] !== undefined) patch[to] = values[from];
@@ -20,7 +23,7 @@ function presetPatch(id, presets) {
 }
 
 export function createFilmPresetSelection({
-  frameGeneration, editRevision, restoreSelection, onFailure,
+  frameGeneration, editRevision, restoreSelection, onFailure, prints = () => false,
   loaded = getLoadedFilmPresets, load = loadFilmPresets
 }) {
   let sequence = 0;
@@ -35,7 +38,7 @@ export function createFilmPresetSelection({
         restoreSelection();
         return false;
       }
-      const patch = presetPatch(id, presets);
+      const patch = presetPatch(id, presets, prints());
       if (!patch) {
         restoreSelection();
         onFailure();

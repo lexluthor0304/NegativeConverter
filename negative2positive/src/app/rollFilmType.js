@@ -1,130 +1,85 @@
-// Roll-level film type for one import transaction (#231). A frame alone often
-// carries no polarity evidence: a camera-scanned B&W negative without a
-// visible rebate is `monochrome` at low confidence, and a leader with a dark
-// holder edge stays `noMask`. Frames of one roll are contiguous in import
-// order, so a B&W majority settles its uncertain neighbours.
+import { filmEvidence, judgeRoll, FILM_KINDS } from '../analysis/filmTypeEvidence.js';
+import { filmTypeChoiceOf } from './filmTypeOverride.js';
+
+// The film type of the frames of one import, judged together (#231). One frame alone often
+// does not tell what film it is: a grey picture without its rebate, a colour negative whose
+// mask the camera balanced away. Its neighbours on the roll do.
 //
-// Input frames, in import order: { id, verdict, locked }. `verdict` is the
-// frame's own detection ({ filmType, confidence, reason, edge }) or null while
-// it is still unknown; `locked` marks a manual choice, a roll override, saved
-// or recovered settings and user edits. Locked frames vote but never change.
+// Input frames, in import order: { id, verdict, locked, made }. `verdict` is the frame's own
+// detection ({ choice, confidence, reason, evidence }) or null while it is still unknown;
+// `locked` marks a manual choice, a roll override, saved or recovered settings and user
+// edits. Locked frames are evidence but never change. `made`: the date of its file, in ms.
 
-export const ROLL_MONOCHROME = Object.freeze({ filmType: 'bw', confidence: 'medium', reason: 'rollMonochrome' });
+export const ROLL_REASON = 'roll';
+// 'rollMonochrome': recipes saved before version 2, whose rolls were only judged for B&W.
+export const ROLL_REASONS = new Set([ROLL_REASON, 'rollMonochrome']);
 
-// Verdicts without film evidence. A noMask frame can also be a colour negative
-// whose mask auto white balance neutralised, so a segment takes at most one of
-// them at each end and never a run of them.
-const NO_EVIDENCE = new Set(['noMask', 'empty']);
+// A roll is scanned in one sitting. Files made longer apart may well be of different film.
+const SITTING = 12 * 60 * 60 * 1000;
+const judged = (known) => judgeRoll(known.map(({ verdict }) => verdict.evidence), known.map(({ made }, i) => i > 0 && Math.abs(made - known[i - 1].made) > SITTING));
 
-export function rollFrameClass(frame) {
-  const verdict = frame?.verdict;
-  if (!verdict) return 'unknown';
-  if (verdict.filmType === 'bw') return 'bw';
-  // Nearly monochrome (filmTypeDetection.js): grey enough to be a dense frame
-  // of a B&W roll, not enough to be typed B&W alone.
-  if (!frame.locked && verdict.reason === 'nearMonochrome' && !verdict.edge) return 'near';
-  if (!frame.locked && NO_EVIDENCE.has(verdict.reason) && !verdict.edge) return 'open';
-  return 'break';
+// The frames whose type the roll settles, as id -> { choice, confidence, reason, retype }.
+// `retype` frames change from their own type, to a guess (`low`) where the roll is not sure
+// of it; the others were a guess that the roll confirms. While frames are still being read
+// (`settled: false`) only what is certain is told, so that a frame does not go back and forth.
+export function decideRollFilmType(frames, { minimum = 3, settled = true } = {}) {
+  const typed = new Map(), known = (Array.isArray(frames) ? frames : []).filter((frame) => frame?.verdict);
+  if (known.length < minimum) return typed;
+  judged(known).forEach(({ kind, confidence }, i) => {
+    const { id, verdict, locked } = known[i], choice = FILM_KINDS[kind], sure = confidence !== 'low';
+    if (locked || (!sure && !settled)) return;
+    const retype = choice !== verdict.choice;
+    if (retype || (sure && verdict.confidence === 'low')) typed.set(id, { choice, confidence, reason: ROLL_REASON, retype });
+  });
+  return typed;
 }
 
-// Returns the B&W segments and the frames they type. `retype` frames change
-// from their own type to B&W; the others are uncertain monochrome frames that
-// the roll confirms (low -> medium confidence).
-export function decideRollFilmType(frames, { minimum = 3 } = {}) {
-  const list = Array.isArray(frames) ? frames : [];
-  const kinds = list.map(rollFrameClass);
-  // Nearly monochrome frames build segments and vote like B&W frames, any
-  // number of them in a row; a segment still needs one frame typed B&W alone.
-  const classes = kinds.map((kind) => (kind === 'near' ? 'bw' : kind));
-  // Neither neighbour may take an end of a multi-frame run between B&W
-  // cores. At an import end, a segment still takes at most one open frame.
-  const betweenRuns = new Set();
-  for (let i = 0; i < classes.length; i++) {
-    if (classes[i] !== 'open') continue;
-    const start = i;
-    while (classes[i + 1] === 'open') i++;
-    if (i > start && classes[start - 1] === 'bw' && classes[i + 1] === 'bw') {
-      betweenRuns.add(start); betweenRuns.add(i);
-    }
-  }
-  const segments = [];
-  const typed = new Map();
-  let index = 0;
-  while (index < list.length) {
-    if (classes[index] !== 'bw') { index++; continue; }
-    // A core runs from B&W frame to B&W frame across single open frames.
-    const start = index;
-    let end = start;
-    for (;;) {
-      if (classes[end + 1] === 'bw') end += 1;
-      else if (classes[end + 1] === 'open' && classes[end + 2] === 'bw') end += 2;
-      else break;
-    }
-    index = end + 1;
-    let bw = 0, strict = 0;
-    for (let i = start; i <= end; i++) {
-      if (classes[i] === 'bw') bw++;
-      if (kinds[i] === 'bw') strict++;
-    }
-    if (!strict) continue;
-    const lead = classes[start - 1] === 'open' && !betweenRuns.has(start - 1) ? start - 1 : null;
-    const trail = classes[end + 1] === 'open' && !betweenRuns.has(end + 1) ? end + 1 : null;
-    const fits = (a, b) => {
-      const count = end - start + 1 + (a === null ? 0 : 1) + (b === null ? 0 : 1);
-      return count >= minimum && bw * 3 >= count * 2;
-    };
-    // Prefer both ends, then the leader (usually the first photo opened).
-    const choice = [[lead, trail], [lead, null], [null, trail], [null, null]].find(([a, b]) => fits(a, b));
-    if (!choice) continue;
-    const segment = { start: choice[0] ?? start, end: choice[1] ?? end, bw, ids: [], typed: [] };
-    for (let i = segment.start; i <= segment.end; i++) {
-      const frame = list[i];
-      segment.ids.push(frame.id);
-      const own = frame.verdict;
-      const retype = classes[i] === 'open' || kinds[i] === 'near';
-      const confirm = classes[i] === 'bw' && !frame.locked && own.confidence === 'low' && own.reason === 'monochrome';
-      if (!retype && !confirm) continue;
-      typed.set(frame.id, { ...ROLL_MONOCHROME, retype });
-      segment.typed.push(frame.id);
-    }
-    segments.push(segment);
-  }
-  return { segments, typed };
+// The frames whose type the roll shares without being sure of it, as ids. Whoever is asked
+// about the frames the roll could not settle is asked about these with them: it is one film.
+export function framesInDoubt(frames) {
+  const known = (Array.isArray(frames) ? frames : []).filter((frame) => frame?.verdict);
+  return new Set(judged(known).flatMap(({ kind, confidence }, i) => {
+    const { id, verdict, locked } = known[i];
+    return !locked && confidence === 'low' && verdict.confidence !== 'high' && FILM_KINDS[kind] === verdict.choice ? [id] : [];
+  }));
 }
 
-// A recipe's own verdict: automatic detection with its reason, or the manual
-// type. A roll retype is not a verdict; the caller keeps the earlier one.
+// A recipe's own verdict: automatic detection with its evidence, or the manual type. A roll
+// retype is not a verdict; the caller keeps the earlier one.
 export function ownFilmTypeVerdict(settings) {
-  if (!settings?.filmType || settings.filmTypeReason === ROLL_MONOCHROME.reason) return null;
-  return { filmType: settings.filmType, confidence: settings.filmTypeConfidence ?? null, reason: settings.filmTypeReason ?? null,
-    edge: Boolean(settings.filmEdge?.found), manual: settings.filmTypeSource !== 'auto' };
+  if (!settings?.filmType || ROLL_REASONS.has(settings.filmTypeReason)) return null;
+  const { filmType, positiveMonochrome, filmTypeConfidence: confidence = null, filmTypeReason: reason = null } = settings;
+  const manual = settings.filmTypeSource !== 'auto', read = { filmType, positiveMonochrome, confidence, reason, manual };
+  // The film's own print, read after the picture was judged, settles it.
+  const evidence = manual || confidence === 'high' || !settings.filmTypeEvidence ? filmEvidence(read) : settings.filmTypeEvidence;
+  return { choice: filmTypeChoiceOf(settings), confidence, reason, evidence, manual };
 }
 
-// Decision input for one frame. A frame the user owns votes with the type it
-// has now, which is the type the user accepted.
+// Decision input for one frame. A frame the user owns counts with the type it has now,
+// which is the type the user accepted.
 export function rollDecisionFrame(id, own, { locked = false, live = null } = {}) {
   const isLocked = Boolean(locked || own?.manual);
-  const verdict = own && isLocked && live
-    ? { filmType: live.filmType, confidence: live.filmTypeConfidence ?? null, reason: live.filmTypeReason ?? null } : own || null;
-  return { id, verdict, locked: isLocked };
+  if (!own || !isLocked || !live) return { id, verdict: own || null, locked: isLocked };
+  const accepted = { filmType: live.filmType, positiveMonochrome: live.positiveMonochrome, manual: true };
+  return { id, verdict: { ...own, choice: filmTypeChoiceOf(live), evidence: filmEvidence(accepted) }, locked: true };
 }
 
-// Until pass 1 ends a decision only adds frames, so a frame does not flip
-// back and forth while its neighbours are still being read. The final
-// decision is authoritative.
+// Until the import's first pass ends a decision only adds frames, so a frame does not flip
+// back and forth while its neighbours are still being read. The final decision is
+// authoritative.
 export function mergeRollDecision(previous, next, { final = false } = {}) {
   const merged = new Map(next);
   if (!final && previous) for (const [key, target] of previous) if (!merged.has(key)) merged.set(key, target);
   return merged;
 }
 
-// The film type an automatic recipe should have now, or null when it already
-// has it or is not the decision's to change: manual verdicts, and recipes
-// whose reason is neither the frame's own verdict nor a roll retype.
+// The film type an automatic recipe should have now, or null when it already has it or is
+// not the decision's to change: manual verdicts, and recipes whose reason is neither the
+// frame's own verdict nor a roll's.
 export function rollFilmTypeTarget({ own, live, typed = null, final = false }) {
   if (!own || own.manual || !live) return null;
-  const target = typed || (final ? { filmType: own.filmType, confidence: own.confidence, reason: own.reason } : null);
-  if (!target || (live.filmType === target.filmType && live.filmTypeConfidence === target.confidence
+  const target = typed || (final ? { choice: own.choice, confidence: own.confidence, reason: own.reason } : null);
+  if (!target || (filmTypeChoiceOf(live) === target.choice && live.filmTypeConfidence === target.confidence
     && live.filmTypeReason === target.reason)) return null;
-  return [own.reason, ROLL_MONOCHROME.reason].includes(live.filmTypeReason) ? target : null;
+  return live.filmTypeReason === own.reason || ROLL_REASONS.has(live.filmTypeReason) ? target : null;
 }

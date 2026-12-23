@@ -178,7 +178,7 @@ export async function runZoomDetailSmoke({ send, evaluate, waitFor, fail, instal
     await setViewport(1440);
     const origin = await evaluate('performance.timeOrigin');
     await send('Page.navigate', { url: `http://127.0.0.1:${port}/${query}` });
-    await until('fresh zoom-detail workspace', `performance.timeOrigin !== ${origin} && document.readyState === 'complete' && !!document.getElementById('studioImportAutoCrop')`);
+    await until('fresh zoom-detail workspace', `performance.timeOrigin !== ${origin} && document.readyState === 'complete' && !!window.negativeConverter`);
     await installDialogAutoAccept();
     await evaluate(`(${installZoomDetailProbe.toString()})()`);
     await evaluate(`(async () => {
@@ -488,7 +488,7 @@ export async function runZoomDetailSmoke({ send, evaluate, waitFor, fail, instal
       return !!settings.autoFrameMeta && settings.filmEdge?.checked;
     })()`), 'the Tier B fixture did not complete its frame and film-edge detections');
     await evaluate(`document.getElementById('uploadExpiredBtn').click()`);
-    await until('Tier B fixture fog analysis', `[...document.querySelectorAll('#expiredDiagnosis li')].some(li => /^Uneven fog:/.test(li.textContent))`, 120_000);
+    await until('Tier B fixture fog analysis', `!!document.querySelector('#expiredDiagnosis [data-about="uneven"]')`, 120_000);
     await setSlider('expiredUnevenFog', 100);
     await quiet('Tier B fog recipe settled');
     await evaluate(`window.__ncDisplaySessions.force('B'); document.querySelector('.file-list-name[data-index="1"]').click()`);

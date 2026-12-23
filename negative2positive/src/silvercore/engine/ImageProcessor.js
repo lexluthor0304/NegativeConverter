@@ -10,7 +10,10 @@
 import { balanceUncalibrated, collectChroma } from '../analysis/tonalBalance.js';
 import { createAxisStats, observeAxis, axisLevels, axisEvidence } from '../analysis/neutralAxis.js';
 import { colorModels } from './Presets.js'
+import { accumulateBalanceGrid, accumulateGreyGrid, createBalanceGrid } from '../print/printBalance.js';
+import { printChannelData, stripChannelData, usesPrintModel } from '../print/printAnalysis.js';
 import { analysisPixelBounds } from '../analysis/analysisRegion.js';
+import { greyHistogramFromSource, mixToGrey } from '../util/greyPlane.js';
 import { LITTLE_ENDIAN, wordAligned } from '../util/image16.js';
 
 const MAX_16 = 65535;
@@ -25,11 +28,17 @@ const BIN_TO_16 = 257;
  * Returns black/white/mean points per channel via histogram analysis.
  *
  * @param {Image16} imageData - Source image, 16-bit RGBA
- * @param {Object} params - { borderBuffer, colorModel }
+ * @param {Object} params - { borderBuffer, colorModel, pictures }: `pictures`, how many of one
+ *   size the image holds, one under another (the sample of a strip, analysis/analysisRegion.js)
  * @returns {Object[]} per-channel { whitePointOrigin, blackPointOrigin, meanPoint } in [0, 65535]
  */
 export function analyzeImage(imageData, params, roll = null) {
   const { width, height } = imageData;
+  if (params.pictures > 1 && usesPrintModel(params)) {
+    const rows = height / params.pictures, bounds = analysisBoundsFor(width, rows, params);
+    return stripChannelData(Array.from({ length: params.pictures }, (_, i) => accumulateBalanceGrid(createBalanceGrid(bounds),
+      { width, height: rows, data: imageData.data.subarray(i * rows * width * 4, (i + 1) * rows * width * 4) })), params);
+  }
   const bounds = analysisBoundsFor(width, height, params);
   const histograms = createAnalysisHistograms();
   accumulateAnalysisHistograms(imageData, bounds, params, histograms);
@@ -69,6 +78,12 @@ export function accumulateAnalysisHistograms(imageData, bounds, params, histogra
   const cropX = bounds.left, cropW = bounds.width;
   const yStart = Math.max(bounds.top, rowOffset);
   const yEnd = Math.min(bounds.top + bounds.height, rowOffset + rows);
+  // The print model reads a grid of cell means instead of histograms; its sums
+  // add up over bands the same way.
+  if (usesPrintModel(params)) {
+    accumulateBalanceGrid(histograms.grid ??= createBalanceGrid(bounds), imageData, rowOffset);
+    return histograms;
+  }
   // Build per-channel 256-bin histograms from cropped region (>>8 indexing keeps cost
   // identical to the 8-bit version while operating on 16-bit pixels).
   const rHist = histograms.r;
@@ -111,6 +126,7 @@ export function accumulateAnalysisHistograms(imageData, bounds, params, histogra
 
 /** analyzeImage()'s channel levels from its (possibly merged) histograms. */
 export function channelLevelsFromHistograms(histograms, params) {
+  if (usesPrintModel(params)) return printChannelData(histograms.grid, params);
   const totalPixels = histograms.total;
   if (histograms.axis && params.colorModel === 'neutral-axis') {
     const levels = axisLevels(histograms.axis, colorModels[params.colorModel]);
@@ -143,6 +159,7 @@ export function channelLevelsFromHistograms(histograms, params) {
 export function analyzeGreyImage(grey, width, height, params, alpha = null) {
   const borderPct = (params.borderBuffer ?? 10) / 100;
   const bounds = analysisPixelBounds(width, height, params.analysisRegion, borderPct);
+  if (usesPrintModel(params)) return printChannelData(accumulateGreyGrid(createBalanceGrid(bounds), grey, width, alpha), params);
   const cropX = bounds.left, cropY = bounds.top, cropW = bounds.width, cropH = bounds.height;
   const hist = new Uint32Array(HIST_BINS);
   const skipTransparent = Boolean(params.excludeTransparent && alpha);
@@ -161,11 +178,36 @@ export function analyzeGreyImage(grey, width, height, params, alpha = null) {
       totalPixels += Math.max(0, cropW);
     }
   }
-  return greyChannelLevels(hist, totalPixels, params);
+  return greyChannelLevels({ hist, total: totalPixels }, params);
 }
 
-// The three channel levels of a grey image from its single histogram.
-export function greyChannelLevels(hist, totalPixels, params) {
+const GREY_ROWS = 64;
+
+/**
+ * What the analysis reads of the greys that `weights` and the pre-saturation ramp make of an
+ * RGBA16 plane, without keeping them: a histogram, or the print model's grid. `src` may be a
+ * row band of the frame that starts at its row `rowOffset`; the readings of bands add up.
+ */
+export function readGreySource(src, width, bounds, weights, preSatRamp, params, rowOffset = 0) {
+  const top = Math.max(bounds.top, rowOffset);
+  const bottom = Math.max(top, Math.min(bounds.top + bounds.height, rowOffset + src.length / 4 / width));
+  if (!usesPrintModel(params)) {
+    return greyHistogramFromSource(src, width, { left: bounds.left, top: top - rowOffset, width: bounds.width, height: bottom - top },
+      weights, preSatRamp, Boolean(params.excludeTransparent));
+  }
+  const grid = createBalanceGrid(bounds);
+  const greys = new Uint16Array(GREY_ROWS * width);
+  for (let y = top; y < bottom; y += GREY_ROWS) {
+    const rows = Math.min(GREY_ROWS, bottom - y);
+    const part = src.subarray((y - rowOffset) * width * 4, (y - rowOffset + rows) * width * 4);
+    accumulateGreyGrid(grid, mixToGrey(part, weights, preSatRamp, greys.subarray(0, rows * width)), width, part, y);
+  }
+  return { grid };
+}
+
+// The three channel levels of a grey image from what was read of it.
+export function greyChannelLevels({ hist, total: totalPixels, grid }, params) {
+  if (usesPrintModel(params)) return printChannelData(grid, params);
   const model = colorModels[params.colorModel] || colorModels.basic;
   const blackThreshold = model.blackThreshold ?? 0.002;
   const whiteThreshold = model.whiteThreshold ?? 0.002;
@@ -309,121 +351,6 @@ export function applyFoldedLUT(src, dst, fold, luts) {
     d[i + 3] = a;
   }
   return dst;
-}
-
-/**
- * Separable box blur for pre-processing (replaces ImageMagick -blur 0x1).
- * Uses sliding window: O(n²) independent of radius.
- * @param {ImageData} imageData
- * @param {number} radius
- * @returns {ImageData}
- */
-export function boxBlur(imageData, radius = 1) {
-  const { data, width, height } = imageData;
-  const size = radius * 2 + 1;
-  const invSize = 1 / size;
-  // Match data type — boxBlur preserves [0, MAX] since it's an average.
-  const temp = data instanceof Uint16Array
-    ? new Uint16Array(data.length)
-    : new Uint8ClampedArray(data.length);
-
-  // Horizontal pass: data → temp
-  for (let y = 0; y < height; y++) {
-    const rowOff = y * width * 4;
-    // Initialize running sums for first pixel
-    let rSum = 0, gSum = 0, bSum = 0;
-    for (let dx = -radius; dx <= radius; dx++) {
-      const sx = dx < 0 ? 0 : dx >= width ? width - 1 : dx;
-      const si = rowOff + sx * 4;
-      rSum += data[si];
-      gSum += data[si + 1];
-      bSum += data[si + 2];
-    }
-    temp[rowOff] = rSum * invSize;
-    temp[rowOff + 1] = gSum * invSize;
-    temp[rowOff + 2] = bSum * invSize;
-    temp[rowOff + 3] = data[rowOff + 3];
-
-    // Slide window across the row
-    for (let x = 1; x < width; x++) {
-      // Add new right pixel
-      const addX = x + radius;
-      const addSx = addX >= width ? width - 1 : addX;
-      const addI = rowOff + addSx * 4;
-      rSum += data[addI];
-      gSum += data[addI + 1];
-      bSum += data[addI + 2];
-
-      // Remove old left pixel
-      const remX = x - radius - 1;
-      const remSx = remX < 0 ? 0 : remX;
-      const remI = rowOff + remSx * 4;
-      rSum -= data[remI];
-      gSum -= data[remI + 1];
-      bSum -= data[remI + 2];
-
-      const di = rowOff + x * 4;
-      temp[di] = rSum * invSize;
-      temp[di + 1] = gSum * invSize;
-      temp[di + 2] = bSum * invSize;
-      temp[di + 3] = data[di + 3];
-    }
-  }
-
-  // Vertical pass: temp → data
-  for (let x = 0; x < width; x++) {
-    const colOff = x * 4;
-    // Initialize running sums for first pixel
-    let rSum = 0, gSum = 0, bSum = 0;
-    for (let dy = -radius; dy <= radius; dy++) {
-      const sy = dy < 0 ? 0 : dy >= height ? height - 1 : dy;
-      const si = sy * width * 4 + colOff;
-      rSum += temp[si];
-      gSum += temp[si + 1];
-      bSum += temp[si + 2];
-    }
-    data[colOff] = rSum * invSize;
-    data[colOff + 1] = gSum * invSize;
-    data[colOff + 2] = bSum * invSize;
-
-    // Slide window down the column
-    for (let y = 1; y < height; y++) {
-      const addY = y + radius;
-      const addSy = addY >= height ? height - 1 : addY;
-      const addI = addSy * width * 4 + colOff;
-      rSum += temp[addI];
-      gSum += temp[addI + 1];
-      bSum += temp[addI + 2];
-
-      const remY = y - radius - 1;
-      const remSy = remY < 0 ? 0 : remY;
-      const remI = remSy * width * 4 + colOff;
-      rSum -= temp[remI];
-      gSum -= temp[remI + 1];
-      bSum -= temp[remI + 2];
-
-      const di = y * width * 4 + colOff;
-      data[di] = rSum * invSize;
-      data[di + 1] = gSum * invSize;
-      data[di + 2] = bSum * invSize;
-    }
-  }
-
-  return imageData;
-}
-
-/**
- * Negate image (invert pixel values). Simple negative-to-positive.
- * @param {Image16} imageData - 16-bit RGBA, modified in place.
- */
-export function negateImage(imageData) {
-  const { data } = imageData;
-  for (let i = 0; i < data.length; i += 4) {
-    data[i] = MAX_16 - data[i];
-    data[i + 1] = MAX_16 - data[i + 1];
-    data[i + 2] = MAX_16 - data[i + 2];
-  }
-  return imageData;
 }
 
 // Pre-computed hue weight lookup tables (Phase 3)
@@ -642,14 +569,30 @@ export const LUMA_B = 0.114;
  * Adjust saturation of image.
  * @param {Image16} imageData - 16-bit RGBA
  * @param {number} amount - 0=grayscale, 100=unchanged, 200=max saturation
+ * @param {number} deep - share of the chroma that black keeps; it grows with the luma
+ *   to all of it at 1 - deep (the print model, printCurve.js). 1: the same everywhere.
  */
-export function adjustSaturation(imageData, amount) {
+export function adjustSaturation(imageData, amount, deep = 1) {
+  if (deep < 1) return adjustPrintSaturation(imageData, amount / 100, deep);
   if (amount === 100) return imageData;
   const factor = amount / 100;
   const { data } = imageData;
   for (let i = 0; i < data.length; i += 4) {
     const r = data[i], g = data[i + 1], b = data[i + 2];
     const lum = LUMA_R * r + LUMA_G * g + LUMA_B * b;
+    data[i] = Math.max(0, Math.min(MAX_16, lum + factor * (r - lum)));
+    data[i + 1] = Math.max(0, Math.min(MAX_16, lum + factor * (g - lum)));
+    data[i + 2] = Math.max(0, Math.min(MAX_16, lum + factor * (b - lum)));
+  }
+  return imageData;
+}
+
+function adjustPrintSaturation(imageData, amount, deep) {
+  const { data } = imageData;
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i], g = data[i + 1], b = data[i + 2];
+    const lum = LUMA_R * r + LUMA_G * g + LUMA_B * b;
+    const factor = amount * Math.min(1, deep + lum / MAX_16);
     data[i] = Math.max(0, Math.min(MAX_16, lum + factor * (r - lum)));
     data[i + 1] = Math.max(0, Math.min(MAX_16, lum + factor * (g - lum)));
     data[i + 2] = Math.max(0, Math.min(MAX_16, lum + factor * (b - lum)));

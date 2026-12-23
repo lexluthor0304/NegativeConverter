@@ -12,12 +12,12 @@ import { join } from 'node:path';
 
 const ready = `document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy`;
 const exportIdle = `${ready} && !document.getElementById('exportSingleBtn').disabled && !document.querySelector('.loading-overlay.visible')`;
-const detected = `/^Detected [0-9]+ dust particles$/.test(document.getElementById('dustStatus').textContent)`;
+const detected = `document.getElementById('dustStatus').dataset.state === 'done'`;
 
 export async function runDustUndoSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port, root }) {
   const fixture = join(root, 'negative2positive', 'test-fixtures', 'negative-sample.jpg');
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&debug=1` });
-  await waitFor('dust undo: boot', `!!document.getElementById('studioImportAutoCrop')`);
+  await waitFor('dust undo: boot', `!!window.negativeConverter`);
   await installDialogAutoAccept();
   await evaluate(`(() => {
     window.__downloads = [];

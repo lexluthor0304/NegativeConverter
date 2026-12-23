@@ -11,7 +11,7 @@
 import './isolationProbe.js'; // first: answers the page's isolation probe (#264)
 import { axisAccelerator } from '../pipeline/axisAccelerator.js';
 import { convertFrameWithRouter, resolveConversionMode } from '../pipeline/conversionRouter.js';
-import { releaseSlotBuffers, prepareSilverCorePreview, analyzeSilverCorePreview, renderLiveExposureRect, liveExposureGeometry, setDrcExposerFactory } from '../pipeline/silverAdapter.js';
+import { releaseSlotBuffers, prepareSilverCorePreview, analyzeSilverCorePreview, neutralPrintFilters, renderLiveExposureRect, liveExposureGeometry, setDrcExposerFactory } from '../pipeline/silverAdapter.js';
 import { createDrcExposer } from '../render/dynamicRangeGpu.js';
 import { createLiveStrokeCoverage, addLiveStrokePoints, unionRect } from '../pipeline/localExposure.js';
 import { convertAdjustedFrame } from '../pipeline/adjustedFrame.js';
@@ -331,6 +331,18 @@ async function analyze(msg) {
     const { imageData, settings, conversionOptions } = resolveRequest(msg);
     const analysis = await analyzeSilverCorePreview(imageData, settings, resolveConversionMode(settings), conversionOptions);
     self.postMessage({ type: 'analyzed', id, key: msg.key ?? null, ...analysis });
+  } catch (err) {
+    self.postMessage({ type: 'error', id, message: err?.message || String(err) });
+  }
+}
+
+// The filters that print one point of the frame grey (the grey-point picker).
+async function neutral(msg) {
+  const { id } = msg;
+  try {
+    const { imageData, settings, conversionOptions } = resolveRequest(msg);
+    const filters = await neutralPrintFilters(imageData, settings, resolveConversionMode(settings), conversionOptions, msg.point);
+    self.postMessage({ type: 'neutral', id, filters });
   } catch (err) {
     self.postMessage({ type: 'error', id, message: err?.message || String(err) });
   }
@@ -702,6 +714,7 @@ async function handleMessage(msg) {
   if (msg.type === 'commit') return commit(msg);
   if (msg.type === 'prepare') return prepare(msg);
   if (msg.type === 'analyze') return analyze(msg);
+  if (msg.type === 'neutral') return neutral(msg);
   if (msg.type === 'displayNegative') return displayNegative(msg);
   if (msg.type === 'resample') return resample(msg);
   if (msg.type === 'roi') return roi(msg);

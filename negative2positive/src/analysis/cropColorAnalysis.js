@@ -1,6 +1,8 @@
 import { detectImageWindow, boundaryEvidence } from './imageWindowDetector.js';
 import { downsampleImageDataForMaxPixels, cropImageDataRegion } from '../runtime/imageDataOps.js';
-import { imageAreaFromWorkingRect, validImageArea } from './analysisRegion.js';
+import { imageAreaFromWorkingRect, isSameAnalysisFrame } from './analysisRegion.js';
+
+export { cropWithinArea, isSameAnalysisFrame } from './analysisRegion.js';
 
 // 暗い RAW の特定チャンネルだけで輪郭を失わないよう、検出用画像のみ正規化する。
 function normalizeDetectionImage(image) {
@@ -21,30 +23,6 @@ function normalizeDetectionImage(image) {
 
 export function workingPointsToBase(points, settings, base) {
   return points.map(p => imageAreaFromWorkingRect({ left: p.x, top: p.y, width: 0, height: 0 }, settings, base)[0]);
-}
-
-export function isSameAnalysisFrame(area, cropArea) {
-  if (!validImageArea(area) || !validImageArea(cropArea)) return false;
-  const bounds = points => ({ l: Math.min(...points.map(p => p.x)), r: Math.max(...points.map(p => p.x)), t: Math.min(...points.map(p => p.y)), b: Math.max(...points.map(p => p.y)) });
-  const a = bounds(area), b = bounds(cropArea);
-  const intersection = Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
-  const minArea = Math.min((a.r - a.l) * (a.b - a.t), (b.r - b.l) * (b.b - b.t));
-  return minArea > 0 && intersection / minArea > .85
-    && Math.abs((a.l + a.r - b.l - b.r) / 2) < (a.r - a.l) * .45
-    && Math.abs((a.t + a.b - b.t - b.b) / 2) < (a.b - a.t) * .45;
-}
-
-// Whether the crop lies inside the area, by the same bounds: at least 85 % of
-// the crop. A crop inside the picture is a composition, and the picture stays
-// what the colour analysis reads; a crop that reaches outside it frames
-// something else (another frame of the strip, or more than the picture).
-export function cropWithinArea(area, cropArea) {
-  if (!validImageArea(area) || !validImageArea(cropArea)) return false;
-  const bounds = points => ({ l: Math.min(...points.map(p => p.x)), r: Math.max(...points.map(p => p.x)), t: Math.min(...points.map(p => p.y)), b: Math.max(...points.map(p => p.y)) });
-  const a = bounds(area), b = bounds(cropArea);
-  const intersection = Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
-  const cropSize = (b.r - b.l) * (b.b - b.t);
-  return cropSize > 0 && intersection / cropSize > .85;
 }
 
 // Apply Crop's crop-area detection runs in two halves (#245): the input is

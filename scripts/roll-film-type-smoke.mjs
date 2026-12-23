@@ -3,7 +3,7 @@
 export async function runRollFilmTypeSmoke({send,evaluate,waitFor,wait,fail,installDialogAutoAccept,port}) {
   const ready = `document.body.classList.contains('studio-ready')&&!document.body.dataset.studioBusy`;
   await send('Page.navigate',{url:`http://127.0.0.1:${port}/?lang=en`});
-  await waitFor('roll film type boot',`!!document.getElementById('applyFilmTypeToRollBtn')`);
+  await waitFor('roll film type boot',`!!window.negativeConverter`);
   await installDialogAutoAccept(); await wait(1500);
   await evaluate(`(async()=>{
     window.__projects=[];
@@ -17,10 +17,9 @@ export async function runRollFilmTypeSmoke({send,evaluate,waitFor,wait,fail,inst
     const input=document.getElementById('folderInput');input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));
   })()`);
   await waitFor('background import paused',`${ready}&&!!window.__release`,120000);
-  await evaluate(`document.querySelector('.file-list-checkbox[data-index="2"]').click()`);
+  // The type of the whole roll in one step: the scope, then the type.
+  await evaluate(`document.getElementById('scopeRoll').click()`);
   await evaluate(`document.querySelector('.film-type-btn[data-type="bw"]').click()`);
-  await wait(1200);
-  await evaluate(`document.getElementById('applyFilmTypeToRollBtn').click()`);
   await wait(1200);
   const save = async () => {
     await evaluate(`document.getElementById('studioSaveProject').click()`);
@@ -28,15 +27,17 @@ export async function runRollFilmTypeSmoke({send,evaluate,waitFor,wait,fail,inst
     return evaluate(`window.__projects.shift()`);
   };
   const applied=await save();
-  if(!applied.files.every(f=>f.filmTypeOverride?.filmType==='bw'))fail('roll film type did not include unopened frames');
+  // The open photo carries the choice in its settings, the others until they are opened.
+  const chosen=files=>files[0].settings?.filmType==='bw'&&files[0].settings.filmTypeSource==='manual'&&files.slice(1).every(f=>f.filmTypeOverride?.filmType==='bw');
+  if(!chosen(applied.files))fail('roll film type did not include unopened frames: '+JSON.stringify(applied.files.map(f=>[f.filmTypeOverride,f.settings?.filmType,f.settings?.filmTypeSource])));
   await evaluate(`document.getElementById('undoBtn').click()`); await wait(500);
   const undone=await save();
   if(undone.files.some(f=>f.filmTypeOverride))fail('roll film type undo was not atomic');
   await evaluate(`document.getElementById('redoBtn').click()`); await wait(500);
   const redone=await save();
-  if(!redone.files.every(f=>f.filmTypeOverride?.filmType==='bw'))fail('roll film type redo missed unopened frames');
+  if(!chosen(redone.files))fail('roll film type redo missed unopened frames');
   await evaluate(`window.__release()`); await wait(1800);
-  if(!await evaluate(`document.getElementById('rollAnalysisStatus').textContent.includes('Not analysed')`))fail('cancelled background import committed stale roll analysis');
+  if(!await evaluate(`document.getElementById('rollAnalysisStatus').dataset.matched === ''`))fail('cancelled background import committed stale roll analysis');
   await evaluate(`document.querySelector('.file-list-name[data-index="2"]').click()`);
   await waitFor('unopened frame uses roll type',`${ready}&&document.getElementById('studioFilename').textContent==='interact-3.png'`,120000);
   const result=await save();

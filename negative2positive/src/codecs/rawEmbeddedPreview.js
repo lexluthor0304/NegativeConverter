@@ -264,7 +264,7 @@ export function pickForViewer(previews, longSidePx) {
  * (720x480 on the M11), never one above 4 MP. Smaller-only files use their
  * largest preview.
  */
-export function pickForTile(previews, minLongSide = 288) {
+export function pickForTile(previews, minLongSide = 384) {
   const usable = (previews || []).filter(p => pixels(p) <= MAX_DISPLAY_PREVIEW_PIXELS)
     .sort((a, b) => pixels(a) - pixels(b));
   if (!usable.length) return null;

@@ -25,7 +25,7 @@ export function mountLearningControls({
   // `userEdited` lets the settle of a two-stage import (#255) decide as the
   // import did when its provisional pass began.
   function learnsImportDefaults(item, userEdited = importUserEdited(item)) {
-    return Boolean(item && !item.savedSettings && !state.rollReference.applyLock && !userEdited);
+    return Boolean(item && !item.savedSettings && !userEdited);
   }
   // Learned values snapped as the photo's sliders snap them when it is
   // opened (syncSliderFromState): a photo exported without being opened, or
@@ -52,7 +52,7 @@ export function mountLearningControls({
   }
   let learningWrites = Promise.resolve();
   function learnFromExport(item) {
-    if (!item || item.savedSettings || state.rollReference.applyLock || !item.automaticDefaults || !item.touchedKeys?.size) return Promise.resolve();
+    if (!item || item.savedSettings || !item.automaticDefaults || !item.touchedKeys?.size) return Promise.resolve();
     const final = item === getCurrentQueueItem() ? extractCurrentSettings() : item.settings;
     if (!final) return Promise.resolve();
     const key = learnedDefaultsKey(final, state.rollMetadata);
@@ -71,11 +71,15 @@ export function mountLearningControls({
   }
   function updateLearningUI() {
     const line = document.getElementById('learnedDefaultsCount');
-    if (line) line.textContent = getInterpolatedText('learnedDefaultsCount', { count: learnedRecords.size }, `Learned defaults: ${learnedRecords.size} stocks`);
+    if (!line) return;
+    line.dataset.count = String(learnedRecords.size);
+    line.textContent = getInterpolatedText('learnedDefaultsCount', { count: learnedRecords.size }, `Your preferences are kept for ${learnedRecords.size} films`);
+    // Nothing learned yet is nothing to forget.
+    line.parentElement.hidden = !learnedRecords.size;
   }
   // Mounted below with the workspace, and kept local to this device.
   function mountLearningUI() {
-    const content = document.querySelector('#studioMenu .studio-menu-content');
+    const content = document.getElementById('studioDevice');
     if (!content) return;
     const line = document.createElement('div'); line.id = 'learnedDefaultsLine';
     const label = document.createElement('span'); label.id = 'learnedDefaultsCount';

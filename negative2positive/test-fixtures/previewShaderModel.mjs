@@ -17,14 +17,15 @@ export function modelApplyProgram({ image, stops = null, uniforms: u, toneLut, p
   const [wR, wG, wB] = hueWeightTables();
   const uf = (x) => fr(x);
   const mix = u.mix.map(uf), posWb = u.posWb.map(uf), hueShift = u.hueShift.map(uf), satFactor = u.satFactor.map(uf);
-  const preSat = uf(u.preSat), gainU = uf(u.gain), sat = uf(u.sat), str = uf(u.lut3dStr), invStr = uf(u.lut3dInvStr);
+  const preSat = uf(u.preSat), gainU = uf(u.gain), sat = uf(u.sat), satDeep = uf(u.satDeep), str = uf(u.lut3dStr), invStr = uf(u.lut3dInvStr);
   const luma = [fr(0.299), fr(0.587), fr(0.114)];
   const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
 
-  const saturate16 = (c, factor, ramp) => {
+  const saturate16 = (c, factor, deep, ramp) => {
     if (c[0] === c[1] && c[1] === c[2]) return [ramp[c[0]], ramp[c[0]], ramp[c[0]]];
     const lum = R(R(R(luma[0] * c[0]) + R(luma[1] * c[1])) + R(luma[2] * c[2]));
-    return c.map((v) => Math.trunc(clamp(R(lum + R(factor * R(v - lum))), 0, MAX16)));
+    const share = R(factor * Math.min(1, R(deep + R(lum / MAX16))));
+    return c.map((v) => Math.trunc(clamp(R(lum + R(share * R(v - lum))), 0, MAX16)));
   };
   const positiveStage = (c) => {
     const v = c.map((x, i) => R(x * posWb[i]));
@@ -118,13 +119,13 @@ export function modelApplyProgram({ image, stops = null, uniforms: u, toneLut, p
       if (s !== 0) grey = expose(grey, s);
       c = [toneLut.r[grey], toneLut.g[grey], toneLut.b[grey]];
     } else {
-      if (u.preSatOn) c = saturate16(c, preSat, preSatRamp);
+      if (u.preSatOn) c = saturate16(c, preSat, 1, preSatRamp);
       if (u.positiveOn && alpha !== 0) c = positiveStage(c);
       if (s !== 0) c = c.map((v) => expose(v, s));
       c = [toneLut.r[c[0]], toneLut.g[c[1]], toneLut.b[c[2]]];
       if (u.hslOn) c = hslStage(c);
       if (u.lut3dOn) c = lut3dStage(c);
-      if (u.satOn) c = saturate16(c, sat, satRamp);
+      if (u.satOn) c = saturate16(c, sat, satDeep, satRamp);
       if (u.paperOn) c = [paperLut.r[c[0]], paperLut.g[c[1]], paperLut.b[c[2]]];
     }
     out[p * 4] = c[0] >>> 8;

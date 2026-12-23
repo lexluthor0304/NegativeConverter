@@ -3,7 +3,7 @@ import { join } from 'node:path';
 // Exercise a cold native font through the real input, preview and PNG export.
 export async function runNativeFilmFontSmoke({ send, evaluate, waitFor, wait, fail, port, root }) {
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en` });
-  await waitFor('native font app boot', `!!document.getElementById('studioImportAutoCrop')`);
+  await waitFor('native font app boot', `!!window.negativeConverter`);
   await evaluate(`document.getElementById('studioImportAutoCrop').checked && document.getElementById('studioImportAutoCrop').click()`);
   const doc = await send('DOM.getDocument');
   const input = await send('DOM.querySelector', { nodeId: doc.result.root.nodeId, selector: '#fileInput' });
@@ -37,7 +37,7 @@ export async function runNativeFilmFontSmoke({ send, evaluate, waitFor, wait, fa
         return ctx.getImageData(0,0,canvas.width,canvas.height);
       }));
     };
-    document.getElementById('studioTab-border').click();
+    document.getElementById('studioTab-composition').click(); document.getElementById('studioBorder').open = true;
     const input=document.getElementById('sprocketTextInput'); input.value='中文日本語한국어'; input.dispatchEvent(new Event('input',{bubbles:true}));
     if (!document.getElementById('sprocketTextEnabledInput').checked) document.getElementById('sprocketTextEnabledInput').click();
   })()`);

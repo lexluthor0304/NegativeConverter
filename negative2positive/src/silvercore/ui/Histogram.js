@@ -1,6 +1,7 @@
 // This is a display histogram, independent from the full-precision conversion
 // analysis. Stratified sampling bounds redraw work even for very large scans.
 export const HISTOGRAM_MAX_SAMPLES = 262144;
+const PEAK = 8; // times the count of an even spread
 
 export function fillHistogramBins(imageData, bins, maxSamples = HISTOGRAM_MAX_SAMPLES) {
   const source = imageData.__image16?.data instanceof Uint16Array ? imageData.__image16 : imageData;
@@ -43,7 +44,7 @@ export class Histogram {
   draw(imageData) {
     if (!imageData) return;
     const { rHist, gHist, bHist, lHist } = this;
-    fillHistogramBins(imageData, this);
+    const samples = fillHistogramBins(imageData, this);
 
     // Find max for scaling (ignore extremes)
     let maxVal = 0;
@@ -61,6 +62,9 @@ export class Histogram {
     const h = this.height;
     ctx.clearRect(0, 0, w, h);
     if (maxVal <= 0) return;
+    // A sky without clouds would press everything else to the floor: counts are drawn by their
+    // square root, and a peak far above an even spread is cut off at the top.
+    const most = Math.min(maxVal, PEAK * samples / 256);
 
     // Draw channels
     const channels = [
@@ -75,7 +79,7 @@ export class Histogram {
       ctx.moveTo(0, h);
       for (let i = 0; i < 256; i++) {
         const x = (i / 255) * w;
-        const y = h - (ch.hist[i] / maxVal) * h;
+        const y = h - Math.sqrt(ch.hist[i] / most) * h;
         ctx.lineTo(x, Math.max(0, y));
       }
       ctx.lineTo(w, h);

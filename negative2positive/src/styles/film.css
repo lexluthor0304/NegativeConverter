@@ -1,0 +1,35 @@
+/* A strip of 35 mm film, drawn to scale from one length, --mm. The first screen and the pages
+   about film use it.
+
+   The film is 35 mm wide; its perforations are 1.981 by 2.794 mm with .51 mm corners, 2.01 mm
+   in from the edge and 4.75 mm apart; a frame is 36 by 24 mm and the next one starts eight
+   perforations, 38 mm, further on. A child image says which frame it is with --frame. */
+.film-strip {
+  --frames: 3;
+  position: relative;
+  width: calc((2 + 38 * var(--frames)) * var(--mm));
+  height: calc(35 * var(--mm));
+  flex: none;
+  background: rgb(214 145 96);
+  box-shadow: 0 0 1px rgb(80 40 15 / .8), 0 2px 5px rgb(60 30 10 / .3);
+}
+.film-strip::before, .film-strip::after, .table-loupe-view::before, .table-loupe-view::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  height: calc(2.794 * var(--mm));
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4.75 2.794' preserveAspectRatio='none'%3E%3Crect x='1.3845' width='1.981' height='2.794' rx='.51' fill='%23fbfcfc'/%3E%3C/svg%3E") calc(-.9 * var(--mm)) 0 / calc(4.75 * var(--mm)) 100% repeat-x;
+}
+.film-strip::before, .table-loupe-view::before { top: calc(2.01 * var(--mm)); }
+.film-strip::after, .table-loupe-view::after { bottom: calc(2.01 * var(--mm)); }
+.film-strip img, .table-loupe-view img {
+  position: absolute;
+  top: calc(5.5 * var(--mm));
+  left: calc((2 + 38 * var(--frame)) * var(--mm));
+  width: calc(36 * var(--mm));
+  height: calc(24 * var(--mm));
+  max-width: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.film-strip > img { border-radius: calc(.3 * var(--mm)); }

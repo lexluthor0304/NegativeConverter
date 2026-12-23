@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { root, site, searchFiles, canonicalPath } from './search-files.mjs';
@@ -39,6 +39,9 @@ for(const [url,{file,html}] of pages){
     for(const [q,a] of page.faqs){assert.ok(normalize(body).includes(normalize(q)),`${file}: visible FAQ question`);assert.ok(normalize(body).includes(normalize(a)),`${file}: visible FAQ answer`);}
   }
 }
+// What a page puts in quotation marks is a control of the app, by the name it has there.
+const appWords=['src/app/i18n.js','src/app/studioText.js','index.html'].map(f=>readFileSync(resolve(root,f),'utf8')).join('\n').replaceAll('&amp;','&');
+for(const file of readdirSync(resolve(root,'content/pages')))for(const [,name] of readFileSync(resolve(root,'content/pages',file),'utf8').matchAll(/“([^”]+)”/g))assert.ok(appWords.includes(name.replace(/[,.]$/,'')),`content/pages/${file}: the app has no “${name}”`);
 assert.ok(schemaNodes.some(n=>n['@type']==='WebApplication'&&n.name==='Negative Converter'));
 assert.ok(schemaNodes.some(n=>n['@type']==='Organization'&&n.name==='NeoAnalogLab'));
 assert.ok(!schemaNodes.some(n=>n['@type']==='AggregateRating'),'Do not invent ratings for rich results');

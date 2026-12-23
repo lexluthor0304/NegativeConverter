@@ -1,4 +1,4 @@
-import { sanitizeLocalExposureStrokes, forEachStrokeCoverage, strokeSanitizerStats } from '../pipeline/localExposure.js';
+import { clampStrokeSize, sanitizeLocalExposureStrokes, forEachStrokeCoverage, strokeSanitizerStats } from '../pipeline/localExposure.js';
 
 // Cached by input array like sanitizeLocalExposureForSettings: every write
 // site assigns a new array, and a result is shared, never mutated.
@@ -24,6 +24,19 @@ function sanitizeRepairStrokeList(input) {
       ? Array.from({ length: 400 }, (_, i) => stroke.points[Math.round(i * (stroke.points.length - 1) / 399)])
       : stroke?.points
   })) })?.strokes.map(({ points, size }) => ({ points, size })) || [];
+}
+
+// A stroke stores the brush's width as a share of the shorter side of the scan. `radius` is in
+// pixels of the photo as it is shown, whose size, turn and crop are `geometry`.
+const shareToPixels = ({ baseWidth, baseHeight, rotatedWidth, rotatedHeight, cropRegion, width, height }) =>
+  Math.min(baseWidth, baseHeight) * Math.min(width, height) / Math.min(cropRegion?.width || rotatedWidth, cropRegion?.height || rotatedHeight);
+
+export function repairStrokeSize(radius, geometry) {
+  return clampStrokeSize(2 * radius / shareToPixels(geometry));
+}
+
+export function repairStrokeRadius(size, geometry) {
+  return size * shareToPixels(geometry) / 2;
 }
 
 // Lensfun maps corrected destination pixels to their uncorrected source.

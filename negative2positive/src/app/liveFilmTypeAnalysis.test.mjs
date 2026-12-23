@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import * as filmType from './filmTypeOverride.js';
+import { editorStubs } from './displaySessionHarness.mjs';
 import { sanitizeSemanticMap } from './semanticAnchors.js';
 import { analyzeExpiredFilm, defaultExpiredRescueParams, EXPIRED_RESCUE_DEFAULTS } from '../pipeline/expiredRescue.js';
 
@@ -13,11 +14,9 @@ const fn = name => {
   assert.notEqual(start, undefined, name);
   return source.slice(start, source.indexOf('\n    }', start) + 6);
 };
-const start = source.indexOf("    document.querySelectorAll('.film-type-btn').forEach(btn => {\n      btn.addEventListener('click'");
-const end = source.indexOf('\n    // The open photo', start);
 const positiveStart = source.indexOf("    document.getElementById('positiveModeSelect').addEventListener('change', event => {");
 const positiveEnd = source.indexOf('\n    });', positiveStart) + 8;
-assert.ok(start > 0 && end > start && positiveEnd > positiveStart);
+assert.ok(positiveStart > 0 && positiveEnd > positiveStart);
 const map = sanitizeSemanticMap({ width: 2, height: 1, labels: [0, 4], confidence: 0.95 });
 assert.ok(map);
 const width = 64, height = 48;
@@ -36,9 +35,8 @@ function fixture(type, mode, { manualWb = false } = {}) {
     wbUserOverride: manualWb, grayPointSampled: false };
   state.expiredAnalysis = analyzeExpiredFilm(image, { anchors: map });
   const snapshots = [], listeners = {}, inputs = [], timers = [];
-  const buttons = ['color', 'bw', 'positive'].map(type => ({ dataset: { type }, addEventListener: (_, cb) => { listeners[type] = cb; } }));
-  const target = { ...filmType, state, expiredAnalysisKey: null,
-    document: { body: { dataset: {} }, querySelectorAll: () => buttons, getElementById: () => ({ addEventListener: (_, cb) => { listeners.mode = cb; } }) },
+  const target = { ...filmType, ...editorStubs(), state, expiredAnalysisKey: null,
+    document: { body: { dataset: {} }, querySelectorAll: () => [], getElementById: () => ({ addEventListener: (_, cb) => { listeners.mode = cb; } }) },
     pushUndo: label => snapshots.push({ label, settings: structuredClone(state) }),
     requiresFilmBase: () => false, usesSilverCoreConversion: () => true,
     expiredAnalysisSample: processed => ({ image: processed, options: {}, placement: { left: 0, top: 0, width: 1, height: 1 } }),
@@ -56,8 +54,9 @@ function fixture(type, mode, { manualWb = false } = {}) {
     settleMeasurementInputs: (measure, current) => { if (current()) measure(); },
     maybeAnalyzeExpiredRescue: () => context.runExpiredAnalysis(image) };
   const context = vm.createContext(new Proxy(target, { has: () => true, get: (t, key) => key in t ? t[key] : key in globalThis ? globalThis[key] : () => {} }));
-  vm.runInContext(source.slice(start, end) + '\n' + source.slice(positiveStart, positiveEnd) + '\n'
-    + ['runExpiredAnalysis', 'applyExpiredAnalysisDefaults', 'remeasureExpiredAfterRetype'].map(fn).join('\n'), context);
+  vm.runInContext(source.slice(positiveStart, positiveEnd) + '\n'
+    + ['chooseFilmType', 'runExpiredAnalysis', 'applyExpiredAnalysisDefaults', 'remeasureExpiredAfterRetype'].map(fn).join('\n'), context);
+  for (const type of ['color', 'bw', 'positive']) listeners[type] = () => context.chooseFilmType(type);
   return { state, snapshots, listeners, inputs, timers, context };
 }
 

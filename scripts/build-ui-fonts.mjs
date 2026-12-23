@@ -1,14 +1,12 @@
-// Per-locale UI font subsets, generated at build time (#262).
+// The interface's fonts, cut at build time.
 //
-// The Studio used to draw its zh or ja UI from a whole 36k-glyph Fusion Pixel
-// face (0.66 MB) for about 700 distinct characters. This cuts, from each
-// locale face, only the characters the UI sources contain (ui-font-glyphs.mjs)
-// with HarfBuzz hb-subset, keeping every layout feature and the hinting,
-// renames the family the way subset-studio-font.py does, and writes WOFF2 plus
-// an @font-face partial with the matching unicode-range into the git-ignored
-// src/assets/fonts/ui/. pixel-fonts.css imports that partial and keeps the full
-// faces behind the subsets, so a character outside them (a CJK file name)
-// costs a download, never a wrong glyph.
+// The Studio's lettering is National Park (Latin) and Resource Han Rounded (Chinese and
+// Japanese), in one weight. A whole CJK face is over a megabyte for about 900 distinct
+// characters, so this cuts from each language's face only the characters the UI sources
+// contain (ui-font-glyphs.mjs) with HarfBuzz hb-subset, renames the family, and writes WOFF2
+// plus every @font-face with its unicode-range into the git-ignored src/assets/fonts/ui/,
+// which fonts.css imports. A character outside them, such as one in a file name, is drawn by
+// the system's own type and costs no download.
 //
 // Runs as a Vite plugin at buildStart for dev and build, so dev:web,
 // build:web, tauri:dev and the smoke tests always have fresh output. Also:
@@ -20,14 +18,12 @@ import { fileURLToPath } from 'node:url';
 import fontverter from 'fontverter';
 import subsetFont from 'subset-font';
 import {
-  APP_ROOT, FALLBACK_CODE_POINTS, LATIN_SUBSET_RANGES, UI_FACES, collectUiText, formatCodePoint, formatUnicodeRange,
-  inRanges, isGlyphSource, planUiFaces,
+  APP_ROOT, CJK_PUNCTUATION, LATIN_FACE, collectUiText, formatCodePoint, formatUnicodeRange, isGlyphSource, planUiFaces, toRanges,
 } from './ui-font-glyphs.mjs';
 
 export const OUTPUT_CSS = 'ui-fonts.css';
-const sourceFontDir = root => join(root, 'src/assets/fonts/fusion-pixel');
-const sourceFontPath = (root, source) => join(sourceFontDir(root), `fusion-pixel-12px-proportional-${source}.otf.woff2`);
-const outputFontName = face => `fusion-pixel-${face.id}-ui.woff2`;
+const sourceFontPath = (root, file) => join(root, 'src/assets/fonts/studio', file);
+const outputFontName = face => `studio-${face.id}-ui.woff2`;
 
 // ---- minimal sfnt reading and writing (name and cmap tables only) ----
 
@@ -79,7 +75,7 @@ function writeSfnt({ version, tables }) {
   return out;
 }
 
-/** Rewrites name IDs 1, 4, 16 (family) and 6 (PostScript), as subset-studio-font.py does. */
+/** Rewrites name IDs 1, 4, 16 (family) and 6 (PostScript): a cut face must not go by the original's name. */
 export function renameFamily(sfnt, family, postScriptName) {
   const font = readSfnt(sfnt);
   const name = font.tables.get('name');
@@ -156,15 +152,15 @@ export function readCmap(sfnt) {
 
 // ---- generation ----
 
-function fontFaceCss(face) {
+function fontFaceCss(family, src, ranges) {
   return [
     '@font-face {',
-    `  font-family: '${face.family}';`,
-    `  src: url('./${outputFontName(face)}') format('woff2');`,
+    `  font-family: '${family}';`,
+    `  src: url('${src}') format('woff2');`,
     '  font-style: normal;',
     '  font-weight: 400;',
     '  font-display: swap;',
-    `  unicode-range: ${formatUnicodeRange(face.ranges)};`,
+    `  unicode-range: ${formatUnicodeRange(ranges)};`,
     '}',
   ].join('\n');
 }
@@ -179,22 +175,32 @@ function describeUnexpected(unexpected) {
   return unexpected.map(({ code, sources }) => `${formatCodePoint(code)} ${String.fromCodePoint(code)} (${sources.join(', ')})`).join('; ');
 }
 
+const cmapOf = async woff2 => readCmap(new Uint8Array(await fontverter.convert(woff2, 'sfnt')));
+
+/** The code points the Latin face and each CJK source face have. */
+export async function readSourceCmaps(root = APP_ROOT) {
+  const read = file => cmapOf(readFileSync(sourceFontPath(root, file)));
+  // One at a time: the WOFF2 decoder has a single memory.
+  const cmaps = {};
+  for (const face of planUiFaces([]).faces) cmaps[face.id] = await read(face.source);
+  return { latin: await read(LATIN_FACE.file), cmaps };
+}
+
 /**
- * Cuts the UI subsets and their CSS. Returns a summary per face. Skips the
- * HarfBuzz work when neither the characters, the source faces nor this
- * generator changed since the last run.
+ * Cuts the CJK subsets and writes the CSS of every UI face. Returns a summary per face.
+ * Skips the HarfBuzz work when neither the characters, the source faces nor this generator
+ * changed since the last run.
  */
 export async function buildUiFonts({ root = APP_ROOT, outputDir = join(root, 'src/assets/fonts/ui'), log = () => {} } = {}) {
   const entries = collectUiText(root);
   const draft = planUiFaces(entries);
   const sources = new Map(draft.faces.map(face => [face.id, readFileSync(sourceFontPath(root, face.source))]));
+  const latinFont = readFileSync(sourceFontPath(root, LATIN_FACE.file));
   const stamp = createHash('sha256')
     .update(readFileSync(fileURLToPath(import.meta.url)))
     .update(readFileSync(fileURLToPath(new URL('./ui-font-glyphs.mjs', import.meta.url))))
-    .update(JSON.stringify(entries));
+    .update(JSON.stringify(entries)).update(latinFont);
   for (const bytes of sources.values()) stamp.update(bytes);
-  const latinFont = readFileSync(join(sourceFontDir(root), 'nc-studio-latin.woff2'));
-  stamp.update(latinFont);
   const digest = stamp.digest('hex');
   const stampPath = join(outputDir, '.stamp');
   const cssPath = join(outputDir, OUTPUT_CSS);
@@ -203,39 +209,30 @@ export async function buildUiFonts({ root = APP_ROOT, outputDir = join(root, 'sr
     return { changed: false, faces: [] };
   }
 
-  const subsets = new Map();
-  const cmaps = new Map();
-  for (const face of draft.faces) {
-    const text = String.fromCodePoint(...face.codePoints);
-    const sfnt = new Uint8Array(await subsetFont(sources.get(face.id), text, { targetFormat: 'sfnt' }));
-    subsets.set(face.id, sfnt);
-    cmaps.set(face.id, readCmap(sfnt));
-  }
-  // A UI character the face drawing it lacks is allowed only on the explicit
-  // fallback list, which the full faces' unicode-range also leaves out. In the
-  // SC stack, Latin-range characters are drawn by the committed NC Studio Latin.
-  const latinCmap = readCmap(new Uint8Array(await fontverter.convert(latinFont, 'sfnt')));
-  const leavesLatin = new Set(UI_FACES.filter(face => !face.includeLatin).map(face => face.id));
-  const plan = planUiFaces(entries, (code, id) => (leavesLatin.has(id) && inRanges(LATIN_SUBSET_RANGES, code)
-    ? latinCmap : cmaps.get(id)).has(code));
+  const known = await readSourceCmaps(root);
+  const plan = planUiFaces(entries, known);
   if (plan.unexpected.length) {
-    throw new Error(`UI characters missing from the Fusion Pixel faces: ${describeUnexpected(plan.unexpected)}. `
-      + `Use a character the faces have, or add it to FALLBACK_CODE_POINTS in scripts/ui-font-glyphs.mjs `
-      + `(it then renders in monospace, and must stay outside every face's unicode-range).`);
+    throw new Error(`UI characters in none of the interface's fonts: ${describeUnexpected(plan.unexpected)}. `
+      + 'Use a character they have or draw it as SVG, or add it to FALLBACK_CODE_POINTS in scripts/ui-font-glyphs.mjs '
+      + '(the system font then draws it).');
   }
   mkdirSync(outputDir, { recursive: true });
-  const summary = [];
+  const latinSource = `../studio/${LATIN_FACE.file}`;
+  const latin = [...known.latin].sort((a, b) => a - b);
   const css = [
     '/* Generated by scripts/build-ui-fonts.mjs at dev/build start: do not edit or commit. */',
-    `/* Characters no face has, left to monospace: ${FALLBACK_CODE_POINTS.map(formatCodePoint).join(', ')}. */`,
+    fontFaceCss(LATIN_FACE.family, latinSource, toRanges(latin)),
+    fontFaceCss(LATIN_FACE.cjkFamily, latinSource, toRanges(latin.filter(code => !CJK_PUNCTUATION.includes(code)))),
   ];
+  const summary = [];
   for (const face of plan.faces) {
-    const present = [...cmaps.get(face.id)].sort((a, b) => a - b);
+    const subset = new Uint8Array(await subsetFont(sources.get(face.id), String.fromCodePoint(...face.codePoints), { targetFormat: 'sfnt' }));
+    const present = [...readCmap(subset)].sort((a, b) => a - b);
     if (present.join() !== face.codePoints.join()) throw new Error(`${face.family}: subset cmap differs from the plan`);
-    const renamed = renameFamily(subsets.get(face.id), face.family, face.postScriptName);
+    const renamed = renameFamily(subset, face.family, face.postScriptName);
     const woff2 = await fontverter.convert(Buffer.from(renamed), 'woff2', 'sfnt');
     writeIfChanged(join(outputDir, outputFontName(face)), woff2);
-    css.push(fontFaceCss(face));
+    css.push(fontFaceCss(face.family, `./${outputFontName(face)}`, face.ranges));
     summary.push({ id: face.id, family: face.family, file: outputFontName(face), bytes: woff2.length, codePoints: face.codePoints.length });
     log(`${face.family}: ${face.codePoints.length} characters, ${woff2.length} bytes`);
   }

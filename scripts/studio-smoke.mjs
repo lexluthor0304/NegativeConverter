@@ -2,12 +2,13 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { runRealtimePreviewSmoke } from './realtime-preview-smoke.mjs';
+import { pressControl } from './studio-page.mjs';
 const UPNG = createRequire(import.meta.url)('upng-js');
 
 // 実際の読み込み・変換・色同期を検証する。画面を偽の状態で描画しない。
 export async function runStudioSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port, fixtures, root }) {
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=zh` });
-  await waitFor('studio boot', `!!document.getElementById('studioImportAutoCrop') && (!!document.getElementById('studioBasic'))`);
+  await waitFor('studio boot', `!!window.negativeConverter && (!!document.getElementById('studioBasic'))`);
   await installDialogAutoAccept();
   await wait(400);
   const output = join(root, 'output', 'playwright');
@@ -38,10 +39,11 @@ export async function runStudioSmoke({ send, evaluate, waitFor, wait, fail, inst
   // Mixed automatic imports are covered by positive-import-smoke.mjs.
   await evaluate(`document.getElementById('importFilmTypeAuto').checked && document.getElementById('importFilmTypeAuto').click()`);
   if (!await evaluate(`(() => {
-    // The empty Studio shows GitHub and the public links in the header.
-    const link = document.querySelector('.studio-header > .studio-actions > .github-link .github-star-btn-main');
+    // The empty Studio shows GitHub, the public links and the languages in the bar.
+    const link = document.querySelector('#studioPublicLinks .github-star-btn-main');
     return link?.href === 'https://github.com/lexluthor0304/NegativeConverter' && link.getBoundingClientRect().width > 0
-      && document.querySelectorAll('.studio-public-links .header-link-btn').length === 4;
+      && [...document.querySelectorAll('#studioPublicLinks .header-link-btn')].map(node => node.id).join() === 'guideLink,offlineDownloadLink,shopLink'
+      && document.querySelectorAll('#studioPublicLinks .lang-btn').length === 3;
   })()`)) fail('GitHub link is not visible in the empty studio header');
   if (!await evaluate(`['toneSection', 'colorSection', 'cmySection', 'histogramContainer', 'additionalSection', 'consoleSection', 'dustRemovalSection', 'filmSettingsSection', 'advancedSection'].every(id => document.getElementById(id)?.isConnected)`)) fail('professional controls were removed');
   // 既存の JPEG は正像なので、既知の反転と色マスクから合成ネガを作る。
@@ -61,7 +63,7 @@ export async function runStudioSmoke({ send, evaluate, waitFor, wait, fail, inst
       }
       context.putImageData(pixels, 0, 0);
       const blob = await new Promise(resolve => surface.toBlob(resolve, 'image/png'));
-      transfer.items.add(new File([blob], index ? 'synthetic-negative-sample-2.png' : 'synthetic-negative-sample.png', { type: 'image/png' }));
+      transfer.items.add(new File([blob], 'synthetic-negative-sample-' + (index + 1) + '.png', { type: 'image/png' }));
       if (index === 1) transfer.items.add(new File([blob], 'synthetic-negative-sample-3.png', { type: 'image/png' }));
     }
     const input = document.getElementById('fileInput'); input.files = transfer.files;
@@ -73,20 +75,27 @@ export async function runStudioSmoke({ send, evaluate, waitFor, wait, fail, inst
     sliders: document.querySelectorAll('#studioSliders input[type=range]').length,
     model: document.getElementById('coreColorModelStep2').value,
     queue: document.querySelectorAll('.file-list-item').length,
-    stageHidden: !document.getElementById('controlStageBar'),
     basicVisible: document.getElementById('studioBasic').getBoundingClientRect().width > 200,
     conversionClosed: document.getElementById('studioPane-conversion').hidden,
-    popup: document.querySelector('.frontier-guide-popup-overlay.show') !== null
+    drawersOpen: document.querySelectorAll('#controlsPanel .studio-drawer[open]').length,
+    dialogs: document.querySelectorAll('dialog[open]').length
   }))()`);
-  if (startup.sliders !== 6 || startup.model !== 'neutral-axis' || startup.queue !== 3 || !startup.stageHidden || !startup.basicVisible || !startup.conversionClosed || startup.popup) {
+  if (startup.sliders !== 6 || startup.model !== 'print' || startup.queue !== 3 || !startup.basicVisible || !startup.conversionClosed || startup.drawersOpen || startup.dialogs) {
     fail(`studio initial state: ${JSON.stringify(startup)}`);
   }
-  console.log('ok: studio imports three synthetic negatives, automatically converts, shows six controls without guide popup');
-  const cmyd = await evaluate(`(() => {
-    const console = document.getElementById('consoleSection'), basic = document.getElementById('studioBasic');
-    return { visible: !console.hidden && console.getBoundingClientRect().height > 0, beforeBasic: !!(console.compareDocumentPosition(basic) & Node.DOCUMENT_POSITION_FOLLOWING) };
+  console.log('ok: studio imports three synthetic negatives, automatically converts, shows six controls with every drawer closed and nothing to dismiss');
+  // The card's order: the histogram, the test prints to pick from, the four looks, the sliders; the
+  // filter keys are the first drawer under them.
+  const card = await evaluate(`(() => {
+    const shown = ['histogramCanvas', 'ringAround', 'studioSliders', 'studioColorActions', 'studioColorCorrect', 'studioConsole'].map(id => {
+      const r = document.getElementById(id).getBoundingClientRect(); return { id, top: Math.round(r.top), height: Math.round(r.height), width: Math.round(r.width) };
+    });
+    return { shown, looks: [...document.querySelectorAll('.studio-looks [data-model]')].map(node => node.getAttribute('aria-pressed')).join(),
+      prints: document.querySelectorAll('#ringAround button').length };
   })()`);
-  if (!cmyd.visible || !cmyd.beforeBasic) fail('CMYD must be visible before basic adjustments: ' + JSON.stringify(cmyd));
+  if (card.shown.some((part, index) => !part.height || !part.width || (index && part.top < card.shown[index - 1].top)) || card.looks !== 'true,false,false,false' || !(card.prints > 1)) {
+    fail('the print page does not lead with its histogram, test prints, looks and sliders: ' + JSON.stringify(card));
+  }
   await capture('studio-desktop.png');
   // The continuous-preview check counts the WebGL display's uploads. A
   // rescued photo keeps the CPU display until the GPU display modes pass
@@ -105,17 +114,8 @@ export async function runStudioSmoke({ send, evaluate, waitFor, wait, fail, inst
   await rescue(rescued, 'as it was');
 
   // 設定 DOM の存在だけでなく、タブから到達でき、実画布に枠が描画されることを確認。
-  const clickVisible = async id => {
-    await evaluate(`document.getElementById(${JSON.stringify(id)}).scrollIntoView({ block: 'nearest' })`);
-    const point = await evaluate(`(() => {
-      const el = document.getElementById(${JSON.stringify(id)}), r = el.getBoundingClientRect();
-      return { x: r.x + r.width / 2, y: r.y + r.height / 2, visible: r.width > 0 && r.height > 0 && !el.disabled };
-    })()`);
-    if (!point.visible) fail(`studio control inaccessible: ${id}`);
-    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: point.x, y: point.y, button: 'left', clickCount: 1 });
-    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: point.x, y: point.y, button: 'left', clickCount: 1 });
-  };
-  await clickVisible('studioTab-border');
+  const clickVisible = id => pressControl({ send, evaluate, fail }, id);
+  const closeMenus = () => evaluate(`document.querySelectorAll('.studio-actions details[open]').forEach(node => { node.open = false; })`);
   await clickVisible('sprocketPreviewBtn');
   // #253: the border is drawn around the photo on whichever canvas shows it
   // (the GL display draws it as an underlay).
@@ -155,7 +155,7 @@ export async function runStudioSmoke({ send, evaluate, waitFor, wait, fail, inst
     for (let i = 0; i < f.width * band * 4; i += 3) h = Math.imul(h ^ f.data[i], 16777619);
     return [f.width, f.height, h >>> 0].join(':'); })()`;
   const startStyle = await evaluate(`({ style: document.getElementById('sprocketStyleSelect').value, auto: document.querySelector('#sprocketStyleSelect option[value=auto]').textContent })`);
-  if (startStyle.style !== 'auto' || !/ · /.test(startStyle.auto)) fail('a new session starts on the auto edge style, which names what it draws: ' + JSON.stringify(startStyle));
+  if (startStyle.style !== 'auto' || !/^自动（.+）$/.test(startStyle.auto)) fail('a new session starts on the auto edge style, which names what it draws: ' + JSON.stringify(startStyle));
   if (!await evaluate(`(() => { const r = document.getElementById('sprocketStyleSelect').getBoundingClientRect(); return r.width > 0 && r.height > 0; })()`)) fail('edge style dropdown is not visible');
   const chooseStyle = (id) => evaluate(`(() => { const s = document.getElementById('sprocketStyleSelect'); s.value = '${id}'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await chooseStyle('custom');
@@ -221,16 +221,18 @@ export async function runStudioSmoke({ send, evaluate, waitFor, wait, fail, inst
   await clickVisible('sprocketPreviewBtn');
   await wait(500);
   await clickVisible('studioTab-edit');
-  console.log('ok: default workspace exposes border tab; real clicks render sprockets and enable text, frame numbers and DX');
+  console.log('ok: the film border is one drawer of the frame page; real clicks render sprockets and enable text, frame numbers and DX');
 
-  // Advanced tools remain reachable through the explicit global toggle.
-  if (await evaluate(`document.getElementById('studioAdvancedPanels').getAttribute('aria-pressed') !== 'true'`)) await clickVisible('studioAdvancedPanels');
+  // The tools few people need wait for the switch in the settings.
+  if (!await evaluate(`['enlargerSection', 'studioTestStrip', 'studioDodgeBurn', 'studioEngine'].every(id => !document.getElementById(id).getClientRects().length)`)) fail('the rare tools are on the card before they are asked for');
+  if (!await evaluate(`document.getElementById('studioAdvancedPanels').checked`)) await clickVisible('studioAdvancedPanels');
+  await closeMenus();
   // 色・構図・修復・変換の主要コントロールを実際に開く。
   for (const [tab, drawers, ids] of [
-    ['edit', ['studioCurves', 'studioLooks', 'studioMore'], ['histogramCanvas', 'consoleKeypad', 'curveCanvas', 'coreColorModelStep2', 'filmPreset', 'coreHighlights']],
-    ['composition', ['studioAutoFrame'], ['autoFrameBtn', 'autoFrameSelectedBtn', 'autoFrameEnabledInput']],
-    ['repair', ['studioLens'], ['dustRemovalEnabled', 'lensEnableInput', 'lensSearchBtn', 'studioApplyLens']],
-    ['conversion', [], ['sampleBaseBtn', 'autoDetectBtn', 'maskAreaBtn', 'setRollReferenceBtn', 'applyRollReferenceBtn', 'coreCurvePrecision', 'coreUseWebGL', 'studioRetry', 'studioRestart']]
+    ['edit', ['studioConsole', 'studioCurves', 'studioLooks', 'studioMore', 'studioTestStrip'], ['histogramCanvas', 'consoleSection', 'curveCanvas', 'coreColorModelStep2', 'filmPreset', 'coreHighlights', 'enlargerSection', 'testStripSection']],
+    ['composition', ['studioAutoFrame', 'studioBorder'], ['autoFrameBtn', 'studioRestoreFrame', 'sprocketStyleSelect', 'studioConfirmAnalysis']],
+    ['repair', ['studioLens', 'studioDodgeBurn', 'studioFlatField'], ['dustRemovalEnabled', 'aiBrushEnabled', 'focusRecovery', 'lensEnableInput', 'dodgeBurnSection', 'flatFieldSection']],
+    ['conversion', ['studioFilmBase', 'studioRollMatch', 'studioMetadata', 'studioRecipe', 'studioEngine'], ['sampleBaseBtn', 'autoDetectBtn', 'maskAreaBtn', 'analyzeRollBtn', 'recipeCopyBtn', 'coreCurvePrecision', 'coreUseWebGL', 'studioRetry', 'studioRestart']]
   ]) {
     await clickVisible('studioTab-' + tab);
     await evaluate(`${JSON.stringify(drawers)}.forEach(id => { document.getElementById(id).open = true; })`);
@@ -247,18 +249,16 @@ export async function runStudioSmoke({ send, evaluate, waitFor, wait, fail, inst
   await evaluate(`document.querySelectorAll('.studio-drawer').forEach(el => { el.open = false; }); document.getElementById('controlsPanel').scrollTop = 0;`);
   // スペースを広げても画布が消えず、操作を元に戻せる。
   const previewBeforeHide = await evaluate(`document.getElementById('canvasContainer').getBoundingClientRect().width`);
+  // One press leaves nothing but the print: the card and the roll step aside together.
   await clickVisible('studioTogglePanel');
   await wait(200);
   if (!await evaluate(`document.getElementById('canvasContainer').getBoundingClientRect().width > ${previewBeforeHide}`)) fail('hiding controls did not give space back to the image');
+  if (!await evaluate(`!document.getElementById('fileListItems').getClientRects().length && !document.getElementById('studioTabs').getClientRects().length`)) fail('the roll or the card stayed beside the print alone');
   await assertPreviewVisible();
   await clickVisible('studioTogglePanel');
-  await clickVisible('studioToggleStrip');
   await wait(200);
-  if (!await evaluate(`getComputedStyle(document.getElementById('fileListSection')).display === 'none'`)) fail('filmstrip did not collapse');
-  await assertPreviewVisible();
-  await clickVisible('studioToggleStrip');
-  await wait(200);
-  console.log('ok: all five tool tabs expose professional controls; curves redraw and panels collapse without losing the preview');
+  if (!await evaluate(`document.getElementById('fileListItems').getClientRects().length && document.getElementById('studioTabs').getClientRects().length`)) fail('the roll or the card did not come back');
+  console.log('ok: the four parts of the card hold every professional control; curves redraw and panels collapse without losing the preview');
 
   // 調色の非同期更新直後に切り抜きを開始しても、編集中の画布を奪わない。
   // Crop mode draws on its own canvas (#245); the develop canvases stay hidden.
@@ -319,28 +319,30 @@ export async function runStudioSmoke({ send, evaluate, waitFor, wait, fail, inst
   await waitFor('restore uncropped dimensions', `JSON.stringify(${frameSize}) === JSON.stringify(window.__cropUncroppedSize)`, 120_000);
   console.log('ok: crop survives background render; real pointer drag, apply, cancel, undo and redo preserve geometry');
 
+  // An edit made for the whole roll reaches the photos that were never opened.
+  await clickVisible('scopeRoll');
   await evaluate(`(() => {
     const slider = document.getElementById('coreTemperature');
     slider.value = '24'; slider.dispatchEvent(new Event('input', { bubbles: true })); slider.dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
   await wait(1200);
-  await evaluate(`document.getElementById('studioSync').click()`);
+  await clickVisible('scopePhoto');
   await evaluate(`document.querySelector('.file-list-name[data-index="1"]').click()`);
   await waitFor('studio second photo', `document.getElementById('studioFilename').textContent.includes('negative-sample-2') && document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy`, 120_000);
   const restored = await evaluate(`Number(document.getElementById('coreTemperature').value)`);
-  if (restored !== 24) fail(`studio synced color was not restored: ${restored}`);
+  if (restored !== 24) fail(`an edit for the roll did not reach the unopened photo: ${restored}`);
   await wait(500);
   await evaluate(`document.getElementById('studioReset').click()`);
-  if (await evaluate(`document.getElementById('coreColorModelStep2').value`) !== 'neutral-axis') fail('studio reset did not restore Neutral Axis');
+  if (await evaluate(`document.getElementById('coreColorModelStep2').value`) !== 'print') fail('studio reset did not restore the default look');
   if (await evaluate(`Number(document.getElementById('coreTemperature').value)`) !== 0) fail('studio reset did not reset color');
   await evaluate(`document.getElementById('undoBtn').click()`);
   await wait(1200);
   if (await evaluate(`Number(document.getElementById('coreTemperature').value)`) !== 24) fail('studio reset is not undoable');
-  console.log('ok: studio sync applies color to an unopened photo; reset and undo preserve it');
+  console.log('ok: an edit for the whole roll reaches an unopened photo; reset and undo of one photo leave it standing');
 
   // 開いたことがある写真に戻っても、自動変換が保存済みの調色を上書きしない。
   await evaluate(`document.querySelector('.file-list-name[data-index="0"]').click()`);
-  await waitFor('studio first photo restored', `document.getElementById('studioFilename').textContent.endsWith('negative-sample.png') && document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy`, 120_000);
+  await waitFor('studio first photo restored', `document.getElementById('studioFilename').textContent.endsWith('negative-sample-1.png') && document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy`, 120_000);
   if (await evaluate(`Number(document.getElementById('coreTemperature').value)`) !== 24) fail('studio switching lost color settings');
   await wait(1000);
   await assertPreviewVisible();
@@ -378,10 +380,9 @@ export async function runStudioSmoke({ send, evaluate, waitFor, wait, fail, inst
   if (!files.length || files.some(file => file.size < 10000 || !(file.head[0] === 137 || (file.head[0] === 80 && file.head[1] === 75)))) fail('studio batch export did not produce valid images or ZIP');
   const neighbourAfter = await evaluate(neighbourEdges);
   if (JSON.stringify(JSON.parse(neighbourAfter).hashes) !== JSON.stringify(JSON.parse(neighbourBefore).hashes)) fail(`a border neighbour changed when its photo was exported: ${neighbourBefore} then ${neighbourAfter}`);
-  console.log('ok: studio batch export encodes all three selected photos, including an unopened synced photo; its border neighbour is the same before and after');
+  console.log('ok: studio batch export encodes the whole roll, including a photo that was never opened; its border neighbour is the same before and after');
 
   // 枠を書き出しに含める指定が、通常の「書き出し」を押しても解除されない。
-  await clickVisible('studioTab-border');
   const beforeBorderDownloads = await evaluate('window.__studioDownloads.length');
   await clickVisible('exportSprocketBtn');
   if (!await evaluate(`document.getElementById('studioExportBorder').checked && document.getElementById('exportDropdownMenu').classList.contains('show')`)) fail('border export action did not open unified export options');
@@ -393,6 +394,7 @@ export async function runStudioSmoke({ send, evaluate, waitFor, wait, fail, inst
   if (!await evaluate(`document.getElementById('studioExportBorder').checked`)) fail('normal export button reset border mode');
   await clickVisible('studioExportBorder');
   if (!await evaluate(`document.getElementById('exportDropdownMenu').classList.contains('show') && !document.getElementById('studioExportBorder').checked`)) fail('export checkbox closed the menu or did not change mode');
+  await clickVisible('exportBtn');
   await clickVisible('studioTab-edit');
   console.log('ok: border export produces a sprocket file and unified export retains its explicit border setting');
 
@@ -409,14 +411,16 @@ export async function runStudioSmoke({ send, evaluate, waitFor, wait, fail, inst
   await capture('studio-mobile.png');
   // With a photo open the header is a work bar: GitHub and the public links wait in the menu.
   if (!await evaluate(`(() => {
-    const menu = document.getElementById('studioMenu');
-    menu.open = true;
-    const shown = ['offlineDownloadLink', 'feedbackBtn', 'privacyDetailsLink', 'shopLink'].map(id => document.getElementById(id)).concat(document.querySelector('.github-star-btn-main'))
-      .every(link => link.closest('#studioMenu .studio-menu-content') && link.getBoundingClientRect().width > 0);
-    menu.open = false;
+    const menu = document.getElementById('studioMenu'), about = document.getElementById('studioLinks');
+    menu.open = about.open = true;
+    const shown = ['guideLink', 'offlineDownloadLink', 'feedbackBtn', 'privacyDetailsLink', 'shopLink'].map(id => document.getElementById(id)).concat(document.querySelector('.github-star-btn-main'))
+      .every(link => link.closest('#studioLinks') && link.getBoundingClientRect().width > 0);
+    menu.open = about.open = false;
     return shown && !document.querySelector('.studio-public-links').getClientRects().length;
   })()`)) fail('GitHub and the public links are not in the menu while a photo is open');
   await evaluate(`document.getElementById('cropBtn').click()`);
+  // The print takes the room the bars and the roll had: measure once it stands.
+  await wait(500);
   const mobileCorner = await evaluate(`(() => {
     const r = document.getElementById('cropOverlay').getBoundingClientRect();
     return { x: r.x + 2, y: r.y + 2, endX: r.x + r.width * .2, endY: r.y + r.height * .2, width: r.width };
@@ -425,7 +429,7 @@ export async function runStudioSmoke({ send, evaluate, waitFor, wait, fail, inst
   await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: mobileCorner.endX, y: mobileCorner.endY }] });
   await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   const mobileCropWidth = await evaluate(`document.getElementById('cropOverlay').getBoundingClientRect().width`);
-  if (mobileCropWidth >= mobileCorner.width - 5) fail('mobile touch did not resize the crop');
+  if (mobileCropWidth >= mobileCorner.width - 5) { await capture('studio-mobile-crop-failure.png'); fail('mobile touch did not resize the crop: ' + JSON.stringify({ mobileCorner, mobileCropWidth })); }
   await evaluate(`document.getElementById('cancelCropBtn').click()`);
   await wait(500);
   await assertPreviewVisible();
@@ -433,14 +437,15 @@ export async function runStudioSmoke({ send, evaluate, waitFor, wait, fail, inst
   await send('Emulation.clearDeviceMetricsOverride');
   await wait(300);
   // Step 1 に戻る UI に依存せず、自動取景を実行して調色へ復帰する。
-  await clickVisible('studioTab-composition');
   await clickVisible('autoFrameBtn');
   await waitFor('studio auto frame returns to editing', `document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy && !document.getElementById('autoFrameBtn').disabled`, 120_000);
   await assertPreviewVisible();
-  await clickVisible('autoFrameSelectedBtn');
-  await waitFor('studio batch auto frame returns to editing', `document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy && !document.getElementById('autoFrameSelectedBtn').disabled`, 180_000);
+  await clickVisible('scopeRoll');
+  await clickVisible('autoFrameBtn');
+  await waitFor('studio batch auto frame returns to editing', `document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy && !document.getElementById('autoFrameBtn').disabled`, 180_000);
   await assertPreviewVisible();
+  await clickVisible('scopePhoto');
   await clickVisible('studioTab-edit');
-  console.log('ok: single and selected-photo auto frame both finish back in the new workspace');
+  console.log('ok: auto frame for one photo and for the whole roll both finish back in the workspace');
   console.log(`ok: studio mobile layout has no horizontal overflow; screenshots in ${output}`);
 }

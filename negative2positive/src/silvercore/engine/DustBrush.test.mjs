@@ -148,7 +148,7 @@ function makeDust(source, specks) {
 }
 
 function randomStroke(width, height, near) {
-  const mode = ['intelligent', 'direct', 'remove'][int(3)];
+  const mode = ['intelligent', 'direct', 'remove', 'restore'][int(4)];
   const brushRadius = random() < 0.1 ? 20 + int(31) : 1 + int(12);
   const kind = int(10);
   let x, y;
@@ -163,6 +163,22 @@ function randomStroke(width, height, near) {
     points.push({ x, y });
   }
   return { points, brushRadius, mode };
+}
+
+// The full-frame rule of 'restore': the 8-connected places the brush touches.
+function wholePlaces(mask, brush, width, height) {
+  const area = new Uint8Array(mask.length), stack = [];
+  for (let p = 0; p < mask.length; p++) if (mask[p] && brush[p]) { area[p] = 255; stack.push(p); }
+  while (stack.length) {
+    const p = stack.pop(), x = p % width, y = (p - x) / width;
+    for (let ny = Math.max(0, y - 1); ny <= Math.min(height - 1, y + 1); ny++) {
+      for (let nx = Math.max(0, x - 1); nx <= Math.min(width - 1, x + 1); nx++) {
+        const q = ny * width + nx;
+        if (mask[q] && !area[q]) { area[q] = 255; stack.push(q); }
+      }
+    }
+  }
+  return area;
 }
 
 let strokes = 0, emptyStrokes = 0, recounts = 0;
@@ -181,14 +197,18 @@ async function run(width, height, specks, count, { exactOracle }) {
   for (let n = 0; n < count; n++) {
     const stroke = randomStroke(width, height, near);
     const brush = createBrushMask(stroke.points, stroke.brushRadius, width, height);
-    const expectedMask = stroke.mode === 'intelligent' ? refineMaskIntelligent(source, mask, brush)
-      : stroke.mode === 'direct' ? refineMaskDirect(mask, brush) : refineMaskRemove(mask, brush);
+    // A stroke under which nothing stands out is the place itself, and a
+    // place is taken out whole.
+    const stands = (candidate) => candidate.some((value, p) => value && brush[p]) ? candidate : refineMaskDirect(mask, brush);
+    const area = stroke.mode === 'restore' ? wholePlaces(mask, brush, width, height) : brush;
+    const expectedMask = stroke.mode === 'intelligent' ? stands(refineMaskIntelligent(source, mask, brush))
+      : stroke.mode === 'direct' ? refineMaskDirect(mask, brush) : refineMaskRemove(mask, area);
     const before = worker.particleCount;
     const patch = applyDustStroke(worker, stroke);
     strokes++;
     if (!patch) {
       emptyStrokes++;
-      assert.deepEqual(expectedMask, mask, 'a stroke that sets no pixel changes nothing');
+      assert.ok(Buffer.from(expectedMask.buffer).equals(Buffer.from(mask.buffer)), 'no patch: the stroke changes nothing');
       continue;
     }
     if (before !== null && patch.countBefore !== before) assert.fail('count baseline carried over');
@@ -201,7 +221,7 @@ async function run(width, height, specks, count, { exactOracle }) {
     }
     // The stroke box is the brush raster's tight bounds (the intelligent mode
     // normalises edges over exactly that crop).
-    assert.deepEqual(patch.maskRect, bounds(brush, width, height), `stroke ${n}: tight stroke box`);
+    assert.deepEqual(patch.maskRect, bounds(area, width, height), `stroke ${n}: tight stroke box`);
     assert.deepEqual(patch.maskBefore, copyMaskRect(mask, width, patch.maskRect));
     pasteMaskRect(mask, width, patch.maskRect, patch.maskBytes);
 
@@ -224,7 +244,7 @@ await run(1500, 1000, 600, 12, { exactOracle: true });
 // (DustRemoval.partition.test.mjs), which keeps this run fast.
 await run(4000, 3000, 2000, 3, { exactOracle: false });
 assert.ok(strokes >= 200, `${strokes} strokes`);
-assert.ok(emptyStrokes < strokes / 4);
+assert.ok(emptyStrokes < strokes / 2, `${emptyStrokes} of ${strokes} strokes changed nothing`);
 
 // Nested dust: a stroke inside the hole of a ring that stays outside R must
 // not count the inner speck as external. Only the frame-wide recount knows.

@@ -1,52 +1,16 @@
 /**
- * Presets.js - Film presets, tone profiles, color models
- * Film presets, tone profiles, color models
+ * Presets.js - Tone profiles, color models, film white balance, B&W mixes
  */
 
-export const defaultSettings = {
-  exposure: 0,
-  brightness: 0,
-  contrast: 0,
-  softHigh: 0,
-  softLow: 0,
-  highlights: 0,
-  shadows: 0,
-  whites: 0,
-  blacks: 0,
-  glow: 0,
-  fade: 0,
-  toneProfile: 'standard',
-  temp: 0,
-  tint: 0,
-  cyan: 0,
-  highlightTemp: 0,
-  highlightTint: 0,
-  highlightCyan: 0,
-  shadowTemp: 0,
-  shadowTint: 0,
-  shadowCyan: 0,
-  colorModel: 'basic',
-  saturation: 3,
-  filmBorder: 5,
-  previewBuffer: false,
-  source: 'cameraScan',
-  filmHue: 0,
-  hueStrength: 0,
-  softHighlights: false,
-  softShadows: false,
-  wb: 'warm',
-  wbTemp: 0,
-  wbTint: 0,
-  shadowRange: 5,
-  highlightRange: 5,
-  curveResolution: 7,
-  curveResolutionType: 'auto_curve_pts',
-  layerOrder: 'colorFirst',
-  wbTonality: 'addDensity',
-  wbMethod: 'linearFixed',
-};
-
 export const toneProfiles = {
+  // The print model: the paper's curve is the tone, so nothing is added to it.
+  print: {
+    defaultBrightness: 0, defaultBlacks: 0, defaultWhites: 0,
+    defaultShadows: 0, defaultHighlights: 0,
+    defaultGamma: 1, defaultContrast: 0,
+    defaultSoftHigh: 0, defaultSoftLow: 0,
+    autoTone: false,
+  },
   positive: {
     defaultBrightness: 0, defaultBlacks: 0, defaultWhites: 0,
     defaultShadows: 0, defaultHighlights: 0,
@@ -165,6 +129,7 @@ export const toneProfiles = {
 
 // Map UI color model names to tone profile keys
 export const colorModelToToneProfile = {
+  print: 'print',
   frontier: 'standard',
   standard: 'standard',
   'neutral-axis': 'standard',
@@ -179,6 +144,7 @@ export const colorModelToToneProfile = {
 
 // Color model settings (negativeLabSettings)
 export const colorModels = {
+  print: { blackThreshold: 0.002, whiteThreshold: 0.001, hslAdjustments: null },
   'neutral-axis': {
     blackThreshold: 0.002, whiteThreshold: 0.001, hslAdjustments: null,
   },
@@ -229,14 +195,6 @@ export const colorModels = {
       blueHue: -10, blueSaturation: 0,
     },
   },
-};
-
-// Film character (hue) presets
-export const filmCharacter = {
-  none:     { filmHue: 0,  hueStrength: 0 },
-  warm:     { filmHue: 35, hueStrength: 10 },
-  cool:     { filmHue: 45, hueStrength: 10 },
-  standard: { filmHue: 25, hueStrength: 10 },
 };
 
 // Film-specific white balance presets (temp/tint/cyan base offsets)

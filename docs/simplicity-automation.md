@@ -2,13 +2,14 @@
 
 ## Import
 
-Three or more newly imported negatives of one detected stock run the existing
-roll analysis after the first frame renders. Mixed stocks are separated; a
-group with fewer than three frames is left alone. Saved settings, manual film
-bases, edited frames and reference locks take precedence. The import switch is
-on by default and stored locally. One Undo restores the whole transaction,
-including settings and thumbnails of the other frames. Exposure equalisation
-remains optional.
+Three or more newly imported negatives of one detected stock run the roll
+analysis after the first frame renders (`docs/roll-analysis.md`). Mixed stocks
+are separated; a group with fewer than three frames is left alone. Saved
+settings, manual film bases, edited frames and reference locks take precedence.
+The import switch is on by default and stored locally. What an import does by
+itself is no step of Undo and shows no notice: the first Undo takes back what
+somebody did. "Treat each on its own" on the Film page takes the match back, in
+one step.
 
 The film-edge worker first reads the perforation lanes and DX barcode, then
 rectifies those lanes for template matching. Without perforations it examines
@@ -62,13 +63,17 @@ Explicit colour-control edits are recorded after settings are saved or an
 export succeeds. The local IndexedDB key is stock × lab × film type. One roll
 gets one median vote, regardless of the number of frames or repeat exports.
 No WB, geometry, metadata or reference settings are learned. Saved/project
-recipes are not training examples. Reset is available in the workspace menu.
+recipes are not training examples. "Forget" is in the settings of the menu.
 
 Numeric offsets use `median × n / (n + 3)` with a ±25 cap. Thus three rolls at
 +12 contribute +6, following issue #185's stated formula; its separate +9
 example is inconsistent with k=3. Categories require at least three roll votes
 and a stable majority. Import-time factory defaults are retained as the
 baseline, so repeated exports do not compound the learned offset.
+
+A slider of the print model (2.0) does not mean what the same number meant
+before, so what had been learned until then is not used: `LEARNING_VERSION`
+(`learnedDefaults.js`) is part of every record.
 
 ## Output
 

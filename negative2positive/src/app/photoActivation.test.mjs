@@ -70,6 +70,7 @@ function fixture() {
     // The memory budget (#258), real.
     ...memoryGlobals(),
     getPerfNow: () => performance.now(),
+    unreadableFiles: { add: (item, why) => Object.assign(item, { status: 'error', error: why }), clear() {} }, whyUnreadable: () => ['loadError', 'Error loading file'],
     backgroundRest: ms => new Promise(resolve => setTimeout(resolve, ms)),
     // One decode per open: the plan's size rule for these small files (#255).
     rawDecodePlan, twoStageMinPixelsSetting: () => null,

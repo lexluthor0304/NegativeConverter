@@ -116,6 +116,16 @@ const CASES = [
     stops: true,
   },
   {
+    name: 'print',
+    mode: 'color',
+    settings: {
+      filmType: 'color', colorModel: 'print', filmBase: { r: 210, g: 140, b: 90, bare: true }, saturation: 125,
+      contrast: 15, temperature: 12, shadows: 20,
+    },
+    profile: false,
+    stops: false,
+  },
+  {
     name: 'bw',
     mode: 'bw',
     settings: {

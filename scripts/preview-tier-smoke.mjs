@@ -23,6 +23,7 @@
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { parseTiff, TIFF_TAGS } from '../negative2positive/src/codecs/tiffWriter.js';
+import { forgetRolls } from './studio-page.mjs';
 
 const UPNG = createRequire(import.meta.url)('upng-js');
 const ready = `document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy`;
@@ -344,11 +345,13 @@ export async function runPreviewTierSmoke({ send, evaluate, waitFor, fail, insta
   for (const run of RUNS) {
     const mode = run.name;
     await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
+    // The same files again are the same photos, with the edits of the run before.
+    await forgetRolls({ send, evaluate, waitFor: until }, port);
     const before = await evaluate('performance.timeOrigin');
     // The worker runs convert every tick; the GPU run's drag converts nothing
     // (#239). WebGL2 draws Step 3 in all of them.
     await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&previewTier=${run.tier}&gpuPreview=${run.gpu}&largeImagePixels=${LARGE_IMAGE_PIXELS}` });
-    await until(`${mode} tier workspace`, `performance.timeOrigin !== ${before} && document.readyState === 'complete' && !!document.getElementById('studioImportAutoCrop')`);
+    await until(`${mode} tier workspace`, `performance.timeOrigin !== ${before} && document.readyState === 'complete' && !!window.negativeConverter`);
     await installDialogAutoAccept();
     await evaluate(`(${installTierProbe.toString()})()`);
     // Exports teach defaults: start both runs from none.
@@ -357,14 +360,14 @@ export async function runPreviewTierSmoke({ send, evaluate, waitFor, fail, insta
       window.__tierLearnedReset = false;
       const label = document.getElementById('learnedDefaultsCount');
       const observer = new MutationObserver(() => {
-        if (label.textContent.trim() === 'Learned defaults: 0 stocks' && !document.querySelector('[data-app-dialog-confirm]')) {
+        if (label.dataset.count === '0' && !document.querySelector('[data-app-dialog-confirm]')) {
           window.__tierLearnedReset = true; observer.disconnect();
         }
       });
       observer.observe(label, { childList: true, subtree: true, characterData: true });
       document.getElementById('resetLearnedDefaults').click();
     })()`);
-    await until('learned defaults reset', `window.__tierLearnedReset && document.getElementById('learnedDefaultsCount').textContent.trim() === 'Learned defaults: 0 stocks'`);
+    await until('learned defaults reset', `window.__tierLearnedReset && document.getElementById('learnedDefaultsCount').dataset.count === '0'`);
     await evaluate(`(async () => {
       for (const id of ['studioImportAutoCrop', 'importFilmTypeAuto', 'autoRollOnImport']) {
         const input = document.getElementById(id); if (input?.checked) input.click();

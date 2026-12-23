@@ -120,7 +120,7 @@ const INSTALL_OWNERSHIP_PROBE = `(() => {
 
 export async function runExportOwnershipSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port }) {
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en` });
-  await waitFor('ownership smoke boot', `!!document.getElementById('studioImportAutoCrop')`);
+  await waitFor('ownership smoke boot', `!!window.negativeConverter`);
   await installDialogAutoAccept();
   await wait(300);
 
@@ -408,7 +408,7 @@ export async function runExportOwnershipSmoke({ send, evaluate, waitFor, wait, f
   try {
     const fixture = writeTiltedFixture(tiltedDir);
     await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en` });
-    await waitFor('tilted ownership boot', `!!document.getElementById('studioImportAutoCrop') && !!window.__ncGeometry`);
+    await waitFor('tilted ownership boot', `!!window.negativeConverter && !!window.__ncGeometry`);
     await installDialogAutoAccept();
     await wait(300);
     await evaluate(`(() => { const crop = document.getElementById('studioImportAutoCrop'); if (!crop.checked) crop.click(); })()`);

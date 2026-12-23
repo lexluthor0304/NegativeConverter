@@ -126,10 +126,14 @@ both). The provisioning profile is the same file as the local, gitignored
 アップロード前に `node scripts/check-appstore-screenshots.mjs` で全 4 枚の存在、
 2880×1800、RGB・透過なし、デコード可否を検証する。失敗時は提出を中止する。
 
-2026-09-06 の画像は L1009967.dng を実際の Studio で自動変換して撮影したもの。
-調色、CMYD／曲線、片基・変換、インポートを表示する。元 DNG はコミットしない。
-再撮影: `node scripts/appstore-screenshots.mjs`。まず `output/playwright/appstore/en-US/`
-で実画面を目視確認し、確認済み PNG だけを上記リリース用ディレクトリへコピーする。
+画像は `negative2positive/test-fixtures/roll/` の 12 枚（`scripts/print-model/demo_roll.py`
+が CC0 の写真を仮想フィルムに露光して作る。出典は `docs/print-model.md`）を実際のアプリで
+開いて撮影する。`01-print`（1 枚の仕上げ）、`02-whole-roll`（ロール全体）、
+`03-film-border`（フィルム枠）、`04-start`（最初の画面）の 4 枚。
+再撮影: `node scripts/appstore-screenshots.mjs [フォルダー]`。既定の出力先は
+`output/appstore/en-US/`。大きいスキャンで撮る場合は `NC_ROLL=<フォルダー>` を付ける。
+実画面を目視確認し、確認済み PNG だけを上記リリース用ディレクトリへコピーする。
+ウェブサイトの画像は `node scripts/site-images.mjs` が同じロールから撮る。
 既存ストアのロケール en-US に合わせる。中国語・日本語 UI 自体は引き続き使用可能。
 
 仕様: https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/

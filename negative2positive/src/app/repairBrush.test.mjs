@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { repairMask, pointerToRepairPoint, sanitizeRepairStrokes, lensSourcePoint } from './repairBrush.js';
+import { repairMask, pointerToRepairPoint, sanitizeRepairStrokes, lensSourcePoint, repairStrokeRadius, repairStrokeSize } from './repairBrush.js';
 import { workingPointToBase, basePointToWorking } from '../pipeline/localExposure.js';
 import { deepCopySanitizedSettings } from './settingsSnapshot.js';
 
@@ -32,6 +32,19 @@ const copy = deepCopySanitizedSettings({ repairStrokes: strokes, lensCorrection:
 copy.repairStrokes[0].points[0].x = 0.9;
 assert.equal(strokes[0].points[0].x, 0.3, 'photo settings must not share mutable strokes');
 assert.deepEqual(sanitizeRepairStrokes(null), []);
+// A brush covers what was painted: as many pixels of the photo to each side, however it is cropped,
+// turned or reduced, and as much once it has been stored.
+for (const shown of [geometry, cropped, rotated, { ...cropped, width: 200, height: 160 }]) {
+  const wide = { ...shown, width: shown.width * 10, height: shown.height * 10 };
+  const size = repairStrokeSize(24, wide), [stored] = sanitizeRepairStrokes([{ size, points: [{ x: 0.45, y: 0.5 }] }]);
+  assert.equal(stored.size, size);
+  assert.ok(Math.abs(repairStrokeRadius(size, wide) - 24) < 0.1);
+  const painted = repairMask([stored], wide), at = basePointToWorking(stored.points[0], wide);
+  const row = painted.subarray(Math.round(at.y) * wide.width, (Math.round(at.y) + 1) * wide.width);
+  assert.ok(Math.abs(row.filter(Boolean).length - 48) <= 2, `${row.filter(Boolean).length} across`);
+}
+assert.equal(repairStrokeSize(1e-9, geometry), 0.001);
+assert.equal(repairStrokeSize(1e9, geometry), 1);
 // A synthetic lens map shifts display pixels right by ten pixels. A mark at
 // display x=40 belongs to base x=30, and must stay there when correction is off.
 const lens = { maps: { gridWidth: 2, gridHeight: 2, step: 100,

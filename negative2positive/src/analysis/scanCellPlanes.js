@@ -2,6 +2,7 @@
 // the scan's light taken out, the samples re-encoded as sRGB, which is what
 // the app reads a PNG as. Pure functions on RGBA16 planes.
 import { bareLightLevelAt } from './bareLightField.js';
+import { pictureRecord } from './pictureCuts.js';
 
 // A picture is cut this far inside its lines, so that neither a neighbour's
 // edge nor the rebate comes with it (share of its own width and height).
@@ -27,6 +28,11 @@ let encodeTable = null;
 function encode(value) {
   if (!encodeTable) encodeTable = Uint16Array.from({ length: 65536 }, (_, i) => Math.round(toSrgb((i / 65535) ** 2) * 65535));
   return encodeTable[value >= 1 ? 65535 : value <= 0 ? 0 : Math.round(Math.sqrt(value) * 65535)];
+}
+
+/** 8-bit levels of a scan in `transfer` as a picture cut from it holds them. */
+export function levelsInCut(levels, transfer) {
+  return transfer === 'rec709' ? levels.map((v) => Math.round(toSrgb(fromRec709(v / 255)) * 2550) / 10) : levels;
 }
 
 // The gain that takes the field out, over a box of the scan, on a coarse lattice.
@@ -170,8 +176,9 @@ export function scanCellName(name, index, count) {
  * full decode (`rect`), the light taken out (`field`, `grid`, `transfer`),
  * the stray light, the film's base, how it was developed (`develop`: the
  * roll's curves by id, or null for a picture left as the scan has it), and
- * which picture of how many it is. Null when `value`
- * does not describe one.
+ * which picture of how many it is. A picture of a strip was cut with the film
+ * around it, and `picture` is where it lies in its box (pictureCuts.js).
+ * Null when `value` does not describe one.
  */
 export function scanCellRecord(value) {
   const number = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
@@ -188,6 +195,7 @@ export function scanCellRecord(value) {
     ...(value.virtual === true ? { virtual: true } : {}),
     ...(Number.isFinite(value.trim) && value.trim >= 0 && value.trim <= 0.1 ? { trim: value.trim } : {}),
     rect: { left: number(rect.left), top: number(rect.top), width: number(rect.width), height: number(rect.height) },
+    ...(pictureRecord(value.picture) ? { picture: pictureRecord(value.picture) } : {}),
     index: Math.max(1, Math.round(number(value.index) || 1)), count: Math.max(1, Math.round(number(value.count) || 1)),
     transfer: value.transfer === 'rec709' ? 'rec709' : 'srgb',
     field: fieldOk ? { coefficients: Array.from(field.coefficients), across: field.across } : null,

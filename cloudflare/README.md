@@ -81,7 +81,7 @@ on the first write. A dry run does not create the dashboard or publish data.
 
 The Worker checks the production host, country and privacy signals before
 inserting a module. The [web editor](studio-display.js) on `/` waits for a
-converted photo and enough space between the brand and the actions. It
+converted photo and enough space between the tools and the actions. It
 keeps COOP same-origin. For eligible desktop Chromium 137+ requests, the
 Worker uses [Document Isolation Policy](https://developer.chrome.com/blog/document-isolation-policy)
 with isolate-and-require-corp so the editor retains shared memory and an

@@ -11,6 +11,7 @@
  */
 
 import { dustInpaintPad, inpaintMaskedRect, refineMaskInRect } from './DustRemoval.js';
+import { placesUnder, speckAt } from './dustClick.js';
 
 function cv() {
   return globalThis.window?.cv || globalThis.cv;
@@ -268,6 +269,27 @@ export function mayBeEnclosed(mask, width, height, rect) {
   return searchBackgroundToEdge(mask, width, height, rect) !== 'open';
 }
 
+// What a stroke or a click covers. A click where no speck can be told from
+// the picture marks the spot itself.
+function strokeRaster({ source, mask }, points, brushRadius, mode) {
+  const { width, height } = source;
+  if (mode === 'speck') {
+    return speckAt(source, points[0], brushRadius)
+      || rasterizeBrushStroke(points.slice(0, 1), Math.max(2, Math.round(brushRadius / 2)), width, height);
+  }
+  const raster = rasterizeBrushStroke(points, brushRadius, width, height);
+  return raster && mode === 'restore' ? placesUnder(mask, width, height, raster) : raster;
+}
+
+function marksUnder(mask, width, { rect, brush }) {
+  for (let y = 0; y < rect.height; y++) {
+    for (let x = 0; x < rect.width; x++) {
+      if (brush[y * rect.width + x] && mask[(rect.y + y) * width + rect.x + x]) return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Applies one brush stroke to a worker-held dust state and returns the patch.
  *
@@ -278,18 +300,28 @@ export function mayBeEnclosed(mask, width, height, rect) {
  * everywhere except new-mask pixels, which take TELEA values (16-bit = 8-bit
  * × 257), plus the new mask bytes of the stroke box and the updated count.
  *
+ * `mode` is how the brush paints ('intelligent': what stands out under it,
+ * 'direct': all of it, 'remove': takes it out) or what a click means:
+ * 'speck' marks the speck at the point, 'restore' takes out every place the
+ * brush touches, whole.
+ *
  * @returns {null | { rect, rgba8, rgba16, maskRect, maskBytes, maskBefore,
- *   particleCount, countBefore }}
+ *   particleCount, countBefore }} null when the stroke changes nothing.
  */
 export function applyDustStroke(state, { points, brushRadius, mode, radius = 3 }) {
   const { source } = state;
   const { width, height } = source;
-  const raster = rasterizeBrushStroke(points, brushRadius, width, height);
+  const raster = strokeRaster(state, points, brushRadius, mode);
   if (!raster) return null;
   if (state.particleCount == null) state.particleCount = countMaskParticles(state.mask, width, height);
   const box = raster.rect;
   const maskBefore = copyMaskRect(state.mask, width, box);
-  refineMaskInRect(source, state.mask, box, raster.brush, mode);
+  refineMaskInRect(source, state.mask, box, raster.brush, { speck: 'direct', restore: 'remove' }[mode] || mode);
+  // Nothing stands out under the brush: what was painted is the place.
+  if (mode === 'intelligent' && !marksUnder(state.mask, width, raster)) {
+    refineMaskInRect(source, state.mask, box, raster.brush, 'direct');
+  }
+  if (copyMaskRect(state.mask, width, box).every((value, i) => value === maskBefore[i])) return null;
   const pad = dustInpaintPad(radius);
   const rect = closeStrokeRect(state.mask, maskBefore, box, width, height, pad);
   const { rgba8, rgba16 } = inpaintMaskedRect(source, state.mask, rect, radius);

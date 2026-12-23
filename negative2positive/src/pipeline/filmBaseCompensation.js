@@ -1,4 +1,5 @@
 import { layerCurveLut } from './layerCurves.js';
+import { cleanCode, unmixNegative } from '../silvercore/print/filmLayers.js';
 
 const PIXEL_MAX_16 = 65535;
 // 一組だけ保持し、写真枚数に比例したメモリー増加を防ぐ（384 KiB）。
@@ -77,6 +78,7 @@ export function computeFilmBaseGains(base, options = {}) {
  */
 export function compensatedFilmBaseLevels(base, options = {}) {
   const safeBase = sanitizeFilmBase(base);
+  if (options.method === 'print') return safeBase && [cleanCode(0), cleanCode(0), cleanCode(0)];
   const gains = safeBase && computeFilmBaseGains(base, options);
   if (!gains) return null;
   return [safeBase.r * gains.r, safeBase.g * gains.g, safeBase.b * gains.b];
@@ -96,7 +98,19 @@ function layerCurveLutsFor(gains, curves) {
   return curveLuts;
 }
 
+/** The film base in 16-bit codes per channel, or null. */
+export function filmBaseCodes(base) {
+  const safeBase = sanitizeFilmBase(base);
+  return safeBase && [safeBase.r, safeBase.g, safeBase.b];
+}
+
 export function applyFilmBaseCompensationToBuffer(data, base, options = {}) {
+  // The print model: densities over the base, the dyes taken apart (silvercore/print).
+  if (options.method === 'print') {
+    const codes = filmBaseCodes(base);
+    if (codes) unmixNegative(data, codes, options.primaries);
+    return null;
+  }
   const gains = computeFilmBaseGains(base, options);
   if (!gains) return null;
 

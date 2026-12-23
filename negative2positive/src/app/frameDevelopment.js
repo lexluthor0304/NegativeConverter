@@ -1,9 +1,11 @@
+import { balancesItself } from './colorModel.js';
 import { sanitizePresetType } from './recipeValues.js';
 import { largeRepair } from './conversionReview.js';
 import { createAdjustedPhotoPreview } from './photoPreview.js';
 import { reducedTileGeometry, renderReducedGeometry, reducedGeometryExact, tileGeometryKey } from '../analysis/reducedGeometry.js';
 import { TILE_ANALYSIS_REFERENCE_PIXELS } from '../analysis/thumbnailSources.js';
 import { resolveAnalysisRegion, sampleAnalysisArea } from '../analysis/analysisRegion.js';
+import { sampledArea } from '../analysis/colourArea.js';
 import { mergeStudioColors } from './studioSettings.js';
 import { convertFrameWithRouter } from '../pipeline/conversionRouter.js';
 import { isConversionInputLost } from './conversionWorkerClient.js';
@@ -71,11 +73,11 @@ export function createFrameDevelopment({
     return result;
   }
 
-  // The editor and batch export must agree. Neutral Axis and expired-film
-  // rescue already balance the negative. Another grey point on the
+  // The editor and batch export must agree. The print model, Neutral Axis
+  // and expired-film rescue already balance the negative. Another grey point on the
   // positive would reintroduce a cast. Preserve user-owned WB too.
   function frameWantsAutoWhiteBalance(settings) {
-    return settings.coreColorModel !== 'neutral-axis'
+    return !balancesItself(settings.coreColorModel)
       && !settings.wbUserOverride
       && !settings.wbSemanticApplied
       && usesSilverCoreConversion(settings)
@@ -136,7 +138,7 @@ export function createFrameDevelopment({
   // The small 16-bit analysis reference a tile is converted with away from
   // its base (#247): roll samples and retained tile sources carry it.
   function tileAnalysisReference(settings, base) {
-    const area = settings.autoFrameMeta?.imageArea || settings.autoFrameMeta?.analysisArea;
+    const area = sampledArea(settings.autoFrameMeta);
     return area ? sampleAnalysisArea(base, area, TILE_ANALYSIS_REFERENCE_PIXELS) : null;
   }
 
@@ -315,7 +317,7 @@ export function createFrameDevelopment({
         initialSettings = await analyzeStudioImportFrame(imageData, initialSettings, { allowCrop: !baselineSettings, detection: analysed.detection });
       }
       if (readEdge) {
-        const edge = await mergeImportFilmEdge(imageData, initialSettings, analysed.read, { applyDefaults: !baselineSettings && state.importFilmTypeAuto });
+        const edge = await mergeImportFilmEdge(imageData, initialSettings, analysed.read, { applyDefaults: !baselineSettings && state.importFilmTypeAuto, fresh: !baselineSettings });
         if (edge) initialSettings = edge.settings;
       }
     }
@@ -380,7 +382,7 @@ export function createFrameDevelopment({
       const planes = options.releaseEarly && !previewMax && !tileMax && options.stage !== 'source'
         && !lensCorrectionActive(settings) ? '16' : null;
       workingData = own(await renderGeometryChain(imageData, geometry, { isCurrent, maxInFlight: options.geometryBands, planes }), imageData);
-      workingData = own(await applyLensCorrectionWithSettings(workingData, settings, { updateUi: false, file, isCurrent, geometryBands: options.geometryBands }), workingData);
+      workingData = own(await applyLensCorrectionWithSettings(workingData, settings, { base: imageData, updateUi: false, file, isCurrent, geometryBands: options.geometryBands }), workingData);
       assertRepairCurrent(isCurrent);
       fullWorkingShortSide = Math.min(workingData.width, workingData.height);
     }
@@ -519,7 +521,7 @@ export function createFrameDevelopment({
         isCurrent, maxInFlight: options.geometryBands,
         planes: options.releaseEarly && !lensCorrectionActive(settings) ? '16' : null
       }), imageData);
-      rebuilt = own(await applyLensCorrectionWithSettings(rebuilt, settings, { updateUi: false, file, isCurrent, geometryBands: options.geometryBands }), rebuilt);
+      rebuilt = own(await applyLensCorrectionWithSettings(rebuilt, settings, { base: imageData, updateUi: false, file, isCurrent, geometryBands: options.geometryBands }), rebuilt);
       assertRepairCurrent(isCurrent);
       workingData = rebuilt;
       rebuilt = null;

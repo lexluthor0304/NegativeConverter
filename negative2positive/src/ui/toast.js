@@ -62,9 +62,27 @@ function isHeld(el, movesWhenShown) {
   return pointer.x >= box.left && pointer.x <= box.right && pointer.y >= box.top && pointer.y <= box.bottom;
 }
 
-export function showToast(message, durationMs = 0, { action = null, secondaryAction = null } = {}) {
+// The toasts on screen, oldest first. A new one takes the place of the one of its `kind` and of the
+// one that says the same, so that a key pressed again and again (Undo) does not pile them up, and no
+// more than AT_ONCE stand over the photo: the oldest goes first, one with a button last.
+const AT_ONCE = 2;
+let standing = [];
+
+function take(entry) {
+  entry.element.remove();
+  standing = standing.filter(other => other !== entry);
+}
+
+/** Takes the toast of this kind away: what it says or offers no longer holds. */
+export function dropToast(kind) {
+  for (const entry of standing.filter(other => other.kind === kind)) take(entry);
+}
+
+export function showToast(message, durationMs = 0, { action = null, secondaryAction = null, kind = '' } = {}) {
   const container = document.getElementById('toastContainer');
   if (!container) return null;
+  for (const entry of standing.filter(other => (kind && other.kind === kind) || other.message === message)) take(entry);
+  while (standing.length >= AT_ONCE) take(standing.find(other => !other.asks) || standing[0]);
   const el = document.createElement('div');
   el.className = 'toast-message';
   el.textContent = message;
@@ -74,10 +92,12 @@ export function showToast(message, durationMs = 0, { action = null, secondaryAct
   let shown = false;
   let held = false;
   let movesWhenShown = 0;
+  const entry = { element: el, kind, message, asks: false };
   const dismiss = () => {
     if (dismissed) return;
     dismissed = true;
     clearTimeout(timer);
+    standing = standing.filter(other => other !== entry);
     // Never shown: there is no fade-out to wait for.
     if (!shown) { el.remove(); return; }
     el.classList.remove('toast-visible');
@@ -99,6 +119,7 @@ export function showToast(message, durationMs = 0, { action = null, secondaryAct
   for (const item of [action, secondaryAction]) {
     if (!item?.label || typeof item.onClick !== 'function') continue;
     el.classList.add('toast-with-action');
+    entry.asks = true;
     const button = document.createElement('button');
     button.type = 'button';
     button.className = item === action ? 'toast-action' : 'toast-action toast-action-secondary';
@@ -108,6 +129,7 @@ export function showToast(message, durationMs = 0, { action = null, secondaryAct
     el.append(button);
   }
   container.appendChild(el);
+  standing.push(entry);
   requestAnimationFrame(() => {
     if (dismissed) return;
     shown = true;

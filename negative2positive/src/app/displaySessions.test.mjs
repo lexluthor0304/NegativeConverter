@@ -106,7 +106,7 @@ function wireSwitching(h, items) {
 // applyLensCorrectionWithSettings and the fills' remap, over a lensfun
 // client whose maps are lensTestMaps ----
 const lensMaps = await import('../pipeline/lensMaps.js');
-const { lensTestClient, lensTestMaps } = await import('./lensTestMaps.mjs');
+const { lensTestClient } = await import('./lensTestMaps.mjs');
 const { displayPlaneHash } = await import('../render/displayProxy.js');
 // A resolved lens block (sanitizeLensCorrection's form), with a manual grid
 // step of 3, so these small crops have several grid rows.
@@ -125,9 +125,9 @@ function withLens(h, { client = lensTestClient(), fail = null } = {}) {
     sanitizeLensCorrection: (input, fallback) => structuredClone(input || fallback),
     ensureLensfunClient: async () => { if (fail) throw new Error(fail); return { client, source: 'local' }; },
     applyLensMapsToImage: lensMaps.applyLensMapsToImage, lensMapRequest: lensMaps.lensMapRequest,
-    buildLensMaps: lensMaps.buildLensMaps, lensMapBuffers: lensMaps.lensMapBuffers,
+    buildPictureLensMaps: lensMaps.buildPictureLensMaps, placeInScan: lensMaps.placeInScan, lensMapBuffers: lensMaps.lensMapBuffers,
     lensHandleFor: lensMaps.lensHandleFor, lensProfileKey: lensMaps.lensProfileKey, lensMapsMovePixels: lensMaps.lensMapsMovePixels,
-    sanitizeLensRuntimeError: error => String(error?.message || error), lensMapCache: new Map()
+    sanitizeLensRuntimeError: error => String(error?.message || error), lensMapCache: new Map(), uncorrected: new WeakSet()
   });
   vm.runInContext(['lensCorrectionActive', 'lensProfileMissingError', 'formatLensLabel', 'applyLensCorrectionWithSettings'].map(functionSource).join('\n'), h.context);
   // These small frames stand in for large ones: 2 bytes per base pixel of
@@ -1246,8 +1246,12 @@ for (const [tier, area, decodes] of [['A', AREA, 0], ['A', AREA3, 1], ['B', AREA
   const coldLevel = cold.h.state.conversionPreviewImageData.__displayOf;
   assert.equal(coldLevel, cold.h.state.displayLevelImageData, 'the cold open converts a display target on its level');
   assert.ok(cold.h.state.conversionSourceImageData.__lensMapping, 'its source is lens-corrected');
-  assert.deepEqual(cold.client.requests.map(request => [request.width, request.height, request.step]), [[96, 60, 3]], 'lensfun is asked for the crop\'s maps');
-  const corrected = lensMaps.applyLensMapsToImage(exportChain(base, geometry), lensTestMaps(96, 60, 3), LENS.modes);
+  // The crop lies off the scan's middle: lensfun is asked for the part around the middle that holds it.
+  const place = lensMaps.placeInScan(base, geometry), around = [96 + 2 * Math.abs(place.dx), 60 + 2 * Math.abs(place.dy), 3];
+  assert.ok(around[0] > 96 && around[1] > 60, 'the crop is off the middle');
+  assert.deepEqual(cold.client.requests.map(request => [request.width, request.height, request.step]), [around], 'lensfun is asked for the crop\'s place in the scan');
+  const cropMaps = lensMaps.buildPictureLensMaps(lensTestClient(), lensMaps.lensMapRequest(LENS, 96, 60, 1).request, place);
+  const corrected = lensMaps.applyLensMapsToImage(exportChain(base, geometry), cropMaps, LENS.modes);
   sameLevel(coldLevel, buildDisplayLevel(corrected, 2), 'the level of the export chain\'s crop, corrected');
   const coldHash = displayPlaneHash(coldLevel);
   assert.notEqual(coldHash, displayPlaneHash(buildDisplayLevel(exportChain(base, geometry), 2)), 'which the lens changed');
@@ -1290,7 +1294,7 @@ for (const [tier, area, decodes] of [['A', AREA, 0], ['A', AREA3, 1], ['B', AREA
     assert.equal(JSON.parse(planned.proxyKey)[7], signature, 'keyed by its lens');
     assert.equal(await c.fillDisplayProxy(item, base, settings), true, 'filled');
     assert.equal(h.target.displaySessionDiagnostics.fills, 1);
-    assert.deepEqual(client.requests.map(request => [request.width, request.height, request.step]), [[96, 60, 3]], 'from the crop\'s maps');
+    assert.deepEqual(client.requests.map(request => [request.width, request.height, request.step]), [around], 'from the crop\'s maps');
     assert.equal(h.target.lensMapCache.size, 0, 'a fill does not grow the editor\'s map cache');
     return { h, c, item, planned };
   };
@@ -1309,7 +1313,7 @@ for (const [tier, area, decodes] of [['A', AREA, 0], ['A', AREA3, 1], ['B', AREA
     h.target.displayProxySpill = spillOf();
     const item = { id: 'roll-07::1', file: { name: 'roll-07.dng' }, settings };
     h.state.fileQueue = [{ id: 'open', file: { name: 'open.dng' } }, item];
-    h.target.lensMapCache.set(lensMaps.lensMapRequest(LENS, 96, 60, LENS.selectedLens.handle).key, lensTestMaps(96, 60, 3));
+    h.target.lensMapCache.set([lensMaps.lensMapRequest(LENS, 96, 60, LENS.selectedLens.handle).key, place.diagonal.toFixed(2), place.dx, place.dy].join('|'), cropMaps);
     assert.equal(await c.fillDisplayProxy(item, base, settings), true, 'filled from cached maps');
     assert.equal(client.requests.length, 0, 'lensfun is not asked again');
     assert.equal(h.target.lensMapCache.size, 1);

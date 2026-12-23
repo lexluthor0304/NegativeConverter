@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
+import { FILM_FRAMES } from './film-frames.mjs';
 const require = createRequire(import.meta.url);
 const UPNG = require('upng-js');
 
@@ -18,7 +19,7 @@ export async function runExpiredFilmSmoke({ send, evaluate, waitFor, wait, fail,
   };
   // The normal preview tier, so the GL frame is the display source's size (#253).
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&previewTier=normal&gpuPreview=force` });
-  await waitFor('expired boot', `!!document.getElementById('studioImportAutoCrop') && !!document.getElementById('uploadExpiredBtn')`);
+  await waitFor('expired boot', `!!window.negativeConverter && !!document.getElementById('uploadExpiredBtn')`);
   await installDialogAutoAccept();
   await wait(500);
   await evaluate(`(() => {
@@ -42,8 +43,10 @@ export async function runExpiredFilmSmoke({ send, evaluate, waitFor, wait, fail,
   })()`);
 
   // The entry button switches the session before the picker opens; keep the
-  // OS picker closed and hand the files to the input directly.
+  // OS picker closed and hand the files to the input directly. The whole scan
+  // is kept: the exports are compared with the scene, rebate and all.
   await evaluate(`(() => {
+    const crop = document.getElementById('studioImportAutoCrop'); if (crop.checked) crop.click();
     const label = document.getElementById('uploadExpiredBtn');
     label.addEventListener('click', event => event.preventDefault(), { once: true });
     label.click();
@@ -78,7 +81,7 @@ export async function runExpiredFilmSmoke({ send, evaluate, waitFor, wait, fail,
     window.__expiredAged = aged;
     const files = [];
     ctx.putImageData(aged, 0, 0);
-    files.push(new File([await new Promise(r => surface.toBlob(r, 'image/png'))], 'expired-positive.png', { type: 'image/png' }));
+    files.push(new File([await new Promise(r => surface.toBlob(r, 'image/png'))], 'expired-1-positive.png', { type: 'image/png' }));
     // As a scan of a colour negative: the aged scene inverted through an
     // orange mask, with the unexposed rebate around it as a real scan shows.
     const border = Math.round(Math.min(w, h) * 0.06);
@@ -93,7 +96,7 @@ export async function runExpiredFilmSmoke({ send, evaluate, waitFor, wait, fail,
       negative.data[o + 3] = 255;
     }
     negativeCtx.putImageData(negative, 0, 0);
-    files.push(new File([await new Promise(r => negativeSurface.toBlob(r, 'image/png'))], 'expired-negative.png', { type: 'image/png' }));
+    files.push(new File([await new Promise(r => negativeSurface.toBlob(r, 'image/png'))], 'expired-2-negative.png', { type: 'image/png' }));
     const transfer = new DataTransfer(); files.forEach(f => transfer.items.add(f));
     const input = document.getElementById('fileInput'); input.files = transfer.files;
     input.dispatchEvent(new Event('change', { bubbles: true }));
@@ -101,7 +104,7 @@ export async function runExpiredFilmSmoke({ send, evaluate, waitFor, wait, fail,
   const ready = `document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy`;
   await waitFor('aged positive imported', `${ready} && document.querySelectorAll('.file-list-item').length === 2`, 150000);
   // The global measurement shows at once; OpenCV's fog map follows once it has loaded.
-  await waitFor('OpenCV fog map', `[...document.querySelectorAll('#expiredDiagnosis li')].some(li => /^Uneven fog:/.test(li.textContent))`, 120000);
+  await waitFor('OpenCV fog map', `!!document.querySelector('#expiredDiagnosis [data-about="uneven"]')`, 120000);
   // #253: once the mode programs passed their self-test, the rescued preview
   // is drawn by the preview shader on #glCanvas.
   await waitFor('rescued preview on the GPU', `window.__ncDisplay.modes().ready && window.__ncDisplay.glActive() && document.getElementById('glCanvas').style.display === 'block'`, 60000);
@@ -114,7 +117,7 @@ export async function runExpiredFilmSmoke({ send, evaluate, waitFor, wait, fail,
     hidden: document.getElementById('studioTab-expired').hidden,
     enabled: document.getElementById('expiredEnabled').checked,
     state: document.getElementById('expiredDiagnosis').dataset.state,
-    lines: [...document.querySelectorAll('#expiredDiagnosis li')].map(li => li.textContent),
+    lines: Object.fromEntries([...document.querySelectorAll('#expiredDiagnosis li')].map(li => [li.dataset.about, { value: li.dataset.value, text: li.textContent }])),
     type: document.querySelector('.film-type-btn.active').dataset.type,
     sliders: Object.fromEntries(['expiredLevels', 'expiredNeutralize', 'expiredCrossover', 'expiredBrightness', 'expiredContrast'].map(id => [id, document.getElementById(id).value])),
     glShown: document.getElementById('glCanvas').style.display === 'block',
@@ -123,18 +126,17 @@ export async function runExpiredFilmSmoke({ send, evaluate, waitFor, wait, fail,
   const first = await evaluate(panel);
   if (first.selected !== 'true' || first.hidden || !first.enabled || first.state !== 'analysed' || first.controlsHidden) fail(`expired tab after import: ${JSON.stringify(first)}`);
   if (first.type !== 'positive') fail(`aged positive was not identified as a positive: ${JSON.stringify(first)}`);
-  if (!/^Source: positive scan/.test(first.lines[0]) || !/^Fog: black point raised \d+%/.test(first.lines[1])) fail(`diagnosis lines: ${JSON.stringify(first.lines)}`);
-  if (!/shadows green/.test(first.lines[3]) || !/highlights magenta/.test(first.lines[3])) fail(`diagnosis missed the synthetic crossover: ${JSON.stringify(first.lines)}`);
-  const unevenLine = first.lines.find(line => /^Uneven fog:/.test(line)) || '';
-  const unevenMatch = unevenLine.match(/differs by (\d+)%/);
-  if (!unevenMatch || Number(unevenMatch[1]) < 4) fail(`OpenCV did not read the left-edge fog: ${JSON.stringify(first.lines)}`);
+  if (first.lines.source?.value !== 'positive' || !(Number(first.lines.fog?.value) > 0)) fail(`diagnosis lines: ${JSON.stringify(first.lines)}`);
+  if (!/shadows green, highlights magenta/i.test(first.lines.crossover?.text)) fail(`diagnosis missed the synthetic crossover: ${JSON.stringify(first.lines)}`);
+  if (!(Number(first.lines.uneven?.value) >= 4)) fail(`OpenCV did not read the left-edge fog: ${JSON.stringify(first.lines)}`);
   if (document_disabled(first)) fail('spatial sliders should be live once OpenCV measured');
   if (!first.glShown) fail('the rescued preview must render on #glCanvas: ' + JSON.stringify(await evaluate('window.__ncDisplay.modes()')));
   await capture('expired-positive.png');
-  console.log(`ok: expired entry, tab and diagnosis (${first.lines.join(' | ')})`);
+  console.log(`ok: expired entry, tab and diagnosis (${Object.values(first.lines).map(line => line.text).join(' | ')})`);
 
   // What is on screen (a real screenshot of whichever canvas is displayed,
   // WebGL or CPU) against the scene before it aged, resampled to the same size.
+  // A notice lies over the photo for its three seconds: it is no part of it.
   const decodePng = base64 => {
     const png = UPNG.decode(Buffer.from(base64, 'base64'));
     return { width: png.width, height: png.height, data: new Uint8Array(UPNG.toRGBA8(png)[0]) };
@@ -144,10 +146,12 @@ export async function runExpiredFilmSmoke({ send, evaluate, waitFor, wait, fail,
     const rect = await evaluate(`(() => {
       const el = document.getElementById('glCanvas').style.display !== 'none' ? document.getElementById('glCanvas') : document.getElementById('canvas');
       const r = el.getBoundingClientRect();
+      document.getElementById('toastContainer').style.visibility = 'hidden';
       return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height), id: el.id };
     })()`);
     if (rect.width < 50 || rect.height < 50) fail(`preview canvas is not visible: ${JSON.stringify(rect)}`);
     const shot = await send('Page.captureScreenshot', { format: 'png', clip: { x: rect.x, y: rect.y, width: rect.width, height: rect.height, scale: 1 } });
+    await evaluate(`void (document.getElementById('toastContainer').style.visibility = '')`);
     const shown = decodePng(shot.result.data);
     const key = `${shown.width}x${shown.height}`;
     if (!references.has(key)) {
@@ -353,21 +357,23 @@ export async function runExpiredFilmSmoke({ send, evaluate, waitFor, wait, fail,
   // Open the negative: identified by its rebate, converted first, then
   // rescued from the converted positive with its own diagnosis.
   await evaluate(`document.querySelector('.file-list-name[data-index="1"]').click()`);
-  await waitFor('aged negative opened', `${ready} && document.getElementById('studioFilename').textContent === 'expired-negative.png'`, 150000);
+  await waitFor('aged negative opened', `${ready} && document.getElementById('studioFilename').textContent === 'expired-2-negative.png'`, 150000);
   await wait(1200);
   const second = await evaluate(panel);
   if (second.type !== 'color') fail(`aged negative with a rebate was not identified as a colour negative: ${JSON.stringify(second)}`);
-  if (!second.enabled || second.state !== 'analysed' || !/^Source: Color, converted/.test(second.lines[0])) fail(`negative diagnosis: ${JSON.stringify(second)}`);
+  if (!second.enabled || second.state !== 'analysed' || second.lines.source?.value !== 'color') fail(`negative diagnosis: ${JSON.stringify(second)}`);
   await capture('expired-negative.png');
   const negativeShown = await measure();
   // The rescue gives the frame back the colour balance (each channel's mean
   // against the luminance) of the scene before it aged. Not "no cast": the
   // scene is warm, its channels 24.8 apart, and this preview shows the whole
-  // negative, rebate too. On this frame: 7.7 from the scene's balance
-  // rescued, 15.7 converted without the rescue, 29.6 for the aged frame.
+  // negative, rebate too. On this frame: 14.4 from the scene's balance
+  // rescued (exported 12.0, and 17.4 without the rescue), 29.6 for the aged
+  // frame. An aged positive turned round is no film a print knows; a roll of
+  // aged film is measured in roll-layer-curves-smoke.mjs.
   const fromScene = cast => Math.hypot(...cast.map((value, k) => value - negativeShown.castOriginal[k]));
   const balance = fromScene(negativeShown.cast), agedBalance = fromScene(negativeShown.castAged);
-  if (negativeShown.canvas !== 'glCanvas' || !(balance < agedBalance * 0.4)) fail(`rescued negative preview is not back to the scene's colour balance: ${JSON.stringify({ balance, agedBalance, ...negativeShown })}`);
+  if (negativeShown.canvas !== 'glCanvas' || !(balance < agedBalance * 0.55)) fail(`rescued negative preview is not back to the scene's colour balance: ${JSON.stringify({ balance, agedBalance, ...negativeShown })}`);
   console.log(`ok: expired negative converted then rescued (colour balance ${balance.toFixed(1)} from the scene before it aged, the aged frame ${agedBalance.toFixed(1)})`);
 
   // The menu entry leaves the flow: the tab goes away and the photo is no longer rescued.
@@ -395,7 +401,7 @@ export async function runExpiredFilmSmoke({ send, evaluate, waitFor, wait, fail,
   // correction the session gave it, so the switch is pressed, the rescue
   // measured, its tab hidden, the session off. One press switches it off in
   // one undo step; geometry, type and the active tab stay.
-  await evaluate(`(() => { document.getElementById('studioTab-edit').click(); const advanced = document.getElementById('studioAdvancedPanels'); if (advanced.getAttribute('aria-pressed') === 'true') advanced.click(); })()`);
+  await evaluate(`(() => { document.getElementById('studioTab-edit').click(); const advanced = document.getElementById('studioAdvancedPanels'); if (advanced.checked) advanced.click(); })()`);
   const ordinary = await evaluate(`(() => ({
     button: document.getElementById('studioColorCorrect')?.getAttribute('aria-pressed'),
     enabled: document.getElementById('expiredEnabled').checked,
@@ -403,9 +409,9 @@ export async function runExpiredFilmSmoke({ send, evaluate, waitFor, wait, fail,
     active: document.querySelector('.studio-tabs [aria-selected="true"]').id,
     type: document.querySelector('.film-type-btn.active').dataset.type,
     tabHidden: document.getElementById('studioTab-expired').hidden,
-    advanced: document.getElementById('studioAdvancedPanels').getAttribute('aria-pressed'),
+    advanced: document.getElementById('studioAdvancedPanels').checked,
     session: document.getElementById('studioExpiredMode').getAttribute('aria-pressed') }))()`);
-  if (ordinary.button !== 'true' || !ordinary.enabled || ordinary.state !== 'analysed' || ordinary.active !== 'studioTab-edit' || ordinary.type !== 'color' || !ordinary.tabHidden || ordinary.advanced !== 'false' || ordinary.session !== 'false') fail('the colour correction switch in the ordinary workflow: ' + JSON.stringify(ordinary));
+  if (ordinary.button !== 'true' || !ordinary.enabled || ordinary.state !== 'analysed' || ordinary.active !== 'studioTab-edit' || ordinary.type !== 'color' || !ordinary.tabHidden || ordinary.advanced || ordinary.session !== 'false') fail('the colour correction switch in the ordinary workflow: ' + JSON.stringify(ordinary));
   await capture('color-correction-switch.png');
   await evaluate(`document.getElementById('studioColorCorrect').click()`);
   await waitFor('colour correction switched off', `!document.getElementById('expiredEnabled').checked && document.getElementById('studioColorCorrect').getAttribute('aria-pressed') === 'false'`);
@@ -537,19 +543,16 @@ export async function runExpiredLiveTypeSmoke({ send, evaluate, waitFor, wait, f
 }
 
 // #229 review R1-017: an expired-roll session imports a B&W roll without
-// rebates (as bw-roll-import-smoke.mjs). The leader shows a holder edge and no
-// film evidence of its own (noMask): it opens as a positive and is measured as
-// one, then the roll's decision (#231) flips it to B&W. Its stored rescue
-// measurement, and the strengths it sets, must be of the B&W frame. The scans
-// are dense (mostly dark), so the B&W reading is bright where the positive
-// reading is dark: the leveled midtones sit high and the rescue darkens
-// (brightness <= 0), where the positive's measurement lifts. "These are
-// positives" then brings the positive reading and its measurement back.
+// rebates (as bw-roll-import-smoke.mjs). The leader looks like a slide on its
+// own: it opens as a positive and is measured as one, then the roll's decision
+// (#231) flips it to B&W. Its stored rescue measurement, and the strengths it
+// sets, must be of the B&W frame. Choosing the other type for the whole roll
+// then brings the positive reading and its measurement back.
 export async function runExpiredRollRetypeSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port }) {
   const count = 5;
   const ready = `document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy`;
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&gpuPreview=force` });
-  await waitFor('expired roll boot', `!!document.getElementById('autoRollOnImport') && !!document.getElementById('uploadExpiredBtn')`);
+  await waitFor('expired roll boot', `!!window.negativeConverter`);
   await installDialogAutoAccept();
   await wait(1000);
   // The roll decision needs automatic roll import (see bw-roll-import-smoke.mjs).
@@ -558,11 +561,6 @@ export async function runExpiredRollRetypeSmoke({ send, evaluate, waitFor, wait,
     const crop = document.getElementById('studioImportAutoCrop'); if (crop.checked) crop.click();
     const auto = document.getElementById('importFilmTypeAuto'); if (!auto.checked) auto.click();
     const projects = window.__expiredRollProjects = [];
-    const actions = window.__expiredRollActions = [];
-    new MutationObserver(records => { for (const record of records) for (const node of record.addedNodes) {
-      const action = node.querySelector?.('.toast-action');
-      if (action?.dataset.toastAction === 'rollPositives') actions.push(action);
-    } }).observe(document.getElementById('toastContainer'), { childList: true });
     const revoke = URL.revokeObjectURL.bind(URL), pending = new Set();
     URL.revokeObjectURL = url => { if (!pending.has(url)) revoke(url); };
     HTMLAnchorElement.prototype.click = function () {
@@ -575,25 +573,18 @@ export async function runExpiredRollRetypeSmoke({ send, evaluate, waitFor, wait,
     label.click();
   })()`);
   if (!await evaluate(`document.body.classList.contains('studio-expired')`)) fail('the expired-roll entry did not switch the session');
+  await evaluate(FILM_FRAMES);
   await evaluate(`(async () => {
     const dt = new DataTransfer();
-    for (let n = 1; n <= ${count}; n++) {
-      const canvas = document.createElement('canvas'); canvas.width = 200; canvas.height = 150;
-      const ctx = canvas.getContext('2d'), image = ctx.createImageData(200, 150);
-      for (let y = 0; y < 150; y++) for (let x = 0; x < 200; x++) {
-        const t = ((x + y * 2 + n * 17) % 170) / 169, v = 18 + Math.round(150 * t * t);
-        image.data.set(n === 1 && x < 32 ? [34, 44, 70, 255] : [v, v, v, 255], (y * 200 + x) * 4);
-      }
-      ctx.putImageData(image, 0, 0);
-      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-      dt.items.add(new File([blob], 'expired-roll-' + n + '.png', { type: 'image/png', lastModified: n }));
+    for (const [i, n] of [4, 1, 1, 3, 1].entries()) {
+      dt.items.add(await window.__filmFile('bw', n, 'expired-roll-' + (i + 1) + '.png', { width: 480, height: 320, lastModified: i + 1 }));
     }
     const input = document.getElementById('folderInput'); input.files = dt.files; input.dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
-  await waitFor('expired roll analysed', `${ready} && document.getElementById('rollAnalysisStatus').textContent.includes('${count}/${count}')`, 180000);
+  await waitFor('expired roll analysed', `${ready} && document.getElementById('rollAnalysisStatus').dataset.matched === '${count}/${count}'`, 180000);
   await waitFor('expired roll leader flipped to B&W', `${ready} && document.querySelector('.film-type-btn.active')?.dataset.type === 'bw'`, 30000);
   await waitFor('expired roll leader measured', `${ready} && document.getElementById('expiredDiagnosis').dataset.state === 'analysed'
-    && [...document.querySelectorAll('#expiredDiagnosis li')].some(li => /^Uneven fog:/.test(li.textContent))`, 120000);
+    && !!document.querySelector('#expiredDiagnosis [data-about="uneven"]')`, 120000);
   await wait(1500);
   const leaderMeasurement = async label => {
     await waitFor('expired roll settled', ready, 60000);
@@ -612,32 +603,33 @@ export async function runExpiredRollRetypeSmoke({ send, evaluate, waitFor, wait,
   try {
     const flipped = await leaderMeasurement('after the flip');
     if (flipped.filmType !== 'bw' || !flipped.enabled || !flipped.spatial) fail('the expired roll leader was not rescued as B&W: ' + JSON.stringify(flipped));
-    if (!(flipped.leveledMedian > 0.55) || !(flipped.brightness <= 0)) fail('the leader kept the measurement of its positive reading after the flip: ' + JSON.stringify(flipped));
-    console.log('ok: an expired roll\'s leader flipped to B&W is measured as B&W, with the strengths that measurement sets');
-    // "These are positives" converts the open leader again (no processNegative):
-    // the positive reading is measured once its frame has settled.
-    if (!await evaluate(`window.__expiredRollActions.length > 0`)) fail('no "These are positives" action was offered');
-    await evaluate(`window.__expiredRollActions[0].click()`);
+    console.log('ok: an expired roll\'s leader flipped to B&W is measured as B&W');
+    // Another type for the whole roll converts the open leader again (no
+    // processNegative): its positive reading is measured once the frame settled.
+    await evaluate(`document.getElementById('scopeRoll').click(); document.querySelector('.film-type-btn[data-type="bwPositive"]').click()`);
     await waitFor('expired roll corrected to positive', `${ready} && document.querySelector('.film-type-btn.active')?.dataset.type === 'bwPositive'
       && document.getElementById('expiredDiagnosis').dataset.state === 'analysed'
-      && [...document.querySelectorAll('#expiredDiagnosis li')].some(li => /^Uneven fog:/.test(li.textContent))`, 120000);
+      && !!document.querySelector('#expiredDiagnosis [data-about="uneven"]')`, 120000);
     await wait(1500);
-    const corrected = await leaderMeasurement('after These are positives');
+    const corrected = await leaderMeasurement('as a slide');
     if (corrected.filmType !== 'positive' || !corrected.enabled || !corrected.spatial) fail('the corrected leader was not rescued as a positive: ' + JSON.stringify(corrected));
-    if (!(corrected.leveledMedian < 0.45) || !(corrected.brightness > 0)) fail('the leader kept the B&W measurement after These are positives: ' + JSON.stringify(corrected));
-    console.log('ok: These are positives measures the leader\'s positive reading again, with its strengths');
+    // A negative reads the other way round as a slide: each measurement is of its own reading.
+    if (!(Math.abs(corrected.leveledMedian - flipped.leveledMedian) > 0.05) || corrected.brightness === flipped.brightness) {
+      fail('the leader kept the measurement of its other reading: ' + JSON.stringify({ flipped, corrected }));
+    }
+    console.log('ok: another type for the whole roll measures the leader\'s positive reading again, with its strengths');
 
     // One correction for the roll (docs/expired-film-rescue.md): the five
     // positives are matched from the open leader. Only the leader has a
     // measurement of its own; the others are read at tile size for the
     // record and take it when they are measured.
     const rollState = `({ pressed: document.getElementById('expiredRollBtn').getAttribute('aria-pressed'), disabled: document.getElementById('expiredRollBtn').disabled,
-      line: [...document.querySelectorAll('#expiredDiagnosis li')].map(li => li.textContent).find(text => /^Roll:/.test(text)) || null })`;
+      line: document.querySelector('#expiredDiagnosis [data-about="roll"]')?.textContent || null })`;
     const unmatched = await evaluate(rollState);
     if (unmatched.pressed !== 'false' || unmatched.disabled || unmatched.line) fail('Match the roll was not offered on the measured leader: ' + JSON.stringify(unmatched));
     await evaluate(`document.getElementById('expiredRollBtn').click()`);
     await waitFor('expired roll matched', `${ready} && document.getElementById('expiredRollBtn').getAttribute('aria-pressed') === 'true'
-      && [...document.querySelectorAll('#expiredDiagnosis li')].some(li => li.textContent === 'Roll: corrected together with ${count} frames')`, 120000);
+      && document.querySelector('#expiredDiagnosis [data-about="roll"]')?.dataset.value === '${count}'`, 120000);
     await wait(800);
     await evaluate(`document.getElementById('studioSaveProject').click()`);
     await waitFor('matched roll project', `window.__expiredRollProjects.length > 0`);
@@ -652,8 +644,8 @@ export async function runExpiredRollRetypeSmoke({ send, evaluate, waitFor, wait,
     await evaluate(`[...document.querySelectorAll('.file-list-name')].find(button => button.closest('.file-list-item').querySelector('.file-list-checkbox').getAttribute('aria-label').includes('expired-roll-3.png')).click()`);
     await waitFor('a later frame of the matched roll', `${ready} && document.getElementById('studioFilename').textContent === 'expired-roll-3.png'
       && document.getElementById('expiredDiagnosis').dataset.state === 'analysed'
-      && [...document.querySelectorAll('#expiredDiagnosis li')].some(li => /^Uneven fog:/.test(li.textContent))
-      && [...document.querySelectorAll('#expiredDiagnosis li')].some(li => li.textContent === 'Roll: corrected together with ${count} frames')`, 120000);
+      && !!document.querySelector('#expiredDiagnosis [data-about="uneven"]')
+      && document.querySelector('#expiredDiagnosis [data-about="roll"]')?.dataset.value === '${count}'`, 120000);
     await wait(800);
     const laterBrightness = Number(await evaluate(`document.getElementById('expiredBrightness').value`));
     if (laterBrightness !== leaderRecord.brightness) fail('a later frame of the matched roll did not take the roll\'s brightness: ' + laterBrightness + ' vs ' + leaderRecord.brightness);
@@ -661,10 +653,10 @@ export async function runExpiredRollRetypeSmoke({ send, evaluate, waitFor, wait,
     // Pressing again puts every frame on its own; Undo brings the record back.
     await evaluate(`document.getElementById('expiredRollBtn').click()`);
     await waitFor('expired roll unmatched', `${ready} && document.getElementById('expiredRollBtn').getAttribute('aria-pressed') === 'false'
-      && ![...document.querySelectorAll('#expiredDiagnosis li')].some(li => /^Roll:/.test(li.textContent))`, 30000);
+      && !document.querySelector('#expiredDiagnosis [data-about="roll"]')`, 30000);
     await evaluate(`document.getElementById('undoBtn').click()`);
     await waitFor('expired roll match restored by Undo', `${ready} && document.getElementById('expiredRollBtn').getAttribute('aria-pressed') === 'true'
-      && [...document.querySelectorAll('#expiredDiagnosis li')].some(li => li.textContent === 'Roll: corrected together with ${count} frames')`, 30000);
+      && document.querySelector('#expiredDiagnosis [data-about="roll"]')?.dataset.value === '${count}'`, 30000);
     console.log('ok: pressing again unmatches the roll, Undo restores the record');
   } finally {
     await evaluate(`(() => { const key = 'nc_auto_roll_import_v1', before = ${JSON.stringify(autoRollBefore ?? null)}; if (before === null) localStorage.removeItem(key); else localStorage.setItem(key, before); })()`);

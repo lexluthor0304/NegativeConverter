@@ -1,9 +1,8 @@
 import { hasNativePixelCode } from './nativePixelFontCoverage.js';
 
 export const NATIVE_PIXEL_SIZE = 12;
-// Literal new URL() calls, so Vite fingerprints each face into immutable
-// /assets. pixel-fonts.css references the same files, so the UI and the
-// film-edge canvas text share one URL, and one download, per face.
+// The lettering of a film's edge in Chinese, Japanese and Korean. Literal
+// new URL() calls, so Vite fingerprints each face into immutable /assets.
 const faceUrls = {
   sc: new URL('../assets/fonts/fusion-pixel/fusion-pixel-12px-proportional-zh_hans.otf.woff2', import.meta.url).href,
   tc: new URL('../assets/fonts/fusion-pixel/fusion-pixel-12px-proportional-zh_hant.otf.woff2', import.meta.url).href,

@@ -123,9 +123,12 @@ const plain = value => JSON.parse(JSON.stringify(value));
     assert.equal(k.context.pendingImportRotation, null, `${variant}: slot cleared`);
   }
   const k = createHarness(base);
-  k.state.autoFrame.rotate180Default = true;
-  k.context.offerAutoFrameRotation({ rotatedImageData: workerFrame }, 2.4, base);
-  assert.equal(k.context.pendingImportRotation, null, 'a 180° flip invalidates the detector frame');
+  k.state.rotationAngle = 2.4;
+  k.context.offerAutoFrameRotation({ rotatedImageData: workerFrame, angle: 2.4 }, base);
+  assert.equal(k.context.pendingImportRotation?.image, workerFrame, 'the photo stands as the detector saw it');
+  k.state.rotationAngle = 182.4;
+  k.context.offerAutoFrameRotation({ rotatedImageData: workerFrame, angle: 2.4 }, base);
+  assert.equal(k.context.pendingImportRotation, null, 'a photo turned since is not the frame the detector saw');
 }
 
 // ---- 1.4 edits derive from the base by the total angle ----

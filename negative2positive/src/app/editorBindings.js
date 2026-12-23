@@ -1,8 +1,11 @@
 import { numericEdit } from './numericEdit.js';
 
+// Two presses on a slider or its name take it back to rest.
+const DOUBLE_PRESS_MS = 400;
+
 export function createEditorBindings({
   schedulePreviewUpdate, state, markCurrentFileDirty, scheduleFullUpdate, captureSnapshot,
-  noteManualEdit, commitUndoSnapshot, pushUndo
+  noteManualEdit, commitUndoSnapshot, pushUndo, getLocalizedText = (key, text) => text
 }) {
   const sliderBindings = [];
   const sliderBindingMap = new Map();
@@ -38,8 +41,12 @@ export function createEditorBindings({
     const valueInput = document.getElementById(id + 'Value');
     if (!slider || !valueInput) return;
 
-    const min = Number.parseFloat(slider.min);
-    const max = Number.parseFloat(slider.max);
+    // The number box may reach further than the slider: that shows the range that is used, and
+    // widens for a value beyond it.
+    const limit = (name) => { const own = Number.parseFloat(valueInput[name]); return Number.isFinite(own) ? own : Number.parseFloat(slider[name]); };
+    const min = Math.min(limit('min'), Number.parseFloat(slider.min));
+    const max = Math.max(limit('max'), Number.parseFloat(slider.max));
+    const reach = (value) => { if (value < Number(slider.min) || value > Number(slider.max)) { slider.min = String(min); slider.max = String(max); } };
     const step = Number.parseFloat(slider.step || '1');
     const decimals = Number.isInteger(options.decimals) ? options.decimals : getStepDecimals(step);
     const format = options.format || ((value) => formatSliderValue(value, decimals));
@@ -48,6 +55,7 @@ export function createEditorBindings({
     const onCommit = typeof options.onCommit === 'function' ? options.onCommit : null;
 
     const syncUI = (value) => {
+      reach(value);
       slider.value = String(value);
       valueInput.value = format(value);
     };
@@ -55,7 +63,7 @@ export function createEditorBindings({
     // The value the input handler last asked for. A commit (`change`, or
     // value-box Enter/blur) repeats it; asking again would queue a duplicate
     // conversion of the frame already shown.
-    const binding = { id, stateKey, slider, valueInput, normalize, format, lastInputValue: null, onSync: typeof options.onSync === 'function' ? options.onSync : null };
+    const binding = { id, stateKey, slider, valueInput, normalize, format, reach, lastInputValue: null, onSync: typeof options.onSync === 'function' ? options.onSync : null };
     const handleInput = (value) => {
       if (onInput) onInput(value);
       else schedulePreviewUpdate();
@@ -85,18 +93,46 @@ export function createEditorBindings({
       edit.begin(value);
       applyValue(value, false);
     });
+    let movedAt = -Infinity;
     slider.addEventListener('change', () => {
       const value = normalize(Number.parseFloat(slider.value));
       edit.begin(value);
-      edit.finish(value);
+      if (edit.finish(value)) movedAt = performance.now();
       applyValue(value, true);
     });
+    const rest = () => normalize(Number(options.rest ? options.rest() : slider.defaultValue));
+    const goToRest = () => {
+      const value = rest();
+      if (slider.disabled || state[stateKey] === value) return;
+      // The first of the two presses may have moved the slider: one step to undo, not two.
+      if (performance.now() - movedAt > 2 * DOUBLE_PRESS_MS) {
+        edit.begin(value);
+        edit.finish(value);
+      }
+      applyValue(value, true);
+    };
+    const name = document.getElementById(slider.getAttribute('aria-labelledby'));
+    for (const target of [slider, name]) {
+      let pressed = { time: -Infinity };
+      target?.addEventListener('pointerup', (event) => {
+        const again = event.timeStamp - pressed.time < DOUBLE_PRESS_MS
+          && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) < (event.pointerType === 'mouse' ? 8 : 24);
+        pressed = again ? { time: -Infinity } : { time: event.timeStamp, x: event.clientX, y: event.clientY };
+        // After the slider's own `change` for this press.
+        if (again) setTimeout(goToRest);
+      });
+    }
+    if (!slider.title) {
+      slider.dataset.i18nTitle = 'sliderRest';
+      slider.title = getLocalizedText('sliderRest', 'Double-click to reset');
+    }
     valueInput.addEventListener('input', () => {
       const parsed = Number.parseFloat(valueInput.value);
       if (!Number.isFinite(parsed)) return;
       const value = normalize(parsed);
       edit.begin(value);
       state[stateKey] = value;
+      reach(value);
       slider.value = String(value);
       markCurrentFileDirty();
       handleInput(value);
@@ -128,6 +164,7 @@ export function createEditorBindings({
     if (!binding) return;
     const value = binding.normalize(Number.parseFloat(state[binding.stateKey]));
     state[binding.stateKey] = value;
+    binding.reach(value);
     binding.slider.value = String(value);
     binding.valueInput.value = binding.format(value);
     // State set from outside the slider was not asked for by its input

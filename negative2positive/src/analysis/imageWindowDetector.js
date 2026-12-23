@@ -1,5 +1,6 @@
 import { findWindowLineQuads, sampleMedian } from './imageWindowLines.js';
 import { pictureBetweenPerforations } from './perforationRows.js';
+import { clearFilmAround, liesInClearFilm, pictureInsideRebate } from './rebate.js';
 
 // OpenCV の四辺形から実際の撮影窓を求める。画幅比率のテンプレートで切り抜かない。
 const median = values => sampleMedian(values);
@@ -92,7 +93,7 @@ export function contourWindowCandidates(image, src, targets, { targeted = false 
   const cv = globalThis.cv;
   const gray = new cv.Mat(), smooth = new cv.Mat();
   const mask = new cv.Mat(), contours = new cv.MatVector(), hierarchy = new cv.Mat();
-  const candidates = [];
+  const candidates = [], odd = [];
   try {
     cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
     cv.GaussianBlur(gray, smooth, new cv.Size(3, 3), 0);
@@ -119,7 +120,7 @@ export function contourWindowCandidates(image, src, targets, { targeted = false 
           if (rectangularity < 0.94) continue;
           const ratio = Math.max(rect.size.width, rect.size.height) / Math.min(rect.size.width, rect.size.height);
           const matches = targets.map(target => ({ ...target, delta: Math.abs(ratio / target.ratio - 1) })).sort((a, b) => a.delta - b.delta);
-          if (!matches.length || matches[0].delta > 0.09) continue;
+          if (!matches.length || matches[0].delta > 0.35) continue;
           const angles = points.map((p, j) => {
             const q = points[(j + 1) % 4];
             return axisAngle(Math.atan2(q.y - p.y, q.x - p.x) * 180 / Math.PI);
@@ -128,20 +129,42 @@ export function contourWindowCandidates(image, src, targets, { targeted = false 
           if (angles.some(angle => Math.abs(angle - tilt) > 2.5)) continue;
           const evidence = boundaryEvidence(image, points, targeted);
           if (!evidence) continue;
-          candidates.push({
+          const window = {
             points, angle: Math.abs(tilt) < 0.12 ? 0 : -tilt,
             detectedFormat: matches[0].key,
             confidence: Math.min(0.96, 0.80 + evidence.support * 0.08 + rectangularity * 0.06 - matches[0].delta),
             score: coverage * 0.45 + evidence.support * 0.25 + rectangularity * 0.20 + (1 - matches[0].delta) * 0.10,
             evidence
-          });
+          };
+          if (matches[0].delta > 0.09) odd.push({ window, coverage }); else candidates.push(window);
         } finally { contour.delete(); approx.delete(); }
       }
     }
   } finally {
     gray.delete(); smooth.delete(); mask.delete(); contours.delete(); hierarchy.delete();
   }
-  return candidates;
+  return candidates.length ? candidates : oddWindows(image, targets, odd);
+}
+
+// A holder's window need not have the proportions of a film format: many show
+// more of the film along it than across. Such a window counts when the picture
+// inside its rim has them. Nor need a picture: APS film is 16:9, and there were
+// a good many sizes of roll film. One with clear film on its four sides counts as it is.
+function oddWindows(image, targets, windows) {
+  const found = [], tried = [];
+  // The largest few; the search finds one window several times over.
+  for (const { window, coverage } of windows.sort((a, b) => b.coverage - a.coverage)) {
+    if (tried.length === 3) break;
+    if (tried.some(other => Math.abs(other - coverage) < .02)) continue;
+    tried.push(coverage);
+    const picture = pictureInsideRebate(image, window.points, targets);
+    if (picture && picture.off <= .05) {
+      found.push({ ...window, detectedFormat: picture.format, confidence: Math.min(.94, .84 + window.evidence.support * .08 - picture.off) });
+    } else if (!picture && coverage >= .3 && liesInClearFilm(image, window.points)) {
+      found.push({ ...window, detectedFormat: 'unknown', confidence: .82 + window.evidence.support * .08 });
+    }
+  }
+  return found;
 }
 
 /**
@@ -151,7 +174,7 @@ export function contourWindowCandidates(image, src, targets, { targeted = false 
  * then the best, an ambiguity or an incomplete frame. Pure JS.
  */
 export function windowFromCandidates(image, targets, contourCandidates, lineResult, { targeted = false } = {}) {
-  const candidates = [...contourCandidates];
+  const candidates = [...contourCandidates], odd = [];
   for (const points of lineResult.quads) {
     if (points.some(p => p.x < 3 || p.y < 3 || p.x > image.width - 4 || p.y > image.height - 4)) continue;
     const lengths = points.map((p, i) => Math.hypot(p.x - points[(i + 1) % 4].x, p.y - points[(i + 1) % 4].y));
@@ -160,7 +183,9 @@ export function windowFromCandidates(image, targets, contourCandidates, lineResu
     if (coverage < .12 || coverage > .96) continue;
     const ratio = Math.max(width, height) / Math.min(width, height);
     const match = targets.map(target => ({ ...target, delta: Math.abs(ratio / target.ratio - 1) })).sort((a, b) => a.delta - b.delta)[0];
-    if (!match || match.delta > .09) continue;
+    if (!match) continue;
+    const isOdd = match.delta > .09;
+    if (isOdd && (coverage < .3 || odd.length === 3)) continue;
     // The pure tilt check first: it rejects without sampling (#251).
     const angles = points.map((p, i) => {
       const q = points[(i + 1) % 4];
@@ -171,13 +196,20 @@ export function windowFromCandidates(image, targets, contourCandidates, lineResu
     const evidence = boundaryEvidence(image, points, targeted, { consistentBase: true })
       // 黒いホルダーの薄い反射縁は数画素外で再確認する。四辺の外側が
       // 本当に黒く均一な場合だけ許可し、橙色片基の条件は緩めない。
-      || boundaryEvidence(image, points, targeted, { consistentBase: true, gapRatio: .012, darkHolder: true });
+      || (!isOdd && boundaryEvidence(image, points, targeted, { consistentBase: true, gapRatio: .012, darkHolder: true }));
     if (!evidence) continue;
+    if (isOdd) {
+      if (liesInClearFilm(image, points)) odd.push({ points, angle: Math.abs(tilt) < .12 ? 0 : -tilt, detectedFormat: 'unknown',
+        confidence: .82 + evidence.support * .08, score: coverage * .45 + evidence.support * .25 + .20, evidence, method: 'opencv-line-window' });
+      continue;
+    }
     candidates.push({ points, angle: Math.abs(tilt) < .12 ? 0 : -tilt, detectedFormat: match.key,
       confidence: Math.min(.94, .84 + evidence.support * .08 - match.delta),
       score: coverage * .45 + evidence.support * .25 + .20 + (1 - match.delta) * .10,
       evidence, method: 'opencv-line-window' });
   }
+  // As with the contours: a picture of another shape counts where nothing has a film's.
+  if (!candidates.length) candidates.push(...odd);
   candidates.sort((a, b) => b.score - a.score);
   // 離れた二つの有力な窓がある画像は、単一コマと断定しない。
   if (candidates[1]) {
@@ -189,23 +221,44 @@ export function windowFromCandidates(image, targets, contourCandidates, lineResu
       return candidates[0].score - candidate.score < .025
         && Math.hypot(a.x - b.x, a.y - b.y) > Math.min(image.width, image.height) * .15;
     });
-    if (ambiguous) return targeted ? null : { requiresReview: true, ambiguous: true };
+    // A scan of several pictures is nobody's crop, but the best of them still says
+    // what film and light it holds: `picture` is where its colours are read.
+    if (ambiguous) return targeted ? null : { requiresReview: true, ambiguous: true, picture: pictureOf(image, targets, candidates[0]) };
   }
-  if (candidates[0]) return withoutPerforations(image, targets, candidates[0]);
+  if (candidates[0]) return pictureOf(image, targets, candidates[0]);
   return !targeted && lineResult.incomplete ? { incomplete: true } : null;
 }
+
+const pictureOf = (image, targets, window) => withoutRebate(image, targets, withoutPerforations(image, targets, window));
 
 // A window that shows the whole width of a 35 mm film is the film, not the
 // picture: its corners move to the picture between the two rows of
 // perforations (perforationRows.js), which the crop and the colour analysis
 // then use, and the film's own corners are kept as `film` for an import that
 // keeps the film edges. Any other window is returned as it is.
-function withoutPerforations(image, targets, window) {
+export function withoutPerforations(image, targets, window) {
   const picture = pictureBetweenPerforations(image, window.points);
   if (!picture) return window;
-  return { ...window, points: picture.points, film: window.points,
+  return { ...window, points: picture.points, film: window.points, ...(picture.clear ? { clearFilm: picture.clear } : {}),
     detectedFormat: targets.some(target => target.key === '135') ? '135' : window.detectedFormat,
     evidence: { ...window.evidence, perforationPitch: Number(picture.pitch.toFixed(2)) } };
+}
+
+// A window that shows a rim of unexposed film around the picture: its corners
+// move to the picture (rebate.js), and with them the angle, for the film may
+// lie askew in the holder. The film's corners are kept, as above, unless the film
+// goes on beyond them: no holder is there to be cut off. `clearFilm` is the colour of
+// the unexposed film, which the print is made over (app/clearFilmBase.js), also where
+// it lies outside a window that is the picture already.
+function withoutRebate(image, targets, window) {
+  if (window.film) return window;
+  const picture = pictureInsideRebate(image, window.points, targets);
+  if (!picture) {
+    const clearFilm = clearFilmAround(image, window.points);
+    return clearFilm ? { ...window, clearFilm } : window;
+  }
+  return { ...window, points: picture.points, clearFilm: picture.clear, film: picture.film ?? (picture.open ? null : window.points), angle: Math.abs(picture.tilt) < .12 ? 0 : -picture.tilt,
+    detectedFormat: picture.format, evidence: { ...window.evidence, rebate: Number(picture.share.toFixed(2)) } };
 }
 
 export const NO_LINE_QUADS = Object.freeze({ quads: Object.freeze([]), incomplete: false });

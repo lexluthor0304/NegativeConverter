@@ -13,6 +13,7 @@ import { applyUnsharpMask } from './Sharpening.js'
 import { buildPaperLuts, applyPaperLuts } from './PaperProfiles.js'
 import { applyExposureStopsToImage16, exposureStopsCover } from '../util/localExposure.js'
 import { applyDrcProtection } from '../color/drcProtection.js'
+import { DEEP_CHROMA } from '../print/printCurve.js'
 
 // A 65536 × 1 RGBA16 grey ramp (R = G = B = v). Stages that only map a pixel's own
 // value can be evaluated once over it instead of over every pixel of a grey image.
@@ -45,9 +46,9 @@ let saturationRampScratch = null
 
 // S[v] = adjustSaturation of the grey pixel (v, v, v), computed by the unchanged
 // adjustSaturation (its truncation drift included).
-function greySaturationRamp(amount) {
+function greySaturationRamp(amount, deep = 1) {
   const ramp = saturationRampScratch = refilledGreyRamp(saturationRampScratch)
-  adjustSaturation(ramp, amount)
+  adjustSaturation(ramp, amount, deep)
   const table = new Uint16Array(65536)
   for (let v = 0; v < 65536; v++) table[v] = ramp.data[v * 4]
   return table
@@ -120,6 +121,7 @@ export class Engine {
       hsl: settings.hslAdjustments,
       lutStrength: this.enhancedLut ? (params.profileStrength ?? 100) : 0,
       saturation: params.saturation ?? 100,
+      deepChroma: settings.deepChroma,
       preSaturation: params.preSaturation ?? 100,
       paper,
       paperKey: paper ? this._paperCache.key : null,
@@ -187,8 +189,8 @@ export class Engine {
       ? params.analysisOverride.map((channel) => ({ ...channel }))
       : analyzeImage(imageData, params)
 
-    // 2. Compute auto color correction
-    this.autoColor = params.imageType === 'positive' ? null : computeAutoColor(this.channelData)
+    // 2. Compute auto color correction (the print model has balanced the layers itself)
+    this.autoColor = params.imageType === 'positive' || this.channelData[0].print ? null : computeAutoColor(this.channelData)
 
     this.lastLuts = null
   }
@@ -318,9 +320,10 @@ export class Engine {
   // exact greys from it, #239), or null at 100.
   saturationRamp(params) {
     const saturation = params.saturation ?? 100
-    if (saturation === 100) return null
-    if (!saturationRampCache || saturationRampCache.amount !== saturation) {
-      saturationRampCache = { amount: saturation, table: greySaturationRamp(saturation) }
+    const deep = this.lastSettings?.deepChroma ?? 1
+    if (saturation === 100 && deep === 1) return null
+    if (!saturationRampCache || saturationRampCache.amount !== saturation || saturationRampCache.deep !== deep) {
+      saturationRampCache = { amount: saturation, deep, table: greySaturationRamp(saturation, deep) }
     }
     return saturationRampCache.table
   }
@@ -333,7 +336,7 @@ export class Engine {
     this.channelData = isChannelDataOverride(params.analysisOverride)
       ? params.analysisOverride.map((channel) => ({ ...channel }))
       : measure()
-    this.autoColor = computeAutoColor(this.channelData)
+    this.autoColor = this.channelData[0].print ? null : computeAutoColor(this.channelData)
     this.lastLuts = null
   }
 
@@ -438,8 +441,9 @@ export class Engine {
     if (this.enhancedLut && lutStrength > 0) {
       applyLut3D(imageData, this.enhancedLut, lutStrength)
     }
-    if (saturation !== 100) {
-      adjustSaturation(imageData, saturation)
+    const deepChroma = this.lastSettings?.deepChroma ?? 1
+    if (saturation !== 100 || deepChroma !== 1) {
+      adjustSaturation(imageData, saturation, deepChroma)
     }
     // Dynamic range compression's saturation protection: the frame's own
     // compression stops, so only a frame of their size (never a ramp).
@@ -538,6 +542,7 @@ export class Engine {
       colorModel: params.colorModel || 'standard',
       preSaturation: params.preSaturation ?? 100,
       saturation: params.saturation || 100,
+      deepChroma: this.channelData?.[0]?.print ? DEEP_CHROMA : 1,
       autoToneLevel,
       autoColorLevel,
       sharpenAmount: params.sharpenAmount || 0,

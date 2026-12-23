@@ -5,10 +5,10 @@ import { createHash } from 'node:crypto';
 export async function runGeometryArchiveSmoke({ evaluate, waitFor, wait, fail }) {
   const idle = `document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy
     && document.body.dataset.photoSwitching !== 'true' && !document.querySelector('.loading-overlay.visible')`;
-  const detected = `/^Detected [0-9]+ dust particles$/.test(document.getElementById('dustStatus').textContent)`;
+  const detected = `document.getElementById('dustStatus').dataset.state === 'done'`;
   // The frame is a block texture without dust: the pass may find none. The
   // brush stroke below paints a repair, after which the count shows.
-  const passSettled = `/^(Detected [0-9]+ dust particles|No dust detected)$/.test(document.getElementById('dustStatus').textContent)`;
+  const passSettled = `['done', 'none'].includes(document.getElementById('dustStatus').dataset.state)`;
   await evaluate(`document.getElementById('mirrorBtn').click()`);
   await waitFor('archive geometry mirror', idle, 120_000);
   const geometry = await evaluate(`window.__ncGeometry.inspect({ chain: true })`);
@@ -94,7 +94,8 @@ export async function runGeometryArchiveSmoke({ evaluate, waitFor, wait, fail })
   const restored = await exportBoth('geometry restored');
   if (JSON.stringify(restored) !== JSON.stringify(afterStroke)) fail('geometry parking changed PNG16/TIFF16 exports');
   await evaluate(`document.getElementById('undoBtn').click()`); await wait(500);
-  await waitFor('archive geometry brush undo', `${idle} && ${detected}`, 60_000);
+  // The stroke was the only repair: without it there may be none to count.
+  await waitFor('archive geometry brush undo', `${idle} && ${passSettled}`, 60_000);
   if (JSON.stringify(await exportBoth('geometry brush undo')) !== JSON.stringify(beforeStroke)) fail('archived geometry brush undo changed 16-bit exports');
   await evaluate(`document.getElementById('redoBtn').click()`); await wait(500);
   await waitFor('archive geometry brush redo', `${idle} && ${detected}`, 60_000);

@@ -30,7 +30,7 @@ export function mountDisplayCacheControls({
       : getInterpolatedText('displayCacheOff', { size }, `Photo cache: off (${size})`);
   }
   function mountDisplayCacheUI() {
-    const content = document.querySelector('#studioMenu .studio-menu-content');
+    const content = document.getElementById('studioDevice');
     if (!content || document.getElementById('displayCacheLine')) return;
     const line = document.createElement('div'); line.id = 'displayCacheLine';
     const label = document.createElement('span'); label.id = 'displayCacheCount';

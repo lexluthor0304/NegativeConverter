@@ -42,7 +42,8 @@ export const DISPLAY_PROXY_CODE_FILES = [
   'codecs/embeddedPreviewRender.js', 'codecs/rawEmbeddedPreview.js', 'codecs/jpegHeader.js', 'codecs/nefJpegPreview.js',
   'runtime/browserEngine.js', 'runtime/crossOriginIsolation.js', 'workers/isolationProbe.js',
   'codecs/imageDimensions.js', 'codecs/rawDecodeEstimate.js', 'codecs/rawStageBudget.js',
-  'analysis/filmStatsCache.js', 'analysis/filmBaseDetection.js', 'analysis/filmWindow.js', 'silvercore/analysis/unframedBase.js', 'analysis/filmTypeDetection.js', 'analysis/orderStatistics.js',
+  'analysis/filmStatsCache.js', 'analysis/filmBaseDetection.js', 'analysis/filmWindow.js', 'silvercore/analysis/unframedBase.js', 'analysis/filmTypeDetection.js',
+  'analysis/filmTypeEvidence.js', 'analysis/frameGap.js', 'analysis/filmTypeNetwork.js', 'analysis/filmTypeModel.js', 'analysis/orderStatistics.js',
   'silvercore/util/garbledCheck.js', 'codecs/rawColour.js', 'silvercore/util/starvedChroma.js', 'silvercore/util/scannerBlue.js'
 ];
 

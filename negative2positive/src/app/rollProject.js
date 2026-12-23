@@ -13,9 +13,9 @@ export const PROJECT_EXTENSION = '.ncroll.json';
 export const HASH_HEAD_BYTES = 1024 * 1024;
 // Bump whenever conversion, adjustment or light-table tile rendering changes:
 // tiles saved under another version are rendered again on reopen (#247).
-export const THUMB_RENDER_VERSION = 2;
-// A 144 px JPEG tile is 3-7 KB as a data URL; anything else is not one.
-const PROJECT_THUMBNAIL_MAX_CHARS = 16 * 1024;
+export const THUMB_RENDER_VERSION = 3;
+// A tile (reducePicture.js) is 20-60 KB as a data URL; anything much larger is not one.
+const PROJECT_THUMBNAIL_MAX_CHARS = 128 * 1024;
 const PROJECT_THUMBNAIL_PATTERN = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/;
 
 const RECOVERY_DB = 'nc_project_recovery';
@@ -93,7 +93,7 @@ export function restorableProjectThumbnail(entry, current) {
  * @param {object[]} [input.flatFields] packFlatFieldMap() of each map a recipe names
  * @param {boolean} [input.colorCorrection] the roll's choice of the automatic colour correction: photos added to it start corrected
  */
-export function buildRollProject({ files = [], flatFields = [], colorCorrection = false, cellCurves = [], rollMetadata = {}, rollReference = null, rollAnalysis = null, lensCorrection = null, app = 'NeoAnalogLab Negative Converter', appVersion = '' } = {}) {
+export function buildRollProject({ files = [], flatFields = [], colorCorrection = false, cellCurves = [], rollMetadata = {}, rollAnalysis = null, lensCorrection = null, app = 'NeoAnalogLab Negative Converter', appVersion = '' } = {}) {
   return {
     kind: PROJECT_KIND,
     version: PROJECT_VERSION,
@@ -102,7 +102,6 @@ export function buildRollProject({ files = [], flatFields = [], colorCorrection 
     savedAt: new Date().toISOString(),
     roll: {
       metadata: rollMetadata || {},
-      reference: rollReference || null,
       analysis: rollAnalysis || null,
       // Optional: the flat-field maps the files' recipes name, packed
       // (flatField.js). Older readers ignore it, so the version stays 1; a
@@ -126,11 +125,15 @@ export function buildRollProject({ files = [], flatFields = [], colorCorrection 
       path: entry.path ? String(entry.path) : '',
       hash: entry.hash ? String(entry.hash) : '',
       selected: entry.selected !== false,
+      // Optional: a person changed something on it.
+      ...(entry.edited === true ? { edited: true } : {}),
       ...(entry.importId ? { importId: String(entry.importId).slice(0, 128) } : {}),
       ...(entry.expiredMatch ? { expiredMatch: readMatch(entry.expiredMatch) } : {}),
       settings: entry.settings || null,
       studioColors: entry.studioColors || null,
       filmTypeOverride: entry.filmTypeOverride || null,
+      // Optional: edits made before the photo had a recipe. They go over the one it gets.
+      ...(!entry.settings && entry.waiting ? { waiting: entry.waiting } : {}),
       // Optional: the colour the file's RAW decode keeps (rawColour.js). A
       // file without it is decoded to sRGB, as every file was before.
       ...(entry.scanChannels === true && /\.(png|tiff?)$/i.test(entry.name) ? { scanChannels: true } : {}),
@@ -161,7 +164,7 @@ const MIGRATIONS = {
     ...project,
     version: 1,
     kind: PROJECT_KIND,
-    roll: { metadata: project.metadata || {}, reference: project.rollReference || null, analysis: null },
+    roll: { metadata: project.metadata || {}, analysis: null },
     files: (project.frames || project.files || []).map((entry, index) => ({ order: index, selected: true, hash: '', path: '', lastModified: 0, ...entry }))
   })
 };
@@ -245,8 +248,9 @@ export function projectFileName(rollMetadata = {}) {
   return `${stem}${PROJECT_EXTENSION}`;
 }
 
+// A second copy is named "roll.ncroll (1).json" or "roll.ncroll copy.json" by the system.
 export function isProjectFileName(name) {
-  return /\.ncroll\.json$/i.test(name || '');
+  return /\.ncroll\b.*\.json$/i.test(name || '');
 }
 
 // ---- recovery copy (IndexedDB) ----

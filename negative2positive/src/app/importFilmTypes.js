@@ -1,7 +1,6 @@
-import { applyAutomaticFilmType, applyFilmTypeOverride, sanitizeFilmTypeOverride } from './filmTypeOverride.js';
-import { decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget, ROLL_MONOCHROME } from './rollFilmType.js';
+import { applyAutomaticFilmType, applyFilmTypeOverride, filmTypeChoiceOf, filmTypeFieldsOfChoice, sanitizeFilmTypeOverride } from './filmTypeOverride.js';
+import { decideRollFilmType, framesInDoubt, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget } from './rollFilmType.js';
 import { learnedDefaultsKey, applyLearnedDefaults, withoutLearnedDefaults } from './learnedDefaults.js';
-import { i18n } from './i18n.js';
 import { showToast } from '../ui/toast.js';
 import { invalidateSilverCoreCache } from '../pipeline/silverAdapter.js';
 
@@ -20,14 +19,14 @@ export function createImportFilmTypes({
     usesSilverCoreConversion, processNegative, scheduleSilverSourceRefresh, schedulePreviewUpdate,
     updateStudioThumbnail
   },
-  ui: { getInterpolatedText, getLocalizedText, getLanguage, updateFileListUI, updateRollAnalysisUI }
+  ui: { getInterpolatedText, getLocalizedText, updateFileListUI, updateRollAnalysisUI }
 }) {
   // Roll-level film type (#231). One record per import transaction of at
   // least three frames (with automatic roll import on) keeps each frame's
-  // own verdict in import order; decideRollFilmType turns B&W majorities
-  // into segments. Retypes stay automatic (filmTypeSource 'auto'), never
-  // touch manual, overridden, saved or edited frames, and change only
-  // film-type fields, so roll-analysis samples remain valid.
+  // own verdict in import order; decideRollFilmType judges them together.
+  // Retypes stay automatic (filmTypeSource 'auto'), never touch manual,
+  // overridden, saved or edited frames, and change only film-type fields, so
+  // roll-analysis samples remain valid.
   const importFilmTypeRolls = new Map();
   function importFilmTypeRoll(item) {
     return item?.importId ? importFilmTypeRolls.get(item.importId) || null : null;
@@ -44,7 +43,7 @@ export function createImportFilmTypes({
     let record = importFilmTypeRolls.get(importId);
     if (!record) {
       record = { id: importId, items: [], verdicts: new Map(), typed: new Map(), revision: getRollRevision(), final: false,
-        corrected: false, toastShown: false, deferredToast: null, timer: null, flipping: false, rechecks: 0, rekeys: new Set() };
+        corrected: false, toastShown: false, timer: null, flipping: false, rechecks: 0, rekeys: new Set() };
       importFilmTypeRolls.set(importId, record);
     }
     record.revision = getRollRevision();
@@ -69,16 +68,19 @@ export function createImportFilmTypes({
   // `voter` ({ item, userEdited }): the frame whose recipe is being settled
   // is locked as that recipe decides (settleImportFilmType), not by edits
   // made since (#255: a two-stage window's).
-  function refreshImportFilmTypeDecision(record, voter = null) {
-    const { typed } = decideRollFilmType(record.items.map(item => {
+  function decisionFrames(record, voter = null) {
+    return record.items.map(item => {
       const own = state.fileQueue.includes(item) ? record.verdicts.get(item) || null : null;
       const locked = importFilmTypeLocked(item, voter?.item === item ? { userEdited: voter.userEdited } : undefined);
-      return rollDecisionFrame(item.id, own, { locked, live: liveImportSettings(item) });
-    }));
+      return { ...rollDecisionFrame(item.id, own, { locked, live: liveImportSettings(item) }), made: item.file.lastModified };
+    });
+  }
+  function refreshImportFilmTypeDecision(record, voter = null) {
+    const typed = decideRollFilmType(decisionFrames(record, voter), { settled: record.final });
     const next = new Map();
     for (const item of record.items) {
       const entry = typed.get(item.id);
-      if (entry) next.set(item, { filmType: entry.filmType, confidence: entry.confidence, reason: entry.reason });
+      if (entry) next.set(item, { choice: entry.choice, confidence: entry.confidence, reason: entry.reason });
     }
     record.typed = mergeRollDecision(record.typed, next, { final: record.final });
   }
@@ -117,7 +119,7 @@ export function createImportFilmTypes({
     }, delay);
   }
   function relearnImportSettings(settings, item) {
-    if (!item.automaticDefaults || item.savedSettings || item.userEdited || state.rollReference.applyLock) return settings;
+    if (!item.automaticDefaults || item.savedSettings || item.userEdited) return settings;
     return snapLearned(applyLearnedDefaults(settings, learnedRecords.get(learnedDefaultsKey(settings, state.rollMetadata))));
   }
   // Applied the way a film-type change is: automatic WB and analysis of the
@@ -166,7 +168,7 @@ export function createImportFilmTypes({
       const shown = persisted ? conversionKey(item.settings) : null;
       retypeImportItem(record, item, target);
       if (shown !== null && conversionKey(item.settings) === shown) {
-        // A confirmation (bw/low -> bw/medium) changes only what the
+        // A confirmation (low -> medium confidence) changes only what the
         // detection describes: the photo converts to the same pixels, so
         // only its status follows, as in prepareStudioPhoto's meta-only
         // settle (#229 review R1-015). Its tile takes the new recipe's key.
@@ -199,57 +201,66 @@ export function createImportFilmTypes({
     }
     if (isValid() && importFilmTypeActive(record)) showImportFilmTypeToast(record);
   }
-  // In a roll import the roll's toast replaces the per-frame monochrome
-  // prompt; it is shown later only when no B&W segment formed.
-  function deferImportFilmTypeToast(item, settings) {
+  // While a roll is being read its frames' own guesses are not told: the roll
+  // may settle them, and what it leaves open is told once, for all of them.
+  function deferImportFilmTypeToast(item) {
     const record = importFilmTypeRoll(item);
-    if (!importFilmTypeActive(record) || record.final || !record.items.includes(item) || settings.filmTypeReason !== 'monochrome') return false;
-    record.deferredToast = item;
-    return true;
+    return Boolean(importFilmTypeActive(record) && !record.final && record.items.includes(item));
+  }
+  function stillGuessed(item) {
+    const live = liveImportSettings(item);
+    return Boolean(live && live.filmTypeSource === 'auto' && live.filmTypeConfidence === 'low'
+      && state.fileQueue.includes(item) && !importFilmTypeLocked(item));
   }
   function showImportFilmTypeToast(record) {
-    const typed = [...record.typed.keys()].filter(item => state.fileQueue.includes(item) && !importFilmTypeLocked(item));
-    if (!record.toastShown && typed.length) {
-      record.toastShown = true;
-      record.deferredToast = null;
-      showToast(getInterpolatedText('filmTypeRollMonochromeToast', { count: String(typed.length) }, `${typed.length} photos treated as B&W negatives.`), 12000, {
-        action: { id: 'rollPositives', label: getLocalizedText('filmTypeRollPositives', 'These are positives'), onClick: () => applyImportPositives(record) }
-      });
-      return;
+    if (record.toastShown) return;
+    // The largest group of frames that share a guess, with the frames the roll is no surer of.
+    const groups = new Map(), inDoubt = framesInDoubt(decisionFrames(record));
+    for (const item of record.items) {
+      const guessed = stillGuessed(item);
+      if (!guessed && !(inDoubt.has(item.id) && !importFilmTypeLocked(item))) continue;
+      const choice = filmTypeChoiceOf(liveImportSettings(item)), group = groups.get(choice) || { items: [], guessed: false };
+      group.items.push(item);
+      group.guessed ||= guessed;
+      groups.set(choice, group);
     }
-    const deferred = record.deferredToast;
-    record.deferredToast = null;
-    if (deferred && deferred === getCurrentQueueItem() && state.filmTypeSource === 'auto'
-      && state.filmTypeConfidence === 'low' && state.filmTypeReason === 'monochrome') {
-      showToast(i18n[getLanguage()].filmTypeMonochrome, 6500);
-    }
+    const [choice, { items } = {}] = [...groups].filter(([, group]) => group.guessed).sort((a, b) => b[1].items.length - a[1].items.length)[0] || [];
+    if (!items) return;
+    record.toastShown = true;
+    const [label, other] = { color: ['colorFilm', 'positive'], bw: ['bwFilm', 'bwPositive'], positive: ['positiveFilm', 'color'], bwPositive: ['bwPositiveFilm', 'bw'] }[choice];
+    const type = getLocalizedText(label, choice), count = String(items.length);
+    showToast(getInterpolatedText('filmTypeRollGuess', { count, type }, `${count} photos were treated as ${type}. Please check.`), 12000, {
+      action: {
+        id: 'rollFilmType',
+        label: choice === 'color' || choice === 'bw' ? getLocalizedText('filmTypeArePositives', 'They are positives') : getLocalizedText('filmTypeAreNegatives', 'They are negatives'),
+        onClick: () => correctImportFilmType(record, items, other)
+      }
+    });
   }
-  // "These are positives": the existing roll override, on exactly the frames
-  // the decision typed, as one undo step. A colour roll in the same import
-  // is left alone: the import's other group analyses go on (only the
-  // typed frames' recipes change, and their own group is regrouped
-  // without them), and an open photo that is not one of the frames is not
-  // counted as edited (#229 review R1-014).
-  function applyImportPositives(record) {
+  // "They are positives": the roll override, on exactly the frames the toast
+  // named, as one undo step. A roll of another kind in the same import is left
+  // alone: the import's other group analyses go on (only these frames' recipes
+  // change, and their own group is regrouped without them), and an open photo
+  // that is not one of the frames is not counted as edited (#229 review R1-014).
+  function correctImportFilmType(record, items, choice) {
     if (record.corrected) return;
     if (!state.originalImageData || !studioBackgroundReady({ exact: true }) || state.cropping) {
-      if (state.fileQueue.some(item => record.items.includes(item))) setTimeout(() => applyImportPositives(record), 250);
+      if (state.fileQueue.some(item => items.includes(item))) setTimeout(() => correctImportFilmType(record, items, choice), 250);
       return;
     }
     persistCurrentFileSettings({ silent: true, force: true });
-    const targets = record.items.filter(item => state.fileQueue.includes(item) && !sanitizeFilmTypeOverride(item.filmTypeOverride)
-      && (item.settings ? item.settings.filmTypeSource === 'auto' && item.settings.filmTypeReason === ROLL_MONOCHROME.reason : record.typed.has(item)));
+    const targets = items.filter(item => state.fileQueue.includes(item) && !sanitizeFilmTypeOverride(item.filmTypeOverride)
+      && (!item.settings || item.settings.filmTypeSource === 'auto'));
     if (!targets.length) return;
     const current = getCurrentQueueItem();
     pushUndo('rollFilmType', { manualEdit: Boolean(current && targets.includes(current)) });
     record.corrected = true;
     clearTimeout(record.timer); record.timer = null;
-    // The toast's frames are the ones the roll found monochrome: B&W positives.
-    const choice = { filmType: 'positive', positiveMode: state.positiveMode, positiveMonochrome: true };
+    const override = { ...filmTypeFieldsOfChoice(choice), positiveMode: state.positiveMode };
     const analysed = targets.some(item => item.settings?.rollFrame?.rollId && item.settings.rollFrame.rollId === state.rollAnalysis.id);
     for (const item of targets) {
-      item.filmTypeOverride = { ...choice };
-      if (item.settings) item.settings = applyFilmTypeOverride(item.settings, choice);
+      item.filmTypeOverride = { ...override };
+      if (item.settings) item.settings = applyFilmTypeOverride(item.settings, override);
       item.thumbnailKey = null; item.thumbnailAttempted = false;
       item.status = 'pending'; item.isDirty = false;
     }

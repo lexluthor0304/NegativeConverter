@@ -17,6 +17,16 @@ if (args.includes('--help')) {
   process.exit(0);
 }
 
+// Everything asked for is on disk before the browser goes. Chrome can be slow to leave, and now
+// and then it never does: nobody waits for that.
+const LEAVING_MS = 5000;
+async function leave(browser) {
+  let timer;
+  const late = new Promise((resolve) => (timer = setTimeout(resolve, LEAVING_MS)));
+  await Promise.race([browser.close().catch(() => {}), late]);
+  clearTimeout(timer);
+}
+
 async function studio(dist) {
   const { chromium } = await import('playwright-core');
   const executablePath =
@@ -34,6 +44,7 @@ async function studio(dist) {
       chromium.executablePath()
     ].find(existsSync);
   if (!executablePath) throw new Error('Set CHROME_BIN to a Chrome or Chromium executable');
+  // Every run builds into a folder of its own, so several may build at the same time.
   if (!existsSync(join(dist, 'index.html')))
     await promisify(execFile)(
       process.execPath,
@@ -46,7 +57,8 @@ async function studio(dist) {
         'agent',
         '--outDir',
         dist,
-        '--emptyOutDir'
+        '--emptyOutDir',
+        '--bypass-lock'
       ],
       { cwd: root }
     );
@@ -73,7 +85,7 @@ async function studio(dist) {
     await page.waitForSelector('#ncAgentInput', { state: 'attached' });
     return { browser, page };
   } catch (error) {
-    await browser.close();
+    await leave(browser);
     throw error;
   }
 }
@@ -117,10 +129,14 @@ function filterReview(report) {
   if (!Array.isArray(previous?.files) || previous.output === report.output)
     throw Error('Use a previous manifest and a new output directory');
   const key = (file) => JSON.stringify([file.input, file.cell]);
-  const wanted = new Set(previous.files.filter((f) => f.status === 'failed' || f.review?.length).map(key));
-  if (wanted.size && !report.files.some((f) => wanted.has(key(f))))
+  const flagged = previous.files.filter((f) => f.status === 'failed' || f.review?.length);
+  const wanted = new Set(flagged.map(key));
+  // A scan that was printed whole is all of its pictures once it is split.
+  const whole = new Set(flagged.filter((f) => !f.cell).map((f) => f.input));
+  const again = (file) => wanted.has(key(file)) || whole.has(file.input);
+  if (flagged.length && !report.files.some(again))
     throw Error('No flagged source matched. Check inputs and --split.');
-  for (const file of report.files) if (!wanted.has(key(file))) file.status = 'excluded';
+  for (const file of report.files) if (!again(file)) file.status = 'excluded';
 }
 
 async function run(report, dist, prefix, station, edits) {
@@ -145,18 +161,34 @@ async function run(report, dist, prefix, station, edits) {
       await prepare(report, station, edits);
     }
     const files = report.files;
-    if (opts.matchRoll || opts.inspect) {
+    async function each(step, title, wanted) {
       for (const [index, file] of files.entries()) {
-        console.error('Measuring', index + 1, '/', files.length);
+        if (file.measurementError || !wanted(file)) continue;
+        console.error(title, index + 1, '/', files.length);
         try {
-          await page.evaluate((i) => window.ncAgent.measure(i), index);
+          await page.evaluate(([name, i]) => window.ncAgent[name](i), [step, index]);
         } catch (error) {
+          if (page.isClosed()) throw error;
           file.measurementError = error.message;
         }
       }
-      await page.evaluate(() => window.ncAgent.match());
-      if (files.some((file) => file.measurementError)) await prepare(report, station, edits);
     }
+    if (opts.roll) {
+      // A folder is one roll, read whole even when some of it was exported before.
+      const folder = (file) => dirname(file.input);
+      const due = new Map();
+      for (const file of files) {
+        const roll = due.get(folder(file)) || { photos: 0, open: false };
+        due.set(folder(file), { photos: roll.photos + 1, open: roll.open || file.status === 'planned' });
+      }
+      await each('read', 'Reading', (file) => due.get(folder(file)).open && due.get(folder(file)).photos >= 3);
+      await page.evaluate(() => window.ncAgent.settle());
+    }
+    if (opts.matchRoll || opts.inspect) {
+      await each('measure', 'Measuring', () => true);
+      await page.evaluate(() => window.ncAgent.match());
+    }
+    if (files.some((file) => file.measurementError)) await prepare(report, station, edits);
     filterReview(report);
     const done = [];
     async function saveSheet(n) {
@@ -194,6 +226,7 @@ async function run(report, dist, prefix, station, edits) {
         file.review = [...new Set([...file.review, ...(file.check?.warnings || [])])];
         if (file.measurementError) file.review.push('unmeasured');
         if (opts.matchRoll && !file.matched) file.review.push('reviewUnmatched');
+        if (file.pictures) file.review.push('severalPictures');
         // A stopped job may have no manifest. Each completed frame must
         // already be independently verifiable before starting the next.
         const { receipt, key, review, check } = file;
@@ -215,7 +248,7 @@ async function run(report, dist, prefix, station, edits) {
       await publish(report.project, (handle) => handle.writeFile(project));
     }
   } finally {
-    await browser.close();
+    await leave(browser);
   }
 }
 
@@ -224,7 +257,7 @@ try {
   report = plan(args);
   // This revision is part of every resume receipt. Bump it when a change
   // to the renderer can alter pixels for an otherwise identical recipe.
-  report.engine = 'nc-station-3';
+  report.engine = 'nc-station-4';
   const station = loadJson(report.options.profile),
     edits = readEdits(report.options.edits);
   if (station && (station.kind !== 'nc-station-1' || !!station.look === !!station.map))
@@ -254,4 +287,5 @@ try {
   process.exitCode = report ? 1 : 2;
   report = { ...report, error: error.message };
 }
-console.log(JSON.stringify(report, null, 2));
+// The report is complete: a browser that is still leaving does not hold it back.
+process.stdout.write(JSON.stringify(report, null, 2) + '\n', () => process.exit());

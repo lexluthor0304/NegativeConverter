@@ -1,0 +1,143 @@
+/* Scanning film with a phone or a tethered camera: the live picture fills the room, the
+   release sits under it and the frames taken so far hang at its side. */
+.loupe-overlay { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; background: rgb(0 0 0 / .8); }
+.loupe-modal { display: flex; flex-direction: column; gap: 12px; width: min(960px, calc(100vw - 32px)); max-height: calc(var(--viewport-h) - 32px); padding: 14px; overflow: auto; border-radius: var(--round-sheet); background: var(--w1); color: var(--w9); }
+.loupe-head { display: flex; align-items: center; gap: 12px; }
+.loupe-title { font-size: var(--size-lead); }
+.loupe-status { flex: 1; min-width: 0; overflow: hidden; color: var(--ink-soft); font-size: var(--size-small); text-overflow: ellipsis; white-space: nowrap; }
+.loupe-body { display: contents; }
+.loupe-stage { position: relative; min-height: 200px; max-height: calc(var(--viewport-h) - 220px); aspect-ratio: 3 / 2; overflow: hidden; background: #000; }
+.loupe-stage :is(video, canvas) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.loupe-stage video { opacity: 0; }
+.loupe-overlay[data-view="raw"] .loupe-stage video { opacity: 1; }
+.loupe-overlay[data-view="raw"] .loupe-stage canvas { visibility: hidden; }
+.loupe-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+.loupe-field, .loupe-toggle, .loupe-setting { display: flex; align-items: center; gap: 8px; color: var(--ink-soft); font-size: var(--size-small); }
+:is(.loupe-field, .loupe-setting) select { color: var(--ink); }
+.loupe-view { display: contents; }
+.loupe-field select { max-width: 220px; }
+.loupe-field input[type="range"] { width: 120px; }
+.loupe-capture { margin-left: auto; background: var(--fill); color: var(--on-fill); }
+.loupe-hint { color: var(--ink-soft); font-size: var(--size-small); }
+
+.loupe-overlay[data-mode="scan"] { background: #000; }
+.loupe-overlay[data-mode="scan"] .loupe-modal { width: 100%; height: 100%; max-height: none; padding: 10px 14px 14px; border-radius: 0; background: transparent; }
+.loupe-overlay[data-mode="scan"] .loupe-status { text-align: right; }
+.loupe-overlay[data-mode="scan"]:not([data-phase="live"]) .loupe-status { visibility: hidden; }
+.scan-camera { color: var(--ink-soft); white-space: nowrap; }
+.loupe-overlay[data-mode="scan"] .loupe-body { display: flex; flex: 1; gap: 14px; min-height: 0; }
+.loupe-overlay[data-mode="scan"] .loupe-stage { flex: 1; min-width: 0; min-height: 0; max-height: none; aspect-ratio: auto; }
+.loupe-overlay[data-mode="scan"] .loupe-hint,
+.loupe-overlay[data-mode="scan"]:not([data-source="phone"]) .loupe-field,
+.loupe-overlay[data-mode="scan"]:not([data-source="phone"]) .loupe-toggle:has(#loupeTorch) { display: none; }
+.loupe-overlay[data-mode="scan"] .loupe-controls { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px 20px; min-height: 56px; }
+.loupe-overlay[data-mode="scan"] .scan-settings { grid-area: 1 / 1; justify-self: start; }
+.loupe-overlay[data-mode="scan"] .loupe-capture { grid-area: 1 / 2; min-width: 260px; min-height: 56px; margin-left: 0; padding: 0 24px; font-size: var(--size-lead); }
+.loupe-overlay[data-mode="scan"] .loupe-capture:active:not(:disabled) { transform: translateY(1px); }
+.loupe-overlay[data-mode="scan"]:not([data-source="phone"]) .loupe-view { display: flex; flex-wrap: wrap; grid-area: 1 / 3; align-items: center; justify-content: flex-end; justify-self: end; gap: 8px 16px; }
+.scan-key { padding: 0 8px; border: 1px solid currentColor; border-radius: 3px; font: inherit; font-size: var(--size-small); opacity: .7; }
+.scan-exposure { position: absolute; bottom: 12px; left: 12px; padding: 5px 12px; border-radius: var(--round); background: rgb(0 0 0 / .78); color: var(--w9); }
+.scan-exposure:is([data-state="over"], [data-state="under"]) { background: var(--pencil); color: #fff; }
+.scan-empty { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, auto); place-content: center; justify-items: start; gap: 16px; padding: 24px; background: var(--w1); }
+.scan-empty > * { max-width: 34rem; }
+.scan-empty svg { width: 56px; height: 56px; color: var(--w7); }
+.scan-empty strong { font-size: var(--size-title); line-height: 1.3; }
+.scan-empty ol { display: grid; gap: 8px; padding-left: 1.4em; list-style: decimal; }
+.scan-empty:is([data-phase="connecting"], [data-phase="failed"]) ol { display: none; }
+.scan-empty:not([data-phase="failed"]) #scanRetry { display: none; }
+.scan-empty[data-phase="connecting"] svg { animation: scan-wait 1.6s ease-in-out infinite; }
+@keyframes scan-wait { 50% { opacity: .35; } }
+.scan-supported { color: var(--ink-soft); font-size: var(--size-small); }
+/* There is nothing to set or to release before the picture is there. */
+.loupe-overlay[data-mode="scan"]:not([data-phase="live"]) .loupe-controls, .scan-count:has(+ .scan-frames:empty) { display: none; }
+
+.scan-rail { display: flex; flex-direction: column; flex: none; gap: 10px; width: 232px; min-height: 0; }
+.scan-frames { display: grid; flex: 1; grid-template-columns: 1fr 1fr; gap: 10px 8px; align-content: start; min-height: 0; overflow-y: auto; }
+.scan-frames:empty { display: none; }
+.scan-frame { position: relative; min-width: 0; }
+.scan-frame:first-child { grid-column: 1 / -1; }
+.scan-open { display: grid; gap: 4px; width: 100%; min-height: 0; padding: 0; background: transparent; color: var(--ink-soft); font-size: 12px; text-align: left; }
+.scan-open:disabled { opacity: 1; }
+.scan-open img { width: 100%; aspect-ratio: 3 / 2; object-fit: contain; background: #101010; }
+.scan-open img:not([src]) { visibility: hidden; }
+.scan-open span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scan-frame:not([data-state="ready"]) .scan-open { background: #101010; }
+.scan-remove { position: absolute; top: 4px; right: 4px; width: 26px; min-height: 26px; padding: 0; background: rgb(0 0 0 / .78); color: #fff; opacity: 0; }
+.scan-frame:hover .scan-remove, .scan-remove:focus-visible { opacity: 1; }
+@media (hover: hover) { .scan-remove:hover { background: var(--pencil) !important; } }
+.scan-rail-note { flex: 1; color: var(--ink-soft); font-size: var(--size-small); }
+.scan-folder { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--ink-soft); font-size: var(--size-small); }
+.scan-folder span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scan-settings { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+@media (pointer: coarse) {
+  .scan-key { display: none; }
+  .scan-frame .scan-remove { opacity: 1; }
+}
+.loupe-overlay[data-mode="scan"][data-source="phone"] .loupe-controls { grid-template-columns: repeat(4, auto); justify-content: center; }
+.loupe-overlay[data-mode="scan"][data-source="phone"] .loupe-capture { grid-area: 1 / 1 / 2 / -1; justify-self: center; }
+.loupe-overlay[data-mode="scan"][data-source="phone"] :is(.loupe-field, .loupe-toggle, .scan-film) { grid-area: auto; justify-self: center; }
+.loupe-overlay[data-source="phone"] .scan-empty :is(ol, .scan-supported) { display: none; }
+@media (max-width: 760px) {
+  .loupe-overlay[data-mode="scan"][data-source="phone"] .loupe-controls { grid-template-columns: repeat(2, auto); gap: 8px 16px; }
+  .loupe-overlay[data-mode="scan"][data-source="phone"] .loupe-capture { width: 100%; min-width: 0; }
+  .loupe-overlay[data-mode="scan"] .loupe-body { flex-direction: column; }
+  .scan-rail { width: auto; max-height: 150px; }
+  .scan-frames { display: flex; overflow: auto hidden; }
+  .scan-frame, .scan-frame:first-child { flex: 0 0 112px; }
+  .loupe-overlay[data-mode="scan"]:not([data-source="phone"]) .loupe-controls { grid-template-columns: 1fr; justify-items: center; }
+  .loupe-overlay[data-mode="scan"]:not([data-source="phone"]) :is(.scan-settings, .loupe-capture, .loupe-view) { grid-area: auto / 1; justify-self: center; justify-content: center; }
+}
+
+/* ---- The scan station ---- checks scans, keeps calibrations, colours and rolls (app/scanStation.js). */
+#scanStation { width: min(780px, 94vw); max-height: 88dvh; padding: 0; overflow: auto; }
+#scanStation :is(header, nav, .station-actions, .station-entry, .station-form) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#scanStation header { gap: 12px; padding: 16px 16px 12px 22px; }
+#scanStation h2 { margin-right: auto; font-size: var(--size-title); line-height: 1.25; }
+#scanStation nav { gap: 2px; padding: 0 16px; background: var(--w8); }
+#scanStation nav button { min-height: 44px; border-radius: 0; background: transparent; color: var(--ink); }
+#scanStation nav button[aria-pressed="true"] { background: var(--ground); color: var(--ink); }
+#scanStation :is(input, select) { max-width: 100%; }
+#scanStation section { min-height: 245px; padding: 18px 22px; }
+#scanStation p { margin-bottom: 18px; color: var(--ink-soft); }
+#scanStation .station-actions { margin-bottom: 16px; }
+#scanStation .station-form .station-actions { width: 100%; margin: 0 0 20px; }
+#scanStation .station-actions strong { margin-right: auto; }
+#scanStation :is(.station-entry, .station-frame) { width: 100%; padding: 12px 8px; border-top: 1px solid var(--line); border-radius: 0; background: transparent; text-align: left; overflow-wrap: anywhere; }
+#scanStation .station-entry > div { flex: 1 1 166px; }
+#scanStation .station-frame { display: grid; grid-template-columns: 64px minmax(0, 1fr) 42px minmax(0, 34%) 16px; align-items: center; gap: 14px; }
+@media (hover: hover) { #scanStation .station-frame:hover { background: var(--press); } }
+#scanStation .station-frame::after { content: ''; width: 7px; height: 7px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+#scanStation .station-frame[aria-expanded="true"] { background: var(--w8); }
+#scanStation .station-frame[aria-expanded="true"]::after { transform: rotate(225deg); }
+#scanStation .station-frame img { width: 64px; height: 48px; object-fit: contain; background: #000; }
+#scanStation .station-frame img:not([src]) { visibility: hidden; }
+#scanStation .station-zones { display: grid; grid-template-columns: repeat(3, 9px); gap: 2px; }
+#scanStation .station-zones i { height: 9px; background: #000; }
+#scanStation .station-zones .weak { background: var(--pencil); opacity: 1 !important; }
+#scanStation .warn { color: #8d1710; }
+#scanStation small { display: block; margin-top: 4px; color: var(--ink-soft); font-size: var(--size-small); }
+#scanStation .station-form > input { flex: 1; }
+#scanStation .station-files { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 12px; color: var(--ink-soft); overflow-wrap: anywhere; }
+#scanStation .station-watch { display: flex; align-items: center; gap: 8px; width: auto; }
+#scanStation .station-search { width: 100%; margin: 22px 0 14px; }
+#scanStation .station-detail:not([hidden]) { display: flex; flex-wrap: wrap; gap: 18px; padding: 6px 14px 18px; background: var(--w8); font-variant-numeric: tabular-nums; }
+#scanStation .station-detail > div { flex: 1 1 220px; }
+#scanStation .station-detail small { margin-block: 7px; }
+#scanStation .station-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; }
+#scanStation .station-grid span { background: var(--ground); font-size: var(--size-small); line-height: 28px; text-align: center; }
+#scanStation .station-grid span.warn { background: var(--pencil); color: #fff; }
+#scanStation footer { min-height: 38px; padding: 10px 22px; background: var(--w8); font-size: var(--size-small); overflow-wrap: anywhere; }
+#scanStation footer:empty { display: none; }
+@media (max-width: 600px) {
+  #scanStation :is(header, section) { padding: 14px; }
+  #scanStation nav button { padding-inline: 8px; }
+  #scanStation header .station-watch { order: 1; width: 100%; }
+  #scanStation .station-frame { grid-template-columns: 42px minmax(0, 1fr) 31px 12px; gap: 6px; }
+  #scanStation .station-frame img { width: 42px; }
+  #scanStation .station-frame > div:last-child { grid-column: 2 / -1; font-size: var(--size-small); }
+  #scanStation .station-frame::after { grid-area: 1 / 4; }
+  #scanStation .station-detail:not([hidden]) { gap: 6px; }
+}
+
+#stationRail { width: 100%; }
+body.studio[data-station-mode="live"] #stationRail { background: var(--fill); color: var(--on-fill); }

@@ -1,4 +1,3 @@
-import '../styles/desktop-usage.css';
 import { openDesktopUsage } from './desktopUsage.js';
 
 export async function attachDesktopUsage({ platform, invoke, getText }) {

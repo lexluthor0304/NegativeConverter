@@ -1,10 +1,15 @@
 import { guessFocalFromLensProfile } from './recipeValues.js';
+import { interpolateText } from './textUtils.js';
 import { lensProfileKey, rememberLensHandle } from '../pipeline/lensMaps.js';
 
+/**
+ * Switch it on and it corrects for the lens the photo names (a camera writes that into its RAW files).
+ * Where there is none: name the lens and press Enter. The best match is used at once.
+ */
 export function mountLensControls({
-  sanitizeNumeric, state, getLocalizedText, applyTemplate, formatLensLabel, sanitizeLensSelection,
+  sanitizeNumeric, state, getLocalizedText, formatLensLabel, sanitizeLensSelection,
   lensfunRuntime, clampBetween, applyShotMetadata, shotMetadataFor, setLensStatus, markCurrentFileDirty,
-  ensureLensfunClient, resolveLensStatusKeyForSource, sanitizeLensRuntimeError
+  ensureLensfunClient, sanitizeLensRuntimeError, pushUndo, convertAgain
 }) {
   function syncLensStepInputState() {
     const stepModeSelect = document.getElementById('lensStepModeSelect');
@@ -24,44 +29,15 @@ export function mountLensControls({
     const entryKey = lens => lensProfileKey(lens ? { ...lens, camera: null } : null);
     const selectedKey = entryKey(state.lensCorrection.selectedLens);
 
-    select.innerHTML = '';
-    if (!results.length) {
-      const opt = document.createElement('option');
-      opt.value = '';
-      opt.textContent = getLocalizedText('lensNoResult', 'No profiles loaded yet');
-      select.appendChild(opt);
-      select.disabled = true;
-      return;
-    }
-
-    results.forEach((lens, idx) => {
+    // One lens to choose from is no choice.
+    select.hidden = results.length < 2;
+    select.replaceChildren(...results.map((lens, index) => {
       const option = document.createElement('option');
-      option.value = String(idx);
-      const maker = String(lens.maker || '').trim();
-      const model = String(lens.model || '').trim();
-      const lensLabel = `${maker} ${model}`.trim() || '-';
-      const score = Number.isFinite(lens.score) ? Number(lens.score).toFixed(3) : '0.000';
-      const minFocal = Number.isFinite(lens.minFocal) ? Number(lens.minFocal).toFixed(1) : '-';
-      const maxFocal = Number.isFinite(lens.maxFocal) ? Number(lens.maxFocal).toFixed(1) : '-';
-      const scoreLabel = getLocalizedText('lensScoreLabel', 'score');
-      const template = getLocalizedText(
-        'lensResultItemTemplate',
-        '{lens} | {scoreLabel} {score} | {minFocal}-{maxFocal}mm'
-      );
-      option.textContent = applyTemplate(template, {
-        lens: lensLabel,
-        scoreLabel,
-        score,
-        minFocal,
-        maxFocal
-      }).trim();
-      if (selectedKey && entryKey(lens) === selectedKey) {
-        option.selected = true;
-      }
-      select.appendChild(option);
-    });
-    select.disabled = false;
-    if (select.selectedIndex < 0) select.selectedIndex = 0;
+      option.value = String(index);
+      option.textContent = `${String(lens.maker || '').trim()} ${String(lens.model || '').trim()}`.trim() || '-';
+      option.selected = Boolean(selectedKey) && entryKey(lens) === selectedKey;
+      return option;
+    }));
   }
 
   function updateLensCorrectionUI() {
@@ -79,12 +55,11 @@ export function mountLensControls({
     const distanceInput = document.getElementById('lensDistanceInput');
     const stepModeSelect = document.getElementById('lensStepModeSelect');
     const stepInput = document.getElementById('lensStepInput');
-    const useSelectedBtn = document.getElementById('lensUseSelectedBtn');
     const statusBox = document.getElementById('lensStatusBox');
-    const selectedText = document.getElementById('lensSelectedText');
 
     enableInput.checked = Boolean(state.lensCorrection.enabled);
-    lensModelInput.value = state.lensCorrection.search.lensModel || '';
+    document.getElementById('lensBody').hidden = !state.lensCorrection.enabled;
+    if (document.activeElement !== lensModelInput) lensModelInput.value = state.lensCorrection.search.lensModel || '';
     lensMakerInput.value = state.lensCorrection.search.lensMaker || '';
     cameraModelInput.value = state.lensCorrection.search.cameraModel || '';
     cameraMakerInput.value = state.lensCorrection.search.cameraMaker || '';
@@ -98,33 +73,11 @@ export function mountLensControls({
     syncLensStepInputState();
 
     renderLensSearchResults();
-    const hasResults = Array.isArray(state.lensCorrection.searchResults) && state.lensCorrection.searchResults.length > 0;
-    useSelectedBtn.disabled = !hasResults;
-
-    const selectedLens = state.lensCorrection.selectedLens;
-    const statusKey = state.lensCorrection.statusKey || 'lensStatusIdle';
-    panel.classList.toggle(
-      'is-open',
-      Boolean(state.lensCorrection.enabled || selectedLens || hasResults || statusKey !== 'lensStatusIdle')
-    );
-
-    if (selectedLens) {
-      selectedText.textContent = applyTemplate(
-        getLocalizedText('lensSelectedPrefix', 'Selected profile: {lens}'),
-        { lens: formatLensLabel(selectedLens) }
-      );
-    } else {
-      selectedText.textContent = getLocalizedText('lensSelectedNone', 'Selected profile: none');
-    }
-
-    const template = getLocalizedText(statusKey, getLocalizedText('lensStatusIdle', 'Lens correction is optional.'));
-    statusBox.textContent = applyTemplate(template, state.lensCorrection.statusVars || {});
-    statusBox.classList.remove('error', 'ready');
-    if (statusKey === 'lensStatusInitFailed' || statusKey === 'lensStatusApplyFailed') {
-      statusBox.classList.add('error');
-    } else if (statusKey === 'lensStatusReadyCdn' || statusKey === 'lensStatusReadyLocal' || statusKey === 'lensStatusApplied') {
-      statusBox.classList.add('ready');
-    }
+    const key = state.lensCorrection.statusKey;
+    const lens = state.lensCorrection.selectedLens ? formatLensLabel(state.lensCorrection.selectedLens) : '';
+    statusBox.textContent = interpolateText(getLocalizedText(key, 'Name the lens and press Enter.'),
+      { lens, ...state.lensCorrection.statusVars });
+    statusBox.classList.toggle('error', key === 'lensStatusInitFailed' || key === 'lensStatusApplyFailed');
   }
 
   function readLensSearchInputsFromUI() {
@@ -147,9 +100,10 @@ export function mountLensControls({
   // guessed from the profile (a prime's own). The profile is stored by its
   // identity, with the camera the search was narrowed to; the handle the
   // search returned is the running build's for it.
-  function applyLensProfileSelection(lens) {
+  function applyLensProfileSelection(lens, { recorded = false } = {}) {
     const selected = sanitizeLensSelection({ ...lens, camera: state.lensCorrection.searchCamera || null }, null);
     if (!selected) return false;
+    if (!recorded) pushUndo('lens');
     if (lensfunRuntime.client) rememberLensHandle(lensfunRuntime.client, selected, Number(lens?.handle));
     state.lensCorrection.selectedLens = selected;
     state.lensCorrection.enabled = true;
@@ -167,108 +121,88 @@ export function mountLensControls({
     setLensStatus('lensStatusSelected', { lens: formatLensLabel(selected) });
     updateLensCorrectionUI();
     markCurrentFileDirty();
+    convertAgain();
     return true;
   }
 
-  async function runLensProfileSearch() {
+  // `recorded`: what is undone was recorded by the switch that started the search.
+  async function runLensProfileSearch({ recorded = false } = {}) {
     const searchBtn = document.getElementById('lensSearchBtn');
-    const query = readLensSearchInputsFromUI();
+    const query = readLensSearchInputsFromUI(), photo = state.loadedFile;
     if (!query.lensModel) {
-      setLensStatus('lensStatusNeedModel');
-      updateLensCorrectionUI();
+      setLensStatus('lensStatusNeedProfile');
+      document.getElementById('lensLensModelInput').focus();
       return;
     }
+    if (searchBtn.disabled) return;
 
-    const previousText = searchBtn.textContent;
     searchBtn.disabled = true;
     setLensStatus('lensStatusLoading');
     updateLensCorrectionUI();
 
     try {
       const runtime = await ensureLensfunClient();
+      if (photo !== state.loadedFile) return;
       state.lensCorrection.source = runtime.source;
-      setLensStatus(resolveLensStatusKeyForSource(runtime.source));
 
       const searchFlags = Number.isFinite(runtime.searchFlags) ? runtime.searchFlags : 2;
-      const results = runtime.client.searchLenses({
-        lensModel: query.lensModel,
-        lensMaker: query.lensMaker || undefined,
-        cameraMaker: query.cameraMaker || undefined,
-        cameraModel: query.cameraModel || undefined,
-        searchFlags
-      });
-
-      state.lensCorrection.searchResults = Array.isArray(results) ? results.slice(0, 200) : [];
+      const search = ({ lensModel, lensMaker, cameraMaker, cameraModel }) => {
+        const found = runtime.client.searchLenses({
+          lensModel, lensMaker: lensMaker || undefined, cameraMaker: cameraMaker || undefined, cameraModel: cameraModel || undefined, searchFlags
+        });
+        return Array.isArray(found) ? found.slice(0, 200) : [];
+      };
+      state.lensCorrection.searchResults = search(query);
       // lensfun narrows a search to a camera only by its model.
       state.lensCorrection.searchCamera = query.cameraModel ? { maker: query.cameraMaker, model: query.cameraModel } : null;
-      renderLensSearchResults();
-
-      if (!state.lensCorrection.searchResults.length) {
-        setLensStatus('lensStatusNoResult');
-        updateLensCorrectionUI();
-        return;
+      // A lens on an adapter is not made for the camera's mount, and is the same lens on it.
+      if (!state.lensCorrection.searchResults.length && query.cameraModel) {
+        state.lensCorrection.searchResults = search({ ...query, cameraMaker: '', cameraModel: '' });
+        state.lensCorrection.searchCamera = null;
       }
-
-      setLensStatus('lensStatusSearchCount', {
-        count: state.lensCorrection.searchResults.length
-      });
-      updateLensCorrectionUI();
+      if (!state.lensCorrection.searchResults.length) setLensStatus('lensStatusNoResult');
+      else applyLensProfileSelection(state.lensCorrection.searchResults[0], { recorded });
     } catch (err) {
+      if (photo !== state.loadedFile) return;
       const reason = sanitizeLensRuntimeError(err);
       state.lensCorrection.lastError = reason;
       setLensStatus('lensStatusInitFailed', { reason });
       updateLensCorrectionUI();
     } finally {
       searchBtn.disabled = false;
-      if (previousText) searchBtn.textContent = previousText;
     }
   }
 
   document.getElementById('lensEnableInput').addEventListener('change', (e) => {
+    pushUndo('lens');
     state.lensCorrection.enabled = Boolean(e.target.checked);
-    if (state.lensCorrection.enabled && !state.lensCorrection.selectedLens) {
-      setLensStatus('lensStatusNeedProfile');
-    } else if (!state.lensCorrection.enabled) {
-      setLensStatus('lensStatusSkipped');
-    } else if (state.lensCorrection.selectedLens) {
+    const chosen = state.lensCorrection.selectedLens;
+    if (state.lensCorrection.enabled && chosen) {
       // The photo's own focal length and aperture (#278).
       applyShotMetadata(state.lensCorrection.params, shotMetadataFor(state.loadedFile));
-      setLensStatus('lensStatusSelected', {
-        lens: formatLensLabel(state.lensCorrection.selectedLens)
-      });
+      setLensStatus('lensStatusSelected', { lens: formatLensLabel(chosen) });
+    } else {
+      setLensStatus('lensStatusNeedProfile');
+      if (state.lensCorrection.enabled) {
+        if (state.lensCorrection.search.lensModel) void runLensProfileSearch({ recorded: true });
+        else document.getElementById('lensLensModelInput').focus();
+      }
     }
-    updateLensCorrectionUI();
     markCurrentFileDirty();
-  });
-
-  document.getElementById('lensSkipBtn').addEventListener('click', () => {
-    state.lensCorrection.enabled = false;
-    setLensStatus('lensStatusSkipped');
-    updateLensCorrectionUI();
-    markCurrentFileDirty();
+    if (chosen) convertAgain();
   });
 
   document.getElementById('lensSearchBtn').addEventListener('click', () => {
     void runLensProfileSearch();
   });
-
-  document.getElementById('lensUseSelectedBtn').addEventListener('click', () => {
-    const select = document.getElementById('lensResultSelect');
-    const idx = Number(select.value);
-    if (!Number.isFinite(idx) || idx < 0 || idx >= state.lensCorrection.searchResults.length) {
-      setLensStatus('lensStatusNeedProfile');
-      updateLensCorrectionUI();
-      return;
-    }
-    applyLensProfileSelection(state.lensCorrection.searchResults[idx]);
+  document.getElementById('lensLensModelInput').addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    event.preventDefault();
+    void runLensProfileSearch();
   });
-
   document.getElementById('lensResultSelect').addEventListener('change', (e) => {
-    const idx = Number(e.target.value);
-    if (!Number.isFinite(idx) || idx < 0 || idx >= state.lensCorrection.searchResults.length) return;
-    const candidate = state.lensCorrection.searchResults[idx];
-    setLensStatus('lensStatusSelected', { lens: formatLensLabel(candidate) || `#${candidate.handle}` });
-    updateLensCorrectionUI();
+    const candidate = state.lensCorrection.searchResults[Number(e.target.value)];
+    if (candidate) applyLensProfileSelection(candidate);
   });
 
   const lensTextInputs = ['lensLensModelInput', 'lensLensMakerInput', 'lensCameraModelInput', 'lensCameraMakerInput'];
@@ -289,7 +223,8 @@ export function mountLensControls({
       const shot = key === 'focal' || key === 'aperture';
       // A focal length or aperture left as the field shows it (rounded) is
       // not typed: the photo's own value stays, unrounded (#278).
-      if (shot && value === Number(Number(previous).toFixed(decimals))) return;
+      if (value === previous || (shot && value === Number(Number(previous).toFixed(decimals)))) return;
+      pushUndo('lens');
       state.lensCorrection.params[key] = value;
       input.value = String(Number(value.toFixed(decimals)));
       if (shot) {
@@ -300,6 +235,7 @@ export function mountLensControls({
         state.lensCorrection.paramTouched[key] = true;
       }
       markCurrentFileDirty();
+      if (state.lensCorrection.enabled && state.lensCorrection.selectedLens) convertAgain();
     };
     input.addEventListener('change', handler);
     input.addEventListener('blur', handler);
@@ -312,10 +248,12 @@ export function mountLensControls({
   bindLensNumericParamInput('lensStepInput', 'step', 1, 16, 0);
 
   document.getElementById('lensStepModeSelect').addEventListener('change', (e) => {
+    pushUndo('lens');
     state.lensCorrection.params.stepMode = e.target.value === 'manual' ? 'manual' : 'auto';
     state.lensCorrection.paramTouched.stepMode = true;
     syncLensStepInputState();
     markCurrentFileDirty();
+    if (state.lensCorrection.enabled && state.lensCorrection.selectedLens) convertAgain();
   });
 
   updateLensCorrectionUI();

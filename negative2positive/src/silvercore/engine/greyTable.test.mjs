@@ -49,8 +49,7 @@ for (const [mix, weights] of Object.entries(bwMixWeights)) {
           const expected = analyzeImage(rgba, params);
           assert.deepEqual(analyzeGreyImage(grey, 97, 71, params, src.data), expected, `${mix} grey plane levels`);
           const bounds = analysisPixelBounds(97, 71, analysisRegion, borderBuffer / 100);
-          const { hist, total } = greyHistogramFromSource(src.data, 97, bounds, weights, null, excludeTransparent);
-          assert.deepEqual(greyChannelLevels(hist, total, params), expected, `${mix} on-the-fly levels`);
+          assert.deepEqual(greyChannelLevels(greyHistogramFromSource(src.data, 97, bounds, weights, null, excludeTransparent), params), expected, `${mix} on-the-fly levels`);
         }
       }
     }

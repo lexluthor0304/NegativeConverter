@@ -1105,8 +1105,13 @@
   function selfDrive(spec) {
     var report = { scenario: spec.scenario, synthetic: true, engine: navigator.userAgent, dpr: global.devicePixelRatio, parts: [], startedAt: now() };
     return waitForAdmission(spec)
-      .then(function () { return waitUntil(function () { return document.getElementById('studioImportAutoCrop') && document.body.classList.contains('studio'); }, 120000); })
-      .then(function () { return sleepMs(1500); })
+      .then(function () { return waitUntil(function () { return (document.getElementById('studioNow') ? global.negativeConverter : document.getElementById('studioImportAutoCrop')) && document.body.classList.contains('studio'); }, 120000); })
+      .then(function () {
+        // Some of the sliders that are dragged are kept behind a setting since 2.0.
+        var rare = document.getElementById('studioAdvancedPanels');
+        if (rare && rare.type === 'checkbox' && !rare.checked) rare.click();
+        return sleepMs(1500);
+      })
       .then(function () {
         report.bootMs = now();
         drain();
@@ -1130,14 +1135,14 @@
         var names = spec.fixtures;
         var count = names.length;
         var chain = driveSwitch(1, 'coldUnanalysed', names[1]).then(function (part) { report.parts.push(part); return driveSwitch(0, 'warm1Back', names[0]); })
-          .then(function (part) { report.parts.push(part); return waitUntil(function () { return document.querySelectorAll('.file-list-settings-badge').length >= count; }, 3600000); });
+          .then(function (part) { report.parts.push(part); return waitUntil(function () { return document.querySelectorAll('.file-list-settings-badge, .file-list-item[data-recipe]').length >= count; }, 3600000); });
         if (count > 2) chain = chain.then(function () { return driveSwitch(2, 'coldAnalysed', names[2]); }).then(function (part) { report.parts.push(part); return driveSwitch(0, 'warm1Back', names[0]); }).then(function (part) { report.parts.push(part); });
         return chain;
       })
       .then(function () {
         if (spec.scenario !== 's9' && spec.scenario !== 's9-parallel') return null;
         return waitUntil(function () { return studioReady()
-          && document.querySelectorAll('.file-list-settings-badge').length >= spec.fixtures.length; }, 3600000)
+          && document.querySelectorAll('.file-list-settings-badge, .file-list-item[data-recipe]').length >= spec.fixtures.length; }, 3600000)
           .then(function () {
             var chain = Promise.resolve();
             (spec.exports || []).forEach(function (entry) {
@@ -1187,7 +1192,7 @@
       container: container ? container.getBoundingClientRect().toJSON() : null,
       transform: wrapper ? wrapper.style.transform : null,
       files: document.querySelectorAll('.file-list-item').length,
-      badges: document.querySelectorAll('.file-list-settings-badge').length,
+      badges: document.querySelectorAll('.file-list-settings-badge, .file-list-item[data-recipe]').length,
       thumbnails: document.querySelectorAll('img.file-list-thumbnail').length,
       previewReady: document.querySelectorAll('[data-preview-state="ready"]').length,
       previewPending: document.querySelectorAll('[data-preview-state="pending"]').length,

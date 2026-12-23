@@ -127,7 +127,7 @@ below) and the analysis area; no viewport, since the level serves any window.
   in the click's task like a warm switch: no veil, no read, no decode, the same
   planes and history. Zoom on a Tier A photo works as before (the source is
   kept).
-- **Recipe changed while away** (a roll commit, Sync colours) or a Tier B entry
+- **Recipe changed while away** (a roll commit, an edit to several photos) or a Tier B entry
   whose settled frame was a full-resolution plane: under the veil, the kept
   planes are installed, the item's recipe restored over them and the photo
   prepared as a cold open would be (`prepareStudioPhoto`), without a decode.
@@ -319,7 +319,7 @@ from every RAW decode; a manual lens's zero is unknown), unless the user
 typed them for the photo. A new photo's recipe takes them from its file
 over values carried from the photo before; choosing a profile sets the lens
 only (a focal length nothing gave is guessed from it, a prime's own; the
-aperture never); a copy (apply to selected, the roll reference) keeps the
+aperture never); an edit made to several photos (`sharedEdits.js`) keeps the
 receiving photo's own; a lens-corrected photo's restore and its exports put
 its file's values over others the user did not type. The editor, exports,
 batch lanes and fills all build their maps this way. A fill does the
@@ -618,12 +618,12 @@ which do not run automatic roll analysis.
 The lanes render a tile without a new decode whenever they can (#247):
 
 - **Tile sources.** `thumbnailSources.js` keeps, per queue item, the
-  geometry-applied working image (long side at most 288 px) a canonical tile
+  geometry-applied working image (long side at most 384 px) a canonical tile
   was converted from, a 16-bit analysis reference of at most 16384 pixels and
   the geometry both belong to (`tileGeometryKey`: rotation, mirror, crop, base
   size, analysis area). Roll commits, ungrouped roll frames and every lane
-  decode fill it. When a recipe changes and the geometry does not (Sync
-  colours, Apply to selected without crop, the dust toggle, an AI-repair
+  decode fill it. When a recipe changes and the geometry does not (an edit
+  that goes to other photos, the dust toggle, an AI-repair
   revision, a film-type change), the lane re-renders the tile from it in
   milliseconds, with no decode and no hidden-job admission (when the tile is
   the job's only need). Entries are

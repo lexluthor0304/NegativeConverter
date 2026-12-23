@@ -1,5 +1,6 @@
 import { isMonochromePositive } from './filmTypeOverride.js';
 import { frameNumberFor } from './analogMetadata.js';
+import { interpolateText } from './textUtils.js';
 import { DEFAULT_SPROCKET_EDGE_MARKINGS } from './sprocketFrame.js';
 import { EDGE_STYLE_AUTO, EDGE_STYLE_CUSTOM, EDGE_STYLE_COLORS, EDGE_STYLE_LABEL_KEYS, applyEdgeMarkingStyle, edgeFilmFor, edgeFilmValue, edgeMarkingStyle, edgeStyleDx, parseEdgeFilmValue, resolveAutoEdgeStyle } from '../analysis/edgeMarkingStyles.js';
 
@@ -57,7 +58,7 @@ export function createSprocketControls({
     const sprocketSettingsSection = document.getElementById('sprocketSettingsSection');
     if (sprocketSettingsSection) {
       const hasImage = state.originalImageData || state.croppedImageData || state.processedImageData;
-      sprocketSettingsSection.style.display = hasImage ? 'block' : 'none';
+      sprocketSettingsSection.style.display = hasImage ? '' : 'none';
     }
     syncSprocketEdgeSettingsUI();
     getWorkspace()?.sync();
@@ -136,7 +137,7 @@ export function createSprocketControls({
       if (auto) {
         const resolved = autoEdgeResolution();
         const target = resolved ? (edgeFilmFor(resolved.style, resolved.text)?.name || edgeStyleLabel(resolved.style)) : getLocalizedText('filmEdgeStyleAutoNone', 'standard');
-        auto.textContent = `${edgeStyleLabel(EDGE_STYLE_AUTO)} · ${target}`;
+        auto.textContent = interpolateText(getLocalizedText('filmEdgeStyleAutoFor', 'Auto ({film})'), { film: target });
       }
     }
     const list = document.getElementById('sprocketTextSuggestions');

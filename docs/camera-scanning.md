@@ -9,10 +9,10 @@ them inside the Studio, with nothing leaving the browser.
 
 ## Flat field (#153)
 
-**Flat field** drawer in the Retouch tab. Shoot one empty frame of the light
+**Uneven light** drawer on the Retouch page, for photos taken with a camera or a phone. Shoot one empty frame of the light
 source with the same lens, aperture and exposure as the negatives. Then either
-open it and press **Use this photo as flat field**, or select the roll and
-press **Find blank frame in selection** (`scoreBlankFrame` picks the photo
+open it and press **This photo is the bare light**, or, with the edits going to the
+roll, press **Find the bare light** (`scoreBlankFrame` picks the photo
 with no structure and a bright, even tone; a photo that does not look blank
 asks for confirmation).
 
@@ -122,18 +122,19 @@ The toast of the roll analysis says how many photos were evened; the drawer
 shows the open photo's field ("Measured from the roll itself (first – last
 frame) · corner falloff · used by N photos").
 
-- **Correct this photo with the flat field** switches the roll's field off
+- **Even out the light on this photo** switches the roll's field off
   for one photo: its recipe keeps the map's name behind `off:`
   (`FLAT_FIELD_DECLINED`), so the photo converts without it, a later roll
   analysis leaves it alone and the switch brings the same map back.
-- **Apply to selected** gives each selected photo its own sitting's field
-  back and the shown one to photos that have none. **Clear flat field**
-  removes every map and name, from any photo of the roll.
-- **Measure the scan light from the roll itself** (on by default,
+- With the whole roll or a selection chosen, the same switch gives each of
+  those photos its own sitting's field back, and the shown one to photos that
+  have none. **Stop correcting the light** removes every map and name, from any
+  photo of the roll.
+- **Measure the light from the roll** (on by default,
   `nc_roll_flat_field_v1`) turns the measuring off for later analyses.
 - A roll's field is not inherited by other photos the way a blank frame's
   is: it belongs to the frames of its sitting. A look copied to other
-  photos (the Convert pane's Apply to selected, the roll reference) leaves
+  photos (edits that go to the roll or to a selection) leaves
   each receiving photo's own field in place, in use or switched off
   (`applySettingsToItems`); a blank frame's map travels with the look as
   before, and replaces it.
@@ -199,16 +200,15 @@ frames took 72 and 77 s with it and 72 s without.
   the import measured nothing there), and 3 to 34 frames of six other
   colour rolls (`filmTypeDetection.js`: `noMask`, medium confidence, and
   `warmScene`, low). Once the film type is applied to the whole roll,
-  **Analyse roll** measures them with the others: all 33 frames of the thin
+  **Measure the roll again** measures them with the others: all 33 frames of the thin
   roll then name a map, the maps of the 28 are the import's within 0.2 %
   (the page's decode and the roll-frame worker's give the same cells), and
   the roll with the night scenes gets its two.
-- Frames that arrive one by one (watch folder, tethered capture) are
-  analysed as a roll once the folder has been quiet for 2.5 s and at least
-  three of them are new, from the samples their decodes left
-  (`keepWatchRollSample`): each such group is measured on its own, so a
-  strip of fewer than three frames, or one whose frames show too little
-  unexposed film between them, waits for **Analyse roll** over the roll.
+- Frames that arrive one by one (watch folder, tethered capture) are one roll
+  that grows: it is measured as a whole at three frames, each time it has
+  doubled, and once nothing has come for 45 s or the watch is stopped
+  (`docs/simplicity-workflow.md`). Frames that show too little unexposed film
+  between them get their map as soon as enough others have come.
 - Frames decoded to another grid (a portrait orientation flag among
   landscape frames) or through another curve are a kind of their own: a few
   of them among the others have too little unexposed film between them and
@@ -305,7 +305,7 @@ Tests: `filmEdgeField.test.mjs`.
 
 ## Lab match (#154)
 
-**Lab match** drawer in the Edit tab. Pick the lab's JPEG of the same frame
+**Match a lab scan** drawer on the Print page. Pick the lab's JPEG of the same frame
 and press **Match**. `imageAlignment.js` aligns it to our conversion (ORB
 features on both images brought to a common scale, brute-force Hamming
 matching with cross-check, RANSAC homography, a transform sanity check) and
@@ -443,7 +443,7 @@ else the video frame) instead of a RAW from the camera, nothing is written to
 a folder, and the phone's camera, zoom and torch controls stay on screen
 instead of the exposure settings.
 
-**Phone scan** button in the header (shown when the browser can open a
+**Phone scan** in the menu and on the first screen (shown when the browser can open a
 camera). The camera feed is converted continuously at 640 px through the
 current photo's recipe — film base, preset, colour controls and look,
 without its geometry, strokes, flat field or roll lock — or, before any
@@ -506,7 +506,7 @@ close and on page hide.
   `automaticRollImport.test.mjs` (the roll analysis registers, names,
   re-measures and withdraws maps), `rollProject.test.mjs` and
   `projectThumbnails.test.mjs` (saved with the roll and back before the
-  tiles are matched), `twoStageImport.test.mjs` (Apply to selected, Clear),
+  tiles are matched), `twoStageImport.test.mjs` (given to a selection, taken away),
   `interpretationRoutes.test.mjs` (a copied look keeps the receiving
   photo's own field).
 - `scripts/roll-flat-field-smoke.mjs`

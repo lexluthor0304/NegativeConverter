@@ -44,6 +44,7 @@ function headMissMeta(previous, state, cropRegion, nextGeometry) {
   // stored) is what the analysis reads.
   const selected = imageAreaFromWorkingRect(cropRegion, nextGeometry, base);
   if (!cropWithinArea(meta.imageArea, selected)) { meta.imageArea = null; meta.analysisArea = selected; }
+  meta.appliedMode = 'manual';
   meta.importAuto = true;
   return meta;
 }

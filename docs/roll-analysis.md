@@ -1,10 +1,75 @@
-# Roll analysis (one film base and one tone analysis for the whole roll)
+# Roll analysis (the photos of one film are measured together)
 
 Roadmap item #147. A minilab analyses the whole roll before it prints and then
-varies only the exposure per frame. The app now offers the same: **Analyse
-roll** in the Convert pane measures every selected frame, derives one film base
-and one histogram analysis for the roll, locks the matching frames to them,
-carries a per-frame exposure offset, and flags frames that do not belong.
+varies only the exposure per frame. The app does the same when three or more
+frames of one film are imported, by itself and without a notice, and again when
+asked (**Measure the roll again**, under *Film*, *Matching the roll*). **Treat each
+on its own** takes it back in one undo step. Photos that came in together need not
+be one roll: two rolls in one folder are matched each to itself.
+
+## What a roll shares
+
+It depends on the color model of its frames:
+
+- **The print** (`docs/print-model.md`, the model of every new photo) shares only
+  how the film's layers stand to each other: the balance and the contrast of red,
+  green and blue, put together from what every frame says (`printRoll.js`). Every
+  frame keeps its own exposure and contrast, and the film base that was measured
+  on it: the base is what the light of that scan makes of clear film, and a camera
+  that sets its exposure frame by frame makes a different one each time. Simulated
+  rolls photographed that way come out at a median error of the greys of 4.31 C*
+  with a base each, 4.63 with one base for the roll and 4.49 on their own.
+- **The earlier models** share one film base and one tone analysis, as described
+  below, and a per-frame exposure offset. They stay for the recipes that name them.
+
+What was measured for one of the two says nothing to the other (`rollFrameFor`): a photo from
+before 2.0 whose look is changed to a print, or a print set back to an earlier model, is
+measured on its own, and keeps the roll's record for the way back.
+
+## Which photos are one film
+
+A print is matched to the photos on its own film only (`src/silvercore/print/printFilms.js`).
+Every frame is first analysed by itself. That gives four numbers that hold still along
+a roll and jump from film to film: the red and the blue of its film base, and those of
+the greys the balance found, each against green, in stops and as they stand in the scan.
+From roll to roll they differ by about two stops, within one by a few tenths: the light of
+the scenes, the exposure of the scanning camera, and the error of the reading, all of
+which the comparison knows (as directions with a spread each, fitted on simulated scans).
+Two groups of frames are joined while they are likelier one film than two, and what is
+likely takes into account how many frames say so.
+
+- A name on the edge of the film comes first: frames that name different films are never
+  compared. A frame whose edge could not be read counts to the film that the others name,
+  unless they name several.
+- A roll that arrives bit by bit, as in a watched folder, is matched again as it grows
+  (`docs/camera-scanning.md`). Photos somebody has edited keep what they have.
+- A film counts from three frames on. The others are printed on their own, and the panel
+  names them ("another film"); two photos somebody picked and measures are one film
+  because they say so.
+- A frame that shows no clear film is compared by its greys alone and is printed over the
+  base of its film. That base stands as a guess: how much light the frame's own scan had is
+  not known.
+- A base can be read off the wrong thing, as when a crop missed the picture's edge. A frame
+  that fits a film by its greys but not by its base joins that film and takes its base. One
+  that a person picked is taken at its word.
+- Black and white film has no colour to be told by: a roll of it is one film.
+
+Color left in the greys (C*, median) on 336 simulated scans of 20 rolls, and on 21 sets of six
+photos that are six films. The first figure is for scans that show the film around the picture,
+the second for scans framed on the picture:
+
+| Imported together | Every photo on its own | One balance for all | Each film to itself |
+| --- | --- | --- | --- |
+| One roll | 4.9, 5.2 | 4.3, 4.3 | **4.3, 4.3** |
+| Two rolls | 4.9, 5.2 | 6.8, 11.6 | **4.2, 4.4** |
+| Six photos of six films | **5.0, 6.0** | 7.1, 15.9 | 5.2, 6.1 |
+
+A frame ends up with its own roll 99 % of the time where film is in view (one roll and two
+alike) and 96 and 88 % where none is; the rest is mostly printed on its own. Of the photos
+of six films, 7 and 17 % were taken for one with others.
+
+Matching pairs as well was tried: it gains nothing (4.9 to 5.0 C* for three films with two
+photos each) and costs a little where every photo is another film.
 
 ## What the analysis does
 
@@ -32,12 +97,17 @@ carries a per-frame exposure offset, and flags frames that do not belong.
    sees. A few thin frames are enough (night scenes, a blank frame); a
    roll without any shows no unexposed film and nothing changes. A run that
    does not commit takes its maps out of the registry.
-3. **Roll base and outliers.** `aggregateRollAnalysis` (`src/app/rollAnalysis.js`)
+3. **Films.** For a print, every sample is analysed over its own frame's base and
+   `aggregateRollAnalysis` (`src/app/rollAnalysis.js`, `print: true`) tells the films
+   apart, as above. Frames that take their film's base are analysed again over it, and
+   `rebalancePrints` gives every film its balance. Steps 4 and 5 are the same for both.
+
+   **Roll base and outliers of the earlier models.** `aggregateRollAnalysis`
    compares the base chromaticity of every frame (channel shares, independent
    of light-box brightness). Rebate and manual samples weigh 3, auto samples
    1 + confidence. Frames whose red or blue share differs by more than 0.03
    from the roll's base, or whose base brightness differs by more than
-   35 %, are outliers ("film base colour" / "film base density"); a frame
+   35 %, are outliers ("film base color" / "film base density"); a frame
    without a base is one too. With fewer than three frames only the missing
    base counts. The roll base is the weighted median of the frames that agree
    with it (`method: 'roll'`).
@@ -57,7 +127,7 @@ carries a per-frame exposure offset, and flags frames that do not belong.
      is only darker is still a "film base density" outlier: that is what a
      change of the light source looks like.
    - **Lighter in one channel and darker in another**: no picture content
-     does that to a base. Another film, "film base colour".
+     does that to a base. Another film, "film base color".
    - **Thinner**, no channel darker: against a measured base, another film
      (no film is thinner than its own base). In a roll without a measured
      base the frame shows the film thinner than the roll's estimate, and it
@@ -106,9 +176,12 @@ carries a per-frame exposure offset, and flags frames that do not belong.
    of the bright ends and the median mean point, so one odd frame cannot
    flatten the roll.
 5. **Apply.** Each analysed file gets `settings.rollFrame = { rollId, locked,
-   channelData, offsetStops, equalize, outlier, reasons }`. Inliers also take
+   channelData, offsetStops, equalize, outlier, reasons }` (a print its film's
+   balance in place of the `channelData`). Inliers of the earlier models also take
    the roll film base (unless theirs was sampled manually). Outliers keep their
-   own analysis and show the "≠ roll" badge on the strip.
+   own analysis. The panel says how many films there are and names the photos that
+   are on none ("Different from the rest"); nothing on the strip asks about them,
+   for there is nothing to decide.
 
 Conversion honours the record through `buildCoreConversionSettings`:
 `analysisOverride` hands the shared channelData to the engine
@@ -118,17 +191,18 @@ exposure the engine sees. The offset is `log2(frame mean / roll mean)` of the
 negative: a thinner (brighter) negative inverts to a darker positive and is
 brightened. `exposureUnitsForStops` inverts the curve engine's mid-grey
 exposure response so the offset is expressed in stops, not slider units.
-**Equalise exposure across frames** (default on) toggles the offsets; the roll
-lock stays. **Clear roll analysis** removes every `rollFrame`.
+**Bring them to one brightness** (default on) toggles the offsets; the roll
+lock stays. **Treat each on its own** removes every `rollFrame`.
 
-A colour roll whose dye layers have aged apart also gets `rollFrame.layers`:
+A colour roll of the earlier models whose dye layers have aged apart also gets
+`rollFrame.layers` (the print balances the layers itself and takes no such curves):
 the roll's layer curves and the shared channelData measured under them
 (`layerCurves.js`; `docs/expired-film-rescue.md`, "The layers of a roll").
 They are measured in pass 2 from the same samples and used by a frame only
 while its colour correction is on; a healthy roll's record has no such key.
 
-The record is per file: "Apply to selected" and the roll reference copy the
-look but leave each frame's own `rollFrame` in place.
+The record is per file: edits that go to the whole roll copy the look and leave
+each frame's own `rollFrame` in place.
 
 ## Verification
 
@@ -140,9 +214,14 @@ Unit tests (`npm test`):
   two-frame rule, a roll without rebates (the base readings of the 500T roll
   above: no outlier, the base from the thin frames, another stock among them
   is still flagged, one thin frame alone is not believed, and the smoke's
-  three strips read off their pictures keep the lighter stock an outlier), a
+  strips read off their pictures keep the lighter stock an outlier),
+  the print's films (one roll, a stranger in it, two rolls, six films, a pair,
+  black and white, a misread base), a
   frame without a rebate in a roll that has them, the exposure mapping round
   trip at seven offsets, and the settings sanitiser.
+- `printFilms.test.mjs`: rolls and mixed bags whose films are known, with and
+  without their base in view, exposed evenly and not, in any order, and longer
+  than the 120 frames that are compared at once.
 - `layerCurves.test.mjs` and `layerCurves.conversion.test.mjs`: the roll's
   layer curves (an aged roll, a healthy one, the record, the conversion's
   caches); `scripts/roll-layer-curves-smoke.mjs` in the app.
@@ -150,17 +229,16 @@ Unit tests (`npm test`):
   `analysisOverride` parameter added.
 
 Smoke (`scripts/roll-analysis-smoke.mjs`, run by `npm run test:smoke` and by
-`node scripts/smoke-test.mjs --film-edge-only`): three synthetic strips
-(Ultra Max, Ultra Max with denser frames, Portra with a different base). After
-**Analyse roll** the status reads "2/3 frames share one film base and tone
-analysis · R 215 G 150 B 95 · 1 outlier(s): negative-strip-other.png", the
-current frame is "locked to the roll, 0.0 stop", the denser strip opens with
-the same film base and "-0.3 stop", the Portra strip shows "outlier (film base
-colour)" and the badge, and **Clear roll analysis** resets everything.
+`SMOKE_UNITS="roll analysis" node scripts/smoke-test.mjs`): four synthetic strips
+(Ultra Max twice, Ultra Max with denser frames, Portra). After
+**Measure the roll again** the panel says that 3 of 4 photos share one measurement
+and names the fourth, the denser strip opens with the same film base, the
+Portra strip says that it is another film and is treated on its own,
+none of them is to be checked, and **Treat each on its own** resets everything.
 
 ```sh
 npm test
-node scripts/smoke-test.mjs --film-edge-only
+SMOKE_UNITS="roll analysis" node scripts/smoke-test.mjs
 node scripts/make-film-edge-fixture.mjs    # regenerates the three strips
 ```
 
@@ -170,14 +248,18 @@ node scripts/make-film-edge-fixture.mjs    # regenerates the three strips
   a 36-frame RAW roll takes as long as its decodes.
 - The exposure offset is measured on the whole analysis region, so a frame that
   is legitimately dark (night scene) is brightened like an underexposed one.
-  Switch off "Equalise exposure across frames" for such rolls.
-- Outlier thresholds are fixed (0.03 chromaticity, 35 % brightness); a roll
-  scanned under two different light sources is split into inliers and
-  outliers rather than normalised.
+  Switch off "Bring them to one brightness" for such rolls.
+- Two films that look alike in the scan are matched as one: rolls of the same stock,
+  or stocks whose base and layers stand within a few tenths of a stop. That is what
+  makes them alike, so little is lost.
+- The earlier models' outlier thresholds are fixed (0.03 chromaticity, 35 % brightness);
+  a roll scanned under two different light sources is split into inliers and
+  outliers rather than normalised. A print takes the two halves for two films, each
+  matched to itself.
 - No white-balance residual per frame yet; the roll shares WB through the
   common base and analysis only.
-- A frame without a rebate whose base reads denser than the roll's in every
-  channel is taken for picture content. A frame of another stock that reads
+- With the earlier models a frame without a rebate whose base reads denser than the roll's
+  in every channel is taken for picture content. A frame of another stock that reads
   that way cannot be told from it and joins the roll. In a roll without a
   measured base the same holds for a stock that reads up to 1.54 times
   thinner in every channel. A reading that is lighter in one channel and

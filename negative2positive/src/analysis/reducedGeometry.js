@@ -1,4 +1,5 @@
 import { cropImageDataRegion, downsampleImageDataByStep, downsampleImageDataForMaxDim } from '../runtime/imageDataOps.js';
+import { sampledArea } from './colourArea.js';
 import {
   applyRotationToImageData, mirrorImageDataHorizontal, normalizeAngleDegrees, planGeometry, renderGeometry,
   rotatedDimensions, sanitizeCropRect
@@ -98,6 +99,6 @@ export function tileGeometryKey(settings, baseSize) {
     Boolean(settings?.mirrored),
     crop ? [crop.left ?? crop.x ?? 0, crop.top ?? crop.y ?? 0, crop.width, crop.height] : null,
     baseSize?.width || 0, baseSize?.height || 0,
-    meta?.imageArea || meta?.analysisArea || null
+    sampledArea(meta)
   ]);
 }

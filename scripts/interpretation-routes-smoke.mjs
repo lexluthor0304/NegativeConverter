@@ -1,4 +1,4 @@
-// Actual Studio recipe/current/selected and detected-film actions, followed
+// Recipes for the open photo and for the whole roll, and detected-film actions, followed
 // by real single/batch exports. Only the semantic model is a bounded leaf;
 // loaders, conversion/rescue/spatial/adjustment/encoders remain production.
 export async function runInterpretationRoutesSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port }) {
@@ -41,7 +41,7 @@ export async function runInterpretationRoutesSmoke({ send, evaluate, waitFor, wa
     window.__routeDownloads = [];
     window.__routeProjectOpened = false;
     new MutationObserver(records => {
-      if (records.some(record => Array.from(record.addedNodes).some(node => /Project opened:/.test(node.textContent)))) window.__routeProjectOpened = true;
+      if (records.some(record => Array.from(record.addedNodes).some(node => window.__projectOpened(node.textContent)))) window.__routeProjectOpened = true;
     }).observe(document.getElementById('toastContainer'), { childList: true, subtree: true });
     const hash = async bytes => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), b => b.toString(16).padStart(2, '0')).join('');
     HTMLAnchorElement.prototype.click = function () {
@@ -130,7 +130,7 @@ export async function runInterpretationRoutesSmoke({ send, evaluate, waitFor, wa
     }
     console.log(label + ' source identity:', JSON.stringify(identity));
   };
-  const openProject = async (values, all = true, reference = null) => {
+  const openProject = async (values, all = true) => {
     await evaluate(`(async () => {
       const { buildRollProject, serializeRollProject } = await import('/src/app/rollProject.js');
       window.__routeProjectOpened = false;
@@ -139,7 +139,7 @@ export async function runInterpretationRoutesSmoke({ send, evaluate, waitFor, wa
       const values = ${JSON.stringify(values)};
       const entries = files.map((file, i) => ({ name: file.name, size: file.size, selected: true,
         settings: values[i] || null, lastModified: file.lastModified }));
-      const project = new File([serializeRollProject(buildRollProject({ files: entries, rollReference: ${JSON.stringify(reference)} }))], 'routes.ncroll.json', { type: 'application/json' });
+      const project = new File([serializeRollProject(buildRollProject({ files: entries }))], 'routes.ncroll.json', { type: 'application/json' });
       const dt = new DataTransfer(); for (const file of files) dt.items.add(file); dt.items.add(project);
       const input = document.getElementById('projectInput'); input.files = dt.files; input.dispatchEvent(new Event('change', { bubbles: true }));
     })()`);
@@ -156,12 +156,16 @@ export async function runInterpretationRoutesSmoke({ send, evaluate, waitFor, wa
   if (JSON.stringify(restored.semanticMap) !== JSON.stringify(old.semanticMap)
     || JSON.stringify(restored.expiredAnalysis) !== JSON.stringify(old.expiredAnalysis)) fail('saved same-interpretation analysis was discarded');
 
-  const applyRecipe = async (patch, selected = false) => {
+  // For the open photo alone or, with the whole roll chosen, for every photo.
+  const applyRecipe = async (patch, roll = false) => {
     await evaluate(`(async () => {
       const { encodeRecipe } = await import('/src/app/recipes.js');
+      document.getElementById('${roll ? 'scopeRoll' : 'scopePhoto'}').click();
       const box = document.getElementById('recipeCode'); box.value = encodeRecipe(${JSON.stringify(patch)});
-      box.dispatchEvent(new Event('input', { bubbles: true })); document.getElementById('recipeDecodeBtn').click();
-      document.getElementById('${selected ? 'recipeApplySelectedBtn' : 'recipeApplyBtn'}').click();
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      const apply = document.getElementById('recipeApplyBtn');
+      if (apply.hidden || apply.disabled) throw new Error('the recipe cannot be applied: ' + document.getElementById('recipeStatus').textContent);
+      apply.click();
     })()`);
   };
   const measured = async (label, type, mode = 'correct') => {
@@ -203,28 +207,31 @@ export async function runInterpretationRoutesSmoke({ send, evaluate, waitFor, wa
   if (JSON.stringify(current.expiredAnalysis) === JSON.stringify(old.expiredAnalysis)) fail('current recipe retained the old measurement');
   const first = await exports('current recipe');
   equalExports(first, await exports('consecutive current recipe'), 'consecutive current exports');
+  // The others take it when the whole roll is chosen, though this photo has it already.
   await applyRecipe(patch, true);
+  await measured('roll recipe on the open photo', 'bw');
+  await waitFor('roll recipe given to the others', `window.__ncTwoStage.queuedRecipes().slice(1).every(item => (item.settings?.filmType ?? item.pendingEdits?.filmType) === 'bw')`, 20000);
   const queued = await evaluate('window.__ncTwoStage.queuedRecipes()');
   for (const item of queued.slice(1)) {
     // The thumbnail lane may already have measured this new interpretation.
     // Require no old anchors/measurement, then verify its real batch pixels.
     const stale = item.settings?.expiredAnalysis && JSON.stringify(item.settings.expiredAnalysis) === JSON.stringify(old.expiredAnalysis);
     if (item.settings?.semanticMap || stale || (item.settings?.filmType !== 'bw' && item.pendingEdits?.filmType !== 'bw')) {
-      fail('selected recipe retained old analysis or lost interpretation: ' + JSON.stringify({ name: item.name,
+      fail('roll recipe retained old analysis or lost interpretation: ' + JSON.stringify({ name: item.name,
         filmType: item.settings?.filmType, pendingType: item.pendingEdits?.filmType, anchors: Boolean(item.settings?.semanticMap), stale }));
     }
   }
-  const batch = await exports('selected recipe batch', true);
+  const batch = await exports('roll recipe batch', true);
   equalExports(first, batch, 'current single vs real batch', false);
   const batchSettings = await evaluate('window.__ncTwoStage.queuedRecipes()');
-  console.log('selected recipe settings differences:', JSON.stringify(batchSettings.slice(1).map(item => ({ name: item.name,
+  console.log('roll recipe settings differences:', JSON.stringify(batchSettings.slice(1).map(item => ({ name: item.name,
     values: Object.fromEntries(Object.keys(item.settings || {}).filter(key => !['semanticMap', 'expiredAnalysis', 'curves'].includes(key)
-      && JSON.stringify(item.settings[key]) !== JSON.stringify(current[key])).map(key => [key, { current: current[key], selected: item.settings[key] }])),
+      && JSON.stringify(item.settings[key]) !== JSON.stringify(current[key])).map(key => [key, { current: current[key], roll: item.settings[key] }])),
     analysis: item.settings?.expiredAnalysis ? { method: item.settings.expiredAnalysis.method, confidence: item.settings.expiredAnalysis.confidence,
       interpretation: item.settings.expiredAnalysis.interpretation, spatial: Boolean(item.settings.expiredAnalysis.spatial) } : null
   }))));
   for (const format of ['png', 'tiff']) if (batch[format][1].samples !== first[format][0].samples) {
-    fail('saved selected remeasurement differs from fresh current: ' + JSON.stringify(batch[format][1]));
+    fail('saved roll remeasurement differs from fresh current: ' + JSON.stringify(batch[format][1]));
   }
   const unopened = batchSettings[2].settings;
   for (const key of ['wbR', 'wbG', 'wbB', 'expiredBrightness', 'expiredContrast', 'expiredNeutralize', 'coreExposure']) {
@@ -233,6 +240,10 @@ export async function runInterpretationRoutesSmoke({ send, evaluate, waitFor, wa
   if (!unopened.expiredAnalysis || unopened.semanticMap || JSON.stringify(unopened.expiredAnalysis) === JSON.stringify(old.expiredAnalysis)) {
     fail('unopened export did not retain a measurement of its new interpretation');
   }
+  // One step back for the roll, one for the open photo.
+  await evaluate('document.getElementById("undoBtn").click()');
+  await waitFor('undo gives the others their own film back', `${ready} && ${settings}.filmType === 'bw' && window.__ncTwoStage.queuedRecipes()[1].settings?.filmType === 'positive'`, 20000);
+  if (JSON.stringify((await evaluate('window.__ncTwoStage.queuedRecipes()'))[1].settings.expiredAnalysis) !== JSON.stringify(old.expiredAnalysis)) fail('undo of the roll recipe lost another photo\'s measurement');
   await evaluate('document.getElementById("undoBtn").click()');
   await waitFor('recipe undo restores completed old anchors', `${ready} && ${settings}.filmType === 'positive' && !!${settings}.semanticMap`);
   const undone = await evaluate(settings);
@@ -276,7 +287,7 @@ export async function runInterpretationRoutesSmoke({ send, evaluate, waitFor, wa
   // files. Decoded PNG8/TIFF16 samples must match; corresponding consecutive
   // exports above also require identical complete encoded files.
   equalExports(first, await exports('unopened fresh full-source reference'), 'unopened fresh full-source reference', false);
-  console.log('ok: actual current/selected/mode recipes and detected-film action invalidate completed analysis; PNG8/TIFF16 consecutive, saved-selected single/batch and fresh full-source reference samples exact; unopened corresponding measurement, saved restoration and Undo/Redo preserved');
+  console.log('ok: actual current/roll/mode recipes and detected-film action invalidate completed analysis; PNG8/TIFF16 consecutive, saved-roll single/batch and fresh full-source reference samples exact; unopened corresponding measurement, saved restoration and Undo/Redo preserved');
 
   const saveProject = async label => {
     await evaluate('window.__routeDownloads.length = 0; document.getElementById("studioSaveProject").click()');
@@ -306,38 +317,15 @@ export async function runInterpretationRoutesSmoke({ send, evaluate, waitFor, wa
     console.log(label + ': exact decoded PNG8/TIFF16 samples; encoded metadata hashes', JSON.stringify(
       Object.fromEntries(['png', 'tiff'].map(format => [format, { batch: batchResult[format][1].fileHash, single: singleResult[format][0].fileHash }]))));
   };
-  for (const action of ['applyToSelectedBtn', 'applyRollReferenceBtn', 'import-lock']) for (const modeOnly of [false, true]) {
-    const label = action + ' ' + (modeOnly ? 'mode' : 'type');
+  for (const modeOnly of [false, true]) {
+    const label = 'roll ' + (modeOnly ? 'mode' : 'type');
     await evaluate('window.__routeFiles = [window.__routeDonorFile, ...window.__routeOriginalFiles.slice(1)]');
-    const donorRecipe = { ...old, filmType: modeOnly ? 'positive' : 'bw', positiveMode: modeOnly ? 'edit' : 'correct',
-      semanticMap: null, expiredAnalysis: null, wbR: 1.23, wbG: 1, wbB: .91, wbUserOverride: true,
-      expiredBrightness: 0, expiredContrast: 25, expiredBrightnessUserOverride: true, expiredContrastUserOverride: true };
-    await openProject([donorRecipe, old, old], action !== 'import-lock');
+    const donorRecipe = { filmType: modeOnly ? 'positive' : 'bw', positiveMode: modeOnly ? 'edit' : 'correct',
+      wbR: 1.23, wbG: 1, wbB: .91, wbUserOverride: true, expiredBrightness: 0, expiredContrast: 25 };
+    await openProject([{ ...old, semanticMap: null, expiredAnalysis: null }, old, old]);
+    await applyRecipe(donorRecipe, true);
     const donorSettings = await measured(label + ' donor measured', donorRecipe.filmType, donorRecipe.positiveMode);
-    if (action !== 'applyToSelectedBtn') {
-      // B&W/positive views hide the film-base reference controls. Restore the
-      // donor's actual measured recipe as a saved roll reference and open a
-      // color recipient, where the real reference/lock controls are available.
-      await openProject([{ ...donorSettings, filmType: 'color', positiveMode: 'correct', semanticMap: null, expiredAnalysis: null }, old, old],
-        action !== 'import-lock', { enabled: true, settingsSnapshot: donorSettings, applyLock: false, applyCrop: false });
-      await waitFor(label + ' reference control available', '!document.getElementById("applyRollReferenceBtn").disabled && !document.getElementById("lockRollReference").disabled');
-    }
-    if (action === 'import-lock') {
-      await evaluate(`(() => {
-        const lock = document.getElementById('lockRollReference'); if (!lock.checked) lock.click();
-        const dt = new DataTransfer(); for (const file of window.__routeFiles.slice(1)) dt.items.add(file);
-        const click = HTMLInputElement.prototype.click;
-        HTMLInputElement.prototype.click = function () {
-          if (this.type === 'file' && this.onchange) {
-            this.files = dt.files; this.dispatchEvent(new Event('change', { bubbles: true }));
-          } else click.call(this);
-        };
-        try { document.getElementById('addMoreFilesBtn').click(); }
-        finally { HTMLInputElement.prototype.click = click; }
-      })()`);
-      await waitFor(label + ' imports copied', 'window.__ncTwoStage.queuedRecipes().length === 3', 120000);
-    } else await evaluate(`document.getElementById('${action}').click()`);
-    await waitFor(label + ' copied', `window.__ncTwoStage.queuedRecipes().slice(1).every(item => item.settings?.filmType === '${donorRecipe.filmType}'
+    await waitFor(label + ' given', `window.__ncTwoStage.queuedRecipes().slice(1).every(item => item.settings?.filmType === '${donorRecipe.filmType}'
       && item.settings.positiveMode === '${donorRecipe.positiveMode}' && !item.settings.semanticMap)`, 120000);
     const copiedRecipes = await evaluate('window.__ncTwoStage.queuedRecipes()');
     for (const item of copiedRecipes.slice(1)) {
@@ -461,24 +449,17 @@ export async function runInterpretationRoutesSmoke({ send, evaluate, waitFor, wa
     }
   }
   console.log('ok: eight real locked live-control crossings; active/backing invalidation, exact PNG8/TIFF16 current/batch/fresh, switch/save/reopen/Undo/Redo; four unchanged interpretations retain valid analysis');
-  for (const action of ['applyToSelectedBtn', 'applyRollReferenceBtn']) for (const crossing of ['bw', 'positive', 'mode']) {
-    const label = 'locked ' + action + ' ' + crossing;
+  for (const crossing of ['bw', 'positive', 'mode']) {
+    const label = 'locked roll ' + crossing;
     const original = crossing === 'mode' ? lockedPositive : lockedColor;
-    const donorRecipe = { ...original, filmType: crossing === 'bw' ? 'bw' : 'positive',
-      positiveMode: crossing === 'mode' ? 'edit' : 'correct', rollFrame: null, semanticMap: null, expiredAnalysis: null,
-      wbR: 1.23, wbG: 1, wbB: .91, wbUserOverride: true, expiredBrightness: 0, expiredContrast: 25,
-      expiredBrightnessUserOverride: true, expiredContrastUserOverride: true };
+    const donorRecipe = { filmType: crossing === 'bw' ? 'bw' : 'positive', positiveMode: crossing === 'mode' ? 'edit' : 'correct',
+      wbR: 1.23, wbG: 1, wbB: .91, wbUserOverride: true, expiredBrightness: 0, expiredContrast: 25 };
     await evaluate('window.__routeFiles = [window.__routeDonorFile, ...window.__routeOriginalFiles.slice(1)]');
-    await openProject([donorRecipe, original, original]);
-    const donor = await measured(label + ' donor', donorRecipe.filmType, donorRecipe.positiveMode);
-    if (action === 'applyRollReferenceBtn') {
-      await openProject([{ ...lockedColor, expiredAnalysis: null }, original, original], true,
-        { enabled: true, settingsSnapshot: donor, applyLock: false, applyCrop: false });
-      await waitFor(label + ' real reference available', '!document.getElementById("applyRollReferenceBtn").disabled');
-    }
+    await openProject([original, original, original]);
     const before = await evaluate('window.__ncTwoStage.queuedRecipes().slice(1).map(item => item.settings)');
     if (before.some(recipe => JSON.stringify(recipe.rollFrame) !== JSON.stringify(original.rollFrame))) fail(label + ': locked recipient setup lost ownership');
-    await evaluate(`document.getElementById('${action}').click()`);
+    await applyRecipe(donorRecipe, true);
+    await measured(label + ' donor', donorRecipe.filmType, donorRecipe.positiveMode);
     await waitFor(label + ' interpretation applied', `window.__ncTwoStage.queuedRecipes().slice(1).every(item => item.settings?.filmType === '${donorRecipe.filmType}'
       && item.settings.positiveMode === '${donorRecipe.positiveMode}')`, 120000);
     const copied = await evaluate('window.__ncTwoStage.queuedRecipes().slice(1).map(item => item.settings)');
@@ -499,44 +480,16 @@ export async function runInterpretationRoutesSmoke({ send, evaluate, waitFor, wa
     await openProject([{ ...recipient, rollFrame: null, semanticMap: null, expiredAnalysis: null }], false);
     equalExports(single, await exports(label + ' properly invalidated fresh reference'), label + ' fresh reference');
   }
-  // A new file under import lock has no recipient roll ownership, even when
-  // the reference has genuine locked levels from the real roll action.
-  await evaluate('window.__routeFiles = window.__routeOriginalFiles.slice()');
-  await openProject([lockedColor], false, { enabled: true, settingsSnapshot: lockedColor, applyLock: false, applyCrop: false });
-  await waitFor('locked import reference available', '!document.getElementById("lockRollReference").disabled');
-  await evaluate(`(() => {
-    document.getElementById('lockRollReference').click();
-    const dt = new DataTransfer(); for (const file of window.__routeFiles.slice(1)) dt.items.add(file);
-    const click = HTMLInputElement.prototype.click;
-    HTMLInputElement.prototype.click = function () {
-      if (this.type === 'file' && this.onchange) { this.files = dt.files; this.dispatchEvent(new Event('change', { bubbles: true })); }
-      else click.call(this);
-    };
-    try { document.getElementById('addMoreFilesBtn').click(); } finally { HTMLInputElement.prototype.click = click; }
-  })()`);
-  await waitFor('locked import copied', 'window.__ncTwoStage.queuedRecipes().length === 3');
-  const imported = await evaluate('window.__ncTwoStage.queuedRecipes().slice(1).map(item => item.settings)');
-  if (imported.some(recipe => recipe.rollFrame)) fail('import lock copied donor roll ownership');
-  const lockedImport = await exports('locked donor import actual batch', true);
-  const importedProject = await saveProject('locked donor import');
-  await evaluate('window.__routeFiles = [window.__routeOriginalFiles[1]]');
-  await openProject([importedProject.files[1].settings], false);
-  const importedSingle = await exports('locked donor import saved current');
-  equalRecipient(lockedImport, importedSingle, 'locked donor import current/batch');
-  await openProject([{ ...importedProject.files[1].settings, rollFrame: null, semanticMap: null, expiredAnalysis: null }], false);
-  equalExports(importedSingle, await exports('locked donor import fresh reference'), 'locked donor import fresh reference');
-
   // Matching roll analysis remains valid through copying, project restoration
   // and a later interpretation change's Undo/Redo.
-  for (const action of ['applyToSelectedBtn', 'applyRollReferenceBtn']) {
-    const label = 'valid locked ' + action;
+  {
+    const label = 'valid locked colours';
     await evaluate('window.__routeFiles = window.__routeOriginalFiles.slice()');
     const donor = { ...lockedColor, rollFrame: { ...lockedColor.rollFrame, rollId: 'different-donor', offsetStops: -.5 },
-      wbR: 1.23, expiredContrast: 0 };
-    await openProject([donor, lockedColor, lockedColor], true,
-      action === 'applyRollReferenceBtn' ? { enabled: true, settingsSnapshot: donor, applyLock: false, applyCrop: false } : null);
-    await evaluate(`document.getElementById('${action}').click()`);
-    await waitFor(label + ' explicit WB copied', 'window.__ncTwoStage.queuedRecipes().slice(1).every(item => item.settings?.wbR === 1.23)');
+      coreExposure: 14, expiredContrast: 0 };
+    await openProject([donor, lockedColor, lockedColor]);
+    await evaluate(`document.getElementById('scopeRoll').click(); document.getElementById('scopeMatch').click()`);
+    await waitFor(label + ' matched', 'window.__ncTwoStage.queuedRecipes().slice(1).every(item => item.settings?.coreExposure === 14)');
     const recipes = await evaluate('window.__ncTwoStage.queuedRecipes().slice(1).map(item => item.settings)');
     for (const recipe of recipes) if (JSON.stringify(recipe.rollFrame) !== JSON.stringify(lockedColor.rollFrame)
       || JSON.stringify(recipe.expiredAnalysis) !== JSON.stringify(lockedColor.expiredAnalysis)) fail(label + ': valid recipient analysis discarded or donor roll adopted');
@@ -560,7 +513,7 @@ export async function runInterpretationRoutesSmoke({ send, evaluate, waitFor, wa
     if (redone.rollFrame) fail(label + ': Redo reinstalled stale roll ownership');
     equalExports(after, await exports(label + ' redone'), label + ' Redo');
   }
-  console.log('ok: real Analyse roll locked recipients; both copy buttons invalidate type/mode histograms and density offsets; locked donor import excluded; valid recipient reuse/save/reopen/Undo/Redo and exact PNG8/TIFF16 current/batch/fresh exports preserved');
+  console.log('ok: real Analyse roll locked recipients; a recipe for the roll invalidates type/mode histograms and density offsets; valid recipient reuse/save/reopen/Undo/Redo and exact PNG8/TIFF16 current/batch/fresh exports preserved');
   // Save through the actual Studio command, read the downloaded project,
   // reopen through the file input, then retype without supplying strengths.
   for (const modeOnly of [false, true]) for (const defaults of [false, true]) {
@@ -570,10 +523,11 @@ export async function runInterpretationRoutesSmoke({ send, evaluate, waitFor, wa
     const values = defaults ? { expiredBrightness: 0, expiredContrast: 25 }
       : await evaluate(`(async () => { const { defaultExpiredRescueParams } = await import('/src/pipeline/expiredRescue.js');
         const auto = defaultExpiredRescueParams(${settings}.expiredAnalysis); return { expiredBrightness: auto.expiredBrightness, expiredContrast: auto.expiredContrast }; })()`);
+    // Typed away from the measured strength and back to it: the person's own, though it is the same.
     await evaluate(`(() => {
-      for (const [key, value] of Object.entries(${JSON.stringify(values)})) {
-        const input = document.getElementById(key + 'Value'); input.value = String(value);
-        input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      for (const [key, value] of Object.entries(${JSON.stringify(values)})) for (const typed of [value + 1, value]) {
+        const input = document.getElementById(key + 'Value'); input.value = String(typed);
+        input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
       }
     })()`);
     await evaluate('window.__ncAnalysis.settle()');
@@ -597,5 +551,5 @@ export async function runInterpretationRoutesSmoke({ send, evaluate, waitFor, wa
     await openProject([{ ...changed, expiredAnalysis: null }], false);
     equalExports(after, await exports(label + ' fresh saved-strength reference'), label + ' exact fresh reference');
   }
-  console.log('ok: both full-settings buttons and import lock remeasure recipient type/mode; actual project save/reopen retains measured-equal/default strength intent and valid history; strict PNG8/TIFF16 single/batch/fresh samples and corresponding encoded files');
+  console.log('ok: a recipe for the whole roll remeasures recipient type/mode; actual project save/reopen retains measured-equal/default strength intent and valid history; strict PNG8/TIFF16 single/batch/fresh samples and corresponding encoded files');
 }

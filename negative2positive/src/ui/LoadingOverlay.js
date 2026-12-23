@@ -1,20 +1,9 @@
 /**
- * LoadingOverlay — spinning film reel + sprocket-strip progress bar.
+ * LoadingOverlay: what is being done and how far it is.
  *
- * Pure DOM/CSS. Replaces the old Three.js scene, which shipped a ~725 kB
- * chunk at the moment conversion started and ran a WebGL render loop that
- * competed with the processing pipeline for the GPU and main thread. The
- * only animation here is one composited CSS rotation.
+ * Pure DOM/CSS. The only thing that moves is the bar, a step wedge that is laid open from black
+ * to white (styles/dialogs.css), so it costs the processing pipeline neither GPU nor main thread.
  */
-
-const REEL_SVG = `
-<svg class="loading-reel" viewBox="0 0 32 32" shape-rendering="crispEdges" aria-hidden="true">
-  <path d="M10 2h12v2h4v4h4v4h1v8h-1v4h-4v4h-4v2H10v-2H6v-4H2v-4H1v-8h1V8h4V4h4Z" class="reel-rim"/>
-  <path d="M10 6h12v4h4v12h-4v4H10v-4H6V10h4Z" class="reel-film"/>
-  <rect x="12" y="12" width="8" height="8" class="reel-hub"/>
-  <path d="M14 6h4v4h-4ZM6 14h4v4H6Zm16 0h4v4h-4Zm-8 8h4v4h-4Z" class="reel-cutout"/>
-  <rect x="15" y="14" width="2" height="4" class="reel-key"/>
-</svg>`;
 
 export class LoadingOverlay {
   constructor() {
@@ -36,13 +25,13 @@ export class LoadingOverlay {
     if (this._overlay) return;
 
     this._overlay = document.createElement('div');
-    this._overlay.className = 'loading-overlay';
+    this._overlay.className = 'loading-overlay in-the-dark';
     // Not a dialog: it takes no input beyond the optional Cancel button, so
     // trapping focus in it would strand the user when it hides itself.
     this._overlay.setAttribute('aria-busy', 'true');
 
     // The phase is announced from a visually hidden status region outside the
-    // overlay. The hidden overlay is visibility: hidden (studio.css), which
+    // overlay. The hidden overlay is visibility: hidden (dialogs.css), which
     // takes it out of the accessibility tree, and a live region that appears
     // together with its text is not reliably announced.
     this._status = document.createElement('div');
@@ -50,11 +39,6 @@ export class LoadingOverlay {
     this._status.setAttribute('role', 'status');
     this._status.setAttribute('aria-live', 'polite');
     document.body.appendChild(this._status);
-
-    const reelWrap = document.createElement('div');
-    reelWrap.className = 'loading-reel-wrap';
-    reelWrap.innerHTML = REEL_SVG;
-    this._overlay.appendChild(reelWrap);
 
     const strip = document.createElement('div');
     strip.className = 'loading-film-strip';
@@ -101,9 +85,8 @@ export class LoadingOverlay {
    * @param {string} [options.cancelText] - Cancel button label
    * @param {boolean} [options.immediate] - Skip the fade-in: the first frame
    *   painted after this call shows the overlay fully opaque. For work that
-   *   blocks the main thread right after the paint, where a fade (Studio's
-   *   steps() timing, which WebKit cannot run off the main thread) would
-   *   still be at opacity 0. Cleared by hide(), so the fade-out still runs.
+   *   blocks the main thread right after the paint, where a fade would still
+   *   be at opacity 0. Cleared by hide(), so the fade-out still runs.
    */
   async show(options = {}) {
     this._createDOM();
@@ -145,7 +128,7 @@ export class LoadingOverlay {
 
   /**
    * Hide the loading overlay. Its animations pause and it leaves rendering
-   * once the fade ends (studio.css); apart from the immediate class, the
+   * once the fade ends (dialogs.css); apart from the immediate class, the
    * classes stay as they are so the fade itself does not jump.
    */
   hide() {

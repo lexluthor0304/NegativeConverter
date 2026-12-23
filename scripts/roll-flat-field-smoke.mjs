@@ -10,6 +10,8 @@
 // drawn as eight sRGB PNGs: an orange mask under a light with a hot spot off
 // the centre that falls 53 % to the far corner, pictures of smooth exposure
 // that leave half of each frame unexposed, grain where the film is exposed.
+import { forgetRolls } from './studio-page.mjs';
+
 const COUNT = 8;
 const WIDTH = 600; const HEIGHT = 400;
 
@@ -96,8 +98,10 @@ export async function runRollFlatFieldSmoke({ send, evaluate, waitFor, wait, fai
   const KEYS = ['nc_auto_roll_import_v1', 'nc_roll_flat_field_v1'];
   let before = null;
   const boot = async ({ measure = true } = {}) => {
+    // The same files again are the same roll, with its edits: start without a memory of it.
+    await forgetRolls({ send, evaluate, waitFor }, port);
     await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&debug=1` });
-    await waitFor('flat roll boot', `!!document.getElementById('autoRollOnImport')&&!!document.getElementById('studioImportAutoCrop')&&!!document.getElementById('flatFieldFromRoll')&&!!window.__ncDynamicRange`);
+    await waitFor('flat roll boot', `!!document.getElementById('autoRollOnImport')&&!!window.negativeConverter&&!!document.getElementById('flatFieldFromRoll')&&!!window.__ncDynamicRange`);
     await installDialogAutoAccept();
     await wait(1500);
     // The stored values are what an import reads (bw-roll-import-smoke.mjs).
@@ -126,7 +130,7 @@ export async function runRollFlatFieldSmoke({ send, evaluate, waitFor, wait, fai
   const importRoll = async () => {
     await evaluate(`(async()=>{const dt=new DataTransfer();for(const file of await window.__flatRoll.roll.files())dt.items.add(file);
       const input=document.getElementById('folderInput');input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}))})()`);
-    await waitFor('flat roll analysed', `${ready}&&window.__flatRoll.toasts.some(text=>/^Roll analysis:/.test(text))`, 240000);
+    await waitFor('flat roll analysed as one', `${ready}&&document.getElementById('rollAnalysisStatus').dataset.matched==='${COUNT}/${COUNT}'`, 240000);
   };
   // The project as saved now; `tiles`: once every frame has its final tile,
   // the same in three saves a second apart (the open photo's tile is drawn
@@ -146,7 +150,7 @@ export async function runRollFlatFieldSmoke({ send, evaluate, waitFor, wait, fai
       await wait(1000);
     }
   };
-  const drawer = () => evaluate(`({status:document.getElementById('flatFieldStatus').textContent,enabled:document.getElementById('flatFieldEnabled').checked,
+  const drawer = () => evaluate(`({...document.getElementById('flatFieldStatus').dataset,status:document.getElementById('flatFieldStatus').textContent,enabled:document.getElementById('flatFieldEnabled').checked,
     disabled:document.getElementById('flatFieldEnabled').disabled,clear:document.getElementById('flatFieldClearBtn').disabled})`);
   const digest = () => evaluate(`window.__ncDynamicRange.frame()?.digest ?? null`);
   const settled = async (what, differentFrom = null) => {
@@ -183,11 +187,7 @@ export async function runRollFlatFieldSmoke({ send, evaluate, waitFor, wait, fai
     // ---- 1. A thin roll on an uneven light: measured, named, said. ----
     await boot();
     await importRoll();
-    const toast = (await evaluate(`window.__flatRoll.toasts`)).find(text => /^Roll analysis:/.test(text));
     const project = await save({ tiles: true });
-    const typed = () => JSON.stringify(project.files.map(file => [file.settings?.filmType, file.settings?.filmTypeConfidence, file.settings?.filmTypeReason]));
-    if (!toast.includes(`${COUNT} of ${COUNT} frames locked`)) fail(`the roll was not analysed as one: ${toast}; typed ${typed()}`);
-    if (!toast.includes(`uneven scan light evened out on ${COUNT} photo(s)`)) fail('the roll analysis did not report the flat field: ' + toast);
     const maps = project.roll?.flatFields || [];
     if (maps.length !== 1) fail(`expected one map for one sitting, got ${maps.length}`);
     const [map] = maps;
@@ -198,7 +198,7 @@ export async function runRollFlatFieldSmoke({ send, evaluate, waitFor, wait, fai
     if (!(error.p90 < 0.03 && error.max < 0.09)) fail('the map does not undo the light: ' + JSON.stringify(error));
     if (!(map.stats.cornerFalloff > 0.3 && map.stats.cornerFalloff < 0.6)) fail('corner falloff ' + map.stats.cornerFalloff);
     const shown = await drawer();
-    if (!/^Measured from the roll itself \(flat-roll-1\.png – flat-roll-8\.png\)/.test(shown.status) || !shown.status.includes(`used by ${COUNT} photo(s)`) || !shown.enabled || shown.disabled || shown.clear) {
+    if (shown.state !== 'roll' || shown.count !== String(COUNT) || !shown.enabled || shown.disabled || shown.clear) {
       fail('the drawer does not show the roll field: ' + JSON.stringify(shown));
     }
     const even = await unevenness(project);
@@ -216,7 +216,7 @@ export async function runRollFlatFieldSmoke({ send, evaluate, waitFor, wait, fai
     if (off.files[0].settings.flatFieldId !== `off:${map.id}`) fail('a switched-off roll field must keep its name: ' + off.files[0].settings.flatFieldId);
     if (off.roll.flatFields?.length !== 1) fail('the map of a switched-off photo must stay in the project');
     const offDrawer = await drawer();
-    if (offDrawer.enabled || offDrawer.disabled || !offDrawer.status.includes(`used by ${COUNT - 1} photo(s)`)) fail('drawer after switching off: ' + JSON.stringify(offDrawer));
+    if (offDrawer.enabled || offDrawer.disabled || offDrawer.count !== String(COUNT - 1)) fail('drawer after switching off: ' + JSON.stringify(offDrawer));
     await evaluate(`document.getElementById('flatFieldEnabled').click()`);
     const again = await settled('open photo with the field again', uncorrected);
     if (again !== corrected) fail(`switching the field back on did not restore the frame (${again} vs ${corrected})`);
@@ -232,10 +232,10 @@ export async function runRollFlatFieldSmoke({ send, evaluate, waitFor, wait, fai
     await evaluate(`(async()=>{const dt=new DataTransfer();for(const file of await window.__flatRoll.roll.files())dt.items.add(file);
       dt.items.add(new File([${JSON.stringify(text)}],'flat-roll.ncroll.json',{type:'application/json'}));
       const input=document.getElementById('projectInput');input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}))})()`);
-    await waitFor('flat roll project reopened', `${ready}&&window.__flatRoll.toasts.some(text=>/^Project opened/.test(text))&&document.getElementById('studioFilename').textContent==='flat-roll-1.png'`, 120000);
+    await waitFor('flat roll project reopened', `${ready}&&window.__flatRoll.toasts.some(window.__projectOpened)&&document.getElementById('studioFilename').textContent==='flat-roll-1.png'`, 120000);
     const reopened = await settled('reopened photo');
     const back = await drawer();
-    if (!/^Measured from the roll itself/.test(back.status) || !back.status.includes(`used by ${COUNT} photo(s)`) || !back.enabled) fail('the reopened project lost the roll field: ' + JSON.stringify(back));
+    if (back.state !== 'roll' || back.count !== String(COUNT) || !back.enabled) fail('the reopened project lost the roll field: ' + JSON.stringify(back));
     await evaluate(`document.getElementById('flatFieldEnabled').click()`);
     const reopenedOff = await settled('reopened photo without the field', reopened);
     if (reopenedOff === reopened) fail('the restored map is not applied');
@@ -251,7 +251,7 @@ export async function runRollFlatFieldSmoke({ send, evaluate, waitFor, wait, fai
     const cleared = await save({ tiles: true });
     if (cleared.roll.flatFields || cleared.files.some(file => file.settings?.flatFieldId)) fail('Clear left a flat field behind');
     const gone = await drawer();
-    if (gone.status !== 'No flat field yet.' || !gone.disabled || !gone.clear) fail('drawer after Clear: ' + JSON.stringify(gone));
+    if (gone.state !== 'none' || !gone.disabled || !gone.clear) fail('drawer after Clear: ' + JSON.stringify(gone));
     const uneven = await unevenness(cleared);
     const worst = Math.max(...even.map(Math.abs)); const least = Math.min(...uneven);
     if (!(worst < 12 && least > 20 && least > worst * 2.5)) fail(`the field does not even the frames: with it ${JSON.stringify(even)}, without ${JSON.stringify(uneven)}`);
@@ -260,8 +260,6 @@ export async function runRollFlatFieldSmoke({ send, evaluate, waitFor, wait, fai
     // ---- 5. With the drawer's switch off nothing is measured. ----
     await boot({ measure: false });
     await importRoll();
-    const plainToast = (await evaluate(`window.__flatRoll.toasts`)).find(text => /^Roll analysis:/.test(text));
-    if (/scan light/.test(plainToast)) fail('the switch is off, yet: ' + plainToast);
     const plain = await save();
     if (plain.roll.flatFields || plain.files.some(file => file.settings?.flatFieldId)) fail('the switch is off, yet the project holds a flat field');
     if (plain.files.some(file => !file.settings?.rollFrame?.locked)) fail('the roll analysis must not depend on the switch');

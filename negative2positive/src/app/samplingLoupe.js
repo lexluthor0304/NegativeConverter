@@ -37,7 +37,7 @@ export function createSamplingLoupe({
     loupeInfo.textContent = '';
   }
 
-  function positionLoupe(clientX, clientY) {
+  function positionLoupe(clientX, clientY, touch) {
     const containerRect = canvasContainer.getBoundingClientRect();
     const loupeRect = loupe.getBoundingClientRect();
 
@@ -45,6 +45,13 @@ export function createSamplingLoupe({
     const margin = 6;
     let left = clientX - containerRect.left + offset;
     let top = clientY - containerRect.top + offset;
+
+    // A finger hides what is under and below it: the loupe stands above, or beside it at the top.
+    if (touch) {
+      top = clientY - containerRect.top - loupeRect.height - 3 * offset;
+      if (top >= margin) left = clientX - containerRect.left - loupeRect.width / 2;
+      else { top = margin; left += 2 * offset; }
+    }
 
     if (left + loupeRect.width + margin > containerRect.width) {
       left = clientX - containerRect.left - loupeRect.width - offset;
@@ -173,10 +180,10 @@ export function createSamplingLoupe({
     loupeCtx.drawImage(loupeSrcCanvas, 0, 0, loupeCanvas.width, loupeCanvas.height);
     drawLoupeOverlay();
 
-    loupeInfo.textContent = `x ${cx}  y ${cy}   RGB ${centerR} ${centerG} ${centerB}`;
+    loupeInfo.textContent = `RGB ${centerR} ${centerG} ${centerB}`;
 
     showLoupe();
-    positionLoupe(pending.clientX, pending.clientY);
+    positionLoupe(pending.clientX, pending.clientY, pending.touch);
   }
 
   function handleLoupePointer(e) {
@@ -188,7 +195,8 @@ export function createSamplingLoupe({
     loupePending = {
       clientX: e.clientX,
       clientY: e.clientY,
-      target: e.currentTarget
+      target: e.currentTarget,
+      touch: e.pointerType === 'touch'
     };
 
     if (!loupeRaf) {

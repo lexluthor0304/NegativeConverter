@@ -2,7 +2,9 @@ import { studioSource } from './controllerTestSource.mjs';
 // Auto Frame Selected uses the same defaults/film-type gate as import, even
 // when an unset B&W frame's light-source cast fails the preview chroma gate.
 import assert from 'node:assert/strict';
+import { cropAsItStands } from './cropTurn.js';
 import { DEFAULT_COLOR_MODEL } from './colorModel.js';
+import { scanFilmBase } from './scanFilmBase.js';
 import { DEFAULT_ADJUSTMENTS } from './defaultAdjustments.js';
 import { refineGate } from './scanQuality.js';
 import * as FILM_TYPE_HELPERS from './filmTypeOverride.js';
@@ -12,21 +14,27 @@ import { createHash } from 'node:crypto';
 import vm from 'node:vm';
 import { createAutoFrameWorkerClient } from './autoFrameWorkerClient.js';
 import { runImportAnalyses, detectFrameWithFallback } from './autoFrameExecution.js';
-import { runImportRequest } from '../workers/autoFrameImportTask.js';
+import { detectFrameForRequest, packFrameResult, requestRgba, runImportRequest } from '../workers/autoFrameImportTask.js';
 import { detectFrameAndRotation } from '../analysis/autoFrameAnalyzer.js';
 import { areaResizeToMaxSide, blockChromaP95, planLineSearch } from '../analysis/autoFramePreview.js';
 import { applyRotationToImageData, planGeometry, renderGeometry, rotatedDimensions, normalizeAngleDegrees } from '../pipeline/imageGeometry.js';
 import { selectExportSamples, encodePng16Blob } from '../codecs/imageEncoders.js';
 import { convertFrameWithRouter } from '../pipeline/conversionRouter.js';
-import { cachedAutoDetectFilmBase, cachedDetectFilmType, carryFilmStats } from '../analysis/filmStatsCache.js';
+import { cachedAutoDetectFilmBase, carryFilmStats } from '../analysis/filmStatsCache.js';
+import { readFilm } from '../analysis/filmTypeDetection.js';
+import { filmEvidence } from '../analysis/filmTypeEvidence.js';
 import { detectedImportSettings } from '../analysis/filmTypeDetection.js';
 import { sanitizeFilmTypeOverride, applyAutomaticFilmType } from './filmTypeOverride.js';
-import { decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, ROLL_MONOCHROME } from './rollFilmType.js';
+import { decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, ROLL_REASONS } from './rollFilmType.js';
 import { rollFrameFilmType } from '../workers/rollFrameTask.js';
 import { EXPIRED_RESCUE_DEFAULTS } from '../pipeline/expiredRescue.js';
 import { sanitizeFrameMetadata } from './analogMetadata.js';
-import { AUTO_FRAME_FORMAT_RATIOS, AUTO_FRAME_DEFAULT_120_FORMATS, canAutoApplyImportFrame } from '../analysis/autoFrameFormats.js';
-import { imageAreaFromDetection } from '../analysis/analysisRegion.js';
+import { AUTO_FRAME_FORMAT_RATIOS, AUTO_FRAME_DEFAULT_120_FORMATS, canAutoApplyImportFrame, clearFilmSeen } from '../analysis/autoFrameFormats.js';
+import { colourAreaOf } from '../analysis/colourArea.js';
+import { detectionOfCut } from '../analysis/pictureCuts.js';
+import { sentences } from './wording.js';
+import { onClearFilm } from './clearFilmBase.js';
+import { showsSurround } from '../analysis/scanSurround.js';
 
 globalThis.cv = await createRequire(import.meta.url)('@techstark/opencv-js');
 globalThis.ImageData = class ImageData {
@@ -57,18 +65,25 @@ function fixture({ colour = false } = {}) {
   }
   return Object.assign(new ImageData(data, width, height), { __image16: { width, height, data: data16 } });
 }
-const observed = [];
+// These frames are drawn, not photographed, so what filmTypeNetwork.js would say of them means
+// nothing: its answer is given here, and the rules read the frame as in the app.
+function cachedDetectFilmType(image) {
+  const read = readFilm(image);
+  return { ...read, evidence: filmEvidence({ ...read, odds: read.reason === 'monochrome' ? [-5, -5, 0, -3] : [-1, 0, -2, -3] }) };
+}
+const observed = [], found = [];
 const client = createAutoFrameWorkerClient({ workerFactory: () => ({
   postMessage(message, transfers = []) {
     const received = structuredClone(message, { transfer: transfers });
     observed.push(received.frame?.frameFilmType ?? received.options?.frameFilmType);
     queueMicrotask(async () => {
       if (received.type === 'analyze-frame') {
-        const image = new ImageData(received.rgba, received.width, received.height);
+        const image = new ImageData(requestRgba(received), received.width, received.height), moved = [];
         if (received.image16) image.__image16 = { width: received.width, height: received.height, data: received.image16 };
-        const result = detectFrameAndRotation(image, received.options);
-        if (result?.rotatedImageData) result.rotatedImageData.image16 = result.rotatedImageData.__image16?.data;
-        this.onmessage?.({ data: structuredClone({ id: received.id, result }) });
+        const result = packFrameResult(await detectFrameForRequest(image, received, received.options,
+          { detect: detectFrameAndRotation, rotate: applyRotationToImageData }), moved);
+        found.push(Boolean(result?.cropRegion));
+        this.onmessage?.({ data: structuredClone({ id: received.id, result }, { transfer: moved }) });
         return;
       }
       const { reply, transfers: moved } = await runImportRequest(received, { loadCv: async () => {}, detect: detectFrameAndRotation,
@@ -87,11 +102,11 @@ const context = vm.createContext({
   DEFAULT_COLOR_MODEL, DEFAULT_ADJUSTMENTS, refineGate, ...FILM_TYPE_HELPERS,
   state, console, Worker: function Worker() {}, OffscreenCanvas: function OffscreenCanvas() {},
   Uint8Array, Uint8ClampedArray, Uint16Array, Date,
-  sanitizeFilmTypeOverride, cachedAutoDetectFilmBase, cachedDetectFilmType, detectedImportSettings, carryFilmStats, ROLL_MONOCHROME,
-  EXPIRED_RESCUE_DEFAULTS, startsColorCorrected: () => true, startingSaturationOf: () => 100, sanitizeFrameMetadata, normalizeAngleDegrees, rotatedDimensions,
+  sanitizeFilmTypeOverride, cachedAutoDetectFilmBase, cachedDetectFilmType, detectedImportSettings, carryFilmStats, ROLL_REASONS,
+  EXPIRED_RESCUE_DEFAULTS, startsColorCorrected: () => true, scanFilmBase, sanitizeFrameMetadata, normalizeAngleDegrees, rotatedDimensions, cropAsItStands,
   AUTO_FRAME_MAX_SIDE: 1600, AUTO_FRAME_FORMAT_RATIOS, AUTO_FRAME_DEFAULT_120_FORMATS,
   AUTO_FRAME_SCORE_WEIGHTS: { area: .18, rectangularity: .20, orthogonality: .14, parallelism: .10, edgeSupport: .18, centerPrior: .08, aspect: .12 },
-  createPerfTrace: () => ({ end() {} }), recordPerfStages() {}, canAutoApplyImportFrame, imageAreaFromDetection,
+  createPerfTrace: () => ({ end() {} }), recordPerfStages() {}, canAutoApplyImportFrame, clearFilmSeen, onClearFilm, colourAreaOf, detectionOfCut,
   runImportAnalyses, detectFrameWithFallback, analyzeFrameInWorker: client, ensureOpenCvReady: async () => true,
   detectionHelpersEnabled: () => false, geometryDiagnostics: { workerRotations: 0 },
   analyzeFrameOnMainThread: () => { throw new Error('the worker should answer'); },
@@ -100,7 +115,8 @@ const context = vm.createContext({
   loadFileToImageData: async () => fixture(),
   importUserEdited: () => false, importFilmTypeRoll: () => null,
   document: { getElementById: () => null }, i18n: { en: {} }, currentLang: 'en',
-  showBatchProgress() {}, updateBatchProgress() {}, updateFileListUI() {}, appAlert() {}, getCurrentQueueItem: () => null,
+  showBatchProgress() {}, updateBatchProgress() {}, updateFileListUI() {}, showToast() {}, sentences,
+  getInterpolatedText: (_key, _values, fallback) => fallback, getCurrentQueueItem: () => null,
   withPendingEdits: (_item, settings) => settings, cloneSettings: structuredClone,
   // #278: no file's focal length or aperture is known.
   shotMetadataByFile: new WeakMap()
@@ -108,7 +124,7 @@ const context = vm.createContext({
 vm.runInContext(['getImageDataPixelCount', 'clampBetween', 'sanitizeNumeric', 'makeLinearCurveLut',
   'createDefaultLensCorrectionSettings', 'sanitizeLensSelection', 'sanitizeLensShotSource', 'sanitizeLensCorrection', 'autoDetectFilmBase',
   'defaultFilmBaseBuffer', 'defaultSettingsInputs', 'createDefaultSettings', 'sanitizeDustRemoval', 'shotMetadataFor', 'applyShotMetadata',
-  'settleImportFilmType', 'autoFrameAnalyzerOptions', 'runImportDetections', 'autoFrameEffectiveAngle', 'rotate180CropRegion',
+  'settleImportFilmType', 'autoFrameAnalyzerOptions', 'runImportDetections', 'importStanding',
   'analyzeStudioImportFrame', 'autoFrameDetectionFilmType', 'applyAutoFrameToSelected'].map(functionSource).join('\n'), context);
 const createDefaults = context.createDefaultSettings;
 context.createDefaultSettings = (...args) => {
@@ -119,7 +135,7 @@ context.runImportDetections = (image, options) => { requests.push(options.frameF
 const original = fixture();
 const preview = areaResizeToMaxSide(original, 1600);
 assert.ok(blockChromaP95(preview) >= 10, 'this cast does not qualify for the preview-only grey gate');
-assert.equal(cachedDetectFilmType(original).filmType, 'bw', '#231 still types the coherent cast as B&W');
+assert.equal(readFilm(original).reason, 'monochrome', '#231 still reads the coherent cast as B&W');
 assert.equal(planLineSearch(preview, { enabled: true }).record.reason, 'colour', 'omitting the film type searches RGB');
 await context.applyAutoFrameToSelected();
 assert.equal(releases, 1);
@@ -158,18 +174,18 @@ const colour = fixture({ colour: true });
 const ownDefaults = createDefaults(colour, item);
 assert.equal(ownDefaults.filmType, 'positive');
 assert.equal(ownDefaults.filmTypeReason, 'noMask');
-const neighbours = [1, 2, 3].map(id => ({ id, selected: false, settings: createDefaults(original) }));
+const neighbours = [1, 2, 3].map(id => ({ id, file: item.file, selected: false, settings: createDefaults(original) }));
 item.id = 0; item.settings = null;
 state.fileQueue = [item, ...neighbours];
 const record = { items: state.fileQueue, verdicts: new Map([[item, ownFilmTypeVerdict(ownDefaults)],
   ...neighbours.map(frame => [frame, ownFilmTypeVerdict(frame.settings)])]), typed: new Map(), final: true };
-Object.assign(context, { decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, ROLL_MONOCHROME,
+Object.assign(context, { decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, ROLL_REASONS,
   applyAutomaticFilmType, importFilmTypeRoll: () => record, importFilmTypeActive: () => true,
   scheduleImportFilmTypeUpdate() {}, importUserEdited: frame => Boolean(frame.userEdited),
   loadFileToImageData: async () => fixture({ colour: true }) });
-vm.runInContext(['liveImportSettings', 'importFilmTypeLocked', 'refreshImportFilmTypeDecision'].map(functionSource).join('\n'), context);
+vm.runInContext(['liveImportSettings', 'importFilmTypeLocked', 'decisionFrames', 'refreshImportFilmTypeDecision'].map(functionSource).join('\n'), context);
 context.refreshImportFilmTypeDecision(record);
-assert.equal(record.typed.get(item).filmType, 'bw', 'the real roll majority retypes its leader');
+assert.equal(record.typed.get(item).choice, 'bw', 'the real roll majority retypes its leader');
 assert.equal(rollFrameFilmType({ automatic: true }, { filmType: cachedDetectFilmType(colour) }), ownDefaults.filmType,
   'roll worker uses the same own verdict as defaults/import');
 const colourImport = await context.analyzeStudioImportFrame(colour, ownDefaults);
@@ -199,7 +215,7 @@ item.settings = structuredClone(groupedImport);
 Object.assign(state, groupedImport, { loadedBaseImageData: colour, originalImageData: colour, currentStep: 1 });
 state.autoFrame.lastDiagnostics = {};
 Object.assign(context, {
-  setTimeout, AbortController, DOMException,
+  setTimeout, AbortController, DOMException, offerManualCrop() {}, showsSurround, showToast() {}, getLocalizedText: (key, fallback) => fallback,
   extractCurrentSettings: () => ({ ...item.settings, filmType: state.filmType }),
   getCurrentQueueItem: () => item, formatAutoFrameDetail: () => '', appConfirm: async () => true,
   markCurrentFileDirty() {}, updateAutoFrameButtons() {}, updateAutoFrameDiagnosticsUI() {}, updateMirrorButtonState() {},
@@ -217,6 +233,7 @@ vm.runInContext(['detectFrameAndRotation', 'applyAutoFrameResult', 'applyAutoFra
   'settledImportSettings'].map(functionSource).join('\n'), context);
 await context.applyAutoFrameToCurrent();
 console.log(`grouped Current/import gates: ${observed.at(-1)}/${importType}, scoring=${state.filmType}`);
+assert.equal(found.at(-1), true, 'Current finds the frame itself');
 assert.equal(observed.at(-1), importType, 'Current uses the same own positive gate as import/Selected/RAW worker');
 assert.equal(planLineSearch(colour, { enabled: true, filmType: observed.at(-1) }).record.reason, 'colour');
 assert.equal(state.filmType, 'bw', 'the scoring/rendering roll type is preserved');
@@ -233,7 +250,8 @@ Object.assign(context, {
   document: { body: { dataset: {} }, getElementById: () => null }, studioWorkspace: { sync() {} },
   isDesktopBatchExportLocked: () => false, currentPhotoExact: () => true, loadGeneration: 1, isCurrentLoad: () => true,
   processNegativeInFlight: null, processNegative: async () => {}, persistCurrentFileSettings() {},
-  pushUndo() { item.userEdited = true; }, goToStep: step => { state.currentStep = step; }
+  undoStack: [], updateUndoRedoButtons() {},
+  pushUndo() { item.userEdited = true; const entry = { settings: {} }; context.undoStack.push(entry); return entry; }, captureRollTransaction: () => null, editScope: { active: true, others: () => [] }, goToStep: step => { state.currentStep = step; }
 });
 await context.runStudioAutoFrame(false);
 assert.equal(item.userEdited, true, 'the actual Studio wrapper marks its action edited');
@@ -243,6 +261,16 @@ delete item.userEdited;
 await context.runStudioAutoFrame(true);
 assert.equal(requests.at(-1), importType, 'Selected on the open photo also uses its pre-action gate');
 delete item.userEdited;
+assert.equal(context.undoStack.length, 2, 'a crop is a step to undo');
+{
+  const bare = new ImageData(new Uint8ClampedArray(600 * 400 * 4).fill(140), 600, 400);
+  const open = { loadedBaseImageData: state.loadedBaseImageData, originalImageData: state.originalImageData };
+  Object.assign(state, { loadedBaseImageData: bare, originalImageData: bare });
+  await context.runStudioAutoFrame(false);
+  assert.equal(context.undoStack.length, 2, 'nothing found to crop off is none');
+  Object.assign(state, open);
+  delete item.userEdited;
+}
 const [snapshot] = await context.startImportDetection(colour, groupedImport, { detectFrame: true, readEdge: false,
   allowCrop: true, autoFrame: state.autoFrame, signal: new AbortController().signal, trace: { mark() {} }, item });
 assert.equal(requests.at(-1), importType, 'captured grouped snapshot uses the own verdict');
@@ -273,5 +301,19 @@ assert.equal(requests.at(-1), 'color', 'manual type wins over an earlier automat
 state.filmType = 'color';
 await context.applyAutoFrameToCurrent();
 assert.equal(observed.at(-1), 'color', 'Current preserves the accepted manual type');
+// A photo turned and mirrored by hand stays so, by either way of framing it.
+item.settings = structuredClone(groupedImport);
+Object.assign(state, item.settings, { currentStep: 1, rotationAngle: 90 + colourImport.rotationAngle, mirrored: true });
+await context.applyAutoFrameToCurrent();
+const standing = cropAsItStands({ angle: colourImport.rotationAngle, cropRegion: colourImport.cropRegion }, colour, { rotationAngle: 90, mirrored: true });
+assert.deepEqual([state.rotationAngle, state.mirrored, JSON.parse(JSON.stringify(state.cropRegion))], [standing.rotationAngle, true, JSON.parse(JSON.stringify(standing.cropRegion))]);
+item.settings = { ...item.settings, rotationAngle: 90, mirrored: true };
+await context.applyAutoFrameToSelected();
+assert.deepEqual([item.settings.rotationAngle, item.settings.mirrored, JSON.parse(JSON.stringify(item.settings.cropRegion))], [standing.rotationAngle, true, JSON.parse(JSON.stringify(standing.cropRegion))]);
+// Turned before it was ever opened: that waits in its pending edits.
+item.settings = null; item.pendingEdits = { rotationAngle: -90 };
+await context.applyAutoFrameToSelected();
+assert.equal(Math.round(item.settings.rotationAngle / 90), -1);
+delete item.pendingEdits;
 client.dispose();
 console.log('autoFrameSelectedFilmType: Current/Selected/import/RAW and snapshots, crop/8-16-bit/PNG16 parity, accepted choices');

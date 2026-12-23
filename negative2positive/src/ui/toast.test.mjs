@@ -177,6 +177,27 @@ assert.equal(showToast('x', 1, { action: { label: 'no handler' } }).element.chil
   assert.equal(focused.element.classList.contains('toast-visible'), false, 'and it goes after focus leaves');
 }
 
+// Notices do not pile up over the photo: one of a kind, one of the same words, two at once. The one
+// that offers something (a button) outlasts the plain ones.
+{
+  const button = { label: 'Undo', onClick() {} };
+  const undone = showToast('Undone: Brightness', 0, { kind: 'history' });
+  const again = showToast('Undone: Contrast', 0, { kind: 'history' });
+  assert.ok(undone.element.removed && !again.element.removed, 'the next of a kind takes its place');
+  const saved = showToast('Saved a.png');
+  const twice = showToast('Saved a.png');
+  assert.ok(saved.element.removed && !twice.element.removed, 'and so does the same thing said again');
+  const offer = showToast('a.png is off the list', 0, { action: button });
+  assert.ok(again.element.removed, 'a third sends the oldest away');
+  const next = showToast('Saved b.png');
+  assert.ok(twice.element.removed && !offer.element.removed, 'a plain one before the one with a button');
+  const other = showToast('b.png is off the list', 0, { action: button }), last = showToast('c.png is off the list', 0, { action: button });
+  assert.ok(next.element.removed && offer.element.removed && !other.element.removed && !last.element.removed, 'and the oldest of those with one');
+  other.element.children[0].dispatch('click');
+  const after = showToast('Saved c.png');
+  assert.ok(!last.element.removed && !after.element.removed, 'one that was answered counts no more');
+}
+
 globalThis.document = { getElementById: () => null, createElement: element };
 assert.equal(showToast('nowhere'), null);
-console.log('toast: plain and action toasts, toasts made in a hidden page, reading time and hold, passed');
+console.log('toast: plain and action toasts, toasts made in a hidden page, reading time and hold, no more than two at once, passed');

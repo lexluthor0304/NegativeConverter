@@ -2,7 +2,8 @@
 //
 // A synthetic contrasty negative (a deep shadow, midtones and a bright
 // window, all textured) is imported:
-// 1. the hint offers the compression; "Not now" keeps it away for the photo;
+// 1. the Print page offers it with a switch, which nothing has pressed, and
+//    the switch brings the detail out and hides it again;
 // 2. Auto sets the controls from the photo; the frame's shadows come up and
 //    its highlights down (the histogram's ends move towards the middle), the
 //    fine controls are enabled, Undo and Redo carry the values;
@@ -48,7 +49,7 @@ export async function runDynamicRangeSmoke({ send, evaluate, waitFor, wait, fail
   // The photos have no colour correction (a new photo's state): its second,
   // asynchronous measurement would move the frames compared below.
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&debug=1` });
-  await waitFor('drc: boot', `!!document.getElementById('studioImportAutoCrop') && !!window.__ncDynamicRange`);
+  await waitFor('drc: boot', `!!window.negativeConverter && !!window.__ncDynamicRange`);
   await installDialogAutoAccept();
 
   // 0. The GPU stage against the JavaScript reference: a frame of more rows
@@ -166,17 +167,22 @@ export async function runDynamicRangeSmoke({ send, evaluate, waitFor, wait, fail
   await send('DOM.setFileInputFiles', { files: [photo], nodeId: input.result.nodeId });
   await waitFor('drc: photo', `${ready} && document.getElementById('studioFilename').textContent === 'drc-contrast.png' && !!window.__ncDynamicRange.frame()`, 150_000);
 
-  // 1. The hint.
-  await waitFor('drc: hint', `!!document.querySelector('.toast-message[data-drc-hint]')`, 60_000);
+  // 1. The switch.
+  const pressed = on => `!document.getElementById('studioDetail').hidden && document.getElementById('studioShowDetail').getAttribute('aria-pressed') === '${on}'`;
+  await waitFor('drc: switch', pressed(false), 60_000);
   const offered = await evaluate(`({ estimate: window.__ncDynamicRange.estimate(), settings: window.__ncDynamicRange.settings(),
-    fineDisabled: document.getElementById('drcFineControls').disabled, text: document.querySelector('.toast-message[data-drc-hint]').textContent })`);
+    fineDisabled: document.getElementById('drcFineControls').disabled, text: document.getElementById('studioDetailHint').textContent, toasts: document.querySelectorAll('.toast-message').length })`);
   // DRC_HINT_THRESHOLD is 6; the photo clears it by far (about 33 on this Mac).
-  if (!(offered.estimate?.benefit >= 6)) fail('the hint appeared without a large enough estimate: ' + JSON.stringify(offered));
-  if (!(offered.estimate.benefit >= 15)) console.log('WARN: the hint photo clears the threshold by little: ' + offered.estimate.benefit);
+  if (!(offered.estimate?.benefit >= 6)) fail('the switch appeared without a large enough estimate: ' + JSON.stringify(offered));
+  if (!(offered.estimate.benefit >= 15)) console.log('WARN: the photo clears the threshold by little: ' + offered.estimate.benefit);
   if (offered.settings.drcAmount !== 0 || !offered.fineDisabled) fail('the compression must stay off and its fine controls greyed until asked for: ' + JSON.stringify(offered));
-  await evaluate(`document.querySelector('[data-toast-action="drcHintDismiss"]').click()`);
-  await waitFor('drc: dismissed', `window.__ncDynamicRange.settings().drcHintDismissed === true && !document.querySelector('.toast-message[data-drc-hint].toast-visible')`, 10_000);
-  console.log('ok: the hint offers dynamic range compression on a contrasty photo (benefit', offered.estimate.benefit.toFixed(2) + '), and "Not now" keeps it away');
+  if (!offered.text) fail('the switch does not say what it brings out');
+  await evaluate(`document.getElementById('studioShowDetail').click()`);
+  await waitFor('drc: switched on', `${pressed(true)} && window.__ncDynamicRange.settings().drcAmount > 0 && ${ready}`, 60_000);
+  await wait(1500);
+  await evaluate(`document.getElementById('studioShowDetail').click()`);
+  await waitFor('drc: switched off', `${pressed(false)} && window.__ncDynamicRange.settings().drcAmount === 0 && ${ready}`, 60_000);
+  console.log('ok: a contrasty photo has a switch for its hidden detail (benefit', offered.estimate.benefit.toFixed(2) + `, "${offered.text}"), on and off again`);
 
   // 2. Auto.
   await wait(800);
@@ -192,10 +198,10 @@ export async function runDynamicRangeSmoke({ send, evaluate, waitFor, wait, fail
   if (!(after.frame.p98 < before.p98 - 0.005)) fail('the highlights did not come down: ' + JSON.stringify({ before, after: after.frame }));
   console.log('ok: Auto set', JSON.stringify(after.settings), 'and the ends of the histogram moved in:', JSON.stringify({ p02: [before.p02, after.frame.p02].map(v => +v.toFixed(3)), p98: [before.p98, after.frame.p98].map(v => +v.toFixed(3)) }));
 
-  await evaluate(`document.getElementById('studioUndo').click()`);
+  await evaluate(`document.getElementById('undoBtn').click()`);
   await waitFor('drc: undo', `window.__ncDynamicRange.settings().drcAmount === 0 && document.getElementById('drcAmount').value === '0' && document.getElementById('drcFineControls').disabled`, 30_000);
   await waitFor('drc: undo frame', `${ready} && window.__ncDynamicRange.frame().digest === ${before.digest}`, 60_000);
-  await evaluate(`document.getElementById('studioRedo').click()`);
+  await evaluate(`document.getElementById('redoBtn').click()`);
   await waitFor('drc: redo', `window.__ncDynamicRange.settings().drcAmount === ${after.settings.drcAmount} && ${ready}`, 30_000);
   await waitFor('drc: redo frame', `${ready} && window.__ncDynamicRange.frame().digest === ${after.frame.digest}`, 60_000);
   console.log('ok: Undo takes the compression off (the frame is the uncompressed one exactly) and Redo puts it back');
@@ -271,7 +277,6 @@ export async function runDynamicRangeSmoke({ send, evaluate, waitFor, wait, fail
     : Math.abs(offFrame.p02 - before.p02) > 0.003 || Math.abs(offFrame.p98 - before.p98) > 0.003) {
     fail('Amount 0 did not give back the uncompressed frame: ' + JSON.stringify({ before, offFrame }));
   }
-  // The hint stays away for this photo (dismissed, and the compression was used).
-  if (await evaluate(`!!document.querySelector('.toast-message[data-drc-hint].toast-visible')`)) fail('the hint came back for a photo where it was dismissed');
-  console.log('ok: Amount 0 gives back the uncompressed frame exactly, and the hint does not come back');
+  if (!await evaluate(pressed(false))) fail('the switch is gone, or still on, after Amount went back to 0');
+  console.log('ok: Amount 0 gives back the uncompressed frame exactly, and the switch is there, off');
 }

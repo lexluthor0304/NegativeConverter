@@ -209,7 +209,7 @@ export async function runPreviewPathSmoke({ send, evaluate, waitFor, fail, insta
   const boot = async (query, fileName) => {
     const origin = await evaluate('performance.timeOrigin');
     await send('Page.navigate', { url: `http://127.0.0.1:${port}/${query}` });
-    await until('fresh preview-path workspace', `performance.timeOrigin !== ${origin} && document.readyState === 'complete' && !!document.getElementById('studioImportAutoCrop')`);
+    await until('fresh preview-path workspace', `performance.timeOrigin !== ${origin} && document.readyState === 'complete' && !!window.negativeConverter`);
     await installDialogAutoAccept();
     await evaluate(`(${installPreviewPathProbe.toString()})()`);
     await evaluate(`(async () => {
@@ -337,7 +337,7 @@ export async function runPreviewPathSmoke({ send, evaluate, waitFor, fail, insta
       if (document.getElementById('dustAiEnabled').checked) document.getElementById('dustAiEnabled').click();
       document.getElementById('dustRemovalEnabled').click();
     })()`);
-    await until('dust repair settled', `/^(Detected [0-9]+ dust particles|No dust detected)$/.test(document.getElementById('dustStatus').textContent)`, 90_000);
+    await until('dust repair settled', `['done', 'none'].includes(document.getElementById('dustStatus').dataset.state)`, 90_000);
     await quiet('dust idle', 3500);
     const settledBefore = await exportPng(8, 'repaired export');
     mark = await now();
@@ -485,10 +485,6 @@ export async function runPreviewPathSmoke({ send, evaluate, waitFor, fail, insta
     const commits = [
       ['WB gain', () => setSlider('wbG', 1.08)],
       ['C/M/Y slider', () => setSlider('magenta', 15)],
-      ['C/M/Y console key', () => evaluate(`(() => {
-        const key = document.querySelector('.console-key[data-channel="yellow"][data-dir="1"]');
-        if (key && !key.disabled) key.click();
-      })()`)],
       ['curve preset', () => evaluate(`document.querySelector('.curve-preset-btn')?.click()`)],
       ['curve reset', () => evaluate(`document.getElementById('resetCurveBtn').click()`)],
     ];

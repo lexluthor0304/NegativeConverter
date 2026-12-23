@@ -4,9 +4,13 @@ import { measureScan, assessScans, proofImage, fixedMask, readProfile } from './
 import { measureTile, largeRepair, refreshQuality } from './conversionReview.js';
 import { frameNeedsReview } from './reviewQueue.js';
 import { filmTypeChoiceOf, filmTypeFieldsOfChoice } from './filmTypeOverride.js';
+import { picturesOf } from '../analysis/pictureCuts.js';
 import { rollGroup } from './rollMembership.js';
 import { aggregateExpiredRoll } from '../pipeline/expiredRescue.js';
 import { serializeRollProject } from './rollProject.js';
+import { groupAutomaticRollFrames } from './rollAnalysis.js';
+import { createAnalysisSampleStore } from '../render/analysisSampleStore.js';
+import { FILMS, STYLES, nameOf, stylesOf } from './editWords.js';
 
 export function installAgent(api) {
   const {
@@ -31,14 +35,24 @@ export function installAgent(api) {
     checks = new Map();
   const samples = [],
     extras = new Map();
+  // What a roll is compared by: a small negative of each photo.
+  const negatives = createAnalysisSampleStore();
+  let filmRolls = [];
   let sheetCanvas;
   function recipe(item, settings) {
+    if (config.style !== 'natural') settings.coreColorModel = STYLES[config.style];
     if (profile.look) settings.look = profile.look;
     if (profile.map && !item.scanCell) settings.flatFieldId = profile.map.id;
     if (config.scenes) Object.assign(settings, checks.get(item)?.patch);
     Object.assign(settings, item.adjustments);
     if (config.dustMode === 'restore') Object.assign(settings.dustRemoval, { strength: 7, maxParticleSize: 60 });
   }
+  // The photos of a folder are a roll once there are three of them.
+  const rolls = () => {
+    const folders = new Map();
+    for (const item of state.fileQueue) folders.set(item.importId, [...(folders.get(item.importId) || []), item]);
+    return [...folders.values()].filter((items) => items.length >= 3);
+  };
   const groups = new Map();
   window.ncAgent = {
     async start({ options, folders, station }) {
@@ -86,11 +100,41 @@ export function installAgent(api) {
         }
         state.fileQueue = expanded;
       }
+      if (config.film === 'auto') filmRolls = rolls().map((items) => api.createImportFilmTypeRoll(items)).filter(Boolean);
       return state.fileQueue.map((item) => ({ sourceIndex: item.sourceIndex, cell: item.scanCell?.index }));
+    },
+    // What a roll shows and one photo does not: the kind of film, the colour of its base, the
+    // light it was scanned on, its colour balance. As the app does when photos come in.
+    async read(index) {
+      const item = state.fileQueue[index];
+      if (item.scanCell?.develop) return;
+      const ownedPlanes = [];
+      let base = null;
+      try {
+        const { settings } = await processFileWithSettings(item.file, null, {
+          stage: 'settings',
+          silent: true,
+          ownedPlanes,
+          onDecoded: (image) => {
+            base = image;
+          }
+        });
+        if (profile.map) settings.flatFieldId = profile.map.id;
+        Object.assign(item, { settings, automaticSettings: true });
+        await negatives.put(item, api.buildRollSample(base, settings, item.file));
+      } finally {
+        releaseOwnedPlanes(...ownedPlanes);
+      }
+    },
+    async settle() {
+      for (const roll of filmRolls) await api.finalizeImportFilmType(roll, () => true);
+      for (const items of groupAutomaticRollFrames(state.fileQueue))
+        await api.runRollAnalysis({ items, samples: negatives });
+      await negatives.clear();
     },
     async measure(index) {
       const item = state.fileQueue[index];
-      const sample = await measureScan(api, item, null, { configureRecipe: (s) => recipe(item, s) });
+      const sample = await measureScan(api, item, item.settings, { configureRecipe: (s) => recipe(item, s) });
       samples.push(sample);
       const settings = sample.prepared;
       if (config.matchRoll && settings.expiredAnalysis) {
@@ -122,13 +166,18 @@ export function installAgent(api) {
         maskCanvas;
       try {
         await queueItemHash(item);
-        const image = await processFileWithSettings(item.file, null, {
+        const known = item.settings;
+        let used;
+        const image = await processFileWithSettings(item.file, known, {
           bitDepth: config.depth,
           silent: true,
           ownedPlanes,
           releaseEarly: true,
           enableDust: config.dust,
           configureRecipe: (s) => recipe(item, s),
+          onPreparedSettings: (value) => {
+            used = value;
+          },
           filterMask:
             config.dustMode === 'fixed'
               ? (mask, frame, s) =>
@@ -156,6 +205,7 @@ export function installAgent(api) {
             }
           }
         });
+        if (known) item.settings = structuredClone(used);
         const { width, height } = image;
         const { settings } = item;
         // Studio cannot replay a batch's cross-frame intersection on its own.
@@ -174,7 +224,7 @@ export function installAgent(api) {
           const x = (index % 6) * 280,
             y = Math.floor((index % 36) / 6) * 220;
           const scale = Math.min(256 / canvas.width, 176 / canvas.height);
-          sheet.fillStyle = '#171719';
+          sheet.fillStyle = '#000000';
           sheet.fillRect(x, y, 280, 220);
           sheet.drawImage(
             canvas,
@@ -184,8 +234,9 @@ export function installAgent(api) {
             canvas.height * scale
           );
           sheet.fillStyle = '#ffffff';
-          sheet.font = '15px monospace';
-          sheet.fillText(index + 1 + '  ' + item.file.name, x + 10, y + 207, 258);
+          await document.fonts.load('15px "Studio Latin"');
+          sheet.font = '15px "Studio Latin", system-ui, sans-serif';
+          sheet.fillText(index + 1 + '   ' + item.file.name, x + 12, y + 207, 256);
         }
         item.quality = measureTile(ctx.getImageData(0, 0, canvas.width, canvas.height), repair);
         item.thumbnailKind = 'processed';
@@ -207,14 +258,12 @@ export function installAgent(api) {
           rendered16: Boolean(image.__image16),
           review: frameNeedsReview({ ...item, qualityWarnings: item.quality?.reasons }).reasons,
           extras: Object.fromEntries([...extras].map(([k, v]) => [k, v.size])),
-          adjustments: Object.fromEntries(
-            ['coreExposure', 'coreTemperature', 'coreTint', 'coreContrast', 'coreSaturation'].map((k) => [
-              k,
-              settings[k]
-            ])
-          ),
-          film: filmTypeChoiceOf(settings),
+          film: nameOf(FILMS, filmTypeChoiceOf(settings)),
+          ...stylesOf(settings),
           crop: settings.cropRegion,
+          // Several on one scan, printed as one photo.
+          pictures: picturesOf(settings.autoFrameMeta)?.length,
+          roll: Boolean(settings.rollFrame?.locked),
           matched: Boolean(settings.expiredAnalysis?.roll)
         };
       } finally {

@@ -1,22 +1,25 @@
 import { yieldTaskForJob } from '../runtime/yieldToPaint.js';
 import { detectFilmType } from '../analysis/filmTypeDetection.js';
+import { cutsOfPictures, picturesOf } from '../analysis/pictureCuts.js';
 import { showToast } from '../ui/toast.js';
 import { pinRawColour } from '../codecs/rawColour.js';
-import { scanCellName } from '../analysis/scanCellPlanes.js';
+import { levelsInCut, scanCellName } from '../analysis/scanCellPlanes.js';
 import { cellCurvesRecord } from '../analysis/scanCellDevelop.js';
 import { createScanClient } from './scanJobClient.js';
-import { parentForCell, scanSource, virtualPicture } from './scanSources.js';
+import { keepScanColour, parentForCell, scanSource, virtualPicture } from './scanSources.js';
 import { createMultiShotMergeJob, createMultiShotProgress, multiShotFitsBudget, estimateMultiShotWorkerBytes } from './multiShotWorkerClient.js';
 import { MultiShotError, describeMultiShotError } from '../pipeline/multiShotErrors.js';
 import { attachMetadataToBlob } from './exportMetadata.js';
-import { imagePixelsForBatch } from '../codecs/imageDimensions.js';
+import { imagePixelsForBatch, knownImageDimensions } from '../codecs/imageDimensions.js';
+import { sanitizeFilmTypeOverride } from './filmTypeOverride.js';
+import { sentences } from './wording.js';
 
 export function createMultiShotControls({
   memoryBudget, memoryLedger, getInterpolatedText, mobileRecovery, imageDataToBlob, state,
   loadFileToImageData, addFilesToQueue, lowMemoryPhotoDevice, fieldTransferOf, queueItemHash,
-  isDesktopBatchExportLocked, getStudioWorkspace, showBatchProgress, getLocalizedText,
+  isDesktopBatchExportLocked, getStudioWorkspace, showBatchProgress, getLocalizedText, getLanguage,
   persistCurrentFileSettings, appAlert, scheduleAutomaticRollImport, switchToFile, ensureOpenCvReady,
-  coveredMemoryClaim, setScanBusy
+  coveredMemoryClaim, setScanBusy, leaveOut, runImportDetections, getCurrentQueueItem, removeQueueItems, scheduleProjectRecovery
 }) {
   // ===========================================
   // Multi-shot merge (camera scanning)
@@ -55,16 +58,19 @@ export function createMultiShotControls({
     if (!picture) return null;
     const frame = { width: picture.width, height: picture.height, data: new Uint8ClampedArray(0), __image16: picture };
     const blob = await attachMetadataToBlob(await imageDataToBlob(frame, 'png', null, 16, null, null, { signal }), 'png', null);
-    return new File([blob], scanCellName(hint.parent.name, hint.index, hint.count), {
+    return keepScanColour(new File([blob], scanCellName(hint.parent.name, hint.index, hint.count), {
       type: 'image/png', lastModified: (Number(parent.lastModified) || 0) + hint.index
-    });
+    }), parent, hint);
   }
 
-  // A queue item of a cut picture: a developed one is a positive to edit.
-  function adoptScanCell(item, hint) {
+  // A queue item of a cut picture: a developed one is a positive to edit, any other is on the
+  // film a person said its scan is.
+  function adoptScanCell(item, hint, scan = null) {
     if (!hint) return;
     item.scanCell = hint;
+    const said = sanitizeFilmTypeOverride(scan?.settings?.filmTypeSource === 'manual' ? scan.settings : scan?.filmTypeOverride);
     if (hint.develop) item.filmTypeOverride = { filmType: 'positive', positiveMode: 'edit', positiveMonochrome: hint.develop.monochrome === true };
+    else if (said) item.filmTypeOverride = said;
   }
 
   async function restoreScanCells(project, hashes) {
@@ -103,27 +109,53 @@ export function createMultiShotControls({
     for (const item of addFilesToQueue(files, { automaticRoll: false })) adoptScanCell(item, hints.get(item.file));
   }
 
-  async function cutScans(scans, { client, abort, trim, develop, progress, files, hints }) {
-    const types = [], sampled = [];
+  // What each scan is cut into: a map to its `{ file, hint }`. The pictures of a strip
+  // (stripPictures.js) were seen when the scan was read, or are looked for now. With `grid`, the
+  // scans that are no strip are searched together for the lines between pictures that touch
+  // (scanCells.js), and their pictures are cut `trim` inside those and developed.
+  async function cutScans(scans, { client, abort, trim = 0, develop = true, grid = false, progress = () => {} }) {
+    const signal = abort.signal, cut = new Map(scans.map(item => [item, []])), sampled = [], types = [];
     const budgetBytes = (lowMemoryPhotoDevice() ? 96 : 192) * 1024 ** 2;
-    for (const [index, item] of scans.entries()) {
-      progress(0.4 * index / scans.length, item.file.name);
-      let image;
-      try {
-        image = await loadFileToImageData(item.file, { halfSize: true, signal: abort.signal, rawChroma: true });
-      } catch (error) {
-        // In a headless batch, leave bad files unsplit for the per-file error report.
-        if (state.headlessBatch && !abort.signal.aborted) continue;
-        throw error;
+    const decode = (item, options) => loadFileToImageData(item.file, { ...options, signal, rawChroma: true });
+    const make = async (item, cells, options, made = () => {}) => {
+      const parent = { name: item.file.name, size: item.file.size, hash: await queueItemHash(item) };
+      for (const cell of cells) {
+        made();
+        const hint = { ...cell, virtual: !mobileRecovery, parent }, file = await scanCellFile(client, hint, item.file, { signal, ...options });
+        signal.throwIfAborted();
+        if (file) cut.get(item).push({ file, hint });
       }
-      sampled.push(item);
-      types.push(item.settings?.filmType || item.filmTypeOverride?.filmType || detectFilmType(image).filmType);
-      const options = { transfer: fieldTransferOf(item.file), count: scans.length, budgetBytes };
-      await client.run({ op: 'sample', index: sampled.length - 1, image: image.__image16 || { width: image.width, height: image.height, data: image.data }, options });
+    };
+    for (const [index, item] of scans.entries()) {
+      progress((grid ? 0.4 : 1) * index / scans.length, item.file.name);
+      const transfer = fieldTransferOf(item.file);
+      const read = item.settings?.autoFrameMeta;
+      let pictures = picturesOf(read), size = pictures && knownImageDimensions(item.file), image = null;
+      if (!size) {
+        try {
+          image = await decode(item, { halfSize: true });
+        } catch (error) {
+          // In a headless batch, leave bad files unsplit for the per-file error report.
+          if (state.headlessBatch && !signal.aborted) continue;
+          throw error;
+        }
+        size = image.__fullSize || image;
+        if (!read) pictures = (await runImportDetections(image, { silent: true, signal })).detection?.result?.pictures ?? null;
+      }
+      if (pictures) {
+        if (mobileRecovery) await client.run({ op: 'source', image: scanSource(await decode(item)) });
+        await make(item, cutsOfPictures(pictures, size).map(({ rect, corners }, at) => ({ rect, transfer, trim: 0,
+          picture: { corners, clear: pictures[at].clear && levelsInCut(pictures[at].clear, transfer) }, index: at + 1, count: pictures.length })));
+        if (mobileRecovery) await client.run({ op: 'source', image: null });
+      } else if (grid) {
+        sampled.push(item);
+        types.push(item.settings?.filmType || item.filmTypeOverride?.filmType || detectFilmType(image).filmType);
+        await client.run({ op: 'sample', index: sampled.length - 1, image: image.__image16 || { width: image.width, height: image.height, data: image.data },
+          options: { transfer, count: scans.length, budgetBytes } });
+      }
       await yieldTaskForJob();
     }
-    if (!sampled.length) return;
-    const result = await client.run({ op: 'analyse', types });
+    const result = sampled.length ? await client.run({ op: 'analyse', types }) : null;
     if (result) {
       const { found, pictures, film, rollType, curves, rollBase } = result;
       if (curves) scanCellCurves.set(curves.id, curves);
@@ -131,51 +163,44 @@ export function createMultiShotControls({
       for (const [i, item] of sampled.entries()) {
         const layout = found.scans[i];
         if (!layout.cells.length) continue;
-        const hash = await queueItemHash(item);
-        const image = await loadFileToImageData(item.file, { signal: abort.signal, rawChroma: true });
         const options = { layout, film: film[i], rollType: develop ? rollType : null, rollBase,
           transfer: fieldTransferOf(item.file), curveId: curves?.id || null };
-        const cells = await client.run({ op: 'source', image: scanSource(image), options });
-        for (const cell of cells) {
-          progress(0.4 + 0.6 * done++ / pictures, item.file.name);
-          const hint = { ...cell, trim, virtual: !mobileRecovery, parent: { name: item.file.name, size: item.file.size, hash } };
-          const file = await scanCellFile(client, hint, item.file, { signal: abort.signal, skipEmpty: true });
-          abort.signal.throwIfAborted();
-          if (file) { files.push(file); hints.set(file, hint); }
-        }
+        const cells = await client.run({ op: 'source', image: scanSource(await decode(item)), options });
+        await make(item, cells.map(cell => ({ ...cell, trim })), { skipEmpty: true }, () => progress(0.4 + 0.6 * done++ / pictures, item.file.name));
         await client.run({ op: 'source', image: null });
         await yieldTaskForJob();
       }
     }
-    abort.signal.throwIfAborted();
+    signal.throwIfAborted();
+    return cut;
   }
 
   async function agentSplit(scans) {
-    const files = [], hints = new Map(), abort = new AbortController();
-    const client = createScanClient(abort.signal);
+    const abort = new AbortController(), client = createScanClient(abort.signal);
     try {
-      await cutScans(scans, { client, abort, trim: 0, develop: true, progress() {}, files, hints });
-      return files.map(file => ({ file, hint: hints.get(file) }));
+      return [...(await cutScans(scans, { client, abort, grid: true })).values()].flat();
     } finally { client.dispose(); }
   }
 
-  // Several pictures on one scan (scanCells.js, docs/scan-cells.md): the
-  // selected scans are searched together for the lines that divide them,
-  // and every picture gets its own editable recipe. Only native mobile
-  // recovery needs a PNG. The scans stay in the queue, deselected.
-  async function splitSelectedScans() {
-    if (document.body.dataset.studioBusy || state.cropping || isDesktopBatchExportLocked()) return;
-    const scans = state.fileQueue.filter((item) => item.selected && !item.scanCell);
-    if (!scans.length) return;
+  /**
+   * Makes a photo of each picture on these scans (docs/scan-cells.md), as recipes: only native
+   * mobile recovery needs a file. The scans stay in the list, left out of the roll, and the note
+   * takes it all back. `grid`, `trim`, `develop`: see cutScans.
+   */
+  async function splitScans(scans, options = {}) {
+    if (!scans.length || document.body.dataset.studioBusy || state.cropping || isDesktopBatchExportLocked()) return;
+    const shown = getCurrentQueueItem(), abort = new AbortController();
     setScanBusy(true);
     document.body.dataset.studioBusy = 'true';
     getStudioWorkspace()?.sync();
-    const abort = new AbortController();
     let uiOpen = true;
+    // A strip that was read is cut at once: no panel comes and goes for it.
+    const slow = setTimeout(() => showBatchProgress(true), 250);
     const closeUi = () => {
       if (!uiOpen) return;
       uiOpen = false;
       abort.abort();
+      clearTimeout(slow);
       setBatchProgressCancel(null);
       showBatchProgress(false);
       setScanBusy(false);
@@ -183,51 +208,53 @@ export function createMultiShotControls({
       getStudioWorkspace()?.sync();
     };
     setBatchProgressCancel(closeUi);
-    showBatchProgress(true);
     const progress = (done, name) => {
       if (!uiOpen) return;
       document.getElementById('batchProgressFill').style.width = `${Math.round(done * 100)}%`;
       document.getElementById('batchProgressText').textContent = getLocalizedText('scanCellsProgress', 'Finding the pictures on each scan');
       document.getElementById('batchProgressCurrent').textContent = name || '';
     };
-    const files = []; const hints = new Map();
-    let failure = null;
-    const client = createScanClient(abort.signal);
-    const trim = Number(document.getElementById('studioSplitTrim').value) / 100;
-    const develop = document.getElementById('studioSplitDevelop').checked;
+    let cut = null;
     try {
       persistCurrentFileSettings({ silent: true, force: true });
-      await cutScans(scans, { client, abort, trim, develop, progress, files, hints });
+      cut = await cutScans(scans, { ...options, client: createScanClient(abort.signal), abort, progress });
     } catch (error) {
-      failure = error;
+      if (error.name === 'AbortError') return;
+      console.error('Splitting the scans failed:', error);
+      void appAlert(getLocalizedText('scanCellsFailed', 'The scans could not be split into pictures.'));
+      return;
     } finally {
       closeUi();
     }
-    if (failure) {
-      if (failure.name === 'AbortError') return;
-      console.error('Splitting the scans failed:', failure);
-      void appAlert(getLocalizedText('scanCellsFailed', 'The scans could not be split into pictures.'));
+    const found = scans.filter(scan => cut.get(scan).length);
+    if (!found.length) {
+      showToast(getLocalizedText('scanCellsNone', 'No gaps between pictures were found, so nothing was split.'));
       return;
     }
-    if (!files.length) {
-      void appAlert(getLocalizedText('scanCellsNone', 'No dividing lines were found on the selected scans, so nothing was split.'));
-      return;
-    }
-    const imported = addFilesToQueue(files, { automaticRoll: false });
-    if (imported.length) for (const item of scans) item.selected = false;
-    for (const item of imported) adoptScanCell(item, hints.get(item.file));
-    // Pictures cut from positives are a roll to analyse; developed ones are done.
-    const undeveloped = imported.filter((item) => !item.scanCell?.develop);
+    const from = new Map(found.flatMap(scan => cut.get(scan).map(({ file, hint }) => [file, { hint, scan }])));
+    const photos = addFilesToQueue([...from.keys()], { automaticRoll: false });
+    if (!photos.length) return;
+    for (const item of photos) adoptScanCell(item, from.get(item.file).hint, from.get(item.file).scan);
+    leaveOut(found);
+    // Pictures as the scan has them are a roll to analyse; developed ones are done.
+    const undeveloped = photos.filter(item => !item.scanCell.develop);
     if (undeveloped.length >= 3) scheduleAutomaticRollImport(undeveloped);
-    showToast(getInterpolatedText('scanCellsDone', { count: String(imported.length), scans: String(new Set(files.map((file) => hints.get(file).parent.name)).size) },
-      `${imported.length} pictures cut from ${scans.length} scan(s)`), 3600);
-    const index = state.fileQueue.findIndex((item) => item === imported[0]);
+    showToast(getInterpolatedText('scanCellsDone', { count: photos.length, scans: found.length }, `${photos.length} pictures cut from ${found.length} scan(s)`), 8000, {
+      kind: 'split', action: { id: 'undoSplit', label: getLocalizedText('undo', 'Undo'), onClick: async () => {
+        if (isDesktopBatchExportLocked()) return;
+        leaveOut(found, false);
+        await removeQueueItems(photos, shown);
+        scheduleProjectRecovery();
+      } }
+    });
+    const index = state.fileQueue.indexOf(photos[0]);
     if (index >= 0) await switchToFile(index);
+    return photos;
   }
 
   // Aligns the selected shots to the first one, merges them in linear light
-  // and adds the result to the queue as a 16-bit PNG, opened and selected in
-  // place of its sources. Alignment, warps, merge and encoding run in a
+  // and adds the result to the queue as a 16-bit PNG, opened in place of its
+  // sources, which are left out of the roll. Alignment, warps, merge and encoding run in a
   // disposable worker (multiShotWorkerClient.js); the page only decodes.
   async function mergeSelectedShots(mode = 'average') {
     if (document.body.dataset.studioBusy || state.cropping || isDesktopBatchExportLocked()) return;
@@ -348,16 +375,17 @@ export function createMultiShotControls({
     const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..+$/, '').replace('T', '-');
     const name = `merged-${mode}-${stamp}.png`;
     const file = new File([blob], name, { type: 'image/png', lastModified: Date.now() });
-    for (const item of selectedItems) item.selected = false;
+    leaveOut(selectedItems);
     addFilesToQueue([file]);
-    let message = getInterpolatedText('multiShotDone', { count: String(used), name }, `Merged ${used} shots into ${name}`);
-    if (skipped) message += ' · ' + getInterpolatedText('multiShotSkipped', { count: String(skipped) }, `${skipped} shot(s) could not be aligned and were skipped`);
-    showToast(message, 3600);
+    showToast(sentences([
+      getInterpolatedText('multiShotDone', { count: String(used), name }, `${used} shots became ${name}.`),
+      skipped && getInterpolatedText('multiShotSkipped', { count: String(skipped) }, `${skipped} did not line up and were left out.`),
+    ], getLanguage()), 3600);
     const index = state.fileQueue.findIndex((item) => item.file === file);
     if (index >= 0) await switchToFile(index);
   }
 
   return {
-    scanCellCurves, restoreScanCells, splitSelectedScans, mergeSelectedShots, agentSplit, adoptScanCell
+    scanCellCurves, restoreScanCells, splitScans, mergeSelectedShots, agentSplit, adoptScanCell
   };
 }

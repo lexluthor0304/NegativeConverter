@@ -15,6 +15,16 @@ export function detectBrowserEngine(env = globalThis) {
   return 'none';
 }
 
+// RAW files are read in WebAssembly from module workers (Safari 15 and later). The browser asks for
+// `type` as it starts a worker only when it knows module workers.
+export function canDecodeRaw(env = globalThis) {
+  let modules = false;
+  try {
+    new env.Worker('data:,', { get type() { modules = true; return 'module'; } }).terminate();
+  } catch { /* A page that may not start this one has still been asked. */ }
+  return modules && typeof env.WebAssembly === 'object';
+}
+
 // WebKit 27.2 on macOS can exit in JavaScriptCore's WASM compiler when
 // starting the LibRaw or ORT pthread pools. A worker error handler cannot
 // recover a lost page. Leave the shared pixel buffers and other workers on.

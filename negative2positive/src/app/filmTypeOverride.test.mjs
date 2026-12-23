@@ -29,13 +29,13 @@ assert.deepEqual(sanitizeFilmTypeOverride({ filmType: 'positive', positiveMode: 
 const project = buildRollProject({ files: [{ name: 'unopened.dng', size: 123, filmTypeOverride: { filmType: 'bw', positiveMode: 'correct' } }] });
 assert.deepEqual(parseRollProject(serializeRollProject(project)).files[0].filmTypeOverride, project.files[0].filmTypeOverride);
 // Automatic retype (#231): same invalidation, automatic provenance.
-const retyped = applyAutomaticFilmType({ ...original, filmType: 'positive', filmTypeReason: 'noMask' }, { filmType: 'bw', confidence: 'medium', reason: 'rollMonochrome' });
-assert.deepEqual([retyped.filmType, retyped.filmTypeSource, retyped.filmTypeConfidence, retyped.filmTypeReason], ['bw', 'auto', 'medium', 'rollMonochrome']);
+const retyped = applyAutomaticFilmType({ ...original, filmType: 'positive', filmTypeReason: 'noMask' }, { choice: 'bw', confidence: 'medium', reason: 'roll' });
+assert.deepEqual([retyped.filmType, retyped.filmTypeSource, retyped.filmTypeConfidence, retyped.filmTypeReason], ['bw', 'auto', 'medium', 'roll']);
 assert.equal(retyped.rollFrame, null);
 assert.equal(retyped.wbR, 1);
 assert.equal(retyped.coreExposure, 25);
-assert.equal(applyAutomaticFilmType({ ...original, grayPointSampled: true }, { filmType: 'bw', confidence: 'medium', reason: 'rollMonochrome' }).wbR, 1.2);
-const confirmed = applyAutomaticFilmType({ ...original, filmType: 'bw', filmTypeConfidence: 'low', filmTypeReason: 'monochrome' }, { filmType: 'bw', confidence: 'medium', reason: 'rollMonochrome' });
+assert.equal(applyAutomaticFilmType({ ...original, grayPointSampled: true }, { choice: 'bw', confidence: 'medium', reason: 'roll' }).wbR, 1.2);
+const confirmed = applyAutomaticFilmType({ ...original, filmType: 'bw', filmTypeConfidence: 'low', filmTypeReason: 'monochrome' }, { choice: 'bw', confidence: 'medium', reason: 'roll' });
 assert.deepEqual(confirmed.rollFrame, original.rollFrame, 'a confirmation keeps analysis of the same type');
 assert.equal(confirmed.wbR, 1.2);
 assert.equal(confirmed.filmTypeConfidence, 'medium');
@@ -44,7 +44,7 @@ assert.equal(confirmed.filmTypeConfidence, 'medium');
 function referenceOverride(settings, override) {
   const choice = sanitizeFilmTypeOverride(override);
   if (!choice) return settings;
-  const next = { ...settings, ...choice, filmTypeSource: 'manual', filmTypeConfidence: null, filmTypeReason: null };
+  const next = { ...settings, ...choice, filmTypeSource: 'manual', filmTypeConfidence: null, filmTypeReason: null, filmTypeEvidence: null };
   const changed = (settings.filmType || 'color') !== choice.filmType
     || (settings.positiveMode === 'edit' ? 'edit' : 'correct') !== choice.positiveMode;
   if (changed) { next.rollFrame = next.semanticMap = next.expiredAnalysis = null; }
@@ -73,19 +73,19 @@ for (const settings of [original, { ...original, wbUserOverride: true }, { ...or
     ...original, filmType: 'positive', positiveMode: 'correct', filmTypeReason: 'noMask', expiredEnabled: true,
     expiredAnalysis: positive, expiredLevels: 80, expiredUnevenFog: 40, ...pick(measured, ['expiredBrightness', 'expiredContrast'])
   };
-  const flipped = applyAutomaticFilmType(rescued, { filmType: 'bw', confidence: 'medium', reason: 'rollMonochrome' });
+  const flipped = applyAutomaticFilmType(rescued, { choice: 'bw', confidence: 'medium', reason: 'roll' });
   assert.equal(flipped.expiredAnalysis, null, 'an automatic retype drops the positive measurement');
   assert.deepEqual(pick(flipped, ['expiredBrightness', 'expiredContrast']), pick(EXPIRED_RESCUE_DEFAULTS, ['expiredBrightness', 'expiredContrast']),
     'strengths the measurement set are left for the new one');
   assert.deepEqual([flipped.expiredEnabled, flipped.expiredLevels, flipped.expiredUnevenFog], [true, 80, 40], 'the rescue and the user strengths stay');
   assert.ok(rescued.expiredAnalysis === positive && rescued.expiredBrightness === measured.expiredBrightness, 'the input is not mutated');
-  const moved = applyAutomaticFilmType({ ...rescued, expiredBrightness: measured.expiredBrightness + 7 }, { filmType: 'bw', confidence: 'medium', reason: 'rollMonochrome' });
+  const moved = applyAutomaticFilmType({ ...rescued, expiredBrightness: measured.expiredBrightness + 7 }, { choice: 'bw', confidence: 'medium', reason: 'roll' });
   assert.deepEqual([moved.expiredBrightness, moved.expiredContrast], [measured.expiredBrightness + 7, EXPIRED_RESCUE_DEFAULTS.expiredContrast], 'a moved brightness stays');
-  const confirmedRescue = applyAutomaticFilmType(rescued, { filmType: 'positive', confidence: 'medium', reason: 'rollMonochrome' });
+  const confirmedRescue = applyAutomaticFilmType(rescued, { choice: 'positive', confidence: 'medium', reason: 'roll' });
   assert.equal(confirmedRescue.expiredAnalysis, positive, 'a confirmation keeps the measurement');
   assert.equal(confirmedRescue.expiredBrightness, measured.expiredBrightness);
   // "These are positives" and Apply film type to roll (applyFilmTypeOverride).
-  const bwRescued = { ...rescued, filmType: 'bw', filmTypeReason: 'rollMonochrome' };
+  const bwRescued = { ...rescued, filmType: 'bw', filmTypeReason: 'roll' };
   const corrected = applyFilmTypeOverride(bwRescued, { filmType: 'positive', positiveMode: 'correct' });
   assert.equal(corrected.expiredAnalysis, null, 'These are positives drops the B&W measurement');
   assert.equal(corrected.expiredContrast, EXPIRED_RESCUE_DEFAULTS.expiredContrast);
@@ -96,7 +96,7 @@ for (const settings of [original, { ...original, wbUserOverride: true }, { ...or
   assert.equal(mode.expiredAnalysis, null, 'another positive mode is another interpretation');
   assert.equal(applyFilmTypeOverride({ ...rescued, positiveMode: undefined }, { filmType: 'positive' }).expiredAnalysis, positive,
     'an unset positive mode is correct');
-  assert.equal(applyAutomaticFilmType(original, { filmType: 'bw', confidence: 'medium', reason: 'rollMonochrome' }).expiredAnalysis, null,
+  assert.equal(applyAutomaticFilmType(original, { choice: 'bw', confidence: 'medium', reason: 'roll' }).expiredAnalysis, null,
     'settings without a measurement get none');
 }
 
@@ -133,13 +133,13 @@ console.log('filmTypeOverride: a retype drops the expired measurement of the old
   const settings = { ...original, filmType: 'positive', positiveMode: 'correct', semanticMap,
     expiredEnabled: true, expiredBrightness: 17, expiredContrast: 23 };
   const manual = applyFilmTypeOverride(settings, { filmType: 'color' });
-  const automatic = applyAutomaticFilmType(settings, { filmType: 'bw', confidence: 'high', reason: 'rollMonochrome' });
+  const automatic = applyAutomaticFilmType(settings, { choice: 'bw', confidence: 'high', reason: 'roll' });
   const editOnly = applyFilmTypeOverride(settings, { filmType: 'positive', positiveMode: 'edit' });
   for (const result of [manual, automatic, editOnly]) {
     assert.equal(result.semanticMap, null, 'retype clears completed old-interpretation anchors');
     assert.deepEqual([result.expiredBrightness, result.expiredContrast], [17, 23], 'user rescue strengths survive');
   }
-  assert.equal(applyAutomaticFilmType(settings, { filmType: 'positive', confidence: 'high' }).semanticMap, semanticMap,
+  assert.equal(applyAutomaticFilmType(settings, { choice: 'positive', confidence: 'high', reason: 'roll' }).semanticMap, semanticMap,
     'confirming the same interpretation keeps its anchors');
   assert.equal(settings.semanticMap, semanticMap, 'saved history is not mutated');
 }

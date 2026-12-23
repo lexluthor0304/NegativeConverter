@@ -16,7 +16,7 @@ export async function runAutoFrameImportSmoke({ send, evaluate, waitFor, wait, f
   // Exercise the non-shared copy path too (WKWebView). Shared 16-bit views
   // intentionally travel with the first request under #264.
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&sharedPlanes=0` });
-  await waitFor('auto-frame import boot', `!!document.getElementById('autoRollOnImport') && !!document.getElementById('studioImportAutoCrop') && !!window.__ncGeometry`);
+  await waitFor('auto-frame import boot', `!!document.getElementById('autoRollOnImport') && !!window.negativeConverter && !!window.__ncGeometry`);
   await installDialogAutoAccept();
   await wait(1000);
 

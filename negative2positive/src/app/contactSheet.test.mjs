@@ -70,7 +70,7 @@ for (const [layoutId, layout] of Object.entries(CONTACT_SHEET_LAYOUTS)) {
 {
   const fit = fitInto(3000, 2000, { x: 100, y: 100, width: 300, height: 300 });
   assert.deepEqual(fit, { x: 100, y: 150, width: 300, height: 200 });
-  assert.deepEqual(contactSheetHeader({ rollName: 'Roll 12', stock: 'Ultra Max 400', iso: '400', lab: 'Corner Lab', date: '2026-09-06' }), { title: 'Roll 12', detail: 'Ultra Max 400 · ISO 400 · Corner Lab · 2026-09-06' });
+  assert.deepEqual(contactSheetHeader({ rollName: 'Roll 12', stock: 'Ultra Max 400', iso: '400', lab: 'Corner Lab', date: '2026-09-06' }), { title: 'Roll 12', detail: 'Ultra Max 400, ISO 400, Corner Lab, 2026-09-06' });
   assert.deepEqual(contactSheetHeader({ stock: 'Portra 400' }), { title: 'Portra 400', detail: '' });
   assert.deepEqual(contactSheetHeader({}), { title: 'Contact sheet', detail: '' });
   assert.equal(normalizeLayoutId('nope'), '35mm');

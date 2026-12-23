@@ -11,7 +11,6 @@ function session(mode) {
     fileQueue: Array.from({ length: 3 }, () => ({
       importId: 1, settings: { filmTypeSource: 'auto' }, touchedKeys: new Set(['wbR']),
     })),
-    rollReference: { applyLock: false },
   };
   let revision = 1;
   const film = createImportFilmTypes({
@@ -59,8 +58,8 @@ for (const overrides of [
 assert.equal(a.batch.batchPipelineMode(), 'serial');
 assert.equal(b.batch.batchPipelineMode(), 'default');
 assert.equal(a.batch.mayLearnFromExport(first), true);
-a.state.rollReference.applyLock = true;
-assert.equal(a.batch.mayLearnFromExport(first), false);
+first.savedSettings = true;
+assert.equal(a.batch.mayLearnFromExport(first), false, 'a recipe that came from a project teaches nothing');
 assert.equal(b.batch.mayLearnFromExport(b.state.fileQueue[0]), true);
 assert.notEqual(a.batch.batchPipelineDiagnostics, b.batch.batchPipelineDiagnostics);
 console.log('Studio development controllers keep per-session decisions and roll state independent');

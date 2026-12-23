@@ -94,6 +94,7 @@ try {
     const entry = page.locator('#studioDesktopUsage');
     const open = async () => {
       await page.click('#studioMenu > summary');
+      if (!await entry.isVisible()) await page.click('#studioLinks > summary');
       await entry.click();
       await dialog.waitFor();
       assert.equal(await page.evaluate(() => document.activeElement.id), 'usageCancel');
@@ -124,7 +125,7 @@ try {
     }
     if (os === 'windows') await convert();
     const save = async (button = '#exportSingleBtn') => {
-      if (!await page.locator(button).isVisible()) await page.click('#exportBtn');
+      if (!await page.locator('#exportDropdownMenu').isVisible()) await page.click('#exportBtn');
       await page.click(button);
     };
     if (os === 'windows' || os === 'linux') {
@@ -138,7 +139,7 @@ try {
       // On Linux, make the first successful save a two-file folder export.
       // Neither its second file nor a later single save should count twice.
       for (const count of os === 'linux' ? [2, 3] : [1, 2]) {
-        await save(os === 'linux' && count === 2 ? '#exportAllBtn' : '#exportSingleBtn');
+        await save(os === 'linux' && count === 2 ? '#exportZipBtn' : '#exportSingleBtn');
         await page.waitForFunction(n => window.probe.saves === n, count);
         await page.waitForSelector('#exportBtn:enabled');
       }

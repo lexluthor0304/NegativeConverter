@@ -11,7 +11,6 @@ export const DEFAULT_ADJUSTMENTS = Object.freeze({
   coreProfileStrength: 100,
   corePreSaturation: 100,
   coreBorderBuffer: 10,
-  coreBorderBufferBorderValue: 10,
   coreBrightness: 0,
   coreExposure: 0,
   coreContrast: 0,

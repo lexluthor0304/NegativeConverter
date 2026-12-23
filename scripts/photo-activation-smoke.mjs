@@ -153,7 +153,7 @@ export async function runPhotoActivationSmoke({ send, evaluate, waitFor, wait, f
   };
   let failure, autoRollBefore;
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en` });
-  await until('activation workspace boot', `!!document.getElementById('autoRollOnImport') && !!document.getElementById('addFilesToolbarBtn')`);
+  await until('activation workspace boot', `!!window.negativeConverter`);
   await installDialogAutoAccept();
   await wait(1500);
   try {
@@ -167,7 +167,7 @@ export async function runPhotoActivationSmoke({ send, evaluate, waitFor, wait, f
       return before;
     })()`);
     await evaluate(`(${installActivationProbe.toString()})()`);
-    // Newest first is the default order: act-6 ... act-0.
+    // By name is the default order: act-0 ... act-6.
     await evaluate(`window.__activationFile = async (name, n) => {
       const blob = await (await fetch('/test-fixtures/negative-gradient-16.png')).blob();
       return new File([blob], name, { type: 'image/png', lastModified: 1700000000000 + n * 1000 });
@@ -184,10 +184,10 @@ export async function runPhotoActivationSmoke({ send, evaluate, waitFor, wait, f
       for (const [name, n] of names) transfer.items.add(await window.__activationFile(name, n));
       const originalClick = HTMLInputElement.prototype.click;
       HTMLInputElement.prototype.click = function (...args) {
-        if (this.type !== 'file' || this.id) return originalClick.apply(this, args);
+        if (this.type !== 'file') return originalClick.apply(this, args);
         this.files = transfer.files; this.dispatchEvent(new Event('change', { bubbles: true }));
       };
-      try { document.getElementById('addFilesToolbarBtn').click(); }
+      try { document.getElementById('studioAdd').click(); }
       finally { HTMLInputElement.prototype.click = originalClick; }
     }`);
     const tileOf = name => `[...document.querySelectorAll('.file-list-name')].find(button => button.textContent.includes(${JSON.stringify(name)}))`;

@@ -39,3 +39,8 @@ export function isCameraRawFileName(name) {
 export function isRawLikeFileName(name) {
   return RAW_LIKE_EXTENSIONS.includes(extensionOf(name));
 }
+
+/** Whether a photo import takes this file: by its name, or as an image the system typed. */
+export function isImportable(file) {
+  return IMAGE_IMPORT_EXTENSIONS.includes(extensionOf(file.name)) || String(file.type || '').startsWith('image/');
+}

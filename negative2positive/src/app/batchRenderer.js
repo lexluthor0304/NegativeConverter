@@ -466,7 +466,7 @@ export function createBatchRenderer({
 
   // Frames whose export records what the user changed (learnFromExport).
   function mayLearnFromExport(item) {
-    return Boolean(item && !item.savedSettings && !state.rollReference.applyLock && item.touchedKeys?.size);
+    return Boolean(item && !item.savedSettings && item.touchedKeys?.size);
   }
 
   // Step 3 and the encode of a batch frame whose converted bands stayed in

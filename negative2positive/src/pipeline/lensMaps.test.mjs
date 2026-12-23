@@ -9,6 +9,9 @@
 // interpolate between nodes, in the remap and the repair brush alike.
 // Lenses without distortion calibration are remapped in place; a saved
 // profile resolves to the running build's handle by its identity.
+// One rule is newer than the reference: a pixel read up to 1 px outside the
+// image repeats its edge (buildPictureLensMaps enlarges a picture that would
+// read further out); beyond that it still reads nothing.
 import assert from 'node:assert/strict';
 
 globalThis.ImageData = class ImageData {
@@ -43,7 +46,9 @@ function pre278Remap() {
   }
 
   function sampleImageChannelBilinear(data, width, height, x, y, channel) {
-    if (x < 0 || y < 0 || x > width - 1 || y > height - 1) return 0;
+    if (x < -1 || y < -1 || x > width || y > height) return 0;
+    x = Math.max(0, Math.min(width - 1, x));
+    y = Math.max(0, Math.min(height - 1, y));
     const x0 = Math.floor(x);
     const y0 = Math.floor(y);
     const x1 = Math.min(x0 + 1, width - 1);

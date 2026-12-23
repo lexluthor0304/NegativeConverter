@@ -52,7 +52,7 @@ function fixture({ enabled = false, mask = null, model = null } = {}) {
     syncDustWorkerPin: noop,
     aiRepair: model || { status: 'ready', revision: 5 }, repairStamps: createRepairStamps(), dustPassCache: null,
     aiRepairLoadWatcher: null, DEFAULT_MODEL_URL: '/m.onnx',
-    getInterpolatedText: (key, values, fallback) => fallback,
+    getInterpolatedText: (key, values, fallback) => fallback, showDustParticleCount: noop, repairedPreviewShown: null,
     // A case with a `model` loads it through here (#236/#241 released it).
     loadAiRepairModel: async (...args) => { loadRequests.push(args); },
     dustMaskInfo: () => null, captureDustPass, dustPassMatches, restoreDustPass,
@@ -62,7 +62,7 @@ function fixture({ enabled = false, mask = null, model = null } = {}) {
     // The export's repair barrier has its own test (fullResolutionRouting.main.test.mjs):
     // here export and detection deliberately overlap.
     ensureRepairsReadyForExport: async () => {},
-    dustDetectionRun: null, dustMaskSources: new WeakMap(), rememberRepairMasks: noop,
+    dustDetectionRun: null, dustMaskSources: new WeakMap(), rememberRepairMasks: noop, aiBrushMarks: null,
     // A case with a `model` runs the real aiRepairReady on it.
     ...(model ? {} : { aiRepairReady: () => true }),
     inpaintForCommit: async (input, passMask) => {
@@ -170,7 +170,7 @@ for (const [label, enabled, mutate] of mutations) {
   mutate(f);
   exporting.call.resolve(f.repaired);
   const outcome = await exporting.completion;
-  assert.match(outcome.error?.message || '', /Photo changed during AI repair/, label);
+  assert.match(outcome.error?.message || '', /photo was changed during the export/, label);
   assert.equal(outcome.value, undefined, `${label}: stale export does not escape`);
   assert.equal(f.commits.length, 0, `${label}: stale repair never commits`);
   assert.equal(f.state.dustRemoval.inpaintedImageData, null, `${label}: state is not stamped with stale repair`);

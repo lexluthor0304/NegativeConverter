@@ -40,8 +40,6 @@
   },
   "dependencies": {
     "@fontsource/inter": "5.3.2",
-    "@fontsource/orbitron": "^5.3.1",
-    "@fontsource/share-tech-mono": "^5.3.1",
     "@neoanaloglabkk/lensfun-wasm": "file:negative2positive/vendor/lensfun-wasm",
     "@techstark/opencv-js": "^5.0.0-release.1",
     "@vercel/analytics": "^2.0.1",

@@ -3,11 +3,12 @@ import { showToast } from '../ui/toast.js';
 import { rotatedDimensions } from '../pipeline/imageGeometry.js';
 import { sanitizeFilmEdgeForSettings, formatFilmEdgeFrames } from '../analysis/filmEdgeReader.js';
 import { loadDxFilmTable, describeDxFilm, shortFilmName } from '../analysis/dxFilmDatabase.js';
-import { sanitizeFilmBaseForSettings } from '../analysis/filmBaseDetection.js';
+import { clearFilmBase, onClearFilm, CLEAR_FILM } from './clearFilmBase.js';
+import { listed } from './wording.js';
 
 export function mountFilmEdgeControls({
-  state, updateMetadataUI, getInterpolatedText, getLocalizedText, syncSprocketEdgeSettingsUI,
-  requiresFilmBase, pushUndo, setFilmTypeButtons, setStep2Mode, suggestStep2Mode, updateFilmModeUI,
+  state, updateMetadataUI, getInterpolatedText, getLocalizedText, getLanguage, syncSprocketEdgeSettingsUI,
+  requiresFilmBase, pushUndo, setFilmTypeButtons, updateFilmModeUI,
   selectFilmPreset, markCurrentFileDirty, updateSlidersFromState,
   remeasureExpiredAfterRetype, usesSilverCoreConversion, scheduleSilverSourceRefresh,
   schedulePreviewUpdate, updateFilmBasePreview
@@ -15,10 +16,6 @@ export function mountFilmEdgeControls({
   // ===========================================
   // Film edge: perforation lanes, DX edge barcode, rebate film base
   // ===========================================
-  function rebateFilmBaseForSettings(filmBase) {
-    return sanitizeFilmBaseForSettings({ ...filmBase, method: 'rebate', confidence: 0.92, precision: 8 });
-  }
-
   // Mirroring flips the crop box across the rotated frame. Only the frame's
   // width is needed, so no pixels are rotated for it.
   function mirrorCropForRotatedFrame(source, next) {
@@ -34,11 +31,12 @@ export function mountFilmEdgeControls({
   // null when there was nothing to read. Sets the roll date as a side
   // effect (unless `rollDate` is false: a stand-in's read, #255). With
   // applyDefaults the detected stock also sets the film type
-  // (B&W or slide film from the database). The matched preset and the
-  // rebate film base are only offered, through the Film edge buttons:
-  // applying both on import cost 0.7 stop and cooled the render on a real
-  // Ultra Max strip against the border auto-detect with no preset.
-  async function mergeImportFilmEdge(source, settings, read, { applyDefaults = true, rollDate = true } = {}) {
+  // (B&W or slide film from the database). The matched preset is only
+  // offered, through the Film edge buttons. The print of a new photo
+  // (`fresh`) is made over the rebate's colour; the older models keep the
+  // base from the picture, which they were tuned with: the rebate's cost
+  // them 0.7 stop and cooled the render on a real Ultra Max strip.
+  async function mergeImportFilmEdge(source, settings, read, { applyDefaults = true, rollDate = true, fresh = applyDefaults } = {}) {
     if (!source || settings.filmEdge?.checked || !read) return null;
     applyDefaults = applyDefaults && settings.filmTypeSource !== 'manual';
     const result = read.result;
@@ -55,7 +53,7 @@ export function mountFilmEdgeControls({
         next.mirrored = true;
         mirrorCropForRotatedFrame(source, next);
       }
-      return { settings: next, toast: getInterpolatedText('filmEdgeTextDetected', { text: text.text, frame: text.frameNumber || '' }, `Film edge: ${text.text} ${text.frameNumber || ''}`) };
+      return { settings: fresh ? onClearFilm(next, result.filmBase) : next, toast: getInterpolatedText(text.frameNumber ? 'filmEdgeTextDetectedFrame' : 'filmEdgeTextDetected', { text: text.text, frame: text.frameNumber || '' }, `Edge print: ${text.text} ${text.frameNumber || ''}`) };
     }
     if (!result?.found || !result.dx) {
       return { settings: { ...settings, filmEdge: sanitizeFilmEdgeForSettings({ found: false }) }, toast: null };
@@ -103,13 +101,9 @@ export function mountFilmEdgeControls({
     }
     next.filmEdge = sanitizeFilmEdgeForSettings(record);
     if (!next.frameMetadata?.frameNumber && record.frameNumber) next.frameMetadata = { ...next.frameMetadata, frameNumber: record.frameNumber };
-    const dx = `${record.dx1}-${record.dx2}`;
+    // A number without a film to it is worth a line in the card and no interruption.
     const name = record.shortName || record.filmName;
-    let toast = name
-      ? getInterpolatedText('filmEdgeToastDetected', { name, dx }, `Detected ${name} (DX ${dx})`)
-      : getInterpolatedText('filmEdgeToastUnknown', { dx }, `Read DX ${dx}; no matching film in the database`);
-    if (!contradictory && !reversal && (record.presetId || record.filmBase)) toast += getLocalizedText('filmEdgeToastSuggest', '; its preset and rebate film base are under Film edge');
-    return { settings: next, toast };
+    return { settings: fresh ? onClearFilm(next, next.filmEdge.filmBase) : next, toast: name ? getInterpolatedText('filmEdgeToastDetected', { name }, `The film’s edge says ${name}.`) : null };
   }
 
   function updateFilmEdgeUI() {
@@ -136,7 +130,7 @@ export function mountFilmEdgeControls({
     const name = edge.filmName || edge.shortName;
     const parts = [
       edge.text && !dx ? edge.text : name
-        ? getInterpolatedText('filmEdgeStatusDetected', { dx, name }, `DX ${dx} · ${name}`)
+        ? getInterpolatedText('filmEdgeStatusDetected', { dx, name }, `${name} (DX ${dx})`)
         : getInterpolatedText('filmEdgeStatusUnknown', { dx }, `DX ${dx} (not in the film database)`)
     ];
     if (edge.frameNumber) parts.push(edge.frameNumber);
@@ -147,10 +141,10 @@ export function mountFilmEdgeControls({
     if (edge.total > 1) {
       parts.push(getInterpolatedText('filmEdgeStatusVotes', { votes: String(edge.votes), total: String(edge.total) }, `${edge.votes}/${edge.total} codes agree`));
     }
-    status.textContent = parts.join(' · ');
+    status.textContent = listed(parts, getLanguage());
     const canApply = Boolean(edge.presetId) || Boolean(edge.filmKind && filmEdgeChoice(edge) !== filmTypeChoiceOf(state));
     applyBtn.style.display = canApply ? '' : 'none';
-    baseBtn.style.display = edge.filmBase && requiresFilmBase() ? '' : 'none';
+    baseBtn.style.display = edge.filmBase && requiresFilmBase() && state.filmBase?.method !== CLEAR_FILM ? '' : 'none';
   }
 
   function applyDetectedFilmToCurrent() {
@@ -167,8 +161,7 @@ export function mountFilmEdgeControls({
       if (filmTypeChanged) {
         Object.assign(state, applyInterpretationPatch(state, interpretation));
         setFilmTypeButtons(state.filmType);
-        if (requiresFilmBase()) setStep2Mode(suggestStep2Mode());
-        else updateFilmModeUI();
+        updateFilmModeUI();
       }
       if (preset) {
         state.frontierGuideStep2ChoiceTouched = true;
@@ -190,7 +183,7 @@ export function mountFilmEdgeControls({
     const edge = state.filmEdge;
     if (!edge?.found || !edge.filmBase || !requiresFilmBase()) return;
     pushUndo('filmEdgeBase');
-    state.filmBase = rebateFilmBaseForSettings(edge.filmBase);
+    state.filmBase = clearFilmBase(edge.filmBase, state.filmBase || {});
     state.filmBaseSet = true;
     state.filmEdge = { ...edge, appliedFilmBase: true };
     updateFilmBasePreview();

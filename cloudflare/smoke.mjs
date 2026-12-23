@@ -145,7 +145,7 @@ try {
       return link && {
         priority: link.fetchPriority,
         count: performance.getEntriesByName(link.href).length,
-        painted: getComputedStyle(document.querySelector('.studio-negative-icon')).backgroundImage.includes(link.href),
+        painted: [...document.querySelectorAll('.light-table img')].some(image => image.currentSrc === link.href && image.naturalWidth > 0),
       };
     });
     assert.deepEqual(cover, { priority: 'high', count: 1, painted: true });
@@ -166,7 +166,7 @@ try {
     // classic scripts and ?url imports differently from a production build.
     assert.ok([...localAssets].some(name => /^png-decode-.*\.wasm$/.test(name)), 'local PNG decoder');
     const model = page.locator('#coreColorModelStep2');
-    assert.equal(await model.inputValue(), 'neutral-axis');
+    assert.equal(await model.inputValue(), 'print');
     await page.evaluate(() => {
       document.getElementById('recipeCode').value = 'NC1.local';
       document.getElementById('recipeQrBtn').click();
@@ -235,7 +235,7 @@ try {
     assert.equal(ai.count, 3 * 512 * 512);
     assert.ok(ai.finite && ai.released);
     console.log('Built inference workers', ai);
-    console.log('Local PNG16, Neutral Axis default and Lensfun search passed');
+    console.log('Local PNG16, the print by default and Lensfun search passed');
   }
   assert.deepEqual(problems, []);
   console.log('Isolated, imported fixture, Studio conversion ready without photo uploads');

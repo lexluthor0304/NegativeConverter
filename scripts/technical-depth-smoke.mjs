@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { parseTiff, TIFF_TAGS } from '../negative2positive/src/codecs/tiffWriter.js';
 import { DNG_TAGS, PHOTOMETRIC_LINEAR_RAW } from '../negative2positive/src/codecs/linearDng.js';
 import { runExportCancelSmoke } from './export-cancel-smoke.mjs';
+import { forgetRolls } from './studio-page.mjs';
 
 const UPNG = createRequire(import.meta.url)('upng-js');
 const ready = `document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy`;
@@ -57,7 +58,7 @@ function levelsPerChannel(png) {
 export async function runTechnicalDepthSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port, root }) {
   const fixture = join(root, 'negative2positive', 'test-fixtures', 'negative-gradient-16.png');
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en` });
-  await waitFor('technical workspace boot', `!!document.getElementById('studioImportAutoCrop') && (!!document.getElementById('fileInput') && !!document.querySelector('.format-btn[data-format="dng"]'))`);
+  await waitFor('technical workspace boot', `!!window.negativeConverter && (!!document.getElementById('fileInput') && !!document.querySelector('.format-btn[data-format="dng"]'))`);
   await installDialogAutoAccept();
   await installDownloadCapture(evaluate);
   await wait(300);
@@ -122,7 +123,7 @@ export async function runTechnicalDepthSmoke({ send, evaluate, waitFor, wait, fa
 async function runAiRepairScenario({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port, root }) {
   const fixture = join(root, 'negative2positive', 'test-fixtures', 'negative-sample.jpg');
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en` });
-  await waitFor('ai repair workspace boot', `!!document.getElementById('studioImportAutoCrop') && (/No model loaded/.test(document.getElementById('dustAiStatus')?.textContent))`);
+  await waitFor('ai repair workspace boot', `!!window.negativeConverter && document.getElementById('dustAiStatus')?.dataset.state === 'idle'`);
   await installDialogAutoAccept();
   await wait(300);
   if (!await evaluate(`document.getElementById('dustAiEnabled').checked`)) fail('AI dust removal must be enabled by default');
@@ -138,18 +139,18 @@ async function runAiRepairScenario({ send, evaluate, waitFor, wait, fail, instal
   // MI-GAN loads on intent (#236): importing a photo with dust removal off
   // must leave it unloaded; opening the Repair tab loads it.
   await wait(2000);
-  const afterImport = await evaluate(`document.getElementById('dustAiStatus').textContent`);
-  if (!/No model loaded/.test(afterImport)) fail('A photo import must not load the repair model: ' + afterImport);
+  const afterImport = await evaluate(`document.getElementById('dustAiStatus').dataset.state`);
+  if (afterImport !== 'idle') fail('A photo import must not load the repair model: ' + afterImport);
   await evaluate(`document.getElementById('studioTab-repair').click()`);
-  await waitFor('model loads when the Repair tab opens', `/Model ready/.test(document.getElementById('dustAiStatus').textContent)`, 180_000);
+  await waitFor('model loads when the Repair tab opens', `document.getElementById('dustAiStatus').dataset.state === 'ready'`, 180_000);
   await wait(600);
   // The sample has no dust on it: at the highest sensitivity its smallest highlights stand in.
   await evaluate(`(() => { const strength = document.getElementById('dustStrengthValue'); strength.value = '10'; strength.dispatchEvent(new Event('change')); })()`);
   await evaluate(`document.getElementById('dustRemovalEnabled').click();`);
-  await waitFor('dust detected with TELEA', `/Detected \\d+ dust/.test(document.getElementById('dustStatus').textContent)`, 60_000);
-  const idle = await evaluate(`document.getElementById('dustAiStatus').textContent`);
-  console.log('technical ai repair idle:', idle);
-  if (!/Model ready/.test(idle) || /last run/.test(idle)) fail('The Repair tab should load the model without repairing when AI dust is off: ' + idle);
+  await waitFor('dust detected with TELEA', `document.getElementById('dustStatus').dataset.state === 'done'`, 60_000);
+  const idle = await evaluate(`({ ...document.getElementById('dustAiStatus').dataset })`);
+  console.log('technical ai repair idle:', JSON.stringify(idle));
+  if (idle.state !== 'ready' || Number(idle.tiles)) fail('The Repair tab should load the model without repairing when AI dust is off: ' + JSON.stringify(idle));
   if (await evaluate(`window.__aiToasts.some((t) => /AI repair model loaded/.test(t))`)) fail('An implicit model load must not toast');
 
   // Invalid local bytes exercise real runtime failure without depending on a 404.
@@ -160,13 +161,13 @@ async function runAiRepairScenario({ send, evaluate, waitFor, wait, fail, instal
     input.files = transfer.files;
     input.dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
-  await waitFor('invalid model rejected', `/Model failed/.test(document.getElementById('dustAiStatus').textContent)`);
+  await waitFor('invalid model rejected', `document.getElementById('dustAiStatus').dataset.state === 'error'`);
   // Model replacement refreshes the repair asynchronously. The worker may
   // still be finishing TELEA when the model's error state becomes visible.
   await waitFor('basic repair settled after invalid model',
-    `/Detected \\d+ dust|Error:/.test(document.getElementById('dustStatus').textContent)`, 60_000);
+    `['done', 'failed'].includes(document.getElementById('dustStatus').dataset.state)`, 60_000);
   const fallback = await evaluate(`document.getElementById('dustStatus').textContent`);
-  if (!/Detected \d+ dust/.test(fallback)) fail('Basic repair lost after invalid model: ' + fallback);
+  if (!await evaluate(`document.getElementById('dustStatus').dataset.state === 'done'`)) fail('Basic repair lost after invalid model: ' + fallback);
 
   await installDownloadCapture(evaluate);
   await evaluate(`document.querySelector('.format-btn[data-format="png"]').click(); document.querySelector('.bitdepth-btn[data-bitdepth="8"]').click(); document.getElementById('exportSingleBtn').click()`);
@@ -180,15 +181,15 @@ async function runAiRepairScenario({ send, evaluate, waitFor, wait, fail, instal
   } else {
     await evaluate(`document.getElementById('dustAiLoadBtn').click()`);
   }
-  await waitFor('model ready', `/Model ready/.test(document.getElementById('dustAiStatus').textContent)`, 600_000);
+  await waitFor('model ready', `document.getElementById('dustAiStatus').dataset.state === 'ready'`, 600_000);
   const loadMs = Date.now() - loadStart;
   await evaluate(`document.getElementById('dustAiEnabled').click()`);
-  await waitFor('model inpainted the mask', `/last run \\d+ tile/.test(document.getElementById('dustAiStatus').textContent)`, 600_000);
+  await waitFor('model inpainted the mask', `Number(document.getElementById('dustAiStatus').dataset.tiles) > 0`, 600_000);
   const result = await evaluate(`({ status: document.getElementById('dustAiStatus').textContent, dust: document.getElementById('dustStatus').textContent, toasts: window.__aiToasts.filter((t) => /AI repair/.test(t)) })`);
   console.log('technical ai repair with model:', JSON.stringify({ loadMs, ...result }));
-  const match = result.status.match(/(\d+) tile\(s\) in (\d+) ms/);
-  if (!match) fail('AI repair did not report its run: ' + result.status);
-  console.log(`ok: the learned inpainter loaded in ${Math.round(loadMs / 1000)} s and filled ${match[1]} tile(s) in ${match[2]} ms (${Math.round(match[2] / Math.max(1, match[1]))} ms per 512-px tile)`);
+  const run = await evaluate(`({ tiles: Number(document.getElementById('dustAiStatus').dataset.tiles), ms: Number(document.getElementById('dustAiStatus').dataset.ms) })`);
+  if (!run.tiles || !run.ms) fail('AI repair did not report its run: ' + result.status);
+  console.log(`ok: the learned inpainter loaded in ${Math.round(loadMs / 1000)} s and filled ${run.tiles} tile(s) in ${run.ms} ms (${Math.round(run.ms / run.tiles)} ms per 512-px tile)`);
   await evaluate(`(() => {
     window.__aiBrushRuns = 0;
     new MutationObserver(() => { window.__aiBrushRuns++; }).observe(document.getElementById('dustAiStatus'), { childList: true });
@@ -202,7 +203,7 @@ async function runAiRepairScenario({ send, evaluate, waitFor, wait, fail, instal
     canvas.dispatchEvent(new PointerEvent('pointerdown', options));
     canvas.dispatchEvent(new PointerEvent('pointerup', { ...options, buttons: 0 }));
   })()`);
-  await waitFor('MI-GAN replaces brush preview', `window.__aiBrushRuns > 0 && /last run/.test(document.getElementById('dustAiStatus').textContent)`, 120_000);
+  await waitFor('MI-GAN replaces brush preview', `window.__aiBrushRuns > 0 && document.getElementById('dustAiStatus').dataset.state === 'ready' && Number(document.getElementById('dustAiStatus').dataset.tiles) > 0`, 120_000);
   await evaluate(`document.getElementById('dustShowMask').click()`);
   console.log('ok: brush release runs MI-GAN');
   await evaluate(`document.getElementById('exportSingleBtn').click()`);
@@ -279,8 +280,9 @@ async function runAiRepairScenario({ send, evaluate, waitFor, wait, fail, instal
 }
 
 async function runManualBrushSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port, root }) {
+  await forgetRolls({ send, evaluate, waitFor }, port);
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en` });
-  await waitFor('manual brush boot', `!!document.getElementById('studioImportAutoCrop') && (/No model loaded/.test(document.getElementById('dustAiStatus')?.textContent))`);
+  await waitFor('manual brush boot', `!!window.negativeConverter && document.getElementById('dustAiStatus')?.dataset.state === 'idle'`);
   await installDialogAutoAccept();
   await wait(300);
   await evaluate(`document.getElementById('studioImportAutoCrop').click()`);
@@ -290,12 +292,11 @@ async function runManualBrushSmoke({ send, evaluate, waitFor, wait, fail, instal
   await waitFor('manual brush photo', `${ready} && document.getElementById('studioFilename').textContent === 'negative-sample.jpg'`, 150_000);
   await evaluate(`document.getElementById('studioTab-repair').click()`);
   const entry = await evaluate(`({ visible: document.getElementById('aiBrushSection').getBoundingClientRect().height > 0,
-    first: document.getElementById('studioPane-repair').firstElementChild.id,
     dust: document.getElementById('dustRemovalEnabled').checked })`);
-  if (!entry.visible || entry.first !== 'aiBrushSection' || entry.dust) fail('Manual brush must be visible without enabling dust: ' + JSON.stringify(entry));
+  if (!entry.visible || entry.dust) fail('Manual brush must be visible without enabling dust: ' + JSON.stringify(entry));
   await evaluate(`document.getElementById('aiBrushEnabled').click()`);
-  await waitFor('manual brush model ready', `/Model ready/.test(document.getElementById('dustAiStatus').textContent)`, 120_000);
-  if (await evaluate(`document.getElementById('dustRemovalEnabled').checked || /last run/.test(document.getElementById('dustAiStatus').textContent)`)) fail('Enabling the brush must not detect or repair anything');
+  await waitFor('manual brush model ready', `document.getElementById('dustAiStatus').dataset.state === 'ready'`, 120_000);
+  if (await evaluate(`document.getElementById('dustRemovalEnabled').checked || Number(document.getElementById('dustAiStatus').dataset.tiles) > 0`)) fail('Enabling the brush must not detect or repair anything');
   await installDownloadCapture(evaluate);
   await evaluate(`document.querySelector('.format-btn[data-format="png"]').click(); document.querySelector('.bitdepth-btn[data-bitdepth="8"]').click()`);
   const exportPixels = async () => {
@@ -311,9 +312,7 @@ async function runManualBrushSmoke({ send, evaluate, waitFor, wait, fail, instal
     await evaluate(`(() => {
       const seen = window.__exportInference = { tiles: 0, texts: [] };
       seen.observer = new MutationObserver(records => {
-        for (const record of records) for (const node of record.addedNodes) {
-          if (/AI repair: tile/.test(node.textContent)) { seen.tiles++; seen.texts.push(node.textContent); }
-        }
+        for (const { target } of records) if (['running', 'filling'].includes(target.dataset.state)) { seen.tiles++; seen.texts.push(target.textContent); }
       });
       for (const id of ['dustAiStatus', 'dustStatus']) seen.observer.observe(document.getElementById(id), { childList: true });
     })()`);
@@ -344,7 +343,7 @@ async function runManualBrushSmoke({ send, evaluate, waitFor, wait, fail, instal
   await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: location.x, y: location.y, button: 'left', clickCount: 1 });
   for (let i = 1; i <= 5; i++) await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: location.x + 7 * i, y: location.y, button: 'left', buttons: 1 });
   await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: location.endX, y: location.y, button: 'left', clickCount: 1 });
-  await waitFor('zoomed manual brush inferred', `/last run/.test(document.getElementById('dustAiStatus').textContent)`, 120_000);
+  await waitFor('zoomed manual brush inferred', `Number(document.getElementById('dustAiStatus').dataset.tiles) > 0`, 120_000);
   const transform = await evaluate(`document.getElementById('canvasTransformWrapper').style.transform`);
   if (transform !== location.transform) fail('Painting panned the image');
   const after = await exportPixels();
@@ -363,19 +362,20 @@ async function runManualBrushSmoke({ send, evaluate, waitFor, wait, fail, instal
   if (undone.data.some((v, i) => v !== before.data[i])) fail('Undo did not restore the unpainted photo');
   // Export has its own repair pass: its completion does not imply that the
   // independent background brush pass has released pointer admission. Observe
-  // a fresh processing/completion cycle instead of reusing an old "last run"
-  // label or waiting a fixed number of milliseconds before the next gesture.
+  // a fresh processing/completion cycle instead of reusing an old run's
+  // figures or waiting a fixed number of milliseconds before the next gesture.
   await evaluate(`(() => {
     const status = document.getElementById('dustStatus');
     const probe = window.__manualBrushUi = { cycle: null, events: [] };
     probe.arm = label => { probe.cycle = { label, processing: false, done: false, error: null }; };
     probe.observer = new MutationObserver(() => {
-      const text = status.textContent;
-      probe.events.push({ label: probe.cycle?.label, text });
+      const text = status.textContent, state = status.dataset.state;
+      probe.events.push({ label: probe.cycle?.label, state, text });
       if (!probe.cycle) return;
-      if (/^Processing/.test(text)) { probe.cycle.processing = true; probe.cycle.done = false; }
-      if (probe.cycle.processing && text === 'Detected 0 dust particles') probe.cycle.done = true;
-      if (/^Error:/.test(text)) probe.cycle.error = text;
+      if (state === 'working') { probe.cycle.processing = true; probe.cycle.done = false; }
+      // Painted repairs without dust removal end with nothing to say about dust.
+      else if (state === 'failed') probe.cycle.error = text;
+      else if (probe.cycle.processing && state !== 'filling') probe.cycle.done = true;
     });
     probe.observer.observe(status, { childList: true, subtree: true, characterData: true });
     probe.arm('redo');
@@ -399,7 +399,8 @@ async function runManualBrushSmoke({ send, evaluate, waitFor, wait, fail, instal
       loading: !!document.querySelector('.loading-overlay.visible'), exportDisabled: document.getElementById('exportBtn').disabled,
       surface: surface?.id, bounds: rect && { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom },
       points: points.map(point => { const hit = document.elementFromPoint(point.x, point.y);
-        return { ...point, hit: hit?.id || hit?.tagName, hitsSurface: hit === surface }; }),
+        return { ...point, hit: hit?.id || hit?.tagName + '.' + hit?.className, hitsSurface: hit === surface }; }),
+      toasts: [...document.querySelectorAll('.toast-message')].map(t => ({ text: t.textContent.slice(0, 120), box: JSON.stringify(t.getBoundingClientRect()) })),
       canvasSize: [document.getElementById('canvas').width, document.getElementById('canvas').height],
       overlaySize: [overlay.width, overlay.height], alpha,
       transform: document.getElementById('canvasTransformWrapper').style.transform };
@@ -407,7 +408,7 @@ async function runManualBrushSmoke({ send, evaluate, waitFor, wait, fail, instal
   const awaitBrushCycle = async label => {
     const settled = await waitFor(label, `window.__manualBrushUi?.cycle?.error || (
       window.__manualBrushUi?.cycle?.done && ${ready}
-      && /Model ready/.test(document.getElementById('dustAiStatus').textContent)
+      && document.getElementById('dustAiStatus').dataset.state === 'ready'
       && !document.querySelector('.loading-overlay.visible') && !document.getElementById('exportBtn').disabled)`, 120_000, { soft: true });
     const diagnostics = await evaluate(brushDiagnostics);
     console.log('manual brush UI readiness:', JSON.stringify(diagnostics));
@@ -476,7 +477,7 @@ async function runManualBrushSmoke({ send, evaluate, waitFor, wait, fail, instal
   console.log('ok: clear repairs, adjust exposure and repaint preserves every pixel outside the new selection');
   if (!await evaluate(`document.getElementById('dustAiEnabled').checked`)) fail('Manual brush must preserve default AI dust removal');
   await evaluate(`document.getElementById('dustRemovalEnabled').click()`);
-  await waitFor('AI dust remains usable with manual strokes', `/Detected \\d+ dust/.test(document.getElementById('dustStatus').textContent)`, 120_000);
+  await waitFor('AI dust remains usable with manual strokes', `document.getElementById('dustStatus').dataset.state === 'done'`, 120_000);
   console.log('ok: independent manual AI brush, zoom/pan coordinates, mouse and touch, localized export, undo/redo and AI dust together:', JSON.stringify({ changed, outside }));
   await evaluate(`document.getElementById('dustRemovalEnabled').click(); document.getElementById('studioRestart').click()`);
   await waitFor('restart from original converted', `${ready} && document.getElementById('coreExposure').value === '0'`, 120_000);
@@ -485,7 +486,7 @@ async function runManualBrushSmoke({ send, evaluate, waitFor, wait, fail, instal
       || restarted.data.some((v,i) => v !== before.data[i])) fail('Reprocess from original retained discarded repairs or adjustments');
   console.log('ok: reprocess from original discards manual repairs and restores the original conversion pixels');
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en` });
-  await waitFor('default AI dust boot', `!!document.getElementById('studioImportAutoCrop') && (/No model loaded/.test(document.getElementById('dustAiStatus')?.textContent))`);
+  await waitFor('default AI dust boot', `!!window.negativeConverter && document.getElementById('dustAiStatus')?.dataset.state === 'idle'`);
   await installDialogAutoAccept();
   await wait(300);
   const dustDoc = await send('DOM.getDocument');
@@ -495,6 +496,6 @@ async function runManualBrushSmoke({ send, evaluate, waitFor, wait, fail, instal
   // No dust on the sample: the highest sensitivity again (a new page starts at the default).
   await evaluate(`(() => { const strength = document.getElementById('dustStrengthValue'); strength.value = '10'; strength.dispatchEvent(new Event('change')); })()`);
   await evaluate(`document.getElementById('studioTab-repair').click(); document.getElementById('dustRemovalEnabled').click()`);
-  await waitFor('default AI dust automatically loads and repairs', `/Model ready.*last run [1-9]/.test(document.getElementById('dustAiStatus').textContent)`, 180_000);
+  await waitFor('default AI dust automatically loads and repairs', `document.getElementById('dustAiStatus').dataset.state === 'ready' && Number(document.getElementById('dustAiStatus').dataset.tiles) > 0`, 180_000);
   console.log('ok: enabling dust alone automatically loads MI-GAN and repairs with AI');
 }

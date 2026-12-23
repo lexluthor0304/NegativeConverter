@@ -38,5 +38,13 @@ await convertColorWithSilverCore(dim, {}, { forceFullProcess: true });
 const afterNegative = await convertPositiveWithSilverCore(image, { positiveMode: 'edit' });
 assert.deepEqual(afterNegative.__image16.data, original, 'negative cache must not contaminate edit only');
 assert.deepEqual(image.data, original, 'source remains immutable');
+// Photos on the print model are read by slideTones.js, older ones as they always were; a
+// change of the model reads the photo again.
+const onPrint = await convertPositiveWithSilverCore(dim, { positiveMode: 'correct', borderBuffer: 0, colorModel: 'print' });
+assert.notDeepEqual(onPrint.__image16.data, correction.__image16.data);
+const back = await convertPositiveWithSilverCore(dim, { positiveMode: 'correct', borderBuffer: 0, colorModel: 'neutral-axis' });
+assert.deepEqual(back.__image16.data, correction.__image16.data, 'a photo of an earlier model keeps its correction');
+const printAgain = await convertPositiveWithSilverCore(dim, { positiveMode: 'correct', borderBuffer: 0, colorModel: 'print' }, { forceFullProcess: true });
+assert.deepEqual(printAgain.__image16.data, onPrint.__image16.data);
 invalidateSilverCoreCache();
 console.log('positiveProcessing: identity, tone, colour ratios, highlights, alpha, controls and cache passed');

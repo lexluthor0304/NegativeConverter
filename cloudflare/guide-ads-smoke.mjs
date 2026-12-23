@@ -283,7 +283,7 @@ async function checkDisplay(browser, edge) {
       releaseDownload();
     }
     for (const lang of ['en', 'ja', 'zh']) {
-      await page.click('.lang-btn[data-lang="' + lang + '"]');
+      await page.click('.languages [data-lang="' + lang + '"]');
       assert.equal(await setting.isChecked(), true, lang);
     }
     if (shots) {
@@ -347,11 +347,11 @@ async function checkDisplay(browser, edge) {
     await unit.waitFor();
     const rect = await unit.boundingBox();
     const after = await actions.boundingBox();
-    const brand = await page.locator('#studioHeader .studio-brand').boundingBox();
+    const tools = await page.locator('#studioHeader .studio-bar-tools').boundingBox();
     // Firefox reports fractional device coordinates even for integer CSS widths.
     assert.ok(Math.abs(rect.width - 320) < 0.01 && Math.abs(rect.height - 50) < 0.01);
     assert.ok(Math.abs(after.x - before.x) < 0.01);
-    assert.ok(rect.x - brand.x - brand.width >= 56 && after.x - rect.x - rect.width >= 56);
+    assert.ok(rect.x - tools.x - tools.width >= 56 && after.x - rect.x - rect.width >= 56);
     assert.equal(await page.locator('#studioHeader').evaluate(el => el.offsetHeight), 55);
     assert.ok(await page.evaluate(() => crossOriginIsolated));
     if (browser.browserType().name() === 'chromium' && parseInt(browser.version(), 10) >= 137) {

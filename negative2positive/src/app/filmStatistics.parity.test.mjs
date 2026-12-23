@@ -1,11 +1,11 @@
 // Parity test for the typed-array film statistics (#232 part 4a): the new
-// sampleFilmBase / autoDetectFilmBase / detectFilmType must deep-equal the
+// sampleFilmBase / autoDetectFilmBase / readFilm must deep-equal the
 // 1703835 comparator implementations (frozen in filmStatistics.reference.mjs)
 // on 8-bit and 16-bit sources, alpha-0 pixels, images smaller than the radius
 // cap and frames whose edge sets are empty.
 import assert from 'node:assert/strict';
 import { sampleFilmBase, autoDetectFilmBase } from '../analysis/filmBaseDetection.js';
-import { detectFilmType } from '../analysis/filmTypeDetection.js';
+import { readFilm } from '../analysis/filmTypeDetection.js';
 import {
   sampleFilmBaseReference,
   autoDetectFilmBaseReference,
@@ -90,6 +90,13 @@ const SCENES = {
 const SIZES = [[7, 5], [20, 30], [64, 48], [160, 120], [211, 97], [301, 203]];
 const BUFFERS = [0, 0.3, 5, 10, 12.5, 30, 45, -3, NaN, undefined];
 
+// What the print model reads beside the base is newer than the reference.
+function detectedBase(image, buffer) {
+  const { clearest, bare, ...base } = autoDetectFilmBase(image, buffer);
+  assert.ok(!clearest || (!bare && clearest.every(value => value > 0 && value <= 65535)));
+  return base;
+}
+
 let checks = 0;
 const reasons = new Set();
 let seed = 0;
@@ -102,7 +109,7 @@ for (const [name, factory] of Object.entries(SCENES)) {
       const image = makeImage(w, h, (x, y, r) => scene(x, y, r, w, h), rnd, { sixteen });
 
       for (const buffer of BUFFERS.filter((_, k) => (k + seed) % 3 === 0 || k === 0 || k === 3 || k === 5)) {
-        assert.deepEqual(autoDetectFilmBase(image, buffer), autoDetectFilmBaseReference(image, buffer),
+        assert.deepEqual(detectedBase(image, buffer), autoDetectFilmBaseReference(image, buffer),
           `autoDetectFilmBase ${name} ${w}x${h} ${sixteen ? 16 : 8}-bit buffer ${buffer}`);
         checks++;
       }
@@ -116,12 +123,12 @@ for (const [name, factory] of Object.entries(SCENES)) {
         checks++;
       }
       const want = detectFilmTypeReference(image);
-      assert.deepEqual(detectFilmType(image), want, `detectFilmType ${name} ${w}x${h} ${sixteen ? 16 : 8}-bit`);
-      if (w * h < 20000) assert.deepEqual(detectFilmType(image, { fallback: 'bw' }), detectFilmTypeReference(image, { fallback: 'bw' }));
+      assert.deepEqual(readFilm(image), want, `detectFilmType ${name} ${w}x${h} ${sixteen ? 16 : 8}-bit`);
+      if (w * h < 20000) assert.deepEqual(readFilm(image, { fallback: 'bw' }), detectFilmTypeReference(image, { fallback: 'bw' }));
       // Block means (#231; 60 MP scans get 4 px boxes): fractional samples
       // take the non-integer columns, still the same order statistics.
       for (const blockSize of [2, 3]) {
-        assert.deepEqual(detectFilmType(image, { blockSize }), detectFilmTypeReference(image, { blockSize }),
+        assert.deepEqual(readFilm(image, { blockSize }), detectFilmTypeReference(image, { blockSize }),
           `detectFilmType ${name} ${w}x${h} ${sixteen ? 16 : 8}-bit block ${blockSize}`);
         checks++;
       }
@@ -136,8 +143,8 @@ for (const [name, factory] of Object.entries(SCENES)) {
   const rnd = makeRng(999);
   const image = makeImage(300, 200, (x, y, r) => SCENES.rebate(0.08)(x, y, r, 300, 200), rnd, { sixteen: true, attach8: false });
   delete image.__image16;
-  assert.deepEqual(detectFilmType(image), detectFilmTypeReference(image));
-  assert.deepEqual(autoDetectFilmBase(image, 10), autoDetectFilmBaseReference(image, 10));
+  assert.deepEqual(readFilm(image), detectFilmTypeReference(image));
+  assert.deepEqual(detectedBase(image, 10), autoDetectFilmBaseReference(image, 10));
 }
 
 // Non-integer planes (not produced by the app) keep the plain sorts.
@@ -147,8 +154,8 @@ for (const Type of [Float64Array, Array]) {
   const data = new Type(w * h * 4);
   for (let i = 0; i < w * h * 4; i++) data[i] = (i & 3) === 3 ? (rnd() < 0.05 ? 0 : 255) : rnd() * 255;
   const image = { width: w, height: h, data };
-  assert.deepEqual(detectFilmType(image), detectFilmTypeReference(image));
-  for (const buffer of [0, 10, 30]) assert.deepEqual(autoDetectFilmBase(image, buffer), autoDetectFilmBaseReference(image, buffer));
+  assert.deepEqual(readFilm(image), detectFilmTypeReference(image));
+  for (const buffer of [0, 10, 30]) assert.deepEqual(detectedBase(image, buffer), autoDetectFilmBaseReference(image, buffer));
   assert.deepEqual(sampleFilmBase(image, 60, 45, 30), sampleFilmBaseReference(image, 60, 45, 30));
 }
 
@@ -159,8 +166,8 @@ for (const reason of ['orangeRebate', 'orangeMask', 'clearRebate', 'monochrome',
 
 // Degenerate inputs.
 for (const input of [null, {}, { width: 0, height: 0, data: new Uint8ClampedArray(0) }]) {
-  assert.deepEqual(detectFilmType(input), detectFilmTypeReference(input));
-  assert.deepEqual(autoDetectFilmBase(input, 10), autoDetectFilmBaseReference(input, 10));
+  assert.deepEqual(readFilm(input), detectFilmTypeReference(input));
+  assert.deepEqual(detectedBase(input, 10), autoDetectFilmBaseReference(input, 10));
 }
 
 console.log(`film statistics parity passed (${checks} checks, reasons: ${[...reasons].sort().join(', ')})`);

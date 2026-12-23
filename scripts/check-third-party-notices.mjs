@@ -150,10 +150,10 @@ for (const item of missingFromNotices(notices, required, licences)) problems.pus
 // The Studio menu (the desktop app's only UI): a link that opens it without
 // leaving the session, labelled in every language. workspace-ui-smoke.mjs
 // clicks it in the real menu.
-const studio = readFileSync(join(repoRoot, 'negative2positive', 'src', 'app', 'studioWorkspace.js'), 'utf8');
+const studio = readFileSync(join(repoRoot, 'negative2positive', 'index.html'), 'utf8');
 const menuLink = new RegExp(`<a\\b[^>]*\\bhref="\\./${NOTICES_PATH.replace(/\./g, '\\.')}"[^>]*>`).exec(studio)?.[0];
 if (!menuLink) {
-  problems.push(`studioWorkspace.js gives the Studio menu no link to ./${NOTICES_PATH}`);
+  problems.push(`index.html gives the Studio menu no link to ./${NOTICES_PATH}`);
 } else {
   if (!/\btarget="_blank"/.test(menuLink)) problems.push(`the Studio menu's notices link would replace the app: ${menuLink}`);
   const key = /\bdata-i18n="([^"]+)"/.exec(menuLink)?.[1];

@@ -54,6 +54,24 @@ try {
   assert.ok(result.confidence >= .72);
 } finally { cv.findContours = findContours; }
 
+// A picture of no film format's proportions (APS is 16:9) counts as it is where clear film lies
+// on its four sides, found by its outline or by its lines; against a holder it does not.
+{
+  const grain = (x, y) => dark.map(c => c + ((x * 13 + y * 7) % 35));
+  const inside = (x, y) => x >= 110 && x < 750 && y >= 80 && y < 440;
+  const scan = (around) => make(860, 520, (x, y) => (inside(x, y) ? grain(x, y) : around(x, y)));
+  const find = (image, contours) => { if (!contours) cv.findContours = () => {}; try { return detectImageWindow(image, targets); } finally { cv.findContours = findContours; } };
+  for (const contours of [true, false]) {
+    const result = find(scan(() => base), contours), crop = projectWindowCrop(result, { width: 860, height: 520 }, { width: 860, height: 520 }, { width: 860, height: 520 });
+    assert.equal(result.detectedFormat, 'unknown');
+    assert.ok(result.confidence >= .72, 'sure enough to be applied');
+    assert.ok(Math.abs(crop.left - 110) < 4 && Math.abs(crop.top - 80) < 4 && Math.abs(crop.width - 640) < 8 && Math.abs(crop.height - 360) < 8, JSON.stringify(crop));
+    assert.ok(result.clearFilm.every((v, c) => Math.abs(v - base[c]) < 3), 'and the film around it is measured');
+    assert.ok(!find(scan(() => [6, 6, 6]), contours)?.points, 'a hole in a holder of that shape is no picture');
+    assert.ok(find(scan((x) => (x >= 775 ? grain(x, 0) : base)), contours)?.points, 'the next picture of a strip is no holder');
+  }
+}
+
 // 外側の中央値だけでは検知できない、隣のコマ・異なる片基への接続を拒否。
 const adjacent = make(600, 420, (x, y) => y >= 90 && y <= 330 && (x < 95 || x >= 120 && x <= 480) ? dark : base);
 assert.ok(boundaryEvidence(adjacent, quad(120, 90, 480, 330), false, { consistentBase: true }));
@@ -102,7 +120,48 @@ assert.equal(partialSizes.requiresReview, true);
 assert.equal(detectImageWindow(make(480, 320, () => base), targets), null);
 const twoFrames = make(1000, 400, (x, y) => y > 80 && y < 320 && (x > 90 && x < 450 || x > 550 && x < 910) ? dark : base);
 const ambiguous = detectImageWindow(twoFrames, targets);
-assert.ok(!ambiguous || ambiguous.requiresReview, '重複候補が同等の別画格を隠さない');
+assert.ok(ambiguous.requiresReview && !ambiguous.points, '重複候補が同等の別画格を隠さない');
+// Two pictures that are no strip, too far from each other: neither is the crop, but the colours are
+// read off one of them and the film base beside it, not off the film and the light around both.
+const readOffOne = (result, places, width) => {
+  assert.deepEqual(result.clearFilm.map(Math.round), base);
+  const xs = result.pictureArea.map(p => p.x * width), ys = result.pictureArea.map(p => p.y * 400);
+  const [left, right] = places.find(([, to]) => Math.min(...xs) < to);
+  assert.ok(Math.min(...xs) >= left && Math.min(...xs) < left + 8 && Math.max(...xs) <= right && Math.max(...xs) > right - 8, `one picture across: ${xs}`);
+  assert.ok(Math.min(...ys) >= 80 && Math.min(...ys) < 88 && Math.max(...ys) <= 320 && Math.max(...ys) > 312, `one picture down: ${ys}`);
+};
+const unturned = { maxSide: 1200, settings: {}, rotatedOutput: 'none', rotateImageData: () => assert.fail('nothing is turned') };
+{
+  const apart = make(1200, 400, (x, y) => y > 80 && y < 320 && (x > 60 && x < 420 || x > 780 && x < 1140) ? dark : base);
+  const several = detectFrameAndRotation(apart, unturned);
+  assert.equal(several.diagnostics.method, 'opencv-ambiguous-window');
+  assert.equal(several.cropRegion, null);
+  assert.equal(canAutoApplyImportFrame(several, { highConfidence: 0 }), false);
+  readOffOne(several, [[60, 420], [780, 1140]], 1200);
+}
+// Two of a strip (stripPictures.js): the frame holds both and nothing around, and each is told,
+// for the colours to be read in both.
+{
+  const strip = detectFrameAndRotation(twoFrames, unturned);
+  assert.equal(strip.diagnostics.method, 'several-pictures');
+  assert.equal(canAutoApplyImportFrame(strip, {}), true);
+  const { left, top, width, height } = strip.cropRegion;
+  assert.ok(left >= 90 && left < 96 && top >= 80 && top < 86 && left + width <= 911 && left + width > 904 && top + height <= 321 && top + height > 314, JSON.stringify(strip.cropRegion));
+  assert.equal(strip.pictures.length, 2);
+  assert.equal(strip.pictureArea, undefined);
+  for (const [i, place] of [[90, 450], [550, 910]].entries()) readOffOne({ clearFilm: strip.clearFilm, pictureArea: strip.pictures[i].corners }, [place], 1000);
+}
+// A poster on a wall has a window's edges and a format's proportions, and the import leaves the
+// photo whole: around a picture lies film, light or the holder, never more of the picture.
+{
+  const poster = (around) => make(900, 600, (x, y) => (x >= 270 && x < 630 && y >= 180 && y < 420 ? dark.map(c => c + ((x * 13 + y * 7) % 35)) : around(x, y)));
+  const wall = poster((x, y) => [156 + (x * 3 + y) % 9, 92 + (x + y * 5) % 9, 52]), speck = (image) => { image.data.set([238, 160, 100], (300 * 900 + 450) * 4); for (let y = 300; y < 330; y++) for (let x = 440; x < 500; x++) image.data.set([238, 160, 100, 255], (y * 900 + x) * 4); return image; };
+  assert.ok(detectImageWindow(speck(wall), targets)?.points, 'the search finds its edges');
+  assert.ok(!detectFrameAndRotation(wall, unturned)?.cropRegion, 'and the detection crops nothing');
+  const film = detectFrameAndRotation(speck(poster(() => base)), unturned);
+  assert.equal(canAutoApplyImportFrame(film, {}), true, 'the same frame with clear film around it');
+  assert.ok(Math.abs(film.cropRegion.left - 270) < 5 && Math.abs(film.cropRegion.width - 360) < 8, JSON.stringify(film.cropRegion));
+}
 const square = make(500, 400, (x, y) => x > 130 && x < 370 && y > 80 && y < 320 ? dark : base);
 assert.ok(!detectImageWindow(square, [{ key: '135', ratio: 1.5 }])?.points, '許可した規格を尊重');
 console.log('imageWindowDetector: 全画幅・独立四辺・隣接コマ・穴・未完の画格・曖昧候補を検証');

@@ -39,41 +39,27 @@ export function createAppDialogs({
     const overlay = document.createElement('div');
     overlay.className = 'app-dialog-overlay';
     overlay.dataset.appDialog = 'true';
-    overlay.style.cssText = [
-      'position:fixed', 'inset:0', 'z-index:10000', 'display:flex',
-      'align-items:center', 'justify-content:center', 'padding:24px',
-      'background:rgba(8,6,20,0.72)'
-    ].join(';');
 
     const panel = document.createElement('div');
+    panel.className = 'app-dialog';
     panel.setAttribute('role', showCancel ? 'alertdialog' : 'dialog');
     panel.setAttribute('aria-modal', 'true');
-    panel.style.cssText = [
-      'max-width:min(460px,100%)', 'width:100%',
-      'background:var(--surface,#1a1430)',
-      'border:1px solid var(--border,#3d2f6b)', 'border-radius:10px',
-      'padding:20px', 'box-shadow:0 18px 48px rgba(0,0,0,0.55)',
-      'color:var(--text,#eee)'
-    ].join(';');
 
     const text = document.createElement('p');
     text.dataset.appDialogMessage = 'true';
     text.textContent = String(message == null ? '' : message);
-    text.style.cssText = 'margin:0 0 18px;white-space:pre-wrap;line-height:1.5;font-size:14px';
     panel.appendChild(text);
     panel.setAttribute('aria-label', text.textContent);
 
     const actions = document.createElement('div');
-    actions.style.cssText = 'display:flex;gap:10px;justify-content:flex-end';
+    actions.className = 'app-dialog-actions';
 
-    const buttonBase = 'padding:8px 18px;border-radius:6px;font:inherit;font-size:13px;cursor:pointer';
     let cancelBtn = null;
     if (showCancel) {
       cancelBtn = document.createElement('button');
       cancelBtn.type = 'button';
       cancelBtn.dataset.appDialogCancel = 'true';
       cancelBtn.textContent = getLocalizedText('dialogCancel', 'Cancel');
-      cancelBtn.style.cssText = `${buttonBase};background:transparent;color:var(--text-muted,#b0a8c8);border:1px solid var(--border,#3d2f6b)`;
       cancelBtn.addEventListener('click', () => dismissAppDialog(false));
       actions.appendChild(cancelBtn);
     }
@@ -82,7 +68,7 @@ export function createAppDialogs({
     confirmBtn.type = 'button';
     confirmBtn.dataset.appDialogConfirm = 'true';
     confirmBtn.textContent = getLocalizedText('dialogOk', 'OK');
-    confirmBtn.style.cssText = `${buttonBase};background:var(--accent,#d63aa0);color:#fff;border:1px solid var(--accent,#d63aa0)`;
+    confirmBtn.className = 'primary';
     confirmBtn.addEventListener('click', () => dismissAppDialog(true));
     actions.appendChild(confirmBtn);
 

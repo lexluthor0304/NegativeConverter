@@ -13,7 +13,7 @@ function display() {
   area.style.cssText = 'width:320px;margin:36px auto 40px;text-align:center;line-height:0';
   const label = document.createElement('div');
   label.textContent = 'Advertisements';
-  label.style.cssText = 'visibility:hidden;margin-bottom:8px;color:#aaa;font:11px/16px system-ui;letter-spacing:.04em';
+  label.style.cssText = 'visibility:hidden;margin-bottom:8px;color:#555;font:11px/16px system-ui;letter-spacing:.04em';
   area.append(label);
   footer.after(area);
   renderUnit(area, label);

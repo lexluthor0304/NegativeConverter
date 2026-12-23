@@ -1,0 +1,243 @@
+/* The grey card beside the print: what can be done to the photo, in four parts. */
+.controls-panel {
+  --pane-end: calc(24px + var(--safe-bottom)); /* what stays free under the last control */
+  grid-area: card;
+  display: none;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--ground);
+  color: var(--ink);
+}
+body.studio:not(.studio-loaded) .controls-panel { display: none !important; }
+/* Whom an edit is for, above everything that edits. */
+.studio-scope { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 2px; padding: 8px calc(14px + var(--safe-right)) 0 14px; background: var(--w7); font-size: var(--size-small); }
+.scope-label { margin-right: 6px; color: #2c2c2c; white-space: nowrap; }
+.studio-scope > button { flex: 1 1 auto; min-height: 30px; padding: 0 9px; background: rgb(0 0 0 / .08); color: #000; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.studio-scope > button[aria-pressed="true"] { background: #000; color: #fff; }
+.studio-scope > p { flex-basis: 100%; padding: 7px 1px 1px; color: #1f1f1f; line-height: 1.5; }
+.studio-scope > p button { min-height: 0; padding: 0; background: transparent; color: #000; text-align: left; text-decoration: underline rgb(0 0 0 / .4) 1px; text-underline-offset: 3px; }
+@media (hover: hover) { .studio-scope > p button:hover:not(:disabled) { background: transparent; text-decoration-color: currentColor; } }
+.studio-tabs { display: flex; flex: none; gap: 2px; padding: 8px calc(14px + var(--safe-right)) 0 14px; background: var(--w7); }
+.studio-tabs button { flex: 1 1 0; min-width: max-content; min-height: 40px; padding: 0 8px; border-radius: var(--round) var(--round) 0 0; background: transparent; color: #000; }
+@media (hover: hover) { .studio-tabs button:hover { background: rgb(0 0 0 / .08); } }
+.studio-tabs button[aria-selected="true"] { background: var(--ground); color: #000; }
+.studio-tabs button:focus-visible { outline-offset: -4px; }
+.studio-pane { position: relative; flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding: 18px var(--safe-right) var(--pane-end) 0; }
+.studio-pane:focus-visible { outline-offset: -3px; }
+/* The controls everyone uses, and under them the drawers. */
+.pane-main { display: grid; gap: 18px; padding-inline: 18px; }
+.pane-main > *, .pane-more > * { min-width: 0; }
+.pane-main > .control-section { margin-top: 0; }
+#studioPane-repair > .pane-main { gap: 24px; }
+/* The lines between the drawers run on to the edge of the glass, what stands on them does not. */
+.pane-more { margin: 20px calc(-1 * var(--safe-right)) 0 0; border-bottom: 1px solid var(--line); }
+.pane-more > .studio-drawer { padding-right: var(--safe-right); }
+.pane-more:is(:not(:has(> .studio-drawer:not([hidden]))), :has(> .film-actions)) { border-bottom: 0; }
+.pane-main:not(:has(> :not([hidden]))) + .pane-more { margin-top: 0; }
+.film-actions { padding: 18px calc(18px + var(--safe-right)) 6px 18px; border-top: 1px solid var(--line); }
+/* A wide card lays the two side by side, and nothing has to be opened to be seen. */
+.controls-panel[data-card="wide"] .studio-pane:not([hidden]) { display: grid; grid-template: auto / repeat(2, minmax(0, 1fr)); }
+.controls-panel[data-card="wide"] .studio-pane::after { display: none; }
+.controls-panel[data-card="wide"] .pane-main { align-content: start; }
+.controls-panel[data-card="wide"] .pane-more { margin-block: -18px calc(-1 * var(--pane-end)); padding-bottom: calc(var(--pane-end) - 24px); border-bottom: 0; border-left: 1px solid var(--line); }
+.controls-panel[data-card="wide"] .pane-more > .studio-drawer:first-child { border-top-color: transparent; }
+#studioPane-expired { padding-inline: 18px; }
+#studioPane-expired > * + * { margin-top: 18px; }
+.studio-pane-hint, .control-group-hint { color: var(--ink-soft); font-size: var(--size-small); line-height: 1.5; text-wrap: pretty; }
+.studio-section-label { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; margin-bottom: 8px; font-size: var(--size); }
+.studio-section-label button { min-height: 28px; padding: 0 8px; background: transparent; font-size: var(--size-small); white-space: nowrap; text-decoration: underline var(--line) 1px; text-underline-offset: 4px; }
+
+/* ---- Cutting the picture out ---- nothing else to choose until it is done. */
+.studio-cropping .controls-panel > :not(.studio-scope, .crop-card) { display: none; }
+.crop-card { position: relative; display: grid; gap: 18px; align-content: start; flex: 1; min-height: 0; overflow: hidden auto; padding: 20px calc(18px + var(--safe-right)) var(--pane-end) 18px; background: var(--ground); }
+.crop-card[hidden] { display: none; }
+.crop-card h2 { font-size: var(--size-lead); font-weight: inherit; }
+.crop-card h2 + p { margin-top: -10px; }
+.crop-ratio { display: grid; grid-template-columns: 66px minmax(0, 1fr) var(--tap); align-items: center; gap: 8px; }
+.crop-ratio[hidden], .crop-angle[hidden] { display: none; }
+.crop-ratio-flip { width: var(--tap); padding: 0; }
+.crop-ratio-flip.portrait svg { transform: rotate(90deg); }
+.crop-angle { display: grid; grid-template-columns: 66px minmax(0, 1fr) 48px; align-items: center; gap: 4px 8px; }
+.crop-angle p { grid-column: 1 / -1; }
+:is(:lang(en), :lang(ja)) :is(.crop-ratio, .crop-angle) { grid-template-columns: 82px minmax(0, 1fr) 48px; }
+.crop-done { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.crop-done button { min-height: 42px; }
+#cropWholeBtn { grid-column: 1 / -1; justify-self: start; min-height: var(--tap); padding: 0; background: transparent; text-decoration: underline var(--line) 1px; text-underline-offset: 4px; }
+
+/* ---- Tones ---- the histogram, on the step wedge it is measured against. */
+.histogram-container { padding-bottom: 10px; border-bottom: 1px solid var(--line); background: var(--wedge) bottom / 100% 10px no-repeat; }
+.histogram-header { display: none; }
+#histogramCanvas { width: 100%; height: 58px; }
+
+/* ---- The ring-around ---- nine prints, the open one in the middle; the one that looks right
+   is the one to press. "Back to auto" keeps its place while there is nothing to take back:
+   the prints must not move under the pointer. */
+#ringAuto[hidden] { display: inline-block !important; visibility: hidden; }
+.ring-around { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.ring-around button { position: relative; display: block; min-height: 0; padding: 0; border-radius: 0; background: #9c9c9c; overflow: hidden; }
+.ring-around canvas { width: 100%; aspect-ratio: var(--shape, 3 / 2); object-fit: cover; }
+.ring-around span { position: absolute; inset: auto 0 0; padding: 9px 6px 2px; background: linear-gradient(transparent, rgb(0 0 0 / .66)); color: #fff; font-size: 12px; line-height: 17px; text-align: left; }
+.ring-around .now { outline: 2px solid #000; outline-offset: 2px; z-index: 1; opacity: 1; cursor: default; }
+@media (hover: hover) { .ring-around button:not(.now):hover { outline: 2px solid var(--paper); outline-offset: 0; z-index: 2; } }
+.ring-around button:focus-visible { outline: 3px solid #000; z-index: 3; }
+
+/* ---- Looks ---- the same photo on four papers. */
+.studio-looks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.studio-looks button { display: grid; gap: 5px; min-height: 0; padding: 0; background: transparent; color: var(--ink); font-size: var(--size-small); text-align: left; justify-items: start; align-content: start; }
+.studio-look-swatch { position: relative; display: block; width: 100%; aspect-ratio: 1; background: #9c9c9c; overflow: hidden; }
+.studio-look-swatch canvas { width: 100%; height: 100%; object-fit: cover; }
+.studio-looks button[aria-pressed="true"] { background: transparent; color: var(--ink); }
+.studio-looks button[aria-pressed="true"] .studio-look-swatch { outline: 2px solid #000; outline-offset: 2px; }
+.studio-looks button[aria-pressed="true"] > span:last-child { text-decoration: underline 1px; text-underline-offset: 4px; }
+fieldset { min-width: 0; border: 0; }
+#studioColorControls { display: grid; gap: 18px; }
+#studioColorControls > * { min-width: 0; }
+/* One line each: name, scale, number. */
+.rows { --name: 66px; display: grid; gap: 4px; }
+:lang(en) .rows { --name: 106px; }
+:lang(ja) .rows { --name: 84px; }
+:is(#studioMore, #studioLooks) .rows { --name: 72px; }
+:lang(ja) :is(#studioMore, #studioLooks) .rows { --name: 92px; }
+.rows > * { min-width: 0; }
+.rows .slider-control { display: grid; grid-template-columns: var(--name) minmax(0, 1fr) 38px; align-items: center; column-gap: 8px; min-height: var(--tap); }
+.rows .slider-header { display: contents; }
+.rows .slider-label { grid-area: 1 / 1; font-size: var(--size); line-height: 1.2; }
+.rows .slider-input { grid-area: 1 / 2; }
+.rows .slider-number-input { grid-area: 1 / 3; width: 100%; padding: 2px 0 !important; }
+.rows .preset-select { grid-area: 1 / 2 / auto / -1; }
+.studio-slider-ends { display: none; }
+.studio-color-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.studio-color-actions button { flex: 1 1 auto; white-space: nowrap; }
+
+.studio-switch { display: grid; gap: 6px; }
+.studio-switch button { justify-content: flex-start; min-height: 44px; }
+.studio-switch button::before { content: ''; width: 30px; height: 18px; flex: none; margin-right: 4px; border: 1.5px solid currentColor; border-radius: 9px; background: radial-gradient(circle at 8px 50%, currentColor 5px, transparent 5.6px); }
+.studio-switch button[aria-pressed="true"]::before { background: radial-gradient(circle at calc(100% - 8px) 50%, currentColor 5px, transparent 5.6px); }
+.studio-switch p { color: var(--ink-soft); font-size: var(--size-small); }
+
+/* ---- Sections that sit in a drawer or a tab ---- */
+.section-content { display: grid; gap: 18px; }
+.control-section { min-width: 0; }
+#labMatchSection { display: grid; gap: 10px; }
+.control-group { display: grid; gap: 10px; min-width: 0; }
+.control-group > * { min-width: 0; }
+.control-group-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--ink); font-size: var(--size); }
+.control-group-grid { display: grid; gap: 10px; }
+.control-group-grid.two-up { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.preset-select, .control-select { width: 100%; }
+.info-box, .roll-reference-status, .film-edge-status { color: var(--ink-soft); font-size: var(--size-small); line-height: 1.5; overflow-wrap: anywhere; text-wrap: pretty; }
+:is(.info-box, .roll-reference-status, .film-edge-status):empty { display: none; }
+.roll-reference-option, .autoframe-option, .checkbox-label, .lens-toggle-label, .studio-auto-crop { display: flex; align-items: center; gap: 10px; min-height: 28px; }
+@media (pointer: coarse) { :is(.roll-reference-option, .autoframe-option, .checkbox-label, .lens-toggle-label, .studio-auto-crop) { min-height: 44px; } }
+.roll-reference-options { display: grid; gap: 4px; }
+.film-base-buttons, .drc-title-actions, .control-action-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.film-base-buttons > * { flex: 1 1 auto; }
+.recommended-action { background: var(--fill) !important; color: var(--on-fill) !important; }
+/* Two beside each other as long as the words of both fit, else one under the other. */
+.studio-tool-actions, .frame-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.studio-tool-actions > *, .frame-actions > * { flex: 1 1 40%; min-width: fit-content; padding-inline: 8px; }
+.frame-actions > :first-child { flex-basis: 100%; min-height: 42px; }
+.film-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.film-actions > button { flex: 1 1 auto; }
+
+/* Film: type, base, engine. */
+#filmSettingsSection .section-content { display: flex; flex-direction: column; align-items: stretch; }
+#filmSettingsSection .control-group:has(> .film-type-toggle) { order: 1; }
+.film-type-toggle, .paradigm-toggle, .export-format-toggle, .export-bitdepth-toggle, .curve-tabs, .curve-presets, .feedback-type-group { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 2px; border-radius: 6px; background: var(--press); }
+.film-type-toggle { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+:is(.film-type-btn, .paradigm-btn, .format-btn, .bitdepth-btn, .curve-tab, .curve-preset-btn, .feedback-type-btn) { min-height: 32px; padding: 4px 8px; background: transparent; font-size: var(--size-small); }
+:is(.film-type-btn, .paradigm-btn, .format-btn, .bitdepth-btn, .curve-tab, .feedback-type-btn).active { background: var(--fill); color: var(--on-fill); }
+.is-muted { opacity: .45; }
+.film-base-preview { display: flex; align-items: center; gap: 12px; }
+.film-base-color { flex: none; width: 54px; height: 36px; }
+.film-base-values { color: var(--ink-soft); font-size: var(--size-small); font-variant-numeric: tabular-nums; }
+#lensCorrectionPanel { display: grid; gap: 10px; }
+.lens-body { display: grid; gap: 10px; }
+.lens-body[hidden] { display: none; }
+.lens-search { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+#lensResultSelect { width: 100%; }
+/* A few settings most people never need, inside a drawer that is open already. */
+.more-inside > summary { min-height: 28px; display: flex; align-items: center; gap: 8px; cursor: pointer; color: var(--ink-soft); font-size: var(--size-small); list-style: none; }
+.more-inside > summary::-webkit-details-marker { display: none; }
+.more-inside > summary::before { content: ''; width: 6px; height: 6px; margin: 0 4px 2px 2px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
+.more-inside[open] > summary::before { transform: rotate(45deg); }
+.more-inside > :not(summary) { margin-top: 8px; }
+.lens-grid, .metadata-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+:is(.lens-field.wide, .metadata-wide) { grid-column: 1 / -1; }
+.lens-field, .metadata-grid label { display: grid; gap: 4px; align-content: end; color: var(--ink-soft); font-size: var(--size-small); }
+:is(.lens-field, .metadata-grid label) :is(input, select, textarea) { width: 100%; color: var(--ink); font-size: var(--size); }
+.autoframe-row { display: grid; gap: 6px; }
+
+.film-edge-group { gap: 8px; }
+.film-edge-color-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; }
+.film-edge-text-input { width: 100%; }
+
+/* C M Y D keys, as on a lab's console. */
+.console-keypad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.console-channel { display: grid; justify-items: stretch; gap: 3px; padding: 7px; text-align: center; background: var(--press); }
+.console-channel-label { justify-self: center; width: 100%; height: 8px; overflow: hidden; color: transparent; font-size: 0; background: var(--dye); }
+.console-channel-c { --dye: #4fa9b8; }
+.console-channel-m { --dye: #b9599a; }
+.console-channel-y { --dye: #d2b23c; }
+.console-channel-d { --dye: linear-gradient(90deg, #fff, #000); }
+.console-key { min-height: 34px; padding: 0; font-size: 18px; }
+.console-readout { font-size: 17px; line-height: 26px; font-variant-numeric: tabular-nums; }
+.console-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.console-reset-key { flex: none; min-width: 44px; margin-left: auto; }
+.console-key-hint { color: var(--ink-soft); font-size: var(--size-small); }
+@media (pointer: coarse) { .console-key { min-height: 44px; } .console-key-hint { display: none; } }
+
+.enlarger-controls { display: none; }
+body.studio-enlarger .enlarger-controls { display: grid; gap: 10px; }
+body.studio-enlarger :is(#studioSliders, .ring-section) { display: none; }
+
+.test-strip { display: grid; gap: 4px; }
+.test-strip:empty { display: none; }
+.test-strip-tile { position: relative; display: block; width: 100%; min-height: 0; padding: 0; border-radius: 0; overflow: hidden; }
+.test-strip-tile canvas { width: 100%; height: auto; }
+.test-strip-tile span { position: absolute; inset: auto auto 0 0; padding: 0 6px; background: rgb(0 0 0 / .72); color: #fff; font-size: var(--size-small); }
+.test-strip-tile.current { outline: 2px solid #000; outline-offset: -2px; }
+
+.curve-editor { display: grid; gap: 8px; }
+.curve-canvas { width: 100%; height: 160px; background: #222; touch-action: none; cursor: crosshair; }
+.curve-hint { color: var(--ink-soft); font-size: var(--size-small); }
+
+.drc-group { padding-top: 12px; border-top: 1px solid var(--line); }
+.drc-fine { display: grid; gap: 4px; }
+/* What it adds up to, once it does something. */
+.drc-group[data-drc-off="true"] .drc-fine { display: none; }
+#drcCompareBtn { margin-top: 6px; }
+
+.expired-diagnosis { display: grid; gap: 5px; font-size: var(--size-small); }
+.expired-diagnosis li { color: var(--ink); }
+.recipe-code { width: 100%; min-height: 76px; overflow-wrap: anywhere; font-size: var(--size-small); }
+.recipe-qr { max-width: 100%; margin: auto; }
+.recipe-diff { display: grid; gap: 4px; color: var(--ink-soft); font-size: var(--size-small); }
+.recipe-note { display: grid; gap: 6px; width: 100%; color: var(--ink-soft); font-size: var(--size-small); }
+#recipeStatus { white-space: pre-line; }
+#recipeStatus:empty, .recipe-diff:empty { display: none; }
+.studio:not(.studio-ready) #studioFocusSection { display: none; }
+
+/* ---- Export ---- */
+.export-dropdown-menu { display: none; }
+.export-dropdown-menu.show { display: grid; gap: 2px; }
+#exportBtn { min-width: 84px; background: var(--fill); color: var(--on-fill); }
+/* What most people came for is the first thing in the menu. */
+#exportSingleBtn, #exportZipBtn { justify-content: center; min-height: 44px; background: var(--press); }
+#exportZipBtn:not([hidden]), #exportZipBtn[hidden] + #exportSingleBtn { background: var(--fill); color: var(--on-fill); }
+#exportZipBtn:not([hidden]) + #exportSingleBtn { margin-top: 4px; }
+.studio-export-border, #exportHdrGainMapSection { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 12px; }
+#studioExportSummary { margin-left: auto; color: var(--ink-soft); font-size: var(--size-small); }
+#studioExportSettings > summary::after { margin-left: 10px; }
+.export-format-section, .export-bitdepth-section { display: grid; gap: 6px; padding: 6px 12px; }
+.export-format-label { color: var(--ink-soft); font-size: var(--size-small); }
+.export-bitdepth-note { display: none; color: var(--ink-soft); font-size: var(--size-small); }
+.export-bitdepth-note.show { display: block; }
+.export-quality-section { display: none; padding: 6px 12px; }
+.export-quality-section.show { display: block; }
+.export-quality-header { display: flex; justify-content: space-between; color: var(--ink-soft); font-size: var(--size-small); }
+.export-quality-value { color: var(--ink); font-variant-numeric: tabular-nums; }
+.contact-sheet-options { display: grid; gap: 6px; padding: 0 12px 4px; }
+.contact-sheet-options > label { padding: 0; }
+.contact-sheet-options > label:not(.contact-sheet-check) { display: grid; grid-template-columns: 64px minmax(0, 1fr); }

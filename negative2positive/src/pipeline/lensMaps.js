@@ -12,9 +12,12 @@
 // byte. This module also holds what decides the maps lensfun is asked
 // for (the lens a saved profile names in the running lensfun build:
 // findLensHandle; the grid step, the request and which maps are built:
-// buildLensMaps), so the store's code hash covers them.
+// buildLensMaps; where the working image lies in the scan and how it fills
+// its frame: placeInScan, buildPictureLensMaps), so the store's code hash
+// covers them.
 
 import { allocPlane16, isSharedPlane, sharedPlanesAvailable } from '../runtime/crossOriginIsolation.js';
+import { rotatedDimensions, sanitizeCropRect } from './imageGeometry.js';
 
 function clampBetween(v, min, max) {
   if (v < min) return min;
@@ -390,6 +393,123 @@ export function buildLensMaps(client, request) {
   return maps;
 }
 
+// A pixel read this far outside the picture repeats its edge.
+const EDGE = 1;
+
+/**
+ * Where the working picture lies in its scan (`base`, a size, before the picture was turned and cropped):
+ * the scan's `diagonal`, and the picture's middle from the scan's. Turning and mirroring keep the middle.
+ */
+export function placeInScan(base, { rotationAngle = 0, cropRegion = null } = {}) {
+  if (!base) return null;
+  const turned = rotatedDimensions(base.width, base.height, rotationAngle), crop = sanitizeCropRect(cropRegion, turned);
+  return {
+    diagonal: Math.hypot(base.width - 1, base.height - 1),
+    dx: crop ? crop.left + (crop.width - turned.width) / 2 : 0, dy: crop ? crop.top + (crop.height - turned.height) / 2 : 0
+  };
+}
+
+/**
+ * lensfun's maps for a picture that is part of a scan. A lens's faults grow from the middle of the scan and
+ * are the same all round it, wherever the picture was cropped from it (`place`, placeInScan; without one the
+ * picture is the whole scan). lensfun is asked for the part of the scan around its middle that holds the
+ * picture, which is a frame of a larger crop factor.
+ *
+ * Straightening a picture pulls its edges in or pushes them out: its middle stays where it is, and it is
+ * enlarged or reduced until it just fills its frame again ("view"). Nothing outside it is read (that would
+ * be black film, which prints white), and as little of it as possible is lost. The light that fell off
+ * towards the corners did so where each pixel was, so its gain is read there too.
+ */
+export function buildPictureLensMaps(client, request, place = null) {
+  const { width, height } = request, dx = place?.dx || 0, dy = place?.dy || 0;
+  const frame = { width: Math.ceil(width + 2 * Math.abs(dx)), height: Math.ceil(height + 2 * Math.abs(dy)) };
+  const reach = Math.hypot(frame.width - 1, frame.height - 1);
+  const built = buildLensMaps(client, {
+    ...request, ...frame,
+    crop: request.crop * Math.max(1, reach > 0 ? (place?.diagonal || reach) / reach : 1),
+    step: Math.max(request.step, autoLensMapStep(frame.width, frame.height))
+  });
+  return fitLensMaps(built, request, (frame.width - width) / 2 + dx, (frame.height - height) / 2 + dy);
+}
+
+// `built`, of a frame the picture (width x height, a node every `step` pixels) lies in at `left`, `top`:
+// the picture's own maps.
+function fitLensMaps(built, { width, height, step }, left, top) {
+  const { gridWidth: columns, gridHeight: rows } = built;
+  const moves = built.tca || built.geometry, stride = built.tca ? 6 : 2;
+  // Values `from` … `from + count` of a map at a point of the frame, carried on in a line past its last node.
+  const read = (map, size, x, y, from, count, out, at) => {
+    const gx = x / built.step, gy = y / built.step;
+    const x0 = clampBetween(Math.floor(gx), 0, Math.max(0, columns - 2)), y0 = clampBetween(Math.floor(gy), 0, Math.max(0, rows - 2));
+    const right = columns > 1 ? size : 0, below = rows > 1 ? columns * size : 0;
+    const node = (y0 * columns + x0) * size + from, fx = gx - x0, fy = gy - y0;
+    for (let k = 0; k < count; k++) {
+      const i = node + k;
+      out[at + k] = bilerp(map[i], map[i + right], map[i + below], map[i + below + right], fx, fy);
+    }
+  };
+  const cx = (width - 1) / 2, cy = (height - 1) / 2, point = new Float64Array(6);
+  // The point of the corrected scan that shows the picture's own middle, and how much larger the picture is.
+  const view = { x: left + cx, y: top + cy, zoom: 1 };
+  if (moves) {
+    for (let i = 0; i < 6; i++) {
+      read(moves, stride, view.x, view.y, built.tca ? 2 : 0, 2, point, 0);
+      const x = left + cx - point[0], y = top + cy - point[1];
+      if (!Number.isFinite(x) || !Number.isFinite(y)) { view.x = left + cx; view.y = top + cy; break; }
+      view.x += x; view.y += y;
+    }
+    // How far the picture's border reads outside it at most (negative: how far inside it stays).
+    const outside = zoom => {
+      let most = -Infinity;
+      const visit = (x, y) => {
+        read(moves, stride, view.x + (x - cx) / zoom, view.y + (y - cy) / zoom, 0, stride, point, 0);
+        for (let k = 0; k < stride; k += 2) {
+          const sx = point[k] - left, sy = point[k + 1] - top;
+          for (const over of [-sx, sx - width + 1, -sy, sy - height + 1]) if (over > most) most = over;
+        }
+      };
+      for (let x = 0; x < width; x += step) { visit(x, 0); visit(x, height - 1); }
+      for (let y = 0; y < height; y += step) { visit(0, y); visit(width - 1, y); }
+      visit(width - 1, height - 1);
+      return most;
+    };
+    if (Math.abs(outside(1)) > EDGE) {
+      let low = 0.75, high = 1.5;
+      for (let i = 0; i < 18; i++) {
+        const middle = (low + high) / 2;
+        if (outside(middle) > 0) low = middle; else high = middle;
+      }
+      view.zoom = high;
+    }
+  }
+  const gridWidth = lensGridNodes(width, step), gridHeight = lensGridNodes(height, step), nodes = gridWidth * gridHeight;
+  const maps = {
+    gridWidth, gridHeight, step, view,
+    geometry: built.geometry && new Float32Array(nodes * 2),
+    tca: built.tca && new Float32Array(nodes * 6),
+    vignetting: built.vignetting && new Float32Array(nodes * 3)
+  };
+  for (let gy = 0, node = 0; gy < gridHeight; gy++) {
+    const y = view.y + (gy * step - cy) / view.zoom;
+    for (let gx = 0; gx < gridWidth; gx++, node++) {
+      const x = view.x + (gx * step - cx) / view.zoom;
+      let sx = x, sy = y;
+      if (maps.tca) {
+        read(built.tca, 6, x, y, 0, 6, point, 0);
+        sx = point[2]; sy = point[3];
+        for (let k = 0; k < 6; k += 2) { maps.tca[node * 6 + k] = point[k] - left; maps.tca[node * 6 + k + 1] = point[k + 1] - top; }
+      }
+      if (maps.geometry) {
+        read(built.geometry, 2, x, y, 0, 2, point, 0);
+        sx = point[0]; sy = point[1];
+        maps.geometry[node * 2] = sx - left; maps.geometry[node * 2 + 1] = sy - top;
+      }
+      if (maps.vignetting) read(built.vignetting, 3, sx, sy, 0, 3, maps.vignetting, node * 3);
+    }
+  }
+  return maps;
+}
+
 /** Whether the maps move any pixel (a geometry map, or TCA on with a TCA map). */
 export function lensMapsMovePixels(maps, modes) {
   return Boolean(maps && (maps.geometry || (modes?.includeTca && maps.tca)));
@@ -402,8 +522,13 @@ function bilerp(a00, a10, a01, a11, fx, fy) {
 }
 
 // `row0`: the first row of the image that `data` holds (a band's rows).
+// Up to EDGE outside the image its edge is read (fitLensMaps); beyond, nothing.
 function sampleImageChannelBilinear(data, width, height, x, y, channel, row0) {
-  if (x < 0 || y < 0 || x > width - 1 || y > height - 1) return 0;
+  if (x < 0 || y < 0 || x > width - 1 || y > height - 1) {
+    if (!(x >= -EDGE && y >= -EDGE && x <= width - 1 + EDGE && y <= height - 1 + EDGE)) return 0;
+    x = clampBetween(x, 0, width - 1);
+    y = clampBetween(y, 0, height - 1);
+  }
   const x0 = Math.floor(x);
   const y0 = Math.floor(y);
   const x1 = Math.min(x0 + 1, width - 1);

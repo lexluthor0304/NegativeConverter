@@ -266,7 +266,7 @@ export async function runIsolationSmoke({ send, sendTo, onCdpEvent, evaluate, wa
     const navigated = await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&debug=1${query}` });
     step(`navigated ${JSON.stringify(navigated.result || navigated.error || {})}`);
     step(`load event ${await loaded ? 'fired' : 'missing after 90 s'}`);
-    await waitFor('isolation boot', `performance.timeOrigin !== ${previous} && document.readyState === 'complete' && !!document.getElementById('studioImportAutoCrop') && !!window.__ncIsolation`);
+    await waitFor('isolation boot', `performance.timeOrigin !== ${previous} && document.readyState === 'complete' && !!window.negativeConverter && !!window.__ncIsolation`);
     step('booted');
     await installDialogAutoAccept();
     await wait(800);
@@ -384,6 +384,8 @@ export async function runIsolationSmoke({ send, sendTo, onCdpEvent, evaluate, wa
     // the CDN answered), and the bundled assets load on their own.
     if (/fail|失败|失敗/i.test(lens.status) || !lens.options) fail(`lensfun did not load under COEP: ${JSON.stringify(lens)}`);
     if (!lens.local.ok) fail(`the bundled lensfun assets do not load on the isolated page: ${JSON.stringify(lens.local)}`);
+    // The lens that was found is used at once, and the next photo would have it too: the exports below are without one.
+    await evaluate(`(() => { const lens = document.getElementById('lensEnableInput'); if (lens.checked) lens.click(); })()`);
 
     // ---- ONNX Runtime threads: several in an isolated worker, one without
     step('ORT threads');

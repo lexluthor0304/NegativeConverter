@@ -52,9 +52,16 @@ the strip, or a frame whose borders the crop just cut away): the image area
 is then dropped and `analysisArea` becomes the crop, so the analysis reads
 what the user framed and not what lay around it. Before 2026-11-23 the stored
 area, or the frame before the crop, was kept in that case too, and a crop
-that cut a holder or perforations away still had them in its levels. That provisional conversion is the
-exact result when the detection misses. The detection runs in the auto-frame
-worker meanwhile (`startCropDetection`):
+that cut a holder or perforations away still had them in its levels.
+
+A strip is the exception: its pictures are known since the import
+(`autoFrameMeta.pictures`), so nothing is looked for. A crop that leaves some of them
+whole is coloured by those, one inside a picture by that picture (`showsPictures`,
+`sampledArea` in `colourArea.js`), and "Whole scan" goes back to all of them
+(`uncutArea`).
+
+The provisional conversion is the exact result when the detection misses. The
+detection runs in the auto-frame worker meanwhile (`startCropDetection`):
 
 - Its input is the <=1 MP point sample of the frame Apply installs, 8-bit
   only (`renderFrameSample(..., { with16: false })`), built from the base by
@@ -111,10 +118,10 @@ worker meanwhile (`startCropDetection`):
   copies the photo's settings for output: single export (before it persists
   the settings), `ensureFullResolutionReadyForExport`, batch and ZIP export,
   the contact sheet, project save, the photo switch (it waits rather than
-  cancels, so the leaving photo is persisted with the outcome), roll sync,
-  apply to selected, the roll reference, Copy recipe and its QR code, and
-  Apply film type to roll (it persists and restores the photo, and the
-  restore would end the detection without its hit).
+  cancels, so the leaving photo is persisted with the outcome), an edit made to
+  several photos and "Match the others" (`sharedEdits.js`), Copy recipe and its QR
+  code, and the film type for the rest of the roll (it persists and restores the
+  photo, and the restore would end the detection without its hit).
 - The measurements that persist settings read the positive, the analysis
   area and the white balance a hit decides: the gray-point click, the
   expired rescue's analysis (the automatic correction of every new photo,

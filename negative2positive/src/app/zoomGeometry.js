@@ -8,10 +8,11 @@
  * offsets are applied on top of that base position. When the scaled content
  * fits inside the container on an axis, the only legal pan re-centers it;
  * otherwise panning may slide content edge-to-edge but never past it.
+ * `shiftX`, `shiftY`: how far off the centre it lies, to be on whole pixels.
  */
-export function computeZoomGeometry({ wrapperW, wrapperH, containerW, containerH, zoom }) {
-  const baseX = (containerW - wrapperW) / 2;
-  const baseY = (containerH - wrapperH) / 2;
+export function computeZoomGeometry({ wrapperW, wrapperH, containerW, containerH, zoom, shiftX = 0, shiftY = 0 }) {
+  const baseX = (containerW - wrapperW) / 2 + shiftX;
+  const baseY = (containerH - wrapperH) / 2 + shiftY;
   const scaledW = wrapperW * zoom;
   const scaledH = wrapperH * zoom;
 

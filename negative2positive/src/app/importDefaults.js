@@ -6,7 +6,9 @@ import { DEFAULT_ADJUSTMENTS } from './defaultAdjustments.js';
 import { isMonochromePositive, sanitizeFilmTypeOverride } from './filmTypeOverride.js';
 import { detectedImportSettings } from '../analysis/filmTypeDetection.js';
 import { EXPIRED_RESCUE_DEFAULTS } from '../pipeline/expiredRescue.js';
-import { rawColourOf, RAW_COLOUR_CAMERA } from '../codecs/rawColour.js';
+import { scanFilmBase } from './scanFilmBase.js';
+import { onClearFilm } from './clearFilmBase.js';
+import { frameOfPicture } from '../analysis/pictureCuts.js';
 import { sanitizeFrameMetadata } from './analogMetadata.js';
 import { cachedDetectFilmType } from '../analysis/filmStatsCache.js';
 
@@ -35,16 +37,15 @@ export function createImportDefaults({
     };
   }
 
-  const CAMERA_COLOUR_SATURATION = 140;
-  function startingSaturationOf(item) {
-    return item?.file && rawColourOf(item.file) === RAW_COLOUR_CAMERA ? CAMERA_COLOUR_SATURATION : 100;
-  }
-
-  function scanCellDefaults(cell) {
+  // A picture cut from a scan has nothing to look for: it is the picture and nothing else, or,
+  // cut from a strip with the film around it, it knows where it lies (`cell.picture`).
+  function scanCellDefaults({ picture }, image) {
+    const crop = picture && state.autoFrame.onImport && frameOfPicture(picture.corners, image, { upsideDown: state.autoFrame.rotate180Default });
     return {
+      ...(crop ? { rotationAngle: crop.angle, cropRegion: crop.cropRegion } : {}),
       autoFrameMeta: {
-        confidence: 1, confidenceLevel: 'high', detectedFormat: 'unknown', method: 'scan-cell', appliedMode: 'none',
-        rotateOnly: false, frameIncomplete: false, imageArea: null
+        confidence: 1, confidenceLevel: 'high', detectedFormat: 'unknown', method: 'scan-cell', appliedMode: crop ? 'crop' : 'none',
+        rotateOnly: false, frameIncomplete: false, imageArea: picture?.corners || null
       }
     };
   }
@@ -53,8 +54,7 @@ export function createImportDefaults({
     const trace = createPerfTrace('createDefaultSettings', { pixels: getImageDataPixelCount(imageData) });
     const importSettings = detectedImportSettings(imageData, { automatic: inputs.automatic, filmType: inputs.filmType, positiveMode: inputs.positiveMode, positiveMonochrome: inputs.positiveMonochrome, detect: cachedDetectFilmType });
     const borderBuffer = inputs.borderBuffer;
-    const borderBufferBorderValue = sanitizeNumeric(state.coreBorderBufferBorderValue, 10, 0, 30);
-    const filmBase = autoDetectFilmBase(imageData, borderBuffer);
+    const filmBase = scanFilmBase(autoDetectFilmBase(imageData, borderBuffer), item?.file);
     // Profile choices and unsourced or typed defaults can carry over.
     // Measured shot values only apply to their own file, even if the next
     // RAW has no EXIF or the previous file was still a provisional preview.
@@ -71,7 +71,7 @@ export function createImportDefaults({
     }
     if (item?.file) applyShotMetadata(params, shotMetadataFor(item.file), { replaceUser: true });
     trace.end();
-    return {
+    return onClearFilm({
       cropRegion: null,
       rotationAngle: 0,
       mirrored: false,
@@ -81,15 +81,12 @@ export function createImportDefaults({
       focusRecovery: 0,
       ...importSettings,
       filmBase: filmBase,
-      // A picture cut from a scan (splitSelectedScans) is the picture and
-      // nothing else: there is no frame to look for.
-      ...(item?.scanCell ? scanCellDefaults(item.scanCell) : {}),
+      ...(item?.scanCell ? scanCellDefaults(item.scanCell, imageData) : {}),
       filmEdge: null,
       rollFrame: null,
       lensCorrection,
       ...DEFAULT_ADJUSTMENTS,
       coreBorderBuffer: borderBuffer,
-      coreBorderBufferBorderValue: borderBufferBorderValue,
       localExposure: null,
       repairStrokes: [],
       look: null,
@@ -104,14 +101,9 @@ export function createImportDefaults({
       expiredAnalysis: null,
       expiredBrightnessUserOverride: false,
       expiredContrastUserOverride: false,
-      // Off for a new photo; the hint may offer it once the photo is converted.
-      drcHintDismissed: false,
       frameMetadata: sanitizeFrameMetadata({}),
       // A picture cut from a scan had the scan's light taken out at the cut.
       flatFieldId: item?.scanCell ? null : state.flatFieldId || null,
-      // A decode in the camera's own colour (rawColour.js) has no matrix
-      // to spread its primaries: its colours start fuller.
-      coreSaturation: startingSaturationOf(item),
       curvePoints: {
         r: [{ x: 0, y: 0 }, { x: 255, y: 255 }],
         g: [{ x: 0, y: 0 }, { x: 255, y: 255 }],
@@ -122,7 +114,7 @@ export function createImportDefaults({
         g: makeLinearCurveLut(),
         b: makeLinearCurveLut()
       }
-    };
+    }, item?.scanCell?.picture?.clear);
   }
 
   return {

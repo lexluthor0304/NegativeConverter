@@ -306,7 +306,7 @@ for (const raw of [false, true]) {
   const embedded = raw ? [1, 2, 3].map(n => ({ name: `folder-${n}.dng`, purpose: 'tile', bytesRead: 90_000, preview: 60_000, beforeReady: true }))
     .concat({ name: 'folder-1.dng', purpose: 'viewer', bytesRead: 540_000, preview: 530_000, beforeReady: true }) : [];
   const result = { reads, decodes: reads.map(({ id, ...read }) => ({ ...read, readId: id, kind })),
-    thumbs: [], selected: 3, firstReady: 100, busyAfterReady: 0, embedded };
+    thumbs: [], selected: 0, firstReady: 100, busyAfterReady: 0, embedded };
   assert.doesNotThrow(() => assertFolderDecodeBudget(result, 3, raw, fail));
   const lane = { id: 3, name: `folder-2.${extension}`, route: 'thumbnail', beforeReady: false };
   assert.throws(() => assertFolderDecodeBudget({ ...result, reads: [...reads, lane], thumbs: [{ beforeReady: false }],

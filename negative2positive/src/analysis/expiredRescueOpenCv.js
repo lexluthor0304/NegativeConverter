@@ -222,6 +222,6 @@ export function expiredAnalysisFromMaps(maps, sample, settings) {
     expiredLocalContrast: 0,
     expiredAnalysis: { spatial }
   });
-  const analysis = analyzeExpiredFilm(sample.image, { ...sample.options, anchors: settings.semanticMap, placement: sample.placement, spatial: stage });
+  const analysis = analyzeExpiredFilm(sample.image, { ...sample.options, settings, anchors: settings.semanticMap, placement: sample.placement, spatial: stage });
   return analysis ? { ...analysis, spatial } : null;
 }

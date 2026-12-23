@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { detectFilmType } from '../analysis/filmTypeDetection.js';
+import { detectFilmType, readFilm } from '../analysis/filmTypeDetection.js';
 import { autoDetectFilmBase } from '../analysis/filmBaseDetection.js';
 import { imageAreaFromRect } from '../analysis/analysisRegion.js';
 
@@ -72,13 +72,13 @@ for (const sixteen of [false, true]) {
 }
 console.log('paleBaseNegative: a mask-less colour negative is typed colour, with its bare film as base and picture area');
 
-// What must stay positive.
+// What the rule must not take for bare film; the picture then decides (filmTypeNetwork.js).
 // A print or slide with a pale border has deep blacks in the picture.
-const withBlacks = detectFilmType(phoenixScan({ blacks: true }));
+const withBlacks = readFilm(phoenixScan({ blacks: true }));
 assert.equal(withBlacks.filmType, 'positive', `pale border around a picture with blacks: ${JSON.stringify(withBlacks)}`);
 assert.equal(withBlacks.bareFilm, undefined);
 // A white (clipped) border is paper or a light box, not film.
-assert.equal(detectFilmType(phoenixScan({ base: [255, 255, 255] })).filmType, 'positive');
+assert.equal(readFilm(phoenixScan({ base: [255, 255, 255] })).filmType, 'positive');
 // One side alone is no rebate (a pale sky at the top of a hazy picture).
 {
   const scan = phoenixScan();

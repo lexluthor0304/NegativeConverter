@@ -1,5 +1,7 @@
+import { LEARNING_VERSION } from './learnedDefaults.js';
 import { studioSource } from './controllerTestSource.mjs';
 import { largeRepair } from './conversionReview.js';
+import { balancesItself } from './colorModel.js';
 // The export branch of processFileWithSettings (no previewMaxDimension, no
 // tileMaxDimension) must behave exactly as it did before #247: the same
 // stage calls with the same arguments, the same returned pixels (8 and 16
@@ -24,7 +26,7 @@ const { applyPreparedAdjustmentsToBuffer, applyPreparedAdjustmentsToBuffer16 } =
 const { markOwnedPlanes, planeBuffersOf, sharesPlaneBuffers, releaseOwnedPlanes, configurePlaneRelease } = await import('../runtime/planeRelease.js');
 const { reducedTileGeometry, renderReducedGeometry, tileGeometryKey } = await import('../analysis/reducedGeometry.js');
 const { HEAD_PROCESS_FILE_WITH_SETTINGS } = await import('./processFileWithSettings.reference.mjs');
-const { ROLL_MONOCHROME } = await import('./rollFilmType.js');
+const { ROLL_REASONS } = await import('./rollFilmType.js');
 const { knownImageDimensions, resolveHalfDecodeFullSize } = await import('../codecs/imageDimensions.js');
 const { isRawLikeFileName } = await import('../codecs/imageFileLoaders.js');
 
@@ -160,8 +162,8 @@ function run(fn, { base, saved, options, dust, automatic }) {
   const log = [];
   const file = { name: 'frame.dng', size: 1 };
   const item = { file, settings: saved ? structuredClone(saved) : null, automaticSettings: automatic, studioColors: { coreExposure: 7 } };
-  const context = vm.createContext({ largeRepair,
-    ROLL_MONOCHROME, knownImageDimensions, resolveHalfDecodeFullSize, isRawLikeFileName,
+  const context = vm.createContext({ largeRepair, balancesItself,
+    ROLL_REASONS, knownImageDimensions, resolveHalfDecodeFullSize, isRawLikeFileName,
     // A photo left inside a two-stage window (#255): none here.
     pendingGeometryEdits: () => null, withPendingEdits: (item, settings) => settings,
     state: { fileQueue: [item], dustRemoval: { enabled: dust, strength: 4, maxParticleSize: 30 }, autoFrame: { enabled: true },
@@ -364,7 +366,7 @@ console.log(`processFileWithSettings batch options: ${batchCases} cases match HE
 {
   const { hasWindowEdits, overlayWindowEdits, geometryEdits } = await import('./provisionalPhoto.js');
   const { applyLearnedDefaults, learnedDefaultsKey, snapLearnedDefaults } = await import('./learnedDefaults.js');
-  const { decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget, ROLL_MONOCHROME } = await import('./rollFilmType.js');
+  const { decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget, ROLL_REASONS } = await import('./rollFilmType.js');
   const { applyAutomaticFilmType, sanitizeFilmTypeOverride } = await import('./filmTypeOverride.js');
   const learnedKey = learnedDefaultsKey({ filmType: 'bw' });
   const exportOf = async ({ saved = null, edited = false, pendingUserEdited }) => {
@@ -374,24 +376,24 @@ console.log(`processFileWithSettings batch options: ${batchCases} cases match HE
     if (edited) Object.assign(item, { userEdited: true, pendingEdits: { coreExposure: 18 } });
     if (pendingUserEdited !== undefined) item.pendingUserEdited = pendingUserEdited;
     context.state.fileQueue.push(...['b', 'c', 'd'].map(id => ({ id, importId: 'roll', file: { name: `${id}.dng`, size: 1 }, settings: {
-      filmType: 'bw', filmTypeSource: 'auto', filmTypeConfidence: 'low', filmTypeReason: 'monochrome', filmEdge: { checked: true } } })));
+      filmType: 'bw', filmTypeSource: 'auto', filmTypeConfidence: 'low', filmTypeReason: 'monochrome', filmTypeEvidence: [-9, -8, 0, -2], filmEdge: { checked: true } } })));
     Object.assign(context.state, { rollReference: { applyLock: false }, rollMetadata: {} });
     const defaults = context.createDefaultSettings;
     Object.assign(context, {
       createDefaultSettings: (image, queued) => ({ ...defaults(image, queued), contrast: 0, filmType: 'positive', filmTypeSource: 'auto',
-        filmTypeConfidence: 'medium', filmTypeReason: 'noMask' }),
+        filmTypeConfidence: 'medium', filmTypeReason: 'noMask', filmTypeEvidence: [-0.5, 0, -0.5, -1.5] }),
       structuredClone, hasWindowEdits, overlayWindowEdits, geometryEdits, getCurrentQueueItem: () => null,
-      learnedReady: Promise.resolve(), learnedRecords: new Map([[learnedKey, { version: 1, key: learnedKey, rolls: [{ id: 'r1', frames: { f1: { contrast: 20 } } }] }]]),
+      learnedReady: Promise.resolve(), learnedRecords: new Map([[learnedKey, { version: LEARNING_VERSION, key: learnedKey, rolls: [{ id: 'r1', frames: { f1: { contrast: 20 } } }] }]]),
       applyLearnedDefaults, learnedDefaultsKey, importFilmTypeRolls: new Map(), automaticRollRevision: 0,
       getRollRevision: () => context.automaticRollRevision,
       getLoadGeneration: () => context.loadGeneration, getLanguage: () => context.currentLang,
       snapLearnedDefaults, sliderBindingMap: new Map(),
-      decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget, ROLL_MONOCHROME,
+      decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget, ROLL_REASONS,
       applyAutomaticFilmType, sanitizeFilmTypeOverride, scheduleImportFilmTypeUpdate: () => {}
     });
     vm.runInContext(['withPendingEdits', 'pendingGeometryEdits', 'importUserEdited', 'learnsImportDefaults', 'snapLearned', 'learnedImportSettings',
       'importFilmTypeRoll', 'importFilmTypeActive', 'createImportFilmTypeRoll', 'liveImportSettings', 'importFilmTypeLocked',
-      'refreshImportFilmTypeDecision', 'settleImportFilmType'].map(functionSource).join('\n'), context);
+      'decisionFrames', 'refreshImportFilmTypeDecision', 'settleImportFilmType'].map(functionSource).join('\n'), context);
     context.createImportFilmTypeRoll(context.state.fileQueue);
     let prepared = null;
     const result = await context.processFileWithSettings(r.file, saved ? structuredClone(saved) : null,
@@ -400,7 +402,7 @@ console.log(`processFileWithSettings batch options: ${batchCases} cases match HE
   };
   const first = await exportOf({});
   const recipe = { ...JSON.parse(first.settings), coreExposure: 18 };
-  assert.deepEqual([recipe.filmType, recipe.filmTypeReason, recipe.contrast], ['bw', 'rollMonochrome', 5], 'one decode: the roll type and the learned contrast');
+  assert.deepEqual([recipe.filmType, recipe.filmTypeReason, recipe.contrast], ['bw', 'roll', 5], 'one decode: the roll type and the learned contrast');
   const persisted = await exportOf({ saved: recipe });
   const left = await exportOf({ edited: true, pendingUserEdited: false });
   assert.equal(left.settings, persisted.settings, 'Export All of the window-left photo: the recipe one decode persisted');

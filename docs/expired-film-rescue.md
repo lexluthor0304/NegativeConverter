@@ -112,6 +112,40 @@ green, and per-channel levels then turn a grey excavator cab magenta. So:
 Grain is left alone on purpose: it is part of the roll, and any smoothing
 would have to be a separate, opt-in tool.
 
+## On a print
+
+A photo printed from its negative (`docs/print-model.md`, every new photo) has had
+its exposure, its contrast and most of its balance chosen when the correction looks
+at it; the aging of a film is among the errors its balance was fitted on. The
+correction then leaves the tones alone (no levels, no lift, no S-curve) and takes
+three fifths of the color offsets (`ON_A_PRINT` in `expiredRescue.js`; the
+measurement carries `printed`). The fog surface works as everywhere. Finished
+positives and the earlier color models get all of it, as before.
+
+Measured on simulated scans of photographs that are known, on films that have lost
+up to 0.45 decades of speed and 38 % of a layer's contrast and gained up to 0.38 D of
+fog (median over 40 frames; distances in CIEDE2000 and L* to the photograph itself):
+
+| aged film | color and tone | lightness | contrast (1 is right) | cast of the greys |
+|---|---|---|---|---|
+| before the print model, corrected | 21.3 | 21.4 | 1.23 | 2.1 |
+| print, not corrected | 9.8 | 8.8 | 1.18 | 2.7 |
+| print, the correction in full | 12.0 | 12.2 | 1.37 | 1.3 |
+
+and how much of the color offsets to take, without the tone part (120 aged frames
+and 40 fresh ones; distance of the colors in a*b*, then the cast of the greys):
+
+| | 0 | 40 % | 60 % | 80 % | 100 % |
+|---|---|---|---|---|---|
+| aged, mean distance | 8.19 | 7.86 | 7.88 | 8.03 | 8.31 |
+| aged, cast | 2.30 | 1.83 | 1.48 | 1.24 | 1.08 |
+| fresh, mean distance | 8.03 | 8.01 | 8.15 | 8.39 | 8.75 |
+| fresh, cast | 2.11 | 1.37 | 1.02 | 0.88 | 0.86 |
+
+What the full offsets take beyond that is the scene's: a blue sky goes grey. A
+stretched range is further from the photograph at every strength, on black and white
+prints too (mean error 6.2 L*, 6.5 at a quarter of it, 8.0 in full).
+
 ## The layers of a roll
 
 Everything above works on the positive, one photo at a time. One part of an
@@ -125,7 +159,14 @@ date) blue sat 0.07 D above green in the thin parts and 0.18 D below it in
 the dense parts, and after the roll's curves the frames differed from each
 other by about ±0.02 D only.
 
-`negative2positive/src/pipeline/layerCurves.js` measures and applies that:
+The print model of new photos (`docs/print-model.md`) answers that itself: it
+works on the densities of the separated layers and balances the contrast of each,
+for the frame and for the roll, corrected or not. On eight simulated aged frames the
+cast fell from 92 to 4.6 and the crossover from 75 to 7 with the one-press
+correction, against 3.6 and 6.7 for the earlier neutral-axis model with the curves
+below. What follows is for the earlier color models, whose recipes keep it.
+
+`negative2positive/src/pipeline/layerCurves.js` measures and applies it there:
 
 - **Measured by the roll analysis** (`runRollAnalysis`, automatic on import
   or the Roll drawer's button; `docs/roll-analysis.md`). For every inlier

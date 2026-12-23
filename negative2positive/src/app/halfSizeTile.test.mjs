@@ -92,7 +92,7 @@ function harness(scene, { held = false } = {}) {
     applyLensCorrectionWithSettings: async image => image,
     tileAnalysisReference: () => null, getColorAnalysisSample: () => null,
     renderPreviewFromWorkingImage: async image => { rendered.push(image); return image; },
-    thumbnailSources: cache, STUDIO_TILE_PREVIEW_MAX: 288, automaticRollRevision: 0,
+    thumbnailSources: cache, TILE_SIDE: 288, automaticRollRevision: 0,
     automaticRollImportRunning: false, studioAutoFrameRunning: false,
     getCurrentQueueItem: () => null, photoSettingsKey: entry => JSON.stringify(entry.settings),
     backgroundConvert() {}, backgroundAnalyzers: () => null, keepWatchRollSample() {}, updateFileThumbnail() {},

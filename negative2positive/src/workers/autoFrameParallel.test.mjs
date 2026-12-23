@@ -60,6 +60,7 @@ const images = {
   wide: tilted(900, 640, 1, 0, 0.95),
   partial: make(640, 480, (x, y) => (x >= 160 && x <= 480 ? dark.map(c => c + ((x + y) % 25)) : base)),
   twoFrames: make(1000, 400, (x, y) => (y > 80 && y < 320 && (x > 90 && x < 450 || x > 550 && x < 910) ? dark : base)),
+  apart: make(1200, 400, (x, y) => (y > 80 && y < 320 && (x > 60 && x < 420 || x > 780 && x < 1140) ? dark : base)),
   blank: make(480, 320, () => base),
   soft: make(800, 540, (x, y) => {
     const edge = Math.min(x - 150, 650 - x, y - 100, 440 - y), t = Math.max(0, Math.min(1, (edge + 20) / 60));
@@ -142,6 +143,8 @@ for (const [name, image] of Object.entries(images)) {
     await compare(`${name} ${rotatedOutput}${defer ? ' deferred' : ''}`, image, optionsFor({}, rotatedOutput, defer));
   }
 }
+// The film without a picture tells where a negative's begins (edge-bands); a positive has none.
+for (const name of ['partial', 'sprocket']) await compare(`${name} positive`, images[name], optionsFor({ frameFilmType: 'positive' }, 'none', false));
 // The grey-plane line search of a B&W frame (#251 part 4b).
 for (const name of ['tilted', 'strip']) {
   await compare(`bw line search ${name}`, images[name], optionsFor({ settings: { neutralLineSearch: true }, frameFilmType: 'bw' }, 'none', false));
@@ -155,7 +158,7 @@ for (const name of ['tilted', 'strip']) {
   for (const name of ['outline', 'sprocket']) {
     for (const [rotatedOutput, defer] of [['none', false], ['none', true]]) {
       const image = images[name];
-      const options = { ...optionsFor({}, rotatedOutput, defer), sanitizeCropRegion: refuseFullSize,
+      const options = { ...optionsFor({ frameFilmType: 'positive' }, rotatedOutput, defer), sanitizeCropRegion: refuseFullSize,
         rotateImageData: (source, angle) => { if (source === image) fullReads++; return applyRotationToImageData(source, angle); } };
       await compare(`full-resolution finish ${name} ${rotatedOutput}${defer ? ' deferred' : ''}`, image, options);
     }
@@ -170,7 +173,7 @@ try {
   cv.findContours = () => {};
   for (const name of ['strip', 'tilted']) await compare(`no contours ${name}`, images[name], optionsFor({}, 'none', false));
 } finally { cv.findContours = findContours; }
-for (const branch of ['opencv-image-window', 'opencv-line-window', 'opencv-incomplete-window', 'opencv-ambiguous-window', 'none', 'full-resolution fallback']) {
+for (const branch of ['opencv-image-window', 'opencv-line-window', 'edge-bands', 'opencv-incomplete-window', 'opencv-ambiguous-window', 'several-pictures', 'none', 'full-resolution fallback']) {
   assert.ok(branches.has(branch), `covers ${branch} (${[...branches]})`);
 }
 assert.ok([...branches].some(branch => branch.startsWith('density')), 'covers the density fallback');

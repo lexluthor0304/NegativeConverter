@@ -38,9 +38,11 @@ for (const file of [
   'scripts/agent-integrity.mjs',
   'scripts/cross-origin-isolation.mjs',
   'negative2positive/src/codecs/importFormats.js',
+  'negative2positive/src/app/editWords.js',
   'node_modules/playwright-core',
   'docs/agent-batch.md',
   'docs/scan-station.md',
+  'docs/page-tools.md',
   mcp
 ])
   copy(file);

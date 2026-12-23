@@ -56,7 +56,7 @@ export async function runEmbeddedPreviewSmoke({ send, evaluate, waitFor, wait, f
   const expect = (condition, message, detail) => { if (!condition) fail(message + (detail === undefined ? '' : ': ' + JSON.stringify(detail))); };
   // debugCounters=1 exposes window.__ncDebug.forgetPhotoCaches for the cold switch.
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&debugCounters=1` });
-  await waitFor('embedded preview boot', `!!document.getElementById('autoRollOnImport') && !!document.getElementById('studioPhotoSwitchFeedback')`);
+  await waitFor('embedded preview boot', `!!window.negativeConverter`);
   await installDialogAutoAccept();
   await wait(1000);
   await evaluate(buildDngs('embedded-', 1000));
@@ -283,7 +283,7 @@ export async function runEmbeddedPreviewSmoke({ send, evaluate, waitFor, wait, f
   // back as `embedded` and pending (#229 review R1-033), and a cold switch to
   // one must not colour-match its provisional frame to that tile.
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&debugCounters=1` });
-  await waitFor('roll undo boot', `!!document.getElementById('autoRollOnImport') && !!document.getElementById('analyzeRollBtn')`);
+  await waitFor('roll undo boot', `!!window.negativeConverter`);
   await installDialogAutoAccept();
   await wait(1000);
   await evaluate(buildDngs('undo-', 2000));
@@ -327,7 +327,7 @@ export async function runEmbeddedPreviewSmoke({ send, evaluate, waitFor, wait, f
     && (() => { const kinds = ${tileKinds}; return kinds['undo-2.dng']?.[0] === 'embedded' && kinds['undo-3.dng']?.[0] === 'embedded'; })()`, 120000);
   await evaluate(`document.getElementById('analyzeRollBtn').click()`);
   await waitFor('roll undo: the analysis commits every frame\'s canonical tile', `${READY}
-    && /\\b\\d\\/3\\b/.test(document.getElementById('rollAnalysisStatus').textContent)
+    && /^\\d\\/3$/.test(document.getElementById('rollAnalysisStatus').dataset.matched)
     && Object.values(${tileKinds}).every(([kind, state]) => kind === 'processed' && state === 'ready')`, 120000);
   const committed = await evaluate(tileKinds);
   await evaluate(`document.getElementById('undoBtn').click()`);

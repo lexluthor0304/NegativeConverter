@@ -18,6 +18,18 @@ for (const metadata of [null, { xmp: '<test/>' }]) {
  const tiff = parseTiff(new Uint8Array(await encodeTiffBlob(samples, 2, 2, 16, metadata).arrayBuffer()));
  assert.deepEqual(new Uint8Array(tiff.ifd0[34675].values), SRGB_PROFILE);
 }
+{
+  // Chrome's encoder writes an sRGB profile too, and both would say they are the first of one.
+  const text = value => [...new TextEncoder().encode(value)];
+  const segment = (marker, data) => [255, marker, (data.length + 2) >> 8, (data.length + 2) & 255, ...data];
+  const theirs = segment(226, [...text('ICC_PROFILE\0'), 1, 1, 9, 9, 9]), mpf = segment(226, [...text('MPF\0'), 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  const encoded = new Blob([new Uint8Array([255, 216, ...segment(224, text('JFIF\0abcdefghi')), ...theirs, ...mpf, ...segment(219, [0, 1, 2]), 255, 218, 0, 2, 7, 255, 217])]);
+  const bytes = new Uint8Array(await (await attachMetadataToBlob(encoded, 'jpeg', { xmp: '<test/>' })).arrayBuffer()), segments = listJpegSegments(bytes);
+  assert.deepEqual(segments.map(s => s.marker), [224, 226, 225, 226, 219]);
+  assert.deepEqual(segments[1].data.subarray(14), SRGB_PROFILE);
+  assert.equal(String.fromCharCode(...segments[3].data.subarray(0, 3)), 'MPF', 'what else it wrote stays');
+  assert.deepEqual([...bytes.slice(-7)], [255, 218, 0, 2, 7, 255, 217]);
+}
 console.log('ICC: exact profile round trip in PNG/JPEG/TIFF with and without analog metadata passed');
 
 // A large canvas PNG can have thousands of IDAT chunks. Metadata insertion

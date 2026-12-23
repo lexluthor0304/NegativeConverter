@@ -28,9 +28,11 @@ export async function runPhotoStateSmoke({ send, evaluate, waitFor, installDialo
   await idle();
   await evaluate(`document.getElementById('studioTab-composition').click(); document.getElementById('cropBtn').click()`);
   await until('crop draft open', `document.getElementById('cropOverlay').style.display === 'block'`);
+  // A little off: what is left is still larger than the room for it, so the photo has
+  // a display preview and the full plane is one that can be given back (below).
   const corner = await evaluate(`(() => {
     const r = document.getElementById('cropOverlay').getBoundingClientRect();
-    return { x: r.right - 2, y: r.bottom - 2, toX: r.left + r.width * .7, toY: r.top + r.height * .75 };
+    return { x: r.right - 2, y: r.bottom - 2, toX: r.left + r.width * .94, toY: r.top + r.height * .95 };
   })()`);
   await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: corner.x, y: corner.y, button: 'left', buttons: 1, clickCount: 1 });
   await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: corner.toX, y: corner.toY, button: 'left', buttons: 1 });

@@ -6,11 +6,12 @@ import { downsampleImageDataForMaxDim } from '../runtime/imageDataOps.js';
 import { createAdjustedPhotoPreview } from './photoPreview.js';
 import { applyPreparedAdjustmentsToBuffer, applyPreparedAdjustmentsToBuffer16 } from '../pipeline/adjustmentPipeline.js';
 import { markOwnedPlanes, planeBuffersOf, sharesPlaneBuffers } from '../runtime/planeRelease.js';
+import { sampledArea } from '../analysis/colourArea.js';
 import { reducedTileGeometry, renderReducedGeometry, tileGeometryKey } from '../analysis/reducedGeometry.js';
 import { sanitizeCropRect, normalizeAngleDegrees, rotatedDimensions } from '../pipeline/imageGeometry.js';
 import { isRawLikeFileName } from '../codecs/imageFileLoaders.js';
 import { knownImageDimensions, resolveHalfDecodeFullSize } from '../codecs/imageDimensions.js';
-import { ROLL_MONOCHROME } from './rollFilmType.js';
+import { ROLL_REASONS } from './rollFilmType.js';
 
 // Execute the real orchestration with actual downsampling/final adjustments.
 // Only expensive conversion, Lensfun and AI operations are substituted. Their
@@ -75,7 +76,7 @@ function fixture({ lens = false, brush = false, dust = false, width = 600, heigh
       calls.downsample.push([source.width, source.height, max]);
       return downsampleImageDataForMaxDim(source, max);
     },
-    reducedTileGeometry, renderReducedGeometry, tileGeometryKey,
+    reducedTileGeometry, renderReducedGeometry, tileGeometryKey, sampledArea,
     sanitizeCropRegionForImage: sanitizeCropRect, normalizeAngleDegrees, rotatedDimensions,
     hasExactPlane16: () => true,
     sampleAnalysisArea: () => ({ width: 1, height: 1, data: new Uint16Array(4) }),
@@ -110,7 +111,7 @@ function fixture({ lens = false, brush = false, dust = false, width = 600, heigh
     sanitizePresetType: type => type,
     safeStorageGet: () => 'off',
     markOwnedPlanes, planeBuffersOf, sharesPlaneBuffers,
-    isRawLikeFileName, knownImageDimensions, resolveHalfDecodeFullSize, ROLL_MONOCHROME
+    isRawLikeFileName, knownImageDimensions, resolveHalfDecodeFullSize, ROLL_REASONS
   });
   vm.runInContext(runtime, context);
   return { context, calls, image, corrected, mapping, settings, file };

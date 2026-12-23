@@ -353,7 +353,7 @@ function switchHarness(f) {
       options.signal?.addEventListener('abort', () => decode.reject(options.signal.reason), { once: true });
       return decode.promise;
     },
-    prepareStudioPhoto: async () => {},
+    prepareStudioPhoto: async () => {}, unreadableFiles: { add() {}, clear() {} },
     console: { error: (...args) => errors.push(args), warn() {}, info() {} }
   };
   const b = vm.createContext(new Proxy(target, {

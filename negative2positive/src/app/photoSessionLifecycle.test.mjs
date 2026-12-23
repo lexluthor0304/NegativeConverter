@@ -105,7 +105,7 @@ function fixture() {
     adjustPhotoPreviewSample: sample => ({ ...sample, adjusted: true }),
     getDustSource: () => state.dustRemoval.cleanSource,
     dustBrushSource: converted, dustBrushToken: 4, dustBrushPoints: [{ x: 1, y: 1 }],
-    dustBrushMode: 'direct', dustBrushTurn: Promise.resolve(),
+    dustBrushMode: 'direct', dustBrushTurn: Promise.resolve(), dustBrushRadius: 1, dustBrushScale: 1, dustBrushDown: null,
     // #254: pointer events, the feedback overlay and the display overlay's tint.
     dustBrushPointerId: 1, releaseDustBrushPointer: noop, brushFeedback: { end: noop },
     displayOverlaySize: () => ({ width: 2, height: 2 }), patchDustTint: noop,
@@ -642,16 +642,16 @@ for (const warm of [true, false]) {
     restoreSnapshot: () => { restored++; }, updateUndoRedoButtons: noop, ensureImageUI: noop,
     showToast: noop, pruneHistoryForMemory: noop,
     sanitizePresetType: value => value,
-    CONSOLE_CHANNELS: { density: { stateKey: 'coreExposure', step: 10 }, cyan: { stateKey: 'cyan', step: 5 } },
-    CONSOLE_MAX_STEPS: 8,
-    commitConsoleChannel: () => { consoleCommits++; }, updateConsoleReadouts: noop,
+    consoleChannels: () => ({ density: { stateKey: 'coreExposure', step: 10 }, cyan: { stateKey: 'cyan', step: 5 } }),
+    consoleValue: channel => f.state[channel.stateKey], MOST: 100,
+    setConsoleChannels: (label, changes) => { consoleCommits++; for (const [channel, value] of changes) f.state[channel.stateKey] = value; },
     hasBeforeAfterReference: () => Boolean(f.converted),
   });
   f.state.coreExposure = 20;
   f.state.cyan = 10;
   Object.assign(c, { isLargeImage: () => false, isAiBrushEnabled: () => false });
   vm.runInContext(['performUndo', 'performRedo', 'pushHistoryEntry', 'trimHistorySnapshot', 'consoleChannelsEnabled', 'consoleColorKeysEnabled',
-    'consoleChannelSteps', 'nudgeConsoleChannel', 'resetConsoleChannels', 'canActivateBeforeAfter']
+    'nudgeConsoleChannel', 'resetConsoleChannels', 'canActivateBeforeAfter']
     .map(functionSource).join('\n'), c);
   c.document.body.dataset.photoSwitching = 'true';
   c.performUndo(); c.performRedo();
@@ -664,19 +664,6 @@ for (const warm of [true, false]) {
   assert.equal(f.state.coreExposure, 20); assert.equal(f.state.cyan, 10);
   assert.equal(c.canActivateBeforeAfter(), false, 'Space cannot reveal the outgoing comparison while loading');
 
-  let zoomKeydown, zoomCalls = 0;
-  c.document.addEventListener = (type, listener) => { assert.equal(type, 'keydown'); zoomKeydown = listener; };
-  Object.assign(c, {
-    isEditableTarget: () => false, canvasContainer: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 80 }) },
-    ZOOM_BUTTON_FACTOR: 1.2, zoomAtPoint: () => { zoomCalls++; }, resetZoomPan: () => { zoomCalls++; },
-    resetUserZoom: () => { zoomCalls++; }, toggleActualPixels: () => { zoomCalls++; },
-  });
-  const zoomStart = source.indexOf('    // Keyboard zoom shortcuts');
-  const zoomEnd = source.indexOf('    // Undo/Redo keyboard shortcuts', zoomStart);
-  vm.runInContext(source.slice(zoomStart, zoomEnd), c);
-  for (const key of ['+', '-', '0', '1']) zoomKeydown({ key, preventDefault: noop });
-  assert.equal(zoomCalls, 0, 'global zoom keys cannot change the cached outgoing view');
-
   delete c.document.body.dataset.photoSwitching;
   assert.equal(c.canActivateBeforeAfter(), true);
   c.performUndo(); c.performRedo();
@@ -684,8 +671,6 @@ for (const warm of [true, false]) {
   c.nudgeConsoleChannel('density', 1);
   assert.equal(f.state.coreExposure, 30);
   assert.equal(consoleCommits, 1);
-  for (const key of ['+', '-', '0', '1']) zoomKeydown({ key, preventDefault: noop });
-  assert.equal(zoomCalls, 4, 'ordinary keyboard zoom (and 1:1) resumes without a sticky lock');
 }
 
 for (const locked of [false, true]) {
@@ -694,6 +679,7 @@ for (const locked of [false, true]) {
   f.paint();
   assert.ok(f.photoSessions.bytes > 0 && f.photoPreviews.bytes > 0);
   let pickerOpened = 0, emptyListRefreshes = 0, abandoned = 0;
+  const toasts = [], reopened = [];
   // A two-stage import's full decode goes with the session (#255).
   f.state.rawDecodePending = true;
   Object.assign(c, {
@@ -713,13 +699,15 @@ for (const locked of [false, true]) {
     updateMirrorButtonState: noop, clearFullResolutionRenderState: noop,
     invalidateSilverCoreCache: noop, stopHotFolder: noop,
     createInitialLensCorrectionState: () => ({}), resetFrontierGuideImageState: noop,
-    resetRollReferenceState: noop, webglState: { gl: null },
+    resetRollState: noop, webglState: { gl: null }, mobileRecovery: null, studioWorkspace: { sync: noop }, dropDetailLayer: noop,
+    putRollAway: () => ({ files: [f.item.file] }), reopenRoll: roll => { reopened.push(roll); },
+    getLocalizedText: (_key, fallback) => fallback, showToast: (text, _ms, options) => { toasts.push({ text, ...options }); },
     fullUpdateTimer: null, step2AutoConvertTimer: null,
-    setUploadPlaceholderStatus: noop, updateBeforeAfterButtonState: noop,
+    setUploadError: noop, updateBeforeAfterButtonState: noop,
     updateSprocketControlsUI: noop, resetAllAdjustments: noop, syncBatchUIState: noop,
     updateFileListUI: () => { assert.equal(f.state.fileQueue.length, 0); emptyListRefreshes++; },
     fileInput: { value: 'old', click: () => { pickerOpened++; } },
-    warmImportPipeline: () => { assert.equal(pickerOpened, 0, 'the import pipeline warms before the picker opens'); },
+    warmImportPipeline: noop,
   });
   c.document.body.dataset = { studioBusy: 'true', photoSwitching: 'true' };
   f.state.photoSwitchTarget = f.item;
@@ -734,7 +722,7 @@ for (const locked of [false, true]) {
     assert.equal(emptyListRefreshes, 0);
   } else {
     assert.equal(f.photoSessions.bytes, 0, 'close releases inactive snapshots without a later file-list refresh');
-    assert.equal(f.photoPreviews.bytes, 0, 'close releases presentation previews even when picker is cancelled');
+    assert.equal(f.photoPreviews.bytes, 0, 'close releases presentation previews');
     assert.equal(f.photoSessions.size + f.photoPreviews.size, 0);
     assert.equal(c.photoPrefetch.size, 0, 'and the prefetch slot');
     assert.equal(c.backgroundAborts, 1, 'the lanes\' decodes of the closed session stop');
@@ -757,8 +745,11 @@ for (const locked of [false, true]) {
     assert.deepEqual([c.beforeAfterCanvas.width, c.beforeAfterCanvas.height], [1, 1], 'close releases the comparison canvas');
     assert.equal(c.beforeAfterCanvas.style.display, 'none');
     assert.equal(c.beforeAfterCanvasSource, null, 'and forgets its reference');
-    assert.equal(pickerOpened, 1);
-    assert.equal(emptyListRefreshes, 1, 'close releases memoized file-list rows even if the picker is cancelled');
+    assert.equal(pickerOpened, 0, 'closing asks for nothing');
+    assert.equal(emptyListRefreshes, 1, 'close releases memoized file-list rows');
+    assert.deepEqual(toasts.map(toast => toast.action.id), ['reopenRoll']);
+    toasts[0].action.onClick();
+    assert.deepEqual(reopened, [{ files: [f.item.file] }], 'the roll that was put away opens again');
   }
 }
 

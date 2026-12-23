@@ -248,7 +248,7 @@ export function createWhiteBalanceSession({
       else {
         pixels = await renderGeometryChain(base, settings, { isCurrent });
         if (!ownsInputs()) return;
-        source = await applyLensCorrectionWithSettings(pixels, settings, { isCurrent: ownsInputs });
+        source = await applyLensCorrectionWithSettings(pixels, settings, { base, isCurrent: ownsInputs });
         if (!ownsInputs()) return;
         processed = await convertFrameOffMainThread({ imageData: source, settings: buildRouterSettings(settings, base),
           options: { preview: false, forceFullProcess: true, includeAnalysisPreview: true, analysisImageData: getColorAnalysisSample(settings, base) },

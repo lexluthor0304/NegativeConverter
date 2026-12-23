@@ -40,14 +40,17 @@ export function decodeHeifInWorker(file, {
           // Module readiness and the input read precede the actual transfer.
           // No WASM factory or file read remains inside the decode dispatch.
           void (async () => {
+            // A file that cannot be read is said to be that; an abort and a
+            // refused admission stay what they are.
+            const unread = error => (error?.name === 'AbortError' ? finish(error) : failed(new Error(String(error?.message || error), { cause: error })));
             try {
-              const buffer = await file.arrayBuffer();
+              const buffer = await file.arrayBuffer().catch(error => { unread(error); return null; });
               if (finished) return;
               if (signal?.aborted) { onAbort(); return; }
               if (reserveDecode) await reserveDecode({ kind: 'scan' });
               if (finished) return;
               if (signal?.aborted) { onAbort(); return; }
-              worker.postMessage({ buffer }, [buffer]);
+              try { worker.postMessage({ buffer }, [buffer]); } catch (error) { unread(error); }
             } catch (error) { finish(error); }
           })();
           return;

@@ -2,178 +2,198 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>RAW Negative Converter for CR2, NEF, DNG | Negative Converter</title>
   <meta name="description" content="Convert RAW film negative scans from Canon CR2/CR3, Nikon NEF, Sony ARW, Adobe DNG, iPhone ProRaw, and Panasonic RW2 to positives online with no uploads.">
-  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="author" content="NeoAnalogLab">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
   <link rel="canonical" href="https://negative-converter.tokugai.com/raw-negative-converter.html">
   <link rel="alternate" hreflang="en" href="https://negative-converter.tokugai.com/raw-negative-converter.html">
   <link rel="alternate" hreflang="x-default" href="https://negative-converter.tokugai.com/raw-negative-converter.html">
-  <link rel="stylesheet" href="/seo-content.css">
+  <link rel="stylesheet" href="/src/styles/pages.css">
   <meta property="og:type" content="article">
-  <meta property="og:site_name" content="Negative Converter">
-  <meta property="og:title" content="RAW Film Negative Converter for CR2, NEF, ARW, DNG, RW2">
-  <meta property="og:description" content="A private browser-based RAW negative converter for camera-scanned film. Convert RAW files locally and export PNG, JPEG, or TIFF.">
+  <meta property="og:site_name" content="Negative Converter by NeoAnalogLab">
+  <meta property="og:title" content="RAW Negative Converter for CR2, NEF, DNG | Negative Converter">
+  <meta property="og:description" content="Convert RAW film negative scans from Canon CR2/CR3, Nikon NEF, Sony ARW, Adobe DNG, iPhone ProRaw, and Panasonic RW2 to positives online with no uploads.">
   <meta property="og:url" content="https://negative-converter.tokugai.com/raw-negative-converter.html">
   <meta property="og:image" content="https://negative-converter.tokugai.com/og-cover.png">
-  <meta property="og:image:alt" content="Negative Converter film negative conversion tool preview">
+  <meta property="og:image:alt" content="Color negatives on a light table, seen as photos through a loupe">
+  <meta property="og:locale" content="en_US">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="RAW Film Negative Converter for CR2, NEF, ARW, DNG, RW2">
-  <meta name="twitter:description" content="Convert RAW film negative scans locally in your browser. Supports CR2, NEF, ARW, DNG, RW2, iPhone ProRaw, 16-bit PNG, JPEG, PNG, and TIFF export.">
+  <meta name="twitter:title" content="RAW Negative Converter for CR2, NEF, DNG | Negative Converter">
+  <meta name="twitter:description" content="Convert RAW film negative scans from Canon CR2/CR3, Nikon NEF, Sony ARW, Adobe DNG, iPhone ProRaw, and Panasonic RW2 to positives online with no uploads.">
   <meta name="twitter:image" content="https://negative-converter.tokugai.com/og-cover.png">
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@graph": [
-      {
-        "@type": "Article",
-        "@id": "https://negative-converter.tokugai.com/raw-negative-converter.html#article",
-        "headline": "RAW Film Negative Converter for CR2, NEF, ARW, DNG, and RW2",
-        "description": "How to convert camera-scanned RAW film negatives to positives in the browser with local processing.",
-        "datePublished": "2026-05-24",
-        "dateModified": "2026-09-07",
-        "author": { "@type": "Organization", "name": "NeoAnalogLab" },
-        "publisher": { "@type": "Organization", "name": "NeoAnalogLab", "url": "https://negative-converter.tokugai.com/" },
-        "image": "https://negative-converter.tokugai.com/og-cover.png",
-        "mainEntityOfPage": "https://negative-converter.tokugai.com/raw-negative-converter.html",
-        "isAccessibleForFree": true
-      },
-      {
-        "@type": "FAQPage",
-        "@id": "https://negative-converter.tokugai.com/raw-negative-converter.html#faq",
-        "mainEntity": [
-          {
-            "@type": "Question",
-            "name": "Can Negative Converter convert RAW film negative scans?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Yes. Negative Converter decodes RAW files locally in the browser and converts camera-scanned film negatives to positive images without uploading the image."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "Which RAW formats are supported?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Supported RAW inputs include Canon CR2/CR3, Nikon NEF/NRW, Sony ARW, Adobe DNG, iPhone ProRaw DNG, Panasonic RW2, Pentax PEF, Samsung SRW, and several other RAW-like formats."
-            }
-          }
-        ]
-      },
-      {
-        "@type": "BreadcrumbList",
-        "@id": "https://negative-converter.tokugai.com/raw-negative-converter.html#breadcrumb",
-        "itemListElement": [
-          { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://negative-converter.tokugai.com/" },
-          { "@type": "ListItem", "position": 2, "name": "RAW Negative Converter", "item": "https://negative-converter.tokugai.com/raw-negative-converter.html" }
-        ]
-      }
-    ]
-  }
-  </script>
-  <script type="module" src="./src/app/analytics.js"></script>
-  <meta name="theme-color" content="#17141f">
+  <meta name="theme-color" content="#f7f8f8">
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Article",
+      "@id": "https://negative-converter.tokugai.com/raw-negative-converter.html#article",
+      "headline": "Convert RAW film negatives in your browser",
+      "name": "Convert RAW film negatives in your browser",
+      "description": "Convert RAW film negative scans from Canon CR2/CR3, Nikon NEF, Sony ARW, Adobe DNG, iPhone ProRaw, and Panasonic RW2 to positives online with no uploads.",
+      "url": "https://negative-converter.tokugai.com/raw-negative-converter.html",
+      "inLanguage": "en",
+      "datePublished": "2026-05-24",
+      "dateModified": "2026-12-23",
+      "mainEntityOfPage": "https://negative-converter.tokugai.com/raw-negative-converter.html",
+      "author": {
+        "@id": "https://negative-converter.tokugai.com/#org"
+      },
+      "publisher": {
+        "@id": "https://negative-converter.tokugai.com/#org"
+      },
+      "image": "https://negative-converter.tokugai.com/og-cover.png",
+      "isAccessibleForFree": true
+    },
+    {
+      "@type": "Organization",
+      "@id": "https://negative-converter.tokugai.com/#org",
+      "name": "NeoAnalogLab",
+      "url": "https://negative-converter.tokugai.com/about.html",
+      "sameAs": [
+        "https://github.com/lexluthor0304/NegativeConverter"
+      ]
+    },
+    {
+      "@type": "BreadcrumbList",
+      "@id": "https://negative-converter.tokugai.com/raw-negative-converter.html#breadcrumbs",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://negative-converter.tokugai.com/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Convert RAW film negatives in your browser",
+          "item": "https://negative-converter.tokugai.com/raw-negative-converter.html"
+        }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://negative-converter.tokugai.com/raw-negative-converter.html#faq",
+      "inLanguage": "en",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Can Negative Converter convert RAW film negative scans?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. It decodes the RAW file on your device and converts the negative to a positive image without uploading anything."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Which RAW formats are supported?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Canon CR2, CR3 and CRW, Nikon NEF and NRW, Sony ARW, Fujifilm RAF, Panasonic RW2, Olympus and OM System ORF, Pentax PEF, Samsung SRW, Hasselblad 3FR and FFF, Phase One IIQ, DNG including iPhone ProRaw, and others that LibRaw 0.22 can decode."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Is a RAW file better than a JPEG for scanning negatives?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes, when you photograph the film yourself. The tones of a negative are compressed into a small part of the range, and a RAW file has the bits to stretch them without visible steps. A good 16-bit TIFF from a scanner serves the same purpose."
+          }
+        }
+      ]
+    }
+  ]
+}
+  </script>
+  <script type="module" src="./src/app/analytics.js"></script>
 </head>
 <body>
-  <header class="site-header">
-    <a class="brand" href="/">Negative<span>Converter</span></a>
-    <nav>
-      <a href="/guide.html">Guide</a>
-      <a href="/download.html">Desktop</a>
-      <a href="/negative-lab-pro-alternative.html">Alternative</a>
-      <a class="cta" href="/">Open App</a>
-    </nav>
+  <a class="skip-link" href="#content">Skip to content</a>
+  <header class="page-top">
+    <a class="brand" href="/">NeoAnalogLab<span>Negative Converter</span></a>
+    <nav aria-label="Pages"><a href="/guide.html">Guide</a><a href="/download.html">Desktop app</a><a href="https://github.com/lexluthor0304/NegativeConverter">GitHub</a></nav>
+    <a class="button" href="/">Open the converter</a>
   </header>
-  <main>
+  <main id="content">
     <article>
-      <section class="hero">
-        <div class="eyebrow">RAW film negative conversion</div>
-        <h1>Convert RAW film negative scans to positives without uploading them.</h1>
-        <p class="lead">Negative Converter is a free browser-based RAW negative converter for camera-scanned film. It handles CR2, CR3, NEF, ARW, DNG, RW2, and 16-bit PNG files locally, then exports finished positives as PNG, JPEG, or TIFF.</p>
-        <p class="page-meta"><time datetime="2026-09-07">Last updated: September 7, 2026</time></p>
-        <div class="cta-row">
-          <a class="btn primary" href="/">Open the RAW negative converter</a>
-          <a class="btn ghost" href="/guide.html">Read the full guide</a>
+      <header class="opening">
+        <div>
+          <h1>Convert RAW film negatives in your browser</h1>
+          <p class="lead">Photograph a negative with your camera and open the RAW file directly. Negative Converter decodes CR2, CR3, NEF, ARW, RAF, DNG, RW2 and other RAW files on your own device, converts them and exports finished photos. Nothing is uploaded.</p>
+          <p class="actions"><a class="button" href="/">Open the converter</a><a href="/download.html">Get the desktop app</a></p>
         </div>
-      </section>
-
-      <section>
+        <div class="on-the-table" aria-hidden="true"><div class="film-strip" style="--frames: 2"><img style="--frame: 0" src="/src/assets/light-table/stall-negative.webp" width="1200" height="800" alt="" decoding="async"><img style="--frame: 1" src="/src/assets/light-table/taxi-negative.webp" width="1200" height="800" alt="" decoding="async"></div><div class="print"><img src="/src/assets/light-table/stall-print.webp" width="1200" height="800" alt="" decoding="async"></div></div>
+      </header>
+      <section class="text-section" id="section-1">
         <h2>What is a RAW film negative converter?</h2>
-        <div class="answer-box">
-          <p>A RAW film negative converter decodes camera-scanned RAW files, inverts the negative, neutralizes the color negative orange mask, and lets you finish white balance and color before export. Negative Converter does this in your browser, so the RAW file stays on your device.</p>
+        <div><p>A RAW film negative converter opens the camera’s own file, turns the negative into a positive and removes the orange mask, without a detour through a JPEG. A RAW file keeps 12 to 16 bits per channel. A negative needs them: its whole picture sits in a narrow range of tones that has to be stretched.</p>
+<p>It suits film that was photographed on a light source with a macro lens, a copy stand or a film holder.</p></div>
+      </section>
+      <section class="text-section" id="section-2">
+        <h2>Which files open</h2>
+        <div><div class="table"><table><thead><tr><th>File</th><th>Camera or source</th></tr></thead><tbody>
+<tr><td>CR2, CR3, CRW</td><td>Canon</td></tr>
+<tr><td>NEF, NEFX, NRW</td><td>Nikon</td></tr>
+<tr><td>ARW, SRF, SR2</td><td>Sony</td></tr>
+<tr><td>RAF</td><td>Fujifilm</td></tr>
+<tr><td>RW2, RAW, RWL</td><td>Panasonic and Leica</td></tr>
+<tr><td>ORF</td><td>Olympus and OM System</td></tr>
+<tr><td>PEF</td><td>Pentax</td></tr>
+<tr><td>3FR, FFF, IIQ</td><td>Hasselblad and Phase One</td></tr>
+<tr><td>DNG</td><td>Leica, Pentax, Adobe DNG Converter, iPhone ProRaw</td></tr>
+<tr><td>TIFF, PNG, JPG, HEIC</td><td>Scanners, labs, phones and photo editors</td></tr>
+</tbody></table></div>
+<p>RAW files are decoded with LibRaw 0.22. Nikon’s High Efficiency files are not supported by it; for those, the converter uses the large JPEG that the camera stores inside the file.</p></div>
+      </section>
+      <section class="text-section" id="section-3">
+        <h2>How to convert a RAW negative</h2>
+        <div><ol class="steps">
+<li><strong>Photograph the film</strong>Use an even light source and keep the camera parallel to the film. Expose as brightly as you can without the clear film turning pure white.</li>
+<li><strong>Drop the files into the converter</strong>One photo, a folder or the whole roll. A preview appears first, and the full file is developed behind it.</li>
+<li><strong>Check the result</strong>The holder is cropped away, the photo is straightened, and the orange mask is measured. In the Print tab, press the variation that looks right.</li>
+<li><strong>Export</strong>JPEG for sharing; 16-bit TIFF, PNG or a linear DNG for more editing.</li>
+</ol></div>
+      </section>
+      <section class="text-section" id="section-4">
+        <h2>Exposure, light and lens</h2>
+        <div><p>If the light is darker towards the corners, photograph the empty light source once and add it to the roll. The converter evens out every photo with it, and it can also work the light out from the clear film of the roll itself.</p>
+<p>Distortion and dark corners of the lens can be corrected with the open Lensfun database. For a print that stays consistent from the first frame to the last, keep exposure, aperture and white balance the same for the whole roll.</p></div>
+      </section>
+      <section class="text-section" id="section-5">
+        <h2>Your files stay with you</h2>
+        <div><p>Scans are large, and often personal. The decoder and the conversion are part of the page and run on your computer. You can switch off the network once the page is open and go on working, or use the <a href="/download.html">desktop app</a>.</p></div>
+      </section>
+      <section class="text-section" id="faq">
+        <h2>Questions</h2>
+        <div>
+          <h3>Can Negative Converter convert RAW film negative scans?</h3>
+          <p>Yes. It decodes the RAW file on your device and converts the negative to a positive image without uploading anything.</p>
+          <h3>Which RAW formats are supported?</h3>
+          <p>Canon CR2, CR3 and CRW, Nikon NEF and NRW, Sony ARW, Fujifilm RAF, Panasonic RW2, Olympus and OM System ORF, Pentax PEF, Samsung SRW, Hasselblad 3FR and FFF, Phase One IIQ, DNG including iPhone ProRaw, and others that LibRaw 0.22 can decode.</p>
+          <h3>Is a RAW file better than a JPEG for scanning negatives?</h3>
+          <p>Yes, when you photograph the film yourself. The tones of a negative are compressed into a small part of the range, and a RAW file has the bits to stretch them without visible steps. A good 16-bit TIFF from a scanner serves the same purpose.</p>
         </div>
-        <p>This workflow is useful when you digitize 35mm or medium format film with a DSLR, mirrorless camera, copy stand, macro lens, or film holder. Instead of exporting a JPEG first, you can start from the camera RAW file and keep more tonal headroom.</p>
       </section>
-
-      <section>
-        <h2>Supported RAW and scan formats</h2>
-        <table>
-          <thead>
-            <tr><th>Format</th><th>Common source</th><th>Use case</th></tr>
-          </thead>
-          <tbody>
-            <tr><td>CR2 / CR3</td><td>Canon DSLR and mirrorless cameras</td><td>Camera-scanned color or B&W negatives</td></tr>
-            <tr><td>NEF / NRW</td><td>Nikon DSLR and Z cameras</td><td>Nikon RAW film scanning workflows</td></tr>
-            <tr><td>ARW</td><td>Sony Alpha cameras</td><td>High-resolution mirrorless film scans</td></tr>
-            <tr><td>DNG</td><td>Adobe DNG, Leica, Pentax, iPhone ProRaw</td><td>Generic RAW and phone-based film scanning</td></tr>
-            <tr><td>RW2</td><td>Panasonic Lumix cameras</td><td>Camera-scanned negatives from Panasonic bodies</td></tr>
-            <tr><td>PNG / TIFF / JPEG</td><td>Flatbed scanners and exported scans</td><td>Scanner files and edited intermediates</td></tr>
-          </tbody>
-        </table>
-      </section>
-
-      <section>
-        <h2>How to convert a RAW negative online</h2>
-        <ol>
-          <li>Open Negative Converter and choose your RAW file or folder of film scans.</li>
-          <li>Crop to the film frame and use Auto Frame if the border is visible.</li>
-          <li>Choose Color Negative, B&W Negative, or Positive mode.</li>
-          <li>For color negative film, sample the orange mask manually, use auto detection, or reuse a roll reference.</li>
-          <li>Adjust white balance, temperature, tint, saturation, vibrance, and CMY balance.</li>
-          <li>Export as PNG, JPEG, TIFF, or a batch ZIP.</li>
-        </ol>
-      </section>
-
-      <section>
-        <h2>Why local browser processing matters</h2>
-        <p>Film scans are often large and personal. Negative Converter uses WebAssembly modules for RAW decoding and image processing, so image data is processed on the device instead of being uploaded to a server. That makes it practical for private family archive work, test rolls, and shared computers.</p>
-      </section>
-
-      <section>
-        <h2>Frequently asked questions</h2>
-        <details>
-          <summary>Can Negative Converter convert RAW film negative scans?</summary>
-          <p>Yes. Negative Converter decodes RAW files locally in the browser and converts camera-scanned film negatives to positive images without uploading the image.</p>
-        </details>
-        <details>
-          <summary>Which RAW formats are supported?</summary>
-          <p>Supported RAW inputs include Canon CR2/CR3, Nikon NEF/NRW, Sony ARW, Adobe DNG, iPhone ProRaw DNG, Panasonic RW2, Pentax PEF, Samsung SRW, and several other RAW-like formats.</p>
-        </details>
-      </section>
-
-      <section>
-        <h2>Related guides</h2>
-        <div class="link-grid">
-          <a class="link-card" href="/iphone-proraw-negative-converter.html"><strong>iPhone ProRaw DNG negatives</strong><span>Use an iPhone Pro as a film scanning camera.</span></a>
-          <a class="link-card" href="/film-orange-mask.html"><strong>Orange mask removal</strong><span>Understand color negative mask correction.</span></a>
-          <a class="link-card" href="/batch-film-negative-converter.html"><strong>Batch roll conversion</strong><span>Apply one roll baseline to many frames.</span></a>
-        </div>
+      <section class="text-section" id="related">
+        <h2>More guides</h2>
+        <ul class="guides">
+          <li><a href="/iphone-proraw-negative-converter.html">Scan film negatives with an iPhone</a>Light, distance and ProRaw, and the live view of the app.</li>
+          <li><a href="/film-orange-mask.html">What the orange mask is, and how to remove it</a>Why simple inversion turns blue, and what helps.</li>
+          <li><a href="/batch-film-negative-converter.html">Convert a whole roll of film at once</a>Even color from the first frame to the last.</li>
+        </ul>
       </section>
     </article>
-  <aside class="product-guides" aria-label="Product guides"><p>Published by <a href="/about.html">NeoAnalogLab</a>. Explore <a href="/slide-film-correction.html">slide correction</a>, <a href="/ai-film-photo-repair.html">AI film repair</a> and <a href="/film-type-detection.html">film-type detection without borders</a>. <a href="/zh/" lang="zh-Hans">中文介绍</a> · <a href="/ja/" lang="ja">日本語ガイド</a></p></aside>
-</main>
-  <footer class="site-footer">
-    <div>Negative Converter is free and open source under the MIT license. <a href="https://github.com/lexluthor0304/NegativeConverter" rel="noopener">View the source on GitHub</a>.</div>
-    <div>
-      <a href="/">App</a> ·
-      <a href="/guide.html">Guide</a> ·
-      <a href="/download.html">Desktop</a> ·
-      <a href="/privacy.html">Privacy</a> ·
-      <a href="https://github.com/lexluthor0304/NegativeConverter" rel="noopener">GitHub</a>
-    </div>
+  </main>
+  <footer class="page-foot">
+    <p>Published by NeoAnalogLab. Updated <time datetime="2026-12-23">23 December 2026</time>.</p>
+    <nav aria-label="Languages"><a href="/about.html">About</a><a href="/privacy.html">Privacy</a><a href="/" lang="en" hreflang="en">English</a><a href="/zh/" lang="zh-Hans" hreflang="zh-Hans">中文</a><a href="/ja/" lang="ja" hreflang="ja">日本語</a></nav>
   </footer>
 </body>
 </html>

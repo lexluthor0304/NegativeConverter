@@ -1,4 +1,7 @@
+import { filmTypeOdds } from './filmTypeNetwork.js';
+import { FILM_KINDS, filmEvidence, judgeFrame } from './filmTypeEvidence.js';
 import { hasPerforations, measuredWindow } from './filmWindow.js';
+import { hasClearGap } from './frameGap.js';
 import { selectKth } from './orderStatistics.js';
 
 // One set of sampled pixels as struct-of-arrays. On an 8/16-bit plane the
@@ -112,18 +115,22 @@ export function detectionBlockSize(width, height, blockSize = null) {
   return Math.max(1, Math.min(8, Math.round(Math.min(width, height) / 800)));
 }
 
-export function detectFilmType(image, { fallback = 'positive', filmEdge = null, blockSize = null } = {}) {
+// What the film itself says: its mask, its rebate, its print, its grey.
+export const readFilm = (image, options) => readScan(image, options).verdict;
+
+// The same, and whether the picture shows several colours at one density.
+function readScan(image, { fallback = 'positive', filmEdge = null, blockSize = null } = {}) {
   // Clear marks on a dense rebate: slide film, or B&W film developed as a
   // slide (its edge print comes out clear on a black rebate).
   if (filmEdge?.found && filmEdge.polarity === 'light' && filmEdge.filmKind === 'bw') {
-    return { filmType: 'positive', monochrome: true, confidence: 'high', reason: 'dx' };
+    return { verdict: { filmType: 'positive', monochrome: true, confidence: 'high', reason: 'dx' } };
   }
   if (filmEdge?.found && ['color', 'bw', 'positive'].includes(filmEdge.filmKind)
       && !(filmEdge.polarity === 'light' && filmEdge.filmKind !== 'positive')) {
-    return { filmType: filmEdge.filmKind, confidence: 'high', reason: 'dx' };
+    return { verdict: { filmType: filmEdge.filmKind, confidence: 'high', reason: 'dx' } };
   }
   const source = image?.__image16 || image;
-  if (!source?.data || !source.width || !source.height) return { filmType: fallback, confidence: 'low', reason: 'empty' };
+  if (!source?.data || !source.width || !source.height) return { verdict: { filmType: fallback, confidence: 'low', reason: 'empty' } };
   const { width, height, data } = source;
   const maximum = data instanceof Uint16Array ? 65535 : 255;
   const stride = Math.max(1, Math.ceil(Math.sqrt(width * height / 24000)));
@@ -172,7 +179,11 @@ export function detectFilmType(image, { fallback = 'positive', filmEdge = null, 
     if (x < width * .05 || x >= width * .95 || y < height * .05 || y >= height * .95) edge.add(cr, cg, cb, luma, gray, maskRed, orange);
     else inner.add(cr, cg, cb, luma, gray, maskRed, orange);
   }
-  if (all.length < 64) return { filmType: fallback, confidence: 'low', reason: 'empty' };
+  if (all.length < 64) return { verdict: { filmType: fallback, confidence: 'low', reason: 'empty' } };
+  return { verdict: readSamples({ all, inner, edge, centre, sides }, { image, source, maximum, fallback }), coloured: severalColours(centre, all) };
+}
+
+function readSamples({ all, inner, edge, centre, sides }, { image, source, maximum, fallback }) {
   const edgeRange = edge.quantile('luma', .9) - edge.quantile('luma', .1);
   const edgeLuma = edge.quantile('luma', .5), innerLuma = inner.quantile('luma', .5);
   const orangeFraction = all.fraction('orange');
@@ -272,6 +283,22 @@ export function detectFilmType(image, { fallback = 'positive', filmEdge = null, 
   // bypasses auto detection entirely.
   if (image.__scannerNegative === true) return { filmType: 'color', confidence: 'medium', reason: 'scannerNegative' };
   return { filmType: 'positive', confidence: 'medium', reason: 'noMask' };
+}
+
+// The film type of a frame on its own: what the film says, and where that leaves room,
+// what the picture looks like (filmTypeNetwork.js) and what lies between two of them
+// (frameGap.js). `evidence` is what the frame brings to
+// the decision about its roll (filmTypeEvidence.js).
+export function detectFilmType(image, options = {}) {
+  const { verdict: read, coloured } = readScan(image, options);
+  if (read.confidence === 'high' || read.reason === 'empty') return { ...read, evidence: filmEvidence(read) };
+  const source = image.__image16 || image;
+  const known = { ...read, coloured, odds: filmTypeOdds(source), clearGap: hasClearGap(source) };
+  const { kind, filmType, monochrome, confidence } = judgeFrame(known);
+  const evidence = filmEvidence(known);
+  if (kind === (read.monochrome ? 3 : FILM_KINDS.indexOf(read.filmType))) return { ...read, confidence, evidence };
+  const { bareFilm } = read;
+  return { filmType, ...(monochrome ? { monochrome } : {}), confidence, reason: 'picture', ...(bareFilm && filmType === 'color' ? { bareFilm } : {}), evidence };
 }
 
 // Bare film of a colour negative without an orange mask (HARMAN Phoenix
@@ -467,10 +494,20 @@ function toneFollowsDensity(pixels, tolerance) {
   return toneByDensity(pixels, tolerance).share > .96;
 }
 
+// Whether the picture shows several colours at one density, which film with a single layer
+// cannot: a tint of its light, its base or its toner changes with the density at most. Of
+// 1,915 simulated black and white scans, in holders and with rebates, none does (at least
+// 99 % of the middle's samples lie within 0.05 of the colour of their band), nor does any of
+// 17 real ones; of the positives in colour 59 % do, and 23 % of the colour negatives, whose
+// mask covers much of it.
+function severalColours(centre, all) {
+  return centre.length >= 64 && toneByDensity(centre, .05, Infinity).share < .8 && toneByDensity(all, .05, Infinity).share < .9;
+}
+
 // The share of samples within `tolerance` of their band's median colour and
 // the farthest a populated band's median sits from grey; share 0 when a band
-// with more than 1 % of the samples is further than 0.2 from grey.
-function toneByDensity(pixels, tolerance) {
+// with more than 1 % of the samples is further than `leaning` from grey.
+function toneByDensity(pixels, tolerance, leaning = .2) {
   const BANDS = 24, bands = Array.from({ length: BANDS }, () => []);
   for (let n = 0; n < pixels.length; n++) {
     const r = pixels.channel('r', n), g = pixels.channel('g', n), b = pixels.channel('b', n);
@@ -486,7 +523,7 @@ function toneByDensity(pixels, tolerance) {
     const blue = median(Array.from({ length: count }, (_, i) => band[i * 2 + 1]));
     if (count > pixels.length * .01) {
       const lean = Math.max(Math.abs(red), Math.abs(blue));
-      if (lean > .2) return { share: 0, farthest: lean };
+      if (lean > leaning) return { share: 0, farthest: lean };
       if (lean > farthest) farthest = lean;
     }
     for (let i = 0; i < count; i++) {
@@ -501,9 +538,9 @@ function toneByDensity(pixels, tolerance) {
 export function detectedImportSettings(image, { automatic = true, filmType = 'color', positiveMode = 'correct', positiveMonochrome = false, detect = detectFilmType } = {}) {
   if (!automatic) {
     return { filmType, positiveMode, positiveMonochrome: filmType === 'positive' && positiveMonochrome === true,
-      filmTypeSource: 'manual', filmTypeConfidence: null, filmTypeReason: null };
+      filmTypeSource: 'manual', filmTypeConfidence: null, filmTypeReason: null, filmTypeEvidence: null };
   }
   const detection = detect(image);
   return { filmType: detection.filmType, positiveMode, positiveMonochrome: detection.filmType === 'positive' && detection.monochrome === true,
-    filmTypeSource: 'auto', filmTypeConfidence: detection.confidence, filmTypeReason: detection.reason };
+    filmTypeSource: 'auto', filmTypeConfidence: detection.confidence, filmTypeReason: detection.reason, filmTypeEvidence: detection.evidence ?? null };
 }

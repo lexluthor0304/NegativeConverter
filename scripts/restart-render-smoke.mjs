@@ -102,7 +102,7 @@ export async function runRestartRenderSmoke({ send, evaluate, waitFor, fail, por
   };
   const oldOrigin = await evaluate('performance.timeOrigin');
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en` });
-  await until('fresh restart regression document', `performance.timeOrigin !== ${oldOrigin} && document.readyState === 'complete' && !!document.getElementById('studioImportAutoCrop')`);
+  await until('fresh restart regression document', `performance.timeOrigin !== ${oldOrigin} && document.readyState === 'complete' && !!window.negativeConverter`);
   let failure;
   try {
     await evaluate(`(${installRestartProbe.toString()})()`);

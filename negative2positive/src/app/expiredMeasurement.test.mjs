@@ -19,8 +19,8 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import vm from 'node:vm';
 import { createHarness, makeBase, functionSource, settle } from './geometryTestHarness.mjs';
-import { applyAutomaticFilmType, applyFilmTypeOverride, sanitizeFilmTypeOverride } from './filmTypeOverride.js';
-import { ROLL_MONOCHROME } from './rollFilmType.js';
+import { applyAutomaticFilmType, applyFilmTypeOverride, filmTypeFieldsOfChoice, sanitizeFilmTypeOverride } from './filmTypeOverride.js';
+import { ROLL_REASONS } from './rollFilmType.js';
 import { importConversionKey } from './importDetection.js';
 import { withoutLearnedDefaults } from './learnedDefaults.js';
 import { resolveAnalysisRegion, analysisPixelBounds } from '../analysis/analysisRegion.js';
@@ -356,7 +356,7 @@ console.log('expiredMeasurement: a fog-surface request with other inputs measure
 const RETYPE_FUNCTIONS = [
   'expiredSourceKey', 'expiredInterpretation', 'hasCurrentExpiredAnalysis', 'expiredAnalysisSample', 'runExpiredAnalysis',
   'maybeAnalyzeExpiredRescue', 'applyExpiredAnalysisDefaults', 'remeasureExpiredAfterRetype', 'measurementInputsPending',
-  'settleMeasurementInputs', 'sanitizeNumeric', 'clampBetween', 'flipImportPhoto', 'retypeImportItem', 'applyImportPositives'
+  'settleMeasurementInputs', 'sanitizeNumeric', 'clampBetween', 'flipImportPhoto', 'retypeImportItem', 'correctImportFilmType'
 ];
 // The positive each interpretation converts to (the conversion is a stand-in:
 // a positive scan shows the frame as it is, a B&W negative inverts to grey).
@@ -372,7 +372,7 @@ const RECIPE_KEYS = ['filmType', 'positiveMode', 'filmTypeSource', 'filmTypeConf
 
 // The open photo of a rescue session, converted by the real processNegative.
 // `convert` holds a conversion until released when `holdConversions` is set.
-async function openRescued(filmType, { filmTypeReason = filmType === 'positive' ? 'noMask' : 'rollMonochrome', holdConversions = false } = {}) {
+async function openRescued(filmType, { filmTypeReason = filmType === 'positive' ? 'noMask' : 'roll', holdConversions = false } = {}) {
   const base = makeBase(96, 64, 9);
   const h = createHarness(base, { realProcessNegative: true });
   const c = h.context;
@@ -380,7 +380,7 @@ async function openRescued(filmType, { filmTypeReason = filmType === 'positive' 
   const measured = [];
   const heldConversions = [];
   // The roll's decision (#231): the frames are B&W negatives.
-  const target = { filmType: 'bw', confidence: 'medium', reason: ROLL_MONOCHROME.reason };
+  const target = { choice: 'bw', confidence: 'medium', reason: 'roll' };
   const record = { flipping: false, items: [item], rekeys: [], typed: new Map([[item, target]]) };
   let refreshes = 0;
   delete h.target.maybeAnalyzeExpiredRescue;
@@ -391,8 +391,8 @@ async function openRescued(filmType, { filmTypeReason = filmType === 'positive' 
   });
   Object.assign(h.target, {
     EXPIRED_RESCUE_KEYS, EXPIRED_RESCUE_DEFAULTS, defaultExpiredRescueParams, sanitizeExpiredRescueParams, resolveAnalysisRegion,
-    analysisPixelBounds, downsampleImageDataForMaxPixels, applyAutomaticFilmType, applyFilmTypeOverride, sanitizeFilmTypeOverride,
-    ROLL_MONOCHROME, withoutLearnedDefaults, getCurrentQueueItem: () => item,
+    analysisPixelBounds, downsampleImageDataForMaxPixels, applyAutomaticFilmType, applyFilmTypeOverride, filmTypeFieldsOfChoice, sanitizeFilmTypeOverride,
+    ROLL_REASONS, withoutLearnedDefaults, getCurrentQueueItem: () => item,
     analyzeExpiredFilm: (image, options) => { measured.push(image); return analyzeExpiredFilm(image, options); },
     // The fog surface is R1-074's (above); here the global measurement.
     runExpiredSpatialAnalysis: () => Promise.resolve(false),
@@ -410,7 +410,7 @@ async function openRescued(filmType, { filmTypeReason = filmType === 'positive' 
       if (holdConversions) await new Promise(resolve => heldConversions.push(resolve));
       return positiveOf(h.state.filmType);
     },
-    // "These are positives" converts again through the core reprocess; the
+    // "They are positives" converts again through the core reprocess; the
     // flush (an export's barrier) lands its frame.
     scheduleSilverSourceRefresh: () => { h.target.coreReprocessToken++; refreshes++; },
     displayedFrameToken: 0,
@@ -458,7 +458,7 @@ for (const moved of [false, true]) {
   assert.equal(leader.item.settings.expiredAnalysis, null, 'the recipe dropped the positive measurement');
 }
 
-// "These are positives" on the flipped leader: no processNegative; the
+// "They are positives" on the flipped leader: no processNegative; the
 // frame of the new mode is measured once it has settled, Studio busy until.
 {
   const leader = await openRescued('positive');
@@ -466,7 +466,7 @@ for (const moved of [false, true]) {
   await settle();
   assert.deepEqual(leader.state.expiredAnalysis, fresh.bw.state.expiredAnalysis);
   leader.item.settings = null;
-  leader.c.applyImportPositives(leader.record);
+  leader.c.correctImportFilmType(leader.record, leader.record.items, 'positive');
   assert.equal(leader.state.filmType, 'positive');
   assert.equal(leader.state.expiredAnalysis, null, 'the B&W measurement is dropped');
   assert.equal(leader.refreshes(), 1, 'the new mode converts again');
@@ -486,7 +486,7 @@ for (const moved of [false, true]) {
   const leader = await openRescued('bw');
   leader.item.settings = null;
   leader.h.target.scheduleSilverSourceRefresh = () => {};
-  leader.c.applyImportPositives(leader.record);
+  leader.c.correctImportFilmType(leader.record, leader.record.items, 'positive');
   const busy = () => leader.h.target.document.body.dataset.studioBusy;
   await until(() => busy() === 'true', 'the retype waits for a frame of the new mode');
   await until(() => busy() === undefined, 'and gives up when none is converted');

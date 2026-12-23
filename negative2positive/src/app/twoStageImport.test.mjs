@@ -1,4 +1,5 @@
 import { studioSource } from './controllerTestSource.mjs';
+import { onClearFilm } from './clearFilmBase.js';
 import { firstEditableRaw } from './interactiveRaw.js';
 import { DEFAULT_COLOR_MODEL } from './colorModel.js';
 import { DEFAULT_ADJUSTMENTS } from './defaultAdjustments.js';
@@ -45,6 +46,7 @@ import { DEFAULT_ADJUSTMENTS } from './defaultAdjustments.js';
 //   undone after the swap installs its region in full units, and Apply Crop
 //   then maps within the full decode (real geometry).
 import assert from 'node:assert/strict';
+import { cropAsItStands } from './cropTurn.js';
 import vm from 'node:vm';
 import { createSharedDecodes } from './sharedDecodes.js';
 import { rawDecodePlan, knownImageDimensions, rememberImageDimensions, resolveHalfDecodeFullSize } from '../codecs/imageDimensions.js';
@@ -57,15 +59,15 @@ import { isSameAnalysisFrame, workingPointsToBase, buildCropDetectionInput } fro
 import { rotatedDimensions, sanitizeCropRect, normalizeAngleDegrees } from '../pipeline/imageGeometry.js';
 import { mergeStudioColors } from './studioSettings.js';
 import { MEMORY_FUNCTIONS, memoryGlobals } from './memoryHarness.mjs';
+import { editorStubs } from './displaySessionHarness.mjs';
 import { createMemoryBudget } from './memoryBudget.js';
 import { backingBuffers } from './photoSessionCache.js';
 import { aggregateRollAnalysis, groupAutomaticRollFrames, sanitizeRollFrameForSettings } from './rollAnalysis.js';
-import { applyAutomaticFilmType, applyFilmTypeOverride, sanitizeFilmTypeOverride } from './filmTypeOverride.js';
-import { applyLearnedDefaults, learnedDefaultsKey, snapLearnedDefaults } from './learnedDefaults.js';
-import { decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget, ROLL_MONOCHROME } from './rollFilmType.js';
+import { applyAutomaticFilmType, applyFilmTypeOverride, filmTypeFieldsOfChoice, sanitizeFilmTypeOverride } from './filmTypeOverride.js';
+import { applyLearnedDefaults, learnedDefaultsKey, snapLearnedDefaults, LEARNING_VERSION } from './learnedDefaults.js';
+import { decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget, ROLL_REASONS } from './rollFilmType.js';
 import { createSemanticAnalyzer } from './semanticModel.js';
 import { sanitizeSemanticMap } from './semanticAnchors.js';
-import { declinedFlatFieldId } from '../pipeline/flatField.js';
 
 const source = studioSource('fullResolution', 'learningControls', 'recipeValues', 'settingsValidation', 'importDefaults', 'frameDevelopment', 'batchPlanning', 'importFilmTypes', 'historyMemory');
 function functionSource(name) {
@@ -117,6 +119,7 @@ function fixture({ search = '?twoStageMinMp=40&twoStageMode=sequential', settled
     fullResolutionRenderAbort: null, parkedPhoto: null, pendingImportRotation: null,
     SNAPSHOT_REF_KEYS, settledAdjustedBuffer: null, previewAdjustedBuffer: null,
     glBorder: { photo: null, smear: null, source: null, smearSource: null },
+    ...editorStubs(),
     coreReprocessGeneration: 0, coreReprocessToken: 0, geometryToken: 0, _coreReprocessPending: null, processNegativeInFlight: null,
     coreReprocessTimer: null, dustDrawing: false, aiBrushDrawing: null, undoStack: [], redoStack: [],
     cropModeWaiters: [], failNextFullDecodes: 0, fullDecodeHold: null, DEBUG_UI: false, TWO_STAGE_MIN_MP_KEY: 'nc_two_stage_min_mp',
@@ -136,7 +139,7 @@ function fixture({ search = '?twoStageMinMp=40&twoStageMode=sequential', settled
     showToast: message => toasts.push(message),
     getLocalizedText: (key, fallback) => fallback,
     safeStorageGet: () => null,
-    isRawLikeFileName: name => /\.(dng|nef)$/i.test(name), isTiffContainerRawName: () => false, ROLL_MONOCHROME,
+    isRawLikeFileName: name => /\.(dng|nef)$/i.test(name), isTiffContainerRawName: () => false, ROLL_REASONS,
     isPngFile: () => false, lowMemoryPhotoDevice: () => false,
     analyzeFrameInWorker: { abortReleases: 0 },
     warmUpAutoFrameWorker: () => Promise.resolve(true),
@@ -149,7 +152,7 @@ function fixture({ search = '?twoStageMinMp=40&twoStageMode=sequential', settled
     analysisAreaEdited, confirmedImageArea, imageAreaFromWorkingRect, isSameAnalysisFrame, workingPointsToBase, buildCropDetectionInput,
     BACKGROUND_INPUT_QUIET_MS: 400, BACKGROUND_BUSY_POLL_MS: 250,
     backgroundGate: { lastInputAt: -Infinity, bump() {} },
-    coreReprocessBusy: () => false, hasPendingCropDetection: () => false, settlePendingCropDetection: async () => {},
+    coreReprocessBusy: () => false, singleExportActive: false, hasPendingCropDetection: () => false, settlePendingCropDetection: async () => {},
     whenGeometrySettled: async () => true,
     settledMeasurementSettings: () => null,
     loadRawImageDataPreview: (buffer, name, options) => {
@@ -627,7 +630,7 @@ const SAVED = { left: 400, top: 300, width: 8700, height: 5800 };
 // a fresh photo (its inputs and results, below) with real learned defaults:
 // one earlier roll whose user raised the contrast by 20 adds +5.
 const LEARNED_KEY = learnedDefaultsKey({ filmType: 'color' });
-const learnedRecord = key => ({ version: 1, key, rolls: [{ id: 'roll-1', frames: { f1: { coreContrast: 20 } } }] });
+const learnedRecord = key => ({ version: LEARNING_VERSION, key, rolls: [{ id: 'roll-1', frames: { f1: { coreContrast: 20 } } }] });
 const RECIPE_FUNCTIONS = ['importUserEdited', 'learnsImportDefaults', 'snapLearned', 'learnedImportSettings', 'provisionalLearnedSettings'];
 function flowFixture({ twoStage, learnedKeys = [LEARNED_KEY] }) {
   const f = fixture({ search: twoStage ? '?twoStageMinMp=40&twoStageMode=sequential' : '?twoStageMinMp=off' });
@@ -693,15 +696,15 @@ async function importPass(f) {
 // without film evidence (noMask): the roll types it B&W unless the frame is
 // locked, and a learned record for B&W stock adds +5 contrast.
 const ROLL_FUNCTIONS = ['importFilmTypeRoll', 'importFilmTypeActive', 'createImportFilmTypeRoll', 'liveImportSettings',
-  'importFilmTypeLocked', 'refreshImportFilmTypeDecision', 'settleImportFilmType'];
-const NO_MASK = { filmType: 'positive', filmTypeSource: 'auto', filmTypeConfidence: 'medium', filmTypeReason: 'noMask' };
-const MONOCHROME = { filmType: 'bw', filmTypeSource: 'auto', filmTypeConfidence: 'low', filmTypeReason: 'monochrome' };
+  'importFilmTypeLocked', 'decisionFrames', 'refreshImportFilmTypeDecision', 'settleImportFilmType'];
+const NO_MASK = { filmType: 'positive', filmTypeSource: 'auto', filmTypeConfidence: 'medium', filmTypeReason: 'noMask', filmTypeEvidence: [-0.5, 0, -0.5, -1.5] };
+const MONOCHROME = { filmType: 'bw', filmTypeSource: 'auto', filmTypeConfidence: 'low', filmTypeReason: 'monochrome', filmTypeEvidence: [-9, -8, 0, -2] };
 async function rollFixture({ twoStage }) {
   const f = flowFixture({ twoStage, learnedKeys: [learnedDefaultsKey({ filmType: 'bw' })] });
   const defaults = f.target.createDefaultSettings;
   f.target.createDefaultSettings = (...args) => ({ ...defaults(...args), ...NO_MASK });
   Object.assign(f.target, { importFilmTypeRolls: new Map(), decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame,
-    rollFilmTypeTarget, ROLL_MONOCHROME, applyAutomaticFilmType, sanitizeFilmTypeOverride, scheduleImportFilmTypeUpdate: () => {} });
+    rollFilmTypeTarget, ROLL_REASONS, applyAutomaticFilmType, sanitizeFilmTypeOverride, scheduleImportFilmTypeUpdate: () => {} });
   vm.runInContext(ROLL_FUNCTIONS.map(functionSource).join('\n'), f.context);
   f.state.fileQueue.push({ id: 'other-2', file: { name: 'D.DNG', size: 1 }, selected: true, isDirty: false });
   for (const item of f.state.fileQueue) item.importId = 'import-1';
@@ -785,7 +788,7 @@ assert.equal(JSON.parse(reference).coreExposure, 18);
   // patterns, each frame in turn edited, saved, overridden or typed by hand.
   const OLD = `
     function learnsImportDefaults(item, userEdited = item?.userEdited) {
-      return Boolean(item && !item.savedSettings && !state.rollReference.applyLock && !userEdited);
+      return Boolean(item && !item.savedSettings && !userEdited);
     }
     async function learnedImportSettings(settings, item, { userEdited = item?.userEdited } = {}) {
       if (!learnsImportDefaults(item, userEdited)) return settings;
@@ -795,14 +798,14 @@ assert.equal(JSON.parse(reference).coreExposure, 18);
       return applyLearnedDefaults(settings, learnedRecords.get(key));
     }
     function refreshImportFilmTypeDecision(record) {
-      const { typed } = decideRollFilmType(record.items.map(item => {
+      const typed = decideRollFilmType(record.items.map(item => {
         const own = state.fileQueue.includes(item) ? record.verdicts.get(item) || null : null;
         return rollDecisionFrame(item.id, own, { locked: importFilmTypeLocked(item), live: liveImportSettings(item) });
-      }));
+      }), { settled: record.final });
       const next = new Map();
       for (const item of record.items) {
         const entry = typed.get(item.id);
-        if (entry) next.set(item, { filmType: entry.filmType, confidence: entry.confidence, reason: entry.reason });
+        if (entry) next.set(item, { choice: entry.choice, confidence: entry.confidence, reason: entry.reason });
       }
       record.typed = mergeRollDecision(record.typed, next, { final: record.final });
     }
@@ -821,7 +824,7 @@ assert.equal(JSON.parse(reference).coreExposure, 18);
       const target = own && !own.manual && !importFilmTypeLocked(item, { userEdited }) ? record.typed.get(item) : null;
       return target ? applyAutomaticFilmType(settings, target) : settings;
     }`;
-  const VERDICTS = { mono: MONOCHROME, noMask: NO_MASK, color: { filmType: 'color', filmTypeSource: 'auto', filmTypeConfidence: 'high', filmTypeReason: 'orangeMask' } };
+  const VERDICTS = { mono: MONOCHROME, noMask: NO_MASK, color: { filmType: 'color', filmTypeSource: 'auto', filmTypeConfidence: 'high', filmTypeReason: 'orangeMask', filmTypeEvidence: [0, -6, -8, -8] } };
   const PATTERNS = [['mono', 'noMask', 'mono', 'mono', 'color'], ['noMask', 'mono', 'mono', 'noMask', 'mono'], ['mono', 'mono', 'noMask', 'mono', 'mono'],
     ['color', 'mono', 'noMask', 'mono', 'mono'], ['noMask', 'noMask', 'mono', 'mono', 'mono']];
   const LOCKS = [null, 'userEdited', 'savedSettings', 'override', 'manual'];
@@ -833,7 +836,7 @@ assert.equal(JSON.parse(reference).coreExposure, 18);
     if (lock === 'savedSettings') items[lockAt].savedSettings = true;
     if (lock === 'override') items[lockAt].filmTypeOverride = { filmType: 'bw', positiveMode: 'correct' };
     if (leftInWindow) Object.assign(items[lockAt], { userEdited: true, pendingUserEdited: false });
-    const state = { fileQueue: items, importFilmTypeAuto: true, rollReference: { applyLock: false }, rollMetadata: {} };
+    const state = { fileQueue: items, importFilmTypeAuto: true, rollMetadata: {} };
     const context = vm.createContext({
       state, structuredClone, Map, Set, Promise, automaticRollRevision: 0,
       getRollRevision: () => context.automaticRollRevision,
@@ -841,7 +844,7 @@ assert.equal(JSON.parse(reference).coreExposure, 18);
       importFilmTypeRolls: new Map(),
       learnedReady: Promise.resolve(), learnedRecords: new Map(['color', 'bw', 'positive'].map(type => learnedDefaultsKey({ filmType: type }))
         .map(key => [key, learnedRecord(key)])), applyLearnedDefaults, learnedDefaultsKey, snapLearnedDefaults, sliderBindingMap: new Map(),
-      decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget, ROLL_MONOCHROME,
+      decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget, ROLL_REASONS,
       applyAutomaticFilmType, sanitizeFilmTypeOverride, scheduleImportFilmTypeUpdate: () => {}, getCurrentQueueItem: () => null
     });
     vm.runInContext(['importFilmTypeRoll', 'importFilmTypeActive', 'createImportFilmTypeRoll', 'liveImportSettings', 'importFilmTypeLocked']
@@ -861,7 +864,7 @@ assert.equal(JSON.parse(reference).coreExposure, 18);
     const record = context.importFilmTypeRoll(items[0]);
     return JSON.stringify({ recipes, typed: [...record.typed].map(([item, target]) => [item.id, target]) });
   };
-  const NEW = ['importUserEdited', 'learnsImportDefaults', 'snapLearned', 'learnedImportSettings', 'refreshImportFilmTypeDecision', 'settleImportFilmType']
+  const NEW = ['importUserEdited', 'learnsImportDefaults', 'snapLearned', 'learnedImportSettings', 'decisionFrames', 'refreshImportFilmTypeDecision', 'settleImportFilmType']
     .map(functionSource).join('\n');
   let cases = 0;
   for (const pattern of PATTERNS) for (const lock of LOCKS) for (let lockAt = 0; lockAt < pattern.length; lockAt++) {
@@ -881,21 +884,22 @@ assert.equal(JSON.parse(reference).coreExposure, 18);
 }
 
 // ---- persist-then-read flows in the window (#255 review R2-029) --------------------------
-// Analyze roll, Auto Frame Selected, Apply film type to roll and Save Project
+// Analyze roll, Auto Frame Selected and Save Project
 // persist the open photo's recipe and read it back. persistCurrentFileSettings
 // refuses in the window, so each waits for the installed full decode first;
 // the open photo then ends as after the same action on one decode. Each flow
 // runs on one decode, on two stages, and once as before the barrier, which
 // loses the photo's own values.
 const CHANNELS = [0, 1, 2].map(() => ({ whitePointOrigin: 50000, blackPointOrigin: 500, meanPoint: 0.5 }));
-const ACTION_FUNCTIONS = ['runRollAnalysis', 'analyzeRollFromButton', 'runStudioAutoFrame', 'applyAutoFrameToSelected',
-  'applyFilmTypeToRoll', 'saveProject', 'buildCurrentProject'];
+const ACTION_FUNCTIONS = ['supersedeExactRenders', 'runRollAnalysis', 'analyzeRollFromButton', 'runStudioAutoFrame', 'applyAutoFrameToSelected',
+  'saveProject', 'buildCurrentProject'];
 function actionFixture(options) {
   const f = flowFixture(options);
-  const { target, state } = f;
+  const { target, state, log } = f;
   state.rollAnalysis = {};
   f.saved = [];
   Object.assign(target, {
+    pushUndo: label => { log.push(['undo', label]); return { settings: {} }; },
     studioAutoFrameRunning: false, automaticRollAnalysisRunning: false, manualRollAnalysisRunning: false,
     automaticRollImportRunning: false, automaticRollPendingItems: new Set(), liveSampleStores: new Set(),
     applyFilmTypeOverride, applyAutomaticFilmType, sanitizeFilmTypeOverride,
@@ -909,9 +913,9 @@ function actionFixture(options) {
         delete: async key => { values.delete(key); }, clear: async () => { values.clear(); } };
     },
     buildRollSample: (_img, settings) => ({ width: 32, height: 21, crop: settings.cropRegion || null }),
-    measureNegativeMean: () => 0.4, requiresFilmBase: () => true, analyzeSilverCoreFrame: async () => CHANNELS,
+    measureNegativeMean: () => 0.4, requiresFilmBase: () => true, isPrintModel: () => false, onClearFilm, analyzeSilverCoreFrame: async () => CHANNELS,
     createTileConverter: () => ({ dispose() {} }), usesSilverCoreConversion: () => false,
-    goToStep: step => { state.currentStep = step; }, autoFrameEffectiveAngle: angle => angle,
+    goToStep: step => { state.currentStep = step; }, importStanding: () => ({ rotationAngle: 0 }), cropAsItStands,
     buildRollProject: project => structuredClone(project), serializeRollProject: project => JSON.stringify(project),
     saveBlob: async blob => { f.saved.push(JSON.parse(await blob.text())); return { saved: true }; }
   });
@@ -1013,57 +1017,6 @@ const detectsFrame = f => {
   await loadedStandIn(f);
   await importPass(f);
   assert.equal(f.context.buildCurrentProject({ persist: true }).files[0].settings, null, 'control: without the barrier it is saved without one');
-}
-{
-  // Apply film type to roll on a revisited photo (a recipe from an earlier
-  // visit) with an exposure edit made in the window: the edit stays.
-  const recipe = { rotationAngle: 0, mirrored: false, cropRegion: { ...SAVED }, coreExposure: 0, coreContrast: 5, filmType: 'color',
-    filmTypeSource: 'auto', filmTypeConfidence: 'high', filmTypeReason: null, filmEdge: { checked: true }, filmBase: { r: 205, g: 141, b: 92 } };
-  const revisit = async (twoStage) => {
-    const f = actionFixture({ twoStage });
-    f.item.settings = structuredClone(recipe);
-    const stage2 = twoStage ? await loadedStandIn(f, { settled: structuredClone(recipe) }) : (await loadedSingle(f), null);
-    f.context.restoreSettings(f.item.settings, { refreshDisplay: false });
-    f.state.currentStep = 3;
-    if (twoStage) {
-      f.state.provisional.start = { fresh: false, snapshot: f.context.extractCurrentSettings(), detectFrame: false, readEdge: false, userEdited: false };
-      f.state.provisional.settledSnapshot = f.context.extractCurrentSettings();
-      f.context.startProvisionalSettle(f.state.fullDecode);
-    }
-    f.item.userEdited = true;
-    f.state.coreExposure = 18;
-    return { f, stage2 };
-  };
-  // The handler as before the barrier.
-  const unguarded = f => {
-    f.context.persistCurrentFileSettings({ silent: true, force: true });
-    for (const item of f.state.fileQueue) {
-      item.filmTypeOverride = { filmType: 'color', positiveMode: 'correct' };
-      if (item.settings) item.settings = applyFilmTypeOverride(item.settings, item.filmTypeOverride);
-    }
-    f.context.restoreSettings(f.item.settings, { refreshDisplay: false });
-  };
-  const single = await revisit(false);
-  await single.f.context.applyFilmTypeToRoll();
-  const before = await revisit(false);
-  unguarded(before.f);
-  assert.equal(recipeOf(before.f.item.settings), recipeOf(single.f.item.settings), 'one decode: as before');
-  const { f, stage2 } = await revisit(true);
-  const applying = f.context.applyFilmTypeToRoll();
-  await flush();
-  assert.equal(f.state.fileQueue.some(item => item.filmTypeOverride), false, 'it waits for stage 2');
-  stage2.resolve(image(FULL));
-  await applying;
-  await flush();
-  assert.equal(f.item.settings.coreExposure, 18, 'the window edit is in the persisted recipe');
-  assert.ok(f.state.fileQueue.every(item => item.filmTypeOverride?.filmType === 'color'));
-  assert.equal(recipeOf(f.item.settings), recipeOf(single.f.item.settings), 'Apply film type to roll in the window gives what one decode gives');
-  assert.equal(recipeOf(f.context.extractCurrentSettings()), recipeOf(single.f.context.extractCurrentSettings()));
-  const control = await revisit(true);
-  unguarded(control.f);
-  control.stage2.resolve(image(FULL));
-  await flush(40);
-  assert.equal(control.f.state.coreExposure, 0, 'control: without the barrier the window edit is lost');
 }
 {
   // Crop mode opened while Save Project waits: the swap waits for the draft,
@@ -1449,7 +1402,7 @@ for (const operation of ['crop-hit', 'crop-miss', 'confirm', 'confirmed-crop-hit
   }
 }
 
-// ---- Apply flat field to selected in the window (#255 review R2-034) -----------------------------
+// ---- A flat field put on photos nobody has opened yet, in the window (#255 review R2-034) ---------
 // Photos without settings get defaults measured on the open frame. In the
 // window that waits for the full decode, so their film base is the full
 // decode's (205 here, the stand-in's 190), as on one decode.
@@ -1469,21 +1422,27 @@ function flatFieldFixture({ twoStage, old = false }) {
     geometryFramePixels: async () => f.state.loadedBaseImageData,
     getInterpolatedText: (_key, _values, fallback) => fallback
   });
-  f.target.declinedFlatFieldId = declinedFlatFieldId;
-  vm.runInContext(['applyFlatFieldToSelected', 'applyFlatFieldToItems', 'flatFieldDefaultsImage', 'activeFlatField', 'declinedFlatFieldOf'].map(functionSource).join('\n'), f.context);
+  vm.runInContext(['applyFlatFieldToItems', 'flatFieldDefaultsImage'].map(functionSource).join('\n'), f.context);
   if (old) vm.runInContext(OLD_FLAT_FIELD_DEFAULTS, f.context);
+  // What useCurrentAsFlatField and detectBlankFrameInSelection do with the field they measured.
+  f.applyToSelected = async () => {
+    const targets = f.state.fileQueue.filter(item => item.selected);
+    const sourceFile = f.others[1].file;
+    const defaultsImage = await f.context.flatFieldDefaultsImage(targets, sourceFile);
+    return defaultsImage === false ? null : f.context.applyFlatFieldToItems('ff', targets, { sourceFile, defaultsImage });
+  };
   return f;
 }
 {
   const one = flatFieldFixture({ twoStage: false });
   await loadedSingle(one);
-  await one.context.applyFlatFieldToSelected();
+  await one.applyToSelected();
   assert.deepEqual([one.others[0].settings.filmBase.r, one.others[0].settings.flatFieldId], [205, 'ff'], 'one decode: defaults measured on the full decode');
   const f = flatFieldFixture({ twoStage: true });
   const stage2 = await loadedStandIn(f);
   f.state.provisional.start = { fresh: false, snapshot: f.context.extractCurrentSettings(), detectFrame: false, readEdge: false };
   f.state.provisional.settledSnapshot = f.context.extractCurrentSettings();
-  const applying = f.context.applyFlatFieldToSelected();
+  const applying = f.applyToSelected();
   await flush();
   assert.equal(f.state.fullDecode.status, 'running', 'it waits for stage 2');
   assert.equal(f.others[0].settings, null, 'nothing is measured on the stand-in');
@@ -1491,36 +1450,27 @@ function flatFieldFixture({ twoStage, old = false }) {
   stage2.resolve(image(FULL));
   await applying;
   assert.equal(f.context.currentPhotoExact(), true);
-  assert.equal(JSON.stringify(f.others[0].settings), JSON.stringify(one.others[0].settings), 'Apply flat field to selected in the window gives one decode\'s defaults');
+  assert.equal(JSON.stringify(f.others[0].settings), JSON.stringify(one.others[0].settings), 'a flat field put on them in the window gives one decode\'s defaults');
   assert.equal(f.others[1].settings, null, 'never on the blank itself');
   assert.deepEqual([f.others[2].settings.filmBase.r, f.others[2].settings.flatFieldId, f.state.flatFieldId], [1, 'ff', 'ff']);
   // Nothing needs the open frame: no wait.
   const settled = flatFieldFixture({ twoStage: true });
   await loadedStandIn(settled);
   settled.others[0].selected = false;
-  await settled.context.applyFlatFieldToSelected();
+  await settled.applyToSelected();
   assert.deepEqual([settled.state.fullDecode.status, settled.others[2].settings.flatFieldId], ['running', 'ff'], 'photos with settings need no full decode');
   // Before the barrier the defaults came from the stand-in.
   const control = flatFieldFixture({ twoStage: true, old: true });
   await loadedStandIn(control);
-  await control.context.applyFlatFieldToSelected();
+  await control.applyToSelected();
   assert.equal(control.others[0].settings.filmBase.r, 190, 'control: measured on the stand-in');
-  // A field measured from the roll (rollFlatField.js) belongs to the frames
-  // of its sitting. Applied to the selection, a photo that has its own keeps
-  // it, one that had it switched off gets it back, and the shown one goes to
-  // the photos that have none. No frame is left out as "the blank".
+  // Whose own field a photo keeps when one measured from the roll is switched on or off for all:
+  // interpretationRoutes.test.mjs and sharedEdits.test.mjs.
   const rolled = flatFieldFixture({ twoStage: false });
   await loadedSingle(rolled);
   const sitting = (id, source) => ({ id, source, stats: { roll: true } });
-  Object.assign(rolled.state, {
-    flatFields: { a: sitting('a', rolled.item.file.name), b: sitting('b', 'B.DNG – C.DNG') }, flatFieldActiveId: null, flatFieldId: 'off:a'
-  });
-  rolled.others[0].settings = { filmBase: { r: 2, g: 2, b: 2 }, flatFieldId: 'b' };
-  rolled.others[1].settings = { filmBase: { r: 3, g: 3, b: 3 }, flatFieldId: 'off:b' };
-  rolled.others[2].settings = { filmBase: { r: 1, g: 1, b: 1 } };
-  await rolled.context.applyFlatFieldToSelected();
-  assert.equal(rolled.state.flatFieldId, 'a', 'the open photo has its own field back (its file is the map\'s only source)');
-  assert.deepEqual(rolled.others.map(other => other.settings.flatFieldId), ['b', 'b', 'a']);
+  Object.assign(rolled.state, { flatFields: { a: sitting('a', rolled.item.file.name), b: sitting('b', 'B.DNG – C.DNG') }, flatFieldActiveId: 'a' });
+  ['b', 'off:b', 'a'].forEach((id, i) => { rolled.others[i].settings = { filmBase: { r: i, g: i, b: i }, flatFieldId: id }; });
 
   // Clear takes the maps from the roll, also from a photo that has none
   // (one the roll analysis did not take).
@@ -1622,7 +1572,7 @@ const OLD_BACKGROUND_READY = `function studioBackgroundReady() {
   // for `exact`, always the same answer.
   const target = { state: {}, document: { body: { dataset: {} } }, processNegativeInFlight: null, locked: false, current: null };
   const context = vm.createContext(target);
-  vm.runInContext('function getCurrentQueueItem() { return current; }\nfunction isDesktopBatchExportLocked() { return locked; }', context);
+  vm.runInContext('function getCurrentQueueItem() { return current; }\nfunction isDesktopBatchExportLocked() { return locked; }\nvar singleExportActive = false;\nfunction hasPendingCropDetection() { return false; }', context);
   vm.runInContext(functionSource('studioBackgroundReady').replace('function studioBackgroundReady', 'function readyNow'), context);
   vm.runInContext(OLD_BACKGROUND_READY.replace('function studioBackgroundReady', 'function readyBefore'), context);
   const file = { name: 'a.dng' };
@@ -1736,12 +1686,12 @@ async function automaticRollAfterFailure({ old = false } = {}) {
   assert.equal(control.window.begins, 0, 'control: the import rescheduled itself while the photo stayed provisional');
 }
 {
-  // Its film-type changes to the open photo (the decision's flip, "These are
+  // Its film-type changes to the open photo (the decision's flip, "They are
   // positives") persist and read back the open photo's recipe: they ask
   // studioBackgroundReady for the exact photo and wait beside a failed stage 2.
   const run = async (name, status) => {
     const calls = [];
-    const item = { file: { name: 'a.dng' }, settings: { filmType: 'bw', filmTypeSource: 'auto', filmTypeReason: 'rollMonochrome' } };
+    const item = { file: { name: 'a.dng' }, settings: { filmType: 'bw', filmTypeSource: 'auto', filmTypeReason: 'roll' } };
     const record = { flipping: false, corrected: false, items: [item], typed: new Map([[item, { filmType: 'bw' }]]), timer: null };
     const failed = status === 'failed';
     const target = {
@@ -1753,33 +1703,34 @@ async function automaticRollAfterFailure({ old = false } = {}) {
       loadGeneration: 1, automaticRollRevision: 0,
       getRollRevision: () => target.automaticRollRevision,
       getLoadGeneration: () => target.loadGeneration, getLanguage: () => target.currentLang,
-      ROLL_MONOCHROME, Promise,
+      ROLL_REASONS, Promise, filmTypeFieldsOfChoice,
       isCurrentLoad: () => true, getCurrentQueueItem: () => item, importFilmTypeActive: () => true,
-      importFilmTypeTarget: () => ({ filmType: 'color', confidence: 'medium', reason: 'roll' }), sanitizeFilmTypeOverride,
+      importFilmTypeTarget: () => ({ choice: 'color', confidence: 'medium', reason: 'roll' }), sanitizeFilmTypeOverride,
       applyFilmTypeOverride: settings => settings,
       scheduleImportFilmTypeUpdate: (_record, ms) => calls.push(`schedule ${ms}`),
       setTimeout: (_fn, ms) => calls.push(`retry ${ms}`), clearTimeout() {},
       persistCurrentFileSettings: () => { calls.push('persist'); return !failed; },
       // The retype changes the film type, so the photo converts again (a
       // change of the detection descriptions only would not, R1-015).
-      retypeImportItem: (_record, retyped, next) => { calls.push('retype'); retyped.settings = { ...retyped.settings, filmType: next.filmType }; },
+      retypeImportItem: (_record, retyped, next) => { calls.push('retype'); retyped.settings = { ...retyped.settings, filmType: next.choice }; },
       conversionKey: settings => settings.filmType, applyImportMetaToState: () => calls.push('meta'), updateStudioThumbnail() {},
       pushUndo: label => calls.push(`undo ${label}`),
       restoreSettings: () => calls.push('restore'), processNegative: async () => { calls.push('convert'); },
       invalidateSilverCoreCache() {}, usesSilverCoreConversion: () => false, schedulePreviewUpdate() {}, updateFileListUI() {},
-      updateRollAnalysisUI() {}, scheduleProjectRecovery() {}, showToast() {}, getInterpolatedText: () => ''
+      updateRollAnalysisUI() {}, scheduleProjectRecovery() {}, showToast() {}, getInterpolatedText: () => '',
+      singleExportActive: false, hasPendingCropDetection: () => false
     };
     const context = vm.createContext(target);
     vm.runInContext([name, 'studioBackgroundReady'].map(functionSource).join('\n'), context);
     assert.equal(context.studioBackgroundReady(), true, `${status}: background work may run`);
     if (name === 'flipImportPhoto') await context.flipImportPhoto(record);
-    else context.applyImportPositives(record);
+    else context.correctImportFilmType(record, record.items, 'positive');
     return calls;
   };
   assert.deepEqual(await run('flipImportPhoto', 'failed'), ['schedule 250'], 'the flip waits beside a failed stage 2');
   assert.deepEqual(await run('flipImportPhoto', 'installed'), ['persist', 'retype', 'restore', 'convert'], 'and runs on the exact photo');
-  assert.deepEqual(await run('applyImportPositives', 'failed'), ['retry 250'], '"These are positives" waits too');
-  assert.deepEqual(await run('applyImportPositives', 'installed'), ['persist', 'undo rollFilmType', 'restore']);
+  assert.deepEqual(await run('correctImportFilmType', 'failed'), ['retry 250'], '"They are positives" waits too');
+  assert.deepEqual(await run('correctImportFilmType', 'installed'), ['persist', 'undo rollFilmType', 'restore']);
 }
 
 // ---- a heavy RAW without a recipe, adopted or opened directly (#229 review R1-062) -------------

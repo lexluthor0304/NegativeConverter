@@ -88,8 +88,8 @@ const median = (plane, c) => { const v = []; for (let o = c; o < plane.data.leng
     const density = Array.from({ length: 8 }, () => 0.2 + 0.6 * rand());
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       let rgb = [0.0002, 0.0002, 0.0002];
-      const onFilm = x >= 100 && x < 1100 && y >= 80 && y < 720;
-      if (onFilm && (y < 120 || y >= 680) && (x - 100) % 50 < 30) rgb = [0.9, 0.9, 0.9];
+      const onFilm = x >= 100 && x < 1100 && y >= 40 && y < 760;
+      if ((y >= 58 && y < 120 || y >= 680 && y < 742) && onFilm && (x - 100) % 105 < 44) rgb = [0.9, 0.9, 0.9];
       else if (onFilm) {
         rgb = BASE;
         if (y >= 190 && y < 610) {

@@ -54,7 +54,7 @@ const STEP3_UNIFORMS = ['u_image', 'u_curve', 'u_wb', 'u_vib', 'u_cmy'];
 const APPLY_UNIFORMS = [
   'u_prepared', 'u_prepared8', 'u_mode', 'u_mix', 'u_preSatOn', 'u_preSat', 'u_preSatRamp', 'u_positiveOn', 'u_gain',
   'u_posWb', 'u_stopsOn', 'u_stops', 'u_linearLut', 'u_toneLut', 'u_hslOn', 'u_hueSkip', 'u_bandActive', 'u_hueShift',
-  'u_satFactor', 'u_hueWeights', 'u_lut3dOn', 'u_lut3dStr', 'u_lut3dInvStr', 'u_lut3d', 'u_satOn', 'u_sat', 'u_satRamp',
+  'u_satFactor', 'u_hueWeights', 'u_lut3dOn', 'u_lut3dStr', 'u_lut3dInvStr', 'u_lut3d', 'u_satOn', 'u_sat', 'u_satDeep', 'u_satRamp',
   'u_paperOn', 'u_paperLut', 'u_curve', 'u_wb', 'u_vib', 'u_cmy',
   'u_drcOn', 'u_drcMap', 'u_drcRange', 'u_drcGrid', 'u_drcShares', 'u_drcLimits', 'u_drcRangeScale', 'u_drcRangeSize', 'u_drcProtect',
 ];
@@ -351,6 +351,7 @@ export function createGpuPreviewRenderer(gl) {
     gl.uniform1f(loc.u_lut3dInvStr, u.lut3dInvStr);
     gl.uniform1i(loc.u_satOn, u.satOn);
     gl.uniform1f(loc.u_sat, u.sat);
+    gl.uniform1f(loc.u_satDeep, u.satDeep);
     gl.uniform1i(loc.u_paperOn, u.paperOn);
     // Dynamic range compression (frame.drc: { map, method, inverted, protect }).
     bind(UNITS.drcMap, drcMap ? drcMap.handle : s.noDrcMap);

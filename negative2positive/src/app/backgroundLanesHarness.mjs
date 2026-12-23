@@ -113,7 +113,7 @@ export function createLaneFixture({ count = 5, order = null, current = 0, prefet
     ...memoryGlobals({ budgetBytes: memoryBudgetBytes, setTimer: clock.setTimeout, clearTimer: clock.clearTimeout }),
     getPerfNow: clock.now,
     // #249: no photo here takes a display form.
-    ...displaySessionStubs(),
+    ...displaySessionStubs(), isRawLikeFileName: () => false, canDecodeRaw: () => true, getLocalizedText: (key, fallback) => fallback,
     knownImageDimensions,
     state, console: { warn: (...args) => warnings.push(args), error: noop, info: noop },
     Map, Set, WeakMap, Promise, AbortController, DOMException, structuredClone, JSON, Math, Number, Boolean, Array,
@@ -162,7 +162,7 @@ export function createLaneFixture({ count = 5, order = null, current = 0, prefet
     refreshThumbnailRow: item => rowRefreshes.push(item.id),
     // Tile sources and half-size decodes (#247): off unless a test settles a
     // recipe (tileRecipeSettled) or puts a source. The tile renderer records.
-    STUDIO_TILE_PREVIEW_MAX: 288, thumbnailSources: createThumbnailSourceCache(), watchRollSamples: createRollSampleCache(1 << 20),
+    TILE_SIDE: 288, thumbnailSources: createThumbnailSourceCache(), watchRollSamples: createRollSampleCache(1 << 20),
     tileRecipeSettled: () => false, lensCorrectionActive: settings => Boolean(settings?.lens),
     sanitizeSettings: settings => structuredClone(settings), perPhotoSettingsFallback: () => ({}),
     tileGeometryKey, reducedTileGeometry, sanitizeCropRegionForImage: sanitizeCropRect,

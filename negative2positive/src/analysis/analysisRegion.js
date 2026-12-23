@@ -21,15 +21,31 @@ export function imageAreaFromWorkingRect(rect, settings, source) {
   });
 }
 
-// 出力の裁切・拡大率から独立した、同一の 16-bit 解析標本を生成する。
-export function sampleAnalysisArea(source, points, maxPixels = 250000) {
-  if (!source?.data || !validImageArea(points)) return null;
-  const p = points.map(v => ({ x: v.x * source.width, y: v.y * source.height }));
-  const w = Math.hypot(p[1].x - p[0].x, p[1].y - p[0].y), h = Math.hypot(p[3].x - p[0].x, p[3].y - p[0].y);
+// What a picture among several keeps of a sample, in pixels: 1.6 for every cell of the
+// print's grid (silvercore/print/printBalance.js).
+const LEAST_PICTURE = 16384;
+
+/**
+ * 出力の裁切・拡大率から独立した、同一の 16-bit 解析標本を生成する。
+ * `area`: four corners, or a list of such areas, the pictures of a strip. Those lie one under
+ * another in the sample, all of one size (the engine takes them apart by their number).
+ */
+export function sampleAnalysisArea(source, area, maxPixels = 250000) {
+  const areas = Array.isArray(area?.[0]) ? area : [area];
+  if (!source?.data || !areas.every(validImageArea)) return null;
+  const corners = areas.map(points => points.map(v => ({ x: v.x * source.width, y: v.y * source.height })));
+  const mean = (a, b) => corners.reduce((sum, p) => sum + Math.hypot(p[b].x - p[a].x, p[b].y - p[a].y), 0) / areas.length;
+  const w = mean(0, 1), h = mean(0, 3);
   if (!Number.isFinite(w * h) || w < 2 || h < 2) return null;
-  const scale = Math.min(1, Math.sqrt(maxPixels / (w * h)));
+  const pixels = areas.length > 1 ? Math.max(maxPixels / areas.length, Math.min(maxPixels, LEAST_PICTURE)) : maxPixels;
+  const scale = Math.min(1, Math.sqrt(pixels / (w * h)));
   const width = Math.max(1, Math.floor(w * scale)), height = Math.max(1, Math.floor(h * scale));
-  const data = new Uint16Array(width * height * 4);
+  const data = new Uint16Array(width * height * areas.length * 4);
+  corners.forEach((p, i) => samplePicture(source, p, { width, height, data: data.subarray(width * height * i * 4) }));
+  return { width, height: height * areas.length, data };
+}
+
+function samplePicture(source, p, { width, height, data }) {
   const plane = source.__image16;
   const sixteen = plane?.data instanceof Uint16Array && plane.width === source.width && plane.height === source.height;
   const input = sixteen ? plane.data : source.data;
@@ -41,7 +57,6 @@ export function sampleAnalysisArea(source, points, maxPixels = 250000) {
     const src = (sy * source.width + sx) * 4, dst = (y * width + x) * 4;
     for (let c = 0; c < 4; c++) data[dst + c] = input[src + c] * (sixteen ? 1 : 257);
   }
-  return { width, height, data };
 }
 
 // A rectangle of the unrotated base, normalised, as the four corners of an image area.
@@ -61,16 +76,51 @@ export function imageAreaFromDetection(result, source) {
   }));
 }
 
-export function resolveAnalysisRegion(settings, source) {
-  const points = settings.autoFrameMeta?.imageArea;
+// The box around an area, in fractions of the scan, and how much two boxes share.
+function boxOf(points) {
+  const xs = points.map(p => p.x), ys = points.map(p => p.y);
+  const left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), bottom = Math.max(...ys);
+  return { left, right, top, bottom, width: right - left, height: bottom - top, size: (right - left) * (bottom - top) };
+}
+const sharedBy = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+
+/** Whether a crop is the frame of the area it was measured in, a little tighter or wider. */
+export function isSameAnalysisFrame(area, cropArea) {
+  if (!validImageArea(area) || !validImageArea(cropArea)) return false;
+  const a = boxOf(area), b = boxOf(cropArea), smaller = Math.min(a.size, b.size);
+  return smaller > 0 && sharedBy(a, b) / smaller > .85
+    && Math.abs((a.left + a.right - b.left - b.right) / 2) < a.width * .45
+    && Math.abs((a.top + a.bottom - b.top - b.bottom) / 2) < a.height * .45;
+}
+
+/**
+ * Whether the crop lies inside the area: at least 85 % of it. A crop inside the picture is a
+ * composition, and the picture stays what the colour analysis reads; a crop that reaches
+ * outside it frames something else (another frame of the strip, or more than the picture).
+ */
+export function cropWithinArea(area, cropArea) {
+  if (!validImageArea(area) || !validImageArea(cropArea)) return false;
+  const crop = boxOf(cropArea);
+  return crop.size > 0 && sharedBy(boxOf(area), crop) / crop.size > .85;
+}
+
+// The corners of an image area in pixels of the working frame: turned and mirrored, not cut.
+export function areaInWorkingFrame(points, settings, source) {
   if (!validImageArea(points) || !source?.width || !source?.height) return null;
-  const { cos, sin, width: rw, height: rh } = geometry(source, settings.rotationAngle || 0);
-  const crop = settings.cropRegion || { left: 0, top: 0, width: rw, height: rh };
-  const transformed = points.map(p => {
+  const { cos, sin, width, height } = geometry(source, settings.rotationAngle || 0);
+  return points.map(p => {
     const x = p.x * source.width - source.width / 2, y = p.y * source.height - source.height / 2;
-    const rx = x * cos - y * sin + rw / 2;
-    return { x: (settings.mirrored ? rw - rx : rx) - crop.left, y: x * sin + y * cos + rh / 2 - crop.top };
+    const across = x * cos - y * sin + width / 2;
+    return { x: settings.mirrored ? width - across : across, y: x * sin + y * cos + height / 2 };
   });
+}
+
+export function resolveAnalysisRegion(settings, source) {
+  const placed = areaInWorkingFrame(settings.autoFrameMeta?.imageArea, settings, source);
+  if (!placed) return null;
+  const { width: rw, height: rh } = geometry(source, settings.rotationAngle || 0);
+  const crop = settings.cropRegion || { left: 0, top: 0, width: rw, height: rh };
+  const transformed = placed.map(p => ({ x: p.x - crop.left, y: p.y - crop.top }));
   const xs = transformed.map(p => p.x).sort((a, b) => a - b), ys = transformed.map(p => p.y).sort((a, b) => a - b);
   const left = Math.max(0, xs[1]), top = Math.max(0, ys[1]);
   const right = Math.min(crop.width, xs[2]), bottom = Math.min(crop.height, ys[2]);

@@ -1,5 +1,6 @@
 import { studioSource } from './controllerTestSource.mjs';
 import { largeRepair } from './conversionReview.js';
+import { balancesItself } from './colorModel.js';
 // What the recipes the light-table lane prepares are measured on (#229
 // review). The lane's first render of a frame without a recipe prepares the
 // recipe it stores (gray point, expired-rescue measurement), and exports
@@ -17,8 +18,10 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import vm from 'node:vm';
 import { createLaneFixture, flush, functionSource as laneFunctionSource } from './backgroundLanesHarness.mjs';
+import { sampledArea } from '../analysis/colourArea.js';
 import { isRawLikeFileName } from '../codecs/imageFileLoaders.js';
-import { ROLL_MONOCHROME } from './rollFilmType.js';
+import { ROLL_REASONS } from './rollFilmType.js';
+import { orderedFileIndices } from './fileListOrder.js';
 
 class TestImageData {
   constructor(data, width, height) { Object.assign(this, { data, width, height }); }
@@ -141,7 +144,7 @@ function fixture(base, { frame, expired = true } = {}) {
   const file = { name: 'frame.jpg', size: base.data.byteLength };
   const item = { file, settings: null };
   const calls = { chains: 0, reduced: 0, conversions: [], expired: [], whiteBalance: [], detections: 0 };
-  const context = vm.createContext({ largeRepair,
+  const context = vm.createContext({ largeRepair, balancesItself,
     state: { fileQueue: [item], dustRemoval: { enabled: false }, autoFrame: { enabled: true }, importFilmTypeAuto: true, exportFormat: 'png' },
     console: { warn: noop, info: noop, error: noop },
     createPerfTrace: () => ({ mark: noop, end: noop }),
@@ -149,7 +152,7 @@ function fixture(base, { frame, expired = true } = {}) {
     loadFileToImageData: async () => { throw new Error('the lane hands its base over'); },
     assertRepairCurrent: isCurrent => { if (!isCurrent()) throw new DOMException('stale', 'AbortError'); },
     markOwnedPlanes, planeBuffersOf, sharesPlaneBuffers,
-    isRawLikeFileName, ROLL_MONOCHROME,
+    isRawLikeFileName, ROLL_REASONS,
     // A new frame: defaults, then auto-frame's straighten and crop.
     pendingGeometryEdits: () => null, withPendingEdits: (_item, settings) => settings,
     createDefaultSettings: () => ({ filmType: 'color', expiredEnabled: expired, wbR: 1, wbG: 1, wbB: 1,
@@ -172,7 +175,7 @@ function fixture(base, { frame, expired = true } = {}) {
     renderReducedGeometry: (...args) => { calls.reduced++; return renderReducedGeometry(...args); },
     applyLensCorrectionWithSettings: async image => image,
     downsampleImageDataForMaxDim,
-    sampleAnalysisArea: () => null, TILE_ANALYSIS_REFERENCE_PIXELS: 16384,
+    sampledArea, sampleAnalysisArea: () => null, TILE_ANALYSIS_REFERENCE_PIXELS: 16384,
     buildRouterSettings: settings => settings,
     getColorAnalysisSample: () => null,
     // The conversion hands its input back, so what the measurements read is
@@ -291,12 +294,12 @@ for (const [label, base, frame] of [
 // renders are recorded. 1703835's handler rendered each arrival with
 // processFileWithSettings(file, null, { bitDepth: 8 }): a full-resolution
 // recipe (gray point and expired rescue measured on the whole frame), not
-// marked automatic, one arrival at a time; 2.5 s after the last one, three
-// or more formed a roll on top of their recipes and fewer were dropped.
+// marked automatic, one arrival at a time. Three or more of them are a roll
+// on top of their recipes (watchFolderImport.test.mjs).
 // ---------------------------------------------------------------------------
 const { readDesktopImportFile } = await import('./desktopImportReader.js');
 const WATCH_FUNCTIONS = ['addFilesToQueue', 'createQueueItemId', 'receiveHotFolderArrival', 'hotFolderHas', 'queueHotFolderBatch',
-  'noteHotFolderRecipe', 'scheduleHotFolderRoll'];
+  'hotFolderRoll', 'noteHotFolderRecipe', 'scheduleHotFolderRoll', 'matchHotFolderRoll'];
 
 function watchFixture({ open = true } = {}) {
   const f = createLaneFixture({ count: open ? 1 : 0, current: 0, settings: true, tilesDone: true });
@@ -304,7 +307,7 @@ function watchFixture({ open = true } = {}) {
   const rolls = [], toasts = [], switched = [], released = [];
   Object.assign(f.context, {
     mobileRecovery: null,
-    hotFolder: { session: 'S', path: '/watched' }, hotFolderEpoch: 1, hotFolderImports: Promise.resolve(), hotFolderFiles: [],
+    hotFolder: { session: 'S', path: '/watched' }, hotFolderEpoch: 1, hotFolderImports: Promise.resolve(), hotFolderMatched: new WeakSet(), orderedFileIndices,
     hotFolderQuiet: null, hotFolderBatch: [], hotFolderBatchTimer: null, hotFolderPaths: new Map(), liveLoupe: { scan: false, scanItems: [], scanPending: [] }, refreshScanStrip() {}, HOT_FOLDER_BATCH_MS: 1000,
     // The desktop side: the watched folder's files, read in checked chunks.
     window: { __TAURI__: { core: { invoke: async (command, args) => {
@@ -392,24 +395,28 @@ function watchFixture({ open = true } = {}) {
   assert.equal(a.thumbnailKey, JSON.stringify(a.settings), 'the tile is keyed by that recipe');
   assert.deepEqual(f.released, [{ plane: 'a.jpg' }], 'the full-resolution planes are released once measured');
   assert.equal(f.decodes.filter(record => record.file.name === 'a.jpg').length, 1, 'one decode');
-  assert.deepEqual(Array.from(f.context.hotFolderFiles, entry => entry.file.name), ['a.jpg'], 'counted once its recipe exists');
-  await f.clock.advance(2500);
+  assert.deepEqual(Array.from(f.context.hotFolderRoll(), entry => entry.file.name), ['a.jpg'], 'counted once its recipe exists');
+  await f.clock.advance(50_000);
   assert.deepEqual(f.rolls, [], 'one recipe is not a roll');
-  assert.equal(f.context.hotFolderFiles.length, 0, 'and is dropped, as at 1703835');
 }
 
-// Three captures within 1 s: one addFilesToQueue call, no roll import of
-// their own; each gets its own full-resolution recipe. Recipes that land
-// more than 2.5 s apart (full-resolution renders of real captures; 1703835's
-// handler took about 17 s per 60 MP capture) never form a roll. Recipes that
-// land within 2.5 s of each other form one on top of them, as at 1703835.
-for (const gap of [3000, 500]) {
+// Three captures within 1 s are imported like any other roll.
+{
   const f = watchFixture();
   for (const name of ['1.jpg', '2.jpg', '3.jpg']) { await f.arrive(name); await f.clock.advance(300); }
   await f.clock.advance(1000);
+  assert.deepEqual(f.rolls, [{ names: ['1.jpg', '2.jpg', '3.jpg'], options: { prepared: true, again: true } }]);
+}
+
+// Three captures one after the other: each gets its own full-resolution
+// recipe, and 2.5 s after the third they are matched on top of them, however
+// far apart the recipes landed (a 60 MP capture takes many seconds).
+for (const gap of [3000, 500]) {
+  const f = watchFixture();
   const names = ['1.jpg', '2.jpg', '3.jpg'];
-  assert.deepEqual(names.map(name => f.item(name)?.importId), ['watch:S', 'watch:S', 'watch:S'], 'one batch');
-  assert.deepEqual(f.rolls, [], `gap ${gap}: a batch of three starts no roll import (no roll-analysis recipes instead of their own)`);
+  for (const name of names) { await f.arrive(name); await f.clock.advance(1000); }
+  assert.deepEqual(names.map(name => f.item(name)?.importId), ['watch:S', 'watch:S', 'watch:S']);
+  assert.deepEqual(f.rolls, [], `gap ${gap}: no roll-analysis recipes instead of their own`);
   for (const name of names) {
     await f.decode(name);
     await f.recipeRender(name);
@@ -420,9 +427,8 @@ for (const gap of [3000, 500]) {
   }
   assert.equal(f.renders.filter(render => render.options.stage === 'processed').length, 3, 'three full-resolution recipe renders');
   await f.clock.advance(2500);
-  if (gap > 2500) assert.deepEqual(f.rolls, [], 'recipes 3 s apart form no roll: each frame exports with its own recipe');
-  else assert.deepEqual(f.rolls, [{ names, options: { prepared: true } }], 'recipes within the quiet window form a roll on top of them');
-  assert.equal(f.toasts.length, 1);
+  assert.deepEqual(f.rolls, [{ names, options: { prepared: true, again: true } }], `gap ${gap}: a roll on top of their recipes`);
+  assert.equal(f.toasts.length, 3);
 }
 
 // Nothing open: the first arrival of a batch opens (its recipe is the
@@ -432,13 +438,13 @@ for (const gap of [3000, 500]) {
   for (const name of ['x.jpg', 'y.jpg']) await f.arrive(name);
   await f.clock.advance(1000);
   assert.deepEqual(f.switched, ['x.jpg']);
-  assert.deepEqual(Array.from(f.context.hotFolderFiles, entry => entry.file.name), ['x.jpg']);
+  assert.deepEqual(Array.from(f.context.hotFolderRoll(), entry => entry.file.name), ['x.jpg']);
   await f.decode('y.jpg');
   await f.recipeRender('y.jpg');
   await f.tileRender('y.jpg');
   assert.deepEqual({ ...f.item('y.jpg').settings }, { measuredOn: 'full:y.jpg' });
   assert.equal(f.renders.some(render => render.file.name === 'x.jpg'), false, 'the open photo is the foreground\'s');
-  assert.deepEqual(Array.from(f.context.hotFolderFiles, entry => entry.file.name), ['x.jpg', 'y.jpg']);
+  assert.deepEqual(Array.from(f.context.hotFolderRoll(), entry => entry.file.name), ['x.jpg', 'y.jpg']);
 }
 
 // A frame imported with the picker keeps the lane's tile recipe (1703835's
@@ -458,4 +464,4 @@ for (const gap of [3000, 500]) {
   assert.equal(f.renders.length, 1);
 }
 
-console.log('laneRecipeInputs: recipe-preparing lane renders measure 1703835\'s tile; saved-recipe renders keep the reduced path; watch-folder arrivals get full-resolution recipes, no roll import of their own');
+console.log('laneRecipeInputs: recipe-preparing lane renders measure 1703835\'s tile; saved-recipe renders keep the reduced path; single watch-folder arrivals get full-resolution recipes and are matched on top of them');

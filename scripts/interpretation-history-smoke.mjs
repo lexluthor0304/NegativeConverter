@@ -262,7 +262,7 @@ export async function runInterpretationHistoryCropSmoke(ctx) {
       if (inputKind === 'filmBase') {
         await waitFor(scene + ' sampling geometry', `!window.__ncGeometry.pending()`, 60_000);
         const point = await evaluate(`(() => {
-          document.getElementById('studioTab-edit').click(); document.getElementById('step2ModeBorderBtn').click();
+          document.getElementById('studioTab-conversion').click(); document.getElementById('studioFilmBase').open = true;
           document.getElementById('sampleBaseBtn').click();
           const gl = document.getElementById('glCanvas'), el = gl.style.display !== 'none' && gl.getBoundingClientRect().width > 0 ? gl : document.getElementById('canvas');
           const r = el.getBoundingClientRect(); return { id: el.id, x: r.left + r.width * ${last ? .71 : .27}, y: r.top + r.height * ${last ? .63 : .31} };
@@ -342,6 +342,10 @@ export async function runInterpretationHistoryCropSmoke(ctx) {
         ...await evaluate('window.__ncHistoryInputs.restoration()') }));
       if ((middle || hitDispatch) && rescue && !recipe.expiredAnalysis) fail(scene + ' ' + phase + ': settled rescued history has no measurement before export');
       if (rescue) console.log('interpretation crop history rescue measurements:', scene, phase, await evaluate(measured));
+      // The exposure the live photo was measured at: a quick machine measures
+      // the retyped frame before the slider moves, a slow one after.
+      const measuredExposure = rescue && phase === 'live'
+        ? await evaluate('window.__ncAnalysis.expiredMeasurements().at(-1)?.exposure ?? null') : null;
       const single = await diagnosticExport(scene + ' ' + phase, phase);
       const all = await exportAllFormats(1, scene + ' ' + phase + ' batch', formats);
       const batch = Object.fromEntries(Object.entries(all).map(([key, values]) => [key, Object.values(values)[0]]));
@@ -354,7 +358,7 @@ export async function runInterpretationHistoryCropSmoke(ctx) {
       for (const key of ['filmBase', 'semanticMap', 'rollFrame']) same(scene + ' ' + phase + ' immutable ' + key, recipe[key], expectedInputs[key]);
       same(scene + ' explicit strengths', [recipe.expiredBrightness, recipe.expiredContrast], [17, 23]);
       if (ownership !== 'automatic') same(scene + ' explicit WB', [recipe.wbR, recipe.wbG, recipe.wbB], [initial.wbR, initial.wbG, initial.wbB]);
-      results[phase] = { recipe, single, batch };
+      results[phase] = { recipe, single, batch, measuredExposure };
     };
     if (middle) {
       for (let round = 0; round < 2; round++) {
@@ -386,9 +390,10 @@ export async function runInterpretationHistoryCropSmoke(ctx) {
       // Reproduce the event's dispatch exposure (0 for intermediate cases,
       // 15 for the original exposure-edit cases). Import/Apply that recipe
       // with the real full loader, then replay the saved control at exposure 0.
-      const measurementExposure = middle ? 0 : 15;
-      const recipe = { ...result.recipe, coreExposure: eligible ? measurementExposure : result.recipe.coreExposure,
-        ...((middle || hitDispatch) && rescue ? { expiredAnalysis: null } : {}),
+      const remeasured = (middle || hitDispatch) && rescue;
+      const measurementExposure = eligible ? (middle ? 0 : 15) : (remeasured ? result.measuredExposure : null) ?? result.recipe.coreExposure;
+      const recipe = { ...result.recipe, coreExposure: measurementExposure,
+        ...(remeasured ? { expiredAnalysis: null } : {}),
         ...(eligible ? { wbR: 1, wbG: 1, wbB: 1, wbAutoConfidence: null, wbSemanticApplied: false } : {}) };
       await open(one, recipe);
       if (eligible) {
@@ -396,8 +401,8 @@ export async function runInterpretationHistoryCropSmoke(ctx) {
         console.log('interpretation crop history reference WB:', JSON.stringify({ scene, phase, wb, rollOffset: recipe.rollFrame?.offsetStops,
           diagnostic: inputKind === 'rollFrame' ? await evaluate('window.__ncHistoryInputs.wbDiagnostic()') : null }));
         if (Math.abs(wb.wbR - 1) + Math.abs(wb.wbB - 1) < .0001) fail(scene + ': actual independent color measurement must be nonunit');
-        if (result.recipe.coreExposure !== measurementExposure) { await setSlider('coreExposure', result.recipe.coreExposure); await evaluate('window.__ncAnalysis.settle()'); }
       }
+      if (result.recipe.coreExposure !== measurementExposure) { await setSlider('coreExposure', result.recipe.coreExposure); await evaluate('window.__ncAnalysis.settle()'); }
       if (rescue) console.log('interpretation crop history rescue measurements:', scene, 'fresh-' + phase, await evaluate(measured));
       const fresh = await diagnosticExport(scene + ' ' + phase + ' independent full interpretation', 'fresh-' + phase);
       console.log('interpretation crop history comparison:', JSON.stringify({ scene, phase, actual: result.single, fresh }));

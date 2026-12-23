@@ -1,16 +1,16 @@
 // The menu edits the session's defaults. A running export owns a separate
 // snapshot, so changing a control cannot silently recolour part of a batch.
 export function exportSummary({ exportFormat, exportBitDepth, exportColorSpace, jpegQuality }) {
-  if (exportFormat === 'dng') return 'DNG · 16-bit';
-  if (exportFormat === 'jpeg') return 'JPEG · ' + jpegQuality + '%';
+  if (exportFormat === 'dng') return 'DNG 16-bit';
+  if (exportFormat === 'jpeg') return 'JPEG ' + jpegQuality + '%';
   const format = exportFormat === 'tiff' ? 'TIFF' : 'PNG';
-  if (exportBitDepth !== 16) return format + ' · 8-bit';
+  if (exportBitDepth !== 16) return format + ' 8-bit';
   const space = exportColorSpace === 'display-p3' ? 'P3' : exportColorSpace === 'adobe-rgb' ? 'Adobe RGB' : 'sRGB';
-  return format + ' · 16-bit · ' + space;
+  return format + ' 16-bit ' + space;
 }
 
 export function mountExportControls({
-  state, safeStorageGet, safeStorageSet, isTauriRuntime, getLocalizedText, sync
+  state, safeStorageGet, safeStorageSet, isTauriRuntime, sync
 }) {
   const byId = id => document.getElementById(id);
   const hdr = byId('exportHdrGainMap');
@@ -19,23 +19,16 @@ export function mountExportControls({
   const formats = document.querySelectorAll('.format-btn');
   const depths = document.querySelectorAll('.bitdepth-btn');
 
-  function updateDesktopExportMenuUI() {
-    const zip = byId('exportZipBtn');
-    const all = byId('exportAllBtn');
-    const desktop = isTauriRuntime();
-    zip.style.display = desktop ? 'none' : '';
-    const key = desktop ? 'exportIndividualDesktop' : 'exportIndividual';
-    all.textContent = getLocalizedText(key, all.textContent);
-    all.dataset.i18n = key;
-  }
-
   function select(button, active) {
     button.classList.toggle('active', active);
     button.setAttribute('aria-pressed', String(active));
   }
 
+  // In a browser the roll is one archive, or one download after another. The app writes it
+  // into a folder, so there is one way only.
+  byId('exportAllBtn').hidden = isTauriRuntime();
+
   function updateExportUI() {
-    updateDesktopExportMenuUI();
     const format = state.exportFormat;
     const jpeg = format === 'jpeg';
     const dng = format === 'dng';

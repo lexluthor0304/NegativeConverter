@@ -1,11 +1,14 @@
 import { loadLensClient } from './lensfunLoader.js';
-import { buildLensMaps, lensHandleFor, lensMapBuffers, lensMapRequest, lensMapsMovePixels } from '../pipeline/lensMaps.js';
+import { buildPictureLensMaps, lensHandleFor, lensMapBuffers, lensMapRequest, lensMapsMovePixels, placeInScan } from '../pipeline/lensMaps.js';
 
 export function createLensProcessing({
   state, sanitizeSettings, applyShotMetadata, shotMetadataFor, geometryPool, interactiveGeometryBands,
   lensCorrectedSources, lensSignatureOf, updateLensCorrectionUI
 }) {
   const lensMapCache = new Map();
+  // Photos that were to be corrected and could not be: an export says so.
+  const uncorrected = new WeakSet();
+  const lensMissing = file => Boolean(file) && uncorrected.has(file);
 
   const lensfunRuntime = {
     initPromise: null,
@@ -45,17 +48,22 @@ export function createLensProcessing({
     return lensfunRuntime.initPromise;
   }
 
-  function resolveLensStatusKeyForSource(source) {
-    return source === 'cdn' ? 'lensStatusReadyCdn' : 'lensStatusReadyLocal';
-  }
-
   function setLensStatus(statusKey, statusVars = {}) {
     if (!state || !state.lensCorrection) return;
-    state.lensCorrection.statusKey = statusKey || 'lensStatusIdle';
+    state.lensCorrection.statusKey = statusKey;
     state.lensCorrection.statusVars = statusVars && typeof statusVars === 'object'
       ? { ...statusVars }
       : {};
     updateLensCorrectionUI();
+  }
+
+  // What there is to say of a lens whose settings were just put back, by an
+  // undo or by opening the photo: a search or a conversion that was running
+  // when they were recorded is not running now.
+  function restLensStatus() {
+    const { enabled, selectedLens } = state.lensCorrection;
+    if (enabled && selectedLens) setLensStatus('lensStatusApplied', { lens: formatLensLabel(selectedLens) });
+    else setLensStatus('lensStatusNeedProfile');
   }
 
   // The lens block a frame converts with: its own, or the global one when it
@@ -87,20 +95,22 @@ export function createLensProcessing({
   const missingLensProfilesWarned = new Set();
 
   // lensfun's maps for a frame of this size under a resolved lens block
-  // (buildLensMaps: distortion, with TCA and vignetting where the lens has
-  // them), for the lens its saved profile names in the running lensfun
-  // build (lensHandleFor, looked up once a session), cached by what they
-  // are built from (lensMapRequest). `remember: false` (a display-proxy
+  // (buildPictureLensMaps: distortion, with TCA and vignetting where the
+  // lens has them), for the lens its saved profile names in the running
+  // lensfun build (lensHandleFor, looked up once a session), cached by what
+  // they are built from (lensMapRequest, and `place`: where the frame lies
+  // in its scan). `remember: false` (a display-proxy
   // fill, #278) reads the cache without growing it. The cache keeps the
   // newest sets within 128 MiB (a 60 MP crop's distortion, TCA and
   // vignetting maps take about 41 MB at step 8), at most 12.
-  function lensCorrectionMaps(runtime, lensCorrection, width, height, { remember = true } = {}) {
+  function lensCorrectionMaps(runtime, lensCorrection, width, height, { remember = true, place = null } = {}) {
     const lensHandle = lensHandleFor(runtime.client, lensCorrection.selectedLens);
     if (!lensHandle) throw lensProfileMissingError(lensCorrection.selectedLens);
-    const { key, request } = lensMapRequest(lensCorrection, width, height, lensHandle);
+    const { key: lensKey, request } = lensMapRequest(lensCorrection, width, height, lensHandle);
+    const key = place ? [lensKey, place.diagonal.toFixed(2), place.dx, place.dy].join('|') : lensKey;
     let maps = lensMapCache.get(key);
     if (!maps) {
-      maps = buildLensMaps(runtime.client, request);
+      maps = buildPictureLensMaps(runtime.client, request, place);
       if (remember) {
         const limit = 128 * 1024 * 1024;
         const bytesOf = entry => lensMapBuffers(entry).reduce((sum, buffer) => sum + buffer.byteLength, 0);
@@ -120,51 +130,46 @@ export function createLensProcessing({
     return maps;
   }
 
-  // `file` (an export's): the photo's own focal length and aperture from its
-  // file's metadata replace values the user did not type (#278), as
+  // `base`: the size of the scan `settings` turned and cropped to give this
+  // image. `file` (an export's): the photo's own focal length and aperture
+  // from its file's metadata replace values the user did not type (#278), as
   // restoreSettings does for the editor's photo.
   // `isCurrent` (#293): the remap stops once it turns false and the call
   // resolves null; `geometryBands` bounds a batch lane's bands in flight.
   async function applyLensCorrectionWithSettings(imageData, settings, options = {}) {
-    const { updateUi = false, file = null, isCurrent = () => true, geometryBands = null } = options;
+    const { base = null, updateUi = false, file = null, isCurrent = () => true, geometryBands = null } = options;
     if (!isCurrent()) return null;
     const lensCorrection = resolveLensCorrection(settings);
-    const selectedLens = lensCorrection.selectedLens;
+    const selectedLens = lensCorrection.selectedLens, photo = file || state.loadedFile;
+    if (photo) uncorrected.delete(photo);
 
-    if (!lensCorrection.enabled) {
-      if (updateUi) setLensStatus('lensStatusSkipped');
-      return imageData;
-    }
-
-    if (!selectedLens) {
+    if (!lensCorrection.enabled || !selectedLens) {
       if (updateUi) setLensStatus('lensStatusNeedProfile');
       return imageData;
     }
     if (file) applyShotMetadata(lensCorrection.params, shotMetadataFor(file));
 
-    if (updateUi) setLensStatus('lensStatusLoading');
+    if (updateUi) setLensStatus('lensStatusSelected', { lens: formatLensLabel(selectedLens) });
 
     let runtime;
     try {
       runtime = await ensureLensfunClient();
     } catch (err) {
       if (!isCurrent()) return null;
+      if (photo) uncorrected.add(photo);
       const reason = sanitizeLensRuntimeError(err);
       if (updateUi) {
         state.lensCorrection.lastError = reason;
         setLensStatus('lensStatusInitFailed', { reason });
-      }
+      } else console.warn('Lens correction skipped:', reason);
       return imageData;
     }
 
     if (!isCurrent()) return null;
-    if (updateUi) {
-      state.lensCorrection.source = runtime.source;
-      setLensStatus(resolveLensStatusKeyForSource(runtime.source));
-    }
+    if (updateUi) state.lensCorrection.source = runtime.source;
 
     try {
-      const maps = lensCorrectionMaps(runtime, lensCorrection, imageData.width, imageData.height);
+      const maps = lensCorrectionMaps(runtime, lensCorrection, imageData.width, imageData.height, { place: placeInScan(base, settings) });
       // The remap in the geometry pool (#293): row bands on its workers,
       // the bytes of the whole-image remap (applyLensMapsToImage, which
       // the pool runs itself when it has no workers); null once stale.
@@ -191,6 +196,7 @@ export function createLensProcessing({
       return corrected;
     } catch (err) {
       if (!isCurrent()) return null;
+      if (photo) uncorrected.add(photo);
       const reason = sanitizeLensRuntimeError(err);
       if (err?.code === 'lens-profile-missing') {
         // A profile saved with another lensfun build (or database) that this
@@ -208,7 +214,7 @@ export function createLensProcessing({
       if (updateUi) {
         state.lensCorrection.lastError = reason;
         setLensStatus('lensStatusApplyFailed', { reason });
-      }
+      } else console.warn('Lens correction skipped:', reason);
       return imageData;
     }
   }
@@ -224,8 +230,8 @@ export function createLensProcessing({
   }
 
   return {
-    lensfunRuntime, applyLensCorrectionWithSettings, resolveLensCorrection, ensureLensfunClient,
+    lensfunRuntime, lensMissing, applyLensCorrectionWithSettings, resolveLensCorrection, ensureLensfunClient,
     lensCorrectionMaps, sanitizeLensRuntimeError, lensMapCache, applyLensMetadataPrefill,
-    formatLensLabel, setLensStatus, resolveLensStatusKeyForSource, lensCorrectionActive
+    formatLensLabel, setLensStatus, restLensStatus, lensCorrectionActive
   };
 }

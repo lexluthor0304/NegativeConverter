@@ -2,7 +2,7 @@ import {
   applyPreparedAdjustmentsToBuffer,
   createAdjustmentLutScratch
 } from '../pipeline/adjustmentPipeline.js';
-import { createStudioThumbnail } from './studioSettings.js';
+import { reducePicture, TILE_SIDE } from '../render/reducePicture.js';
 
 // All work is synchronous, so successive previews can reuse these small LUTs.
 const lutScratch = createAdjustmentLutScratch();
@@ -18,20 +18,19 @@ const lutScratch = createAdjustmentLutScratch();
  *
  * This is an 8-bit presentation image, not an export source. Sample the same
  * 8-bit plane consumed by the display adjustment stage, without copying or
- * retaining the original 16-bit plane. Nearest-neighbour sampling needs no
- * intermediate resampling precision, and preserves existing thumbnail framing.
- * Allocation and adjustment work are both bounded by the thumbnail dimensions.
+ * retaining the original 16-bit plane. Allocation and adjustment work are both
+ * bounded by the preview's dimensions, and so are the pixels read for it.
  */
-export function createAdjustedPhotoPreview(source, adjustmentSettings, { maxSize = 144 } = {}) {
+export function createAdjustedPhotoPreview(source, adjustmentSettings, { maxSize = TILE_SIDE } = {}) {
   return adjustPhotoPreviewSample(samplePhotoPreviewSource(source, { maxSize }), adjustmentSettings);
 }
 
 /**
- * The sampling half of createAdjustedPhotoPreview: an unadjusted
- * nearest-neighbour sample of at most `maxSize` px. It holds no reference to
+ * The sampling half of createAdjustedPhotoPreview: the unadjusted picture
+ * reduced to at most `maxSize` px. It holds no reference to
  * the source, so a deferred adjustment does not pin a full-resolution plane.
  */
-export function samplePhotoPreviewSource(source, { maxSize = 144 } = {}) {
+export function samplePhotoPreviewSource(source, { maxSize = TILE_SIDE } = {}) {
   if (!Number.isInteger(maxSize) || maxSize < 1) {
     throw new RangeError('Photo preview maxSize must be a positive integer');
   }
@@ -42,7 +41,7 @@ export function samplePhotoPreviewSource(source, { maxSize = 144 } = {}) {
     || source.data.length < source.width * source.height * 4) {
     throw new TypeError('Photo preview requires a valid RGBA presentation source');
   }
-  return createStudioThumbnail(source, maxSize);
+  return reducePicture(source, maxSize);
 }
 
 /**

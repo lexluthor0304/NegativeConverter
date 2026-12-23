@@ -4,7 +4,7 @@ import {
   applyPreparedAdjustmentsToBuffer,
   stripLegacyToneSettingsForSilverCore
 } from '../pipeline/adjustmentPipeline.js';
-import { createStudioThumbnail } from './studioSettings.js';
+import { reducePicture, TILE_SIDE } from '../render/reducePicture.js';
 import { analyzeExpiredFilm, EXPIRED_RESCUE_DEFAULTS } from '../pipeline/expiredRescue.js';
 
 const identity = () => Uint8Array.from({ length: 256 }, (_, value) => value);
@@ -19,8 +19,8 @@ function image(width, height, pixel = (x, y) => [40 + x % 150, 50 + y % 140, 80 
   }
   return { width, height, data };
 }
-function reference(source, prepared, maxSize = 144) {
-  const small = createStudioThumbnail(source, maxSize);
+function reference(source, prepared, maxSize = TILE_SIDE) {
+  const small = reducePicture(source, maxSize);
   const output = { width: small.width, height: small.height, data: new Uint8ClampedArray(small.data.length) };
   applyPreparedAdjustmentsToBuffer(small, prepared, output, { quality: 'preview' });
   return output;
@@ -35,7 +35,7 @@ function reference(source, prepared, maxSize = 144) {
   const cpu = createAdjustedPhotoPreview(source, settings({ cyan: 20, coreUseWebGL: false }));
   assert.deepEqual(Array.from(gpu.data.slice(0, 4)), [49, 120, 140, 255]);
   assert.deepEqual(gpu.data, cpu.data, 'renderer choice cannot change final thumbnail colour');
-  assert.notDeepEqual(gpu.data, createStudioThumbnail(source).data, 'old unadjusted thumbnail misses cyan');
+  assert.notDeepEqual(gpu.data, reducePicture(source).data, 'old unadjusted thumbnail misses cyan');
   assert.deepEqual(source.data, before, 'preview does not modify converted pixels');
   assert.notEqual(gpu.data.buffer, source.data.buffer);
 }
@@ -60,7 +60,7 @@ function reference(source, prepared, maxSize = 144) {
   for (const prepared of variants) {
     const actual = createAdjustedPhotoPreview(source, prepared, { maxSize: 17 });
     assert.deepEqual(actual.data, reference(source, prepared, 17).data);
-    assert.notDeepEqual(actual.data, createStudioThumbnail(source, 17).data, 'the adjustment is visibly applied');
+    assert.notDeepEqual(actual.data, reducePicture(source, 17).data, 'the adjustment is visibly applied');
     assert.notDeepEqual(actual.data, createAdjustedPhotoPreview(actual, prepared, { maxSize: 17 }).data,
       'the reference distinguishes a second, erroneous adjustment pass');
   }
@@ -90,7 +90,7 @@ function reference(source, prepared, maxSize = 144) {
   const analysisBefore = structuredClone(analysis);
   const actual = createAdjustedPhotoPreview(source, prepared, { maxSize: 64 });
   assert.deepEqual(actual.data, reference(source, prepared, 64).data);
-  assert.notDeepEqual(actual.data, createStudioThumbnail(source, 64).data);
+  assert.notDeepEqual(actual.data, reducePicture(source, 64).data);
   assert.notDeepEqual(actual.data, createAdjustedPhotoPreview(actual, prepared, { maxSize: 64 }).data);
   assert.deepEqual(analysis, analysisBefore, 'per-photo analysis remains unchanged');
 }
@@ -98,14 +98,14 @@ function reference(source, prepared, maxSize = 144) {
 // Geometry is already baked into the source. Recipe geometry must never cause
 // a second rotation/crop, and portrait/landscape previews preserve its framing.
 for (const [width, height, expectedWidth, expectedHeight] of [
-  [600, 400, 144, 96], [400, 600, 96, 144], [1, 1, 1, 1], [33, 19, 33, 19]
+  [600, 400, 384, 256], [400, 600, 256, 384], [1, 1, 1, 1], [33, 19, 33, 19]
 ]) {
   const source = image(width, height);
   const prepared = settings({ rotation: 90, flipHorizontal: true, cropRect: { x: 0, y: 0, width: 1, height: 1 } });
   const actual = createAdjustedPhotoPreview(source, prepared);
   assert.equal(actual.width, expectedWidth);
   assert.equal(actual.height, expectedHeight);
-  assert.deepEqual(actual.data, createStudioThumbnail(source).data, 'use already-cropped/rotated pixels once');
+  assert.deepEqual(actual.data, reducePicture(source).data, 'use already-cropped/rotated pixels once');
 }
 
 // Display previews read the existing 8-bit presentation plane even when a
@@ -123,42 +123,36 @@ for (const [width, height, expectedWidth, expectedHeight] of [
   assert.deepEqual(plane.data, before);
 }
 
-// A virtual 40 GB presentation source makes any full-source traversal/copy
-// fail, while exposing the same subarray interface as real typed-array input.
-// Instrument destination allocations: two thumbnail buffers, never full size.
+// A 1.6 GB presentation source that counts what is read of it: a full-size copy or traversal
+// would show. Two buffers of the preview's size are all it allocates.
 {
   const NativeArray = globalThis.Uint8ClampedArray;
   const allocations = [];
   let reads = 0;
-  const sample = new NativeArray([100, 120, 140, 255]);
-  const source = {
-    width: 100000,
-    height: 100000,
-    data: {
-      length: 40000000000,
-      subarray(start, end) {
-        assert.equal(end - start, 4);
-        assert.ok(start >= 0 && end <= this.length);
-        reads++;
-        return sample;
-      }
-    }
-  };
-  const prepared = settings({ cyan: 20 });
+  const width = 20000, height = 20000;
+  const pixel = [100, 120, 140, 255];
+  const data = new Proxy({}, { get: (_, key) => {
+    if (key === 'length') return width * height * 4;
+    if (key === 'subarray') return () => assert.fail('no part of the source is copied');
+    const index = Number(key);
+    if (!Number.isInteger(index)) return undefined;
+    assert.ok(index >= 0 && index < width * height * 4);
+    reads++;
+    return pixel[index % 4];
+  } });
   try {
     globalThis.Uint8ClampedArray = new Proxy(NativeArray, {
       construct(Target, args) {
         assert.equal(typeof args[0], 'number', 'never clone a source buffer');
         allocations.push(args[0]);
-        assert.ok(args[0] <= 144 * 144 * 4, 'allocation is bounded by preview size');
         return new Target(...args);
       }
     });
-    const actual = createAdjustedPhotoPreview(source, prepared);
-    assert.equal(actual.width, 144);
-    assert.equal(actual.height, 144);
-    assert.equal(reads, 144 * 144, 'only sampled pixels are visited');
+    const actual = createAdjustedPhotoPreview({ width, height, data }, settings({ cyan: 20 }), { maxSize: 144 });
+    assert.deepEqual([actual.width, actual.height], [144, 144]);
+    assert.ok(reads <= 144 * 144 * 16 * 4, 'at most 16 pixels are read for one of the preview');
     assert.deepEqual(allocations, [144 * 144 * 4, 144 * 144 * 4]);
+    assert.deepEqual(Array.from(actual.data.slice(0, 4)), [49, 120, 140, 255]);
   } finally {
     globalThis.Uint8ClampedArray = NativeArray;
   }

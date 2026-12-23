@@ -12,7 +12,7 @@ import { DISABLED_GPU_PREVIEW_SCHEDULER } from './gpuPreviewScheduler.js';
 import { step3FrameReference } from './displayCanvas.js';
 import { getSprocketFrameLayout } from './sprocketFrame.js';
 import { displayTargetFor, isDisplayTarget, displaySizeServes, displayLevelGeometry, noteDisplayFilter, displayLevelFactor } from '../render/displayPreview.js';
-import { displaySessionStubs, DISPLAY_SESSION_HELPERS } from './displaySessionHarness.mjs';
+import { displaySessionStubs, editorStubs, DISPLAY_SESSION_HELPERS } from './displaySessionHarness.mjs';
 import { INERT_FOCUS_STAGE } from './focusStage.js';
 
 // #237 in the app itself: the real routing, restore, viewport, Step-3 and
@@ -397,6 +397,7 @@ function snapshotFixture(options) {
       'previewSourceImageData', 'histogramSourceImageData', 'webglSourceImageData'],
     structuredClone, sanitizeRepairStrokes: strokes => strokes || [], sanitizeFrameMetadata: () => null,
     createSprocketEdgeSettings: () => null, carryRestoredRepairStamp: noop,
+    ...editorStubs(),
     // These snapshots' dust states are not kept across a conversion (#259).
     dustStateSettled: () => false,
     updateMirrorButtonState: noop, updateFileListUI: noop, updateLensCorrectionUI: noop, updateFilmEdgeUI: noop,
@@ -744,7 +745,7 @@ function clearFixture(options) {
   Object.assign(f.state, { loadedFile: 'photo', loadedBaseImageData: f.conversionSource, rawDecodePending: false,
     fileQueue: [item], zoomLevel: 1, panX: 0, panY: 0, filmEdge: null });
   Object.assign(f.context, {
-    unpinDustWorker: noop, disposeDustWorker: noop, updateDustStatusUI: noop, getLocalizedText: (key, text) => text,
+    unpinDustWorker: noop, disposeDustWorker: noop, updateDustStatusUI: noop, updateAiBrushControls: noop, getLocalizedText: (key, text) => text,
     dustRefreshRepairMask: null, pushUndo: noop, markCurrentFileDirty: noop,
     hiddenJobs: { safeMode: false }, geometryDiagnostics: { coldSessions: false }, dustAiRefresh: { rects: [] },
     finishColdDustJobs() {},

@@ -31,10 +31,6 @@ export function ensureOpenCvModule() {
   return cache.ensure();
 }
 
-export function openCvModuleCompiles() {
-  return cache.compiles;
-}
-
 // OpenCV workers' requests (answerOpenCvWorker in their clients) get this
 // Module and the variant.
 provideOpenCvModuleSource(ensureOpenCvModule, openCvVariant);

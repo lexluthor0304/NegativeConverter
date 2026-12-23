@@ -1,6 +1,5 @@
 import { refineGate } from './scanQuality.js';
 import { yieldForJob } from '../runtime/yieldToPaint.js';
-import { i18n } from './i18n.js';
 import { applyRotationToImageData } from '../pipeline/imageGeometry.js';
 import { analyzeFrameInWorker, warmUpAutoFrameWorker } from './autoFrameWorkerClient.js';
 import { detectFrameWithFallback, runImportAnalyses } from './autoFrameExecution.js';
@@ -187,20 +186,8 @@ export function createFrameDetection({
     return outcome;
   }
 
-  function formatAutoFrameDetail(result) {
-    const detailTemplate = i18n[getLanguage()].autoFramePreviewDetail
-      || 'Rotate {angle}°, crop to {width}x{height}, confidence {confidence}';
-    const base = detailTemplate
-      .replace('{angle}', String(result.angle))
-      .replace('{width}', String(result.cropRegion.width))
-      .replace('{height}', String(result.cropRegion.height))
-      .replace('{confidence}', String(result.confidence.toFixed(2)));
-    const formatPart = result.detectedFormat ? `\nformat: ${result.detectedFormat}` : '';
-    return `${base}${formatPart}`;
-  }
-
   return {
     detectionHelpersEnabled, runImportDetections, inferConfidenceLevel, detectFrameAndRotation,
-    formatAutoFrameDetail, autoFrameAnalyzerOptions
+    autoFrameAnalyzerOptions
   };
 }

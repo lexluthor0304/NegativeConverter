@@ -1,14 +1,68 @@
 # Several pictures on one scan
 
-Some cameras expose a grid of small pictures on each 35 mm frame (a 2 x 4
-grid of half-second exposures, a multi-lens camera), and a strip may be
-scanned whole. One conversion cannot suit pictures that were exposed
-differently: the app has one black point, one white point and one colour
-balance per photo. **Batch tools → Split selected: several pictures per scan**
-cuts every picture into a photo of its own, and develops the pictures of a
-negative into positives while it does.
+A strip of film may be scanned whole, or two strips side by side, and some
+cameras expose a grid of small pictures on each 35 mm frame (a 2 x 4 grid of
+half-second exposures, a multi-lens camera). One conversion cannot suit
+pictures that were exposed differently: the app has one black point, one white
+point and one colour balance per photo. So every picture can be cut into a
+photo of its own.
 
-## Finding the pictures (`src/analysis/scanCells.js`)
+Pictures with film between them are found on import ("Strips"), and a button
+beside the photo's name offers to split them. Pictures that touch are found
+when they are asked for, from the grid of a whole roll ("Finding the
+pictures"): **Menu, Roll, Split**. Those of a negative are developed into
+positives at the cut; those of a strip stay negatives and are printed like any
+other photo.
+
+## Strips (`src/analysis/stripPictures.js`)
+
+`picturesOnScan(image, targets)` runs before the window search of every import
+(`severalPictures` in `autoFrameAnalyzer.js`), on a plane of 900 px, in 15 to
+20 ms. It answers with the four corners of every picture (fractions of the
+scan) and the tone of the film beside each, or null.
+
+1. **The film without a picture.** On a negative it is the clearest film there
+   is, and it has one tone wherever it shows: the gaps, the rims, the edges with
+   the perforations. On a slide it is black, as the holder's bars are.
+   `clearTones` takes the tones that are common on the scan's flat places,
+   three at most (a light pad that falls off to its corners is one too), and
+   white and black are tried when none of them will do.
+2. **The pieces.** What is neither that tone nor bare light falls into pieces.
+   A piece is a picture when it has four straight sides (it fills nine tenths
+   of its box), the ratio of a film format and at least 0.4 % of the scan.
+3. **A row.** Two pieces of one size (within 5 %) whose neighbours lie beside
+   them, less than half a picture apart. A picture that is missing in the row,
+   because its own edge is as clear as the film, is looked for at the place its
+   neighbours give it, against the tone of the film right there. A frame that
+   nobody exposed is left out.
+4. **Proof.** The pictures must fill more of the scan than everything else that
+   is exposed (a window front has rows of rectangles, but they are not most of
+   the picture), and next to nothing in them may be clearer than the film.
+
+The import then crops to all the pictures together and keeps the list in
+`autoFrameMeta.pictures`. The colours are read in every one of them, not in the
+edges and the gaps, and the strip is printed as one film (`colourArea.js`
+`sampledArea`, `docs/print-model.md`). A crop by hand keeps the pictures it
+leaves whole. Several windows that are neither a strip nor a grid give their
+colours from one of them.
+
+On 44 simulated scans of colour negatives (135, 645, 6 x 6 and 6 x 7; flatbeds
+with a white and a black lid; tilted up to 1.2 degrees) 43 are found with every
+picture right, and on 78 more (camera scans, black and white, slides, half
+frame, 6 x 9, a whole sheet, very dark strips, holders with bars) all of them.
+The edges are off by 0.35 % of the picture's longer side in the median and by
+less than 1.3 % in 98 of 100, the tilt by 0.05 degrees, the film's tone by
+0.9 %. None of 386 scans of one picture and none of 4800 ordinary photographs
+is taken for a strip.
+
+**Splitting** (`splitScans` in `multiShotControls.js`) cuts the pictures at the
+places the import found, so a strip of six becomes six photos in a few
+hundredths of a second: each one a recipe on the scan (below) with its own
+turn, crop and film base (`cutsOfPictures`, `frameOfPicture`, `onClearFilm`).
+The scan stays in the roll, left out of the export, and Undo on the note puts
+everything back. The new photos are matched as a roll of their own.
+
+## Finding the pictures of a grid (`src/analysis/scanCells.js`)
 
 `scanPlane` reduces a decoded scan to a small plane (about 1200 columns):
 the log of linear green, the encoded luma, and the scan's own bare-light fit
@@ -125,14 +179,14 @@ size and content hash (55 s).
 
 Pictures cut from positives are left as the scan has them.
 
-## In the queue (`splitSelectedScans` in `main.js`)
+## In the queue (`src/app/multiShotControls.js`)
 
 A worker finds lines on sampled planes under a memory budget. Each
 nonempty picture has a recipe with its trim and optional development.
 On web and desktop the file named `<scan>-<n>.png` holds a recipe in
 memory. A worker cuts the 16-bit pixels on demand, reusing one decoded
 parent briefly for siblings. Native mobile recovery retains standalone
-PNGs for checkpointing. The scans stay in the queue, deselected. The film type is the scans' (the
+PNGs for checkpointing. The scans stay in the queue, left out of the roll. The film type is the scans' (the
 majority's where one was typed a positive, as a blank frame is; a scan
 nobody typed yet is read with `detectFilmType`). Each picture's queue item
 carries `scanCell`:
@@ -140,8 +194,9 @@ carries `scanCell`:
 - a developed picture is a positive in Edit only mode (`adoptScanCell`), so
   the app shows the file as it is and every adjustment still applies; it
   never starts with the colour correction;
-- frame: `autoFrameMeta.method: 'scan-cell'`, no crop and no detection
-  (`analyzeStudioImportFrame` returns at once);
+- frame: `autoFrameMeta.method: 'scan-cell'` and no detection
+  (`analyzeStudioImportFrame` returns at once). A picture of a strip starts with
+  the turn and crop that the strip gave it, any other one uncropped;
 - no flat field: the light was taken out at the cut.
 
 Three or more pictures cut from positives go through the automatic roll
@@ -177,6 +232,12 @@ stands in
 
 It is reported as `method: 'film-exposed-area'` at confidence 0.74, angle 0.
 
+Two rows of bright spots are perforations when they lie as on 35 mm film
+(`perforationRowsOf`): 25.37 mm between the rows for a pitch of 4.75 mm
+(± 12 %), evenly spaced, each hole 2.79 mm across the film and 1.98 mm along
+it (± 30 %). Before that rule two rows of lit windows or of dishes on a table
+passed, and 1.5 % of ordinary photos lost a strip above and below.
+
 The area: the film band between the perforation rows (`filmOf`), less the
 unexposed strip at each side across the film, then trimmed along the film
 to the columns that hold exposed film. The strip is told by being flat (log
@@ -195,6 +256,9 @@ frame lines in the area).
 
 ## Tests
 
+`src/analysis/stripPictures.test.mjs` (drawn strips of every kind, and what must not
+be one), `src/analysis/pictureCuts.test.mjs` (the cut and the turn of a tilted
+picture), `src/app/splitScans.test.mjs` (the queue, the offer and the undo);
 `src/analysis/scanCells.test.mjs` (synthetic grid scans: the grid, the base, the
 rebate taken off, empty boxes, single pictures, the project record, one
 scan's exposed area);

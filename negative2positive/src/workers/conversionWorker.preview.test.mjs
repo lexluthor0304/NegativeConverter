@@ -88,4 +88,18 @@ for (const filmType of ['color', 'bw', 'positive']) {
 await self.onmessage({ data: { type: 'analyze', id: ++id, cacheInput: true, reuseSource: true, width: 13, height: 7, settings: {}, options: {} } });
 assert.equal(received.type, 'error');
 
+// The gray point of the print model: the filters for one point, from the cached frame.
+{
+  const input = source(61);
+  const settings = { filmType: 'color', colorModel: 'print', filmBase: { r: 210, g: 140, b: 90 } };
+  const message = { type: 'neutral', id: ++id, cacheInput: true, reuseSource: false, reuseAnalysis: false, width: 40, height: 30,
+    image16: input.data.buffer.slice(0), settings, options: { preview: true }, point: { x: 0.4, y: 0.5 } };
+  await self.onmessage({ data: structuredClone(message) });
+  assert.equal(received.type, 'neutral', received.message);
+  assert.ok(['cyan', 'tint', 'temperature'].every(key => Number.isFinite(received.filters[key])));
+  await self.onmessage({ data: { ...message, id: ++id, reuseSource: true, reuseAnalysis: true, image16: undefined, settings: { ...settings, colorModel: 'standard' } } });
+  assert.equal(received.type, 'neutral', received.message);
+  assert.equal(received.filters, null, 'other models balance the positive');
+}
+
 console.log('conversionWorker.preview: prepare/analyze share the preview cache, transfer their planes and leave frames and retained planes exact');

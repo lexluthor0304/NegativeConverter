@@ -98,8 +98,9 @@ export function applyUniforms({ mode, params, plan, positive, hasStops, prepared
     lut3dOn: !bw && plan.lutStrength > 0 ? 1 : 0,
     lut3dStr: str,
     lut3dInvStr: 1 - str,
-    satOn: !bw && plan.saturation !== 100 ? 1 : 0,
+    satOn: !bw && (plan.saturation !== 100 || plan.deepChroma !== 1) ? 1 : 0,
     sat: plan.saturation / 100,
+    satDeep: plan.deepChroma,
     paperOn: !bw && plan.paper ? 1 : 0,
   };
 }

@@ -166,6 +166,7 @@ class TestImageData {
 {
   const { buildDustTint, buildDustTintRect, buildDustTintInBands } = await import('../analysis/dustTint.js');
   const { strokeBrush, basePointToWorking } = await import('../pipeline/localExposure.js');
+  const { BRUSH_FEEDBACK_STYLES } = await import('./brushFeedback.js');
   const shown = new TestImageData(1200, 800);
   const style = {};
   const calls = [];
@@ -191,13 +192,14 @@ class TestImageData {
     dustTint: { mask: null, tag: null, width: 0, height: 0, image: null, building: null },
     displayDebugCounters: { overlayPaints: 0 }, displaySourceImageData: () => shown, getDisplayPreviewSize: () => ({ width: 1200, height: 800 }),
     getSprocketFrameLayout, getSprocketFrameComposeOptions: () => ({ edgeMarkings: {} }),
-    gpuObjectId: object => { if (!ids.has(object)) ids.set(object, next++); return ids.get(object); },
+    gpuObjectId: object => { if (!object) return 0; if (!ids.has(object)) ids.set(object, next++); return ids.get(object); },
     dodgeBurnGeometry: () => ({ ...geometry, width: 4800, height: 3200 }), localExposureGeometryFor: () => geometry,
     strokeBrush, basePointToWorking, buildDustTintRect, buildDustTintInBands, yieldTaskForJob: async () => {},
+    aiBrushMarks: null, displayPreviewRebuild: null, BRUSH_FEEDBACK_STYLES,
   });
   vm.runInContext(['displayOverlaySize', 'dustTintWanted', 'dodgeStrokesWanted', 'dustTintCurrent', 'adoptDustTint', 'patchDustTint',
     'ensureDustTint', 'displayOverlayPlan', 'displayOverlayKey', 'drawDisplayOverlay', 'paintDisplayOverlay', 'syncDisplayOverlay',
-    'releaseDisplayOverlay', 'renderDodgeBurnOverlay'].map(functionSource).join('\n'), context);
+    'releaseDisplayOverlay', 'renderDodgeBurnOverlay', 'waitingBrushMarks'].map(functionSource).join('\n'), context);
   // #279: the overlay never sets a box of its own; the stylesheet's is the
   // photo canvas's (the wrapper's), so both layers share one pixel grid.
   const noInlineBox = () => assert.deepEqual([style.left, style.top, style.width, style.height], [undefined, undefined, undefined, undefined]);

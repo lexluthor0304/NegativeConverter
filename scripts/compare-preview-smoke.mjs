@@ -13,6 +13,9 @@
 import { createScreenEdges } from './screen-edges.mjs';
 
 const PREVIEW_CAP = 4_000_000;
+// #canvas holds the display preview with the film around it: more than the cap
+// where the photo fills a large window, less than the smaller fixture (6 MP).
+const BORDERED_CAP = 5_500_000;
 // A uniform patch of the first fixture (3600 x 2400), clear of the pattern's
 // wrap, in view at about 400 %: its sides are the edges the alignment check
 // measures.
@@ -28,7 +31,7 @@ export async function runComparePreviewSmoke({ send, evaluate, waitFor, wait, fa
   // is then above 1 MP, so the settle takes the worker.
   await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en` });
-  await waitFor('compare preview boot', `!!document.getElementById('studioImportAutoCrop') && !!window.__ncDisplay`);
+  await waitFor('compare preview boot', `!!window.negativeConverter && !!window.__ncDisplay`);
   await wait(1500);
   await evaluate(`(() => {
     for (const id of ['studioImportAutoCrop', 'importFilmTypeAuto', 'autoRollOnImport']) {
@@ -44,7 +47,7 @@ export async function runComparePreviewSmoke({ send, evaluate, waitFor, wait, fa
       if (probe.recording) probe.writes.push({ id, kind, pixels });
       if (id === 'canvas') {
         probe.mainTimes.push(ms);
-        if (pixels > ${PREVIEW_CAP}) probe.largeMainWrites.push({ kind, pixels });
+        if (pixels > ${BORDERED_CAP}) probe.largeMainWrites.push({ kind, pixels });
       }
     };
     CanvasRenderingContext2D.prototype.putImageData = function(image, ...args) {
@@ -390,8 +393,6 @@ export async function runComparePreviewSmoke({ send, evaluate, waitFor, wait, fa
     })()`);
     await waitFor('CPU border restored before close', `(() => { const f = window.__ncDisplay.frame(); return f.surface === 'cpu' && f.canvases.borderFrame[0] > 1 && f.canvases.main[1] > f.display[1]; })()`, 120000);
     await evaluate(`document.getElementById('beforeAfterBtn').click(); document.getElementById('studioNewSession').click()`);
-    await waitFor('new-session confirmation', `!!document.querySelector('[data-app-dialog-confirm]')`);
-    await evaluate(`document.querySelector('[data-app-dialog-confirm]').click()`);
     await waitFor('compare session closed', `!document.body.classList.contains('studio-ready') && document.getElementById('beforeAfterBtn').disabled`);
     const released = await frame();
     const area = size => (size ? size[0] * size[1] : 0);
@@ -406,8 +407,9 @@ export async function runComparePreviewSmoke({ send, evaluate, waitFor, wait, fa
     })()`);
     await waitFor('compare session reopened', ready, 120000);
     await waitFor('reopened comparison reference prepared', `window.__ncDisplay.frame().comparison.ready`);
+    await evaluate(`(() => { const border = document.getElementById('sprocketPreviewBtn'); if (border.getAttribute('aria-pressed') !== 'true') border.click(); })()`);
+    await waitFor('border drawn again', `(() => { const { borderFrame, glBorder } = window.__ncDisplay.frame().canvases; return borderFrame[0] > 1 || (glBorder && glBorder[0] > 1); })()`, 30000);
     const regenerated = await evaluate(`(async () => {
-      const border = document.getElementById('sprocketPreviewBtn'); if (border.getAttribute('aria-pressed') !== 'true') border.click();
       const slider = document.getElementById('wbR'); slider.value = '1.2'; slider.dispatchEvent(new Event('input', { bubbles: true }));
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const hashShown = () => {
@@ -430,7 +432,7 @@ export async function runComparePreviewSmoke({ send, evaluate, waitFor, wait, fa
       fail('border/compare canvases did not regenerate after reopen: ' + JSON.stringify(regenerated));
     }
     await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&largeImagePixels=1000000` });
-    await waitFor('large-route compare boot', `!!window.__ncDisplay?.frame && !!document.getElementById('studioImportAutoCrop')`);
+    await waitFor('large-route compare boot', `!!window.__ncDisplay?.frame && !!window.negativeConverter`);
     await evaluate(`(async () => {
       for (const id of ['studioImportAutoCrop', 'importFilmTypeAuto', 'autoRollOnImport']) {
         const input = document.getElementById(id); if (input?.checked) input.click();

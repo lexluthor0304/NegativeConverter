@@ -1,7 +1,7 @@
 // 合成した既知の撮影窓を、通常のファイル入力から読み込んで検証する。
 export async function runStudioAutoCropSmoke({ send, evaluate, waitFor, wait, fail, port, installDialogAutoAccept }) {
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=zh` });
-  await waitFor('auto crop workspace boot', `!!document.getElementById('studioImportAutoCrop') && (!!document.getElementById('studioFrameNotice') && document.querySelector('[role=tab][aria-selected=true]'))`);
+  await waitFor('auto crop workspace boot', `!!window.negativeConverter && (!!document.getElementById('studioFrameNotice') && document.querySelector('[role=tab][aria-selected=true]'))`);
   await installDialogAutoAccept();
   await wait(300);
   await evaluate(`(() => {
@@ -21,6 +21,9 @@ export async function runStudioAutoCropSmoke({ send, evaluate, waitFor, wait, fa
     ['120-6x12', 2, 3], ['120-6x17', 17 / 6, 0], ['135-half', 4 / 3, 0], ['135-panoramic', 65 / 24, 0]
   ];
   for (const [format, ratio, angle] of examples) {
+    // A roll of its own each time: a file that comes to an open one joins it.
+    await evaluate(`document.body.classList.contains('studio-loaded') && document.getElementById('studioNewSession').click()`);
+    await waitFor('the light table again', `!document.body.classList.contains('studio-loaded')`);
     await evaluate(`(async () => {
       const format = document.getElementById('autoFrameFormatSelect');
       format.value = ${JSON.stringify(format)};
@@ -48,8 +51,8 @@ export async function runStudioAutoCropSmoke({ send, evaluate, waitFor, wait, fa
     await wait(800);
     const result = await evaluate(`(() => ({
       status: document.getElementById('studioFrameNotice').dataset.status,
-      diagnostics: document.getElementById('autoFrameDiagnosticsBox').textContent,
-      rotation: Number(document.getElementById('autoFrameDiagnosticsBox').dataset.angle),
+      diagnostics: window.__ncAnalysis.diagnostics(),
+      rotation: window.__ncTwoStage.status().settings.rotationAngle || 0,
       // The frame's full-resolution size; #canvas holds a display-size frame (#242).
       size: [window.__ncDisplay.frame().width, window.__ncDisplay.frame().height],
       expected: window.__autoCropExpected

@@ -1,27 +1,72 @@
-import { buildCurveLut, getCurvePresetPoints, insertCurvePoint, moveCurvePoint, findNearPointIndex } from './curveMath.js';
+import {
+  buildCurveLut, composeCurves, findNearPointIndex, getCurvePresetPoints, insertCurvePoint, moveCurvePoint, sameCurves,
+} from './curveMath.js';
+import { takeTouchDrags } from '../ui/touchDrags.js';
 
+const CHANNELS = ['r', 'g', 'b'];
+const LINES = { all: '#ececea', r: '#ff6b6b', g: '#69db7c', b: '#74c0fc' };
+// In CSS pixels: the margin that keeps the points at the ends whole, and how far outside the box
+// a point is let go to be taken away. A second press on it, this fast, does the same.
+const MARGIN = 9;
+const OUTSIDE = 24;
+const DOUBLE_PRESS_MS = 350;
+const copy = points => points.map(point => ({ ...point }));
+
+/**
+ * The curves: one for all three channels together, and one for each. A press adds a point, a drag
+ * moves it, dragging it out of the box takes it away. With the keyboard: left and right choose a
+ * point, up and down move it, Enter adds one, Delete takes it away.
+ */
 export function mountCurveEditor({
   state, uiDebugCounters, pushUndo, markCurrentFileDirty, scheduleFullUpdate, beginPreviewTierSession,
   captureSnapshot, touchPreviewTierSession, schedulePreviewUpdate, endPreviewTierSession,
-  commitUndoSnapshot, updateUndoRedoButtons, invalidateCurveTexture
+  commitUndoSnapshot, invalidateCurveTexture
 }) {
   const curveCanvas = document.getElementById('curveCanvas');
   const curveCtx = curveCanvas.getContext('2d');
 
-  // ===========================================
-  // Curve Editor (Lightroom-style with control points)
-  // ===========================================
-  let currentCurveChannel = 'r';
-  let draggingPoint = null;
-  let hoveredPoint = null;
+  let channel = 'all';
+  // The curve that moves all three: their own while they are the same. Where they differ it starts
+  // straight and is applied on top of them (`base`). `made`: the channels as it left them.
+  let together = null;
+  let drag = null;
+  let hovered = null;
+  let chosen = null;
 
-  // Update the 256-value curve from control points (math in curveMath.js)
-  function updateCurveFromPoints(channel) {
-    const lut = buildCurveLut(state.curvePoints[channel]);
-    const curve = state.curves[channel];
+  function updateCurveFromPoints(name) {
+    const lut = buildCurveLut(state.curvePoints[name]);
+    const curve = state.curves[name];
     for (let i = 0; i < 256; i++) curve[i] = lut[i];
 
     invalidateCurveTexture();
+  }
+
+  function edited() {
+    if (channel !== 'all') return state.curvePoints[channel];
+    const now = JSON.stringify(state.curvePoints);
+    if (together?.made !== now) {
+      const same = sameCurves(state.curvePoints);
+      together = {
+        points: same ? copy(state.curvePoints.r) : getCurvePresetPoints('linear'),
+        base: same ? null : Object.fromEntries(CHANNELS.map(name => [name, copy(state.curvePoints[name])])),
+        made: now,
+      };
+    }
+    return together.points;
+  }
+  function setEdited(points) {
+    const target = edited();
+    target.splice(0, target.length, ...copy(points));
+    if (channel === 'all') {
+      for (const name of CHANNELS) {
+        state.curvePoints[name] = together.base ? composeCurves(together.base[name], target) : copy(target);
+        updateCurveFromPoints(name);
+      }
+      together.made = JSON.stringify(state.curvePoints);
+    } else {
+      updateCurveFromPoints(channel);
+    }
+    markCurrentFileDirty();
   }
 
   // The curve canvas's CSS size, kept by the layout observer (Window Resize
@@ -39,292 +84,214 @@ export function mountCurveEditor({
     // Hidden (closed drawer, other tab): nothing to draw. The observer draws
     // it when it is revealed.
     if (curveLayout.observed && !(width > 0 && height > 0)) return;
-    const cw = width * 2;
-    const ch = height * 2;
-    if (curveCanvas.width !== cw || curveCanvas.height !== ch) {
-      curveCanvas.width = cw;
-      curveCanvas.height = ch;
+    if (curveCanvas.width !== width * 2 || curveCanvas.height !== height * 2) {
+      curveCanvas.width = width * 2;
+      curveCanvas.height = height * 2;
       uiDebugCounters.curveCanvasResizes++;
-    } else {
-      curveCtx.clearRect(0, 0, cw, ch);
     }
+    curveCtx.setTransform(1, 0, 0, 1, 0, 0);
+    curveCtx.fillStyle = '#1b1b1b';
+    curveCtx.fillRect(0, 0, width * 2, height * 2);
+    curveCtx.translate(MARGIN * 2, MARGIN * 2);
+    const cw = (width - MARGIN * 2) * 2;
+    const ch = (height - MARGIN * 2) * 2;
 
-    curveCtx.fillStyle = '#111';
-    curveCtx.fillRect(0, 0, cw, ch);
-
-    // Grid lines
-    curveCtx.strokeStyle = '#333';
-    curveCtx.lineWidth = 1;
-    for (let i = 0; i <= 4; i++) {
-      const x = (i / 4) * cw;
-      const y = (i / 4) * ch;
+    const line = (color, lineWidth, from) => {
+      curveCtx.strokeStyle = color;
+      curveCtx.lineWidth = lineWidth;
       curveCtx.beginPath();
-      curveCtx.moveTo(x, 0);
-      curveCtx.lineTo(x, ch);
+      from();
       curveCtx.stroke();
-      curveCtx.beginPath();
-      curveCtx.moveTo(0, y);
-      curveCtx.lineTo(cw, y);
-      curveCtx.stroke();
-    }
+    };
+    line('#3a3a3a', 1, () => {
+      for (let i = 0; i <= 4; i++) {
+        curveCtx.moveTo((i / 4) * cw, 0);
+        curveCtx.lineTo((i / 4) * cw, ch);
+        curveCtx.moveTo(0, (i / 4) * ch);
+        curveCtx.lineTo(cw, (i / 4) * ch);
+      }
+    });
+    line('#4c4c4c', 1, () => { curveCtx.moveTo(0, ch); curveCtx.lineTo(cw, 0); });
 
-    // Diagonal reference line
-    curveCtx.strokeStyle = '#444';
-    curveCtx.beginPath();
-    curveCtx.moveTo(0, ch);
-    curveCtx.lineTo(cw, 0);
-    curveCtx.stroke();
+    const points = edited();
+    const trace = curve => () => {
+      for (let i = 0; i < 256; i++) curveCtx.lineTo((i / 255) * cw, ch - (curve[i] / 255) * ch);
+    };
+    const apart = channel === 'all' && Boolean(together.base);
+    if (apart) for (const name of CHANNELS) line(LINES[name], 1.5, trace(state.curves[name]));
+    line(LINES[channel], 2, trace(apart ? buildCurveLut(points) : state.curves[channel === 'all' ? 'r' : channel]));
 
-    // Draw the curve
-    const colors = { r: '#ff6b6b', g: '#69db7c', b: '#74c0fc' };
-    curveCtx.strokeStyle = colors[currentCurveChannel];
-    curveCtx.lineWidth = 2;
-    curveCtx.beginPath();
-
-    const curve = state.curves[currentCurveChannel];
-    for (let i = 0; i < 256; i++) {
-      const x = (i / 255) * cw;
-      const y = ch - (curve[i] / 255) * ch;
-      if (i === 0) curveCtx.moveTo(x, y);
-      else curveCtx.lineTo(x, y);
-    }
-    curveCtx.stroke();
-
-    // Draw control points
-    const points = state.curvePoints[currentCurveChannel];
+    const focused = document.activeElement === curveCanvas;
     points.forEach((point, index) => {
-      const px = (point.x / 255) * cw;
-      const py = ch - (point.y / 255) * ch;
-      const isHovered = hoveredPoint === index;
-      const isDragging = draggingPoint === index;
-
-      // Point circle
+      const active = hovered === index || drag?.index === index || (focused && chosen === index);
       curveCtx.beginPath();
-      curveCtx.arc(px, py, isHovered || isDragging ? 8 : 6, 0, Math.PI * 2);
-      curveCtx.fillStyle = isDragging ? '#fff' : (isHovered ? colors[currentCurveChannel] : '#222');
+      curveCtx.arc((point.x / 255) * cw, ch - (point.y / 255) * ch, active ? 8 : 6, 0, Math.PI * 2);
+      curveCtx.fillStyle = active ? LINES[channel] : '#1b1b1b';
       curveCtx.fill();
-      curveCtx.strokeStyle = colors[currentCurveChannel];
+      curveCtx.strokeStyle = LINES[channel];
       curveCtx.lineWidth = 2;
       curveCtx.stroke();
     });
   }
 
-  function setCurvePreset(preset) {
-    pushUndo('curvePreset');
-    state.curvePoints[currentCurveChannel] = getCurvePresetPoints(preset);
-    updateCurveFromPoints(currentCurveChannel);
+  function replaceCurve(label, change) {
+    pushUndo(label);
+    change();
+    chosen = null;
     renderCurve();
-    markCurrentFileDirty();
     scheduleFullUpdate();
   }
 
-  document.querySelectorAll('.curve-tab').forEach(tab => {
+  const tabs = [...document.querySelectorAll('.curve-tab')];
+  for (const tab of tabs) {
     tab.addEventListener('click', () => {
-      document.querySelectorAll('.curve-tab').forEach(t => t.classList.remove('active'));
-      tab.classList.add('active');
-      currentCurveChannel = tab.dataset.channel;
-      draggingPoint = null;
-      hoveredPoint = null;
+      for (const other of tabs) other.classList.toggle('active', other === tab);
+      channel = tab.dataset.channel;
+      hovered = chosen = null;
       renderCurve();
     });
-  });
-
-  document.querySelectorAll('.curve-preset-btn').forEach(btn => {
-    btn.addEventListener('click', () => setCurvePreset(btn.dataset.preset));
-  });
-
-  document.getElementById('resetCurveBtn').addEventListener('click', () => {
-    pushUndo('curveReset');
-    // Reset ALL channels, not just the current one
-    ['r', 'g', 'b'].forEach(channel => {
-      state.curvePoints[channel] = [{ x: 0, y: 0 }, { x: 255, y: 255 }];
-      updateCurveFromPoints(channel);
-    });
-    renderCurve();
+  }
+  for (const button of document.querySelectorAll('.curve-preset-btn[data-preset]')) {
+    button.addEventListener('click', () => replaceCurve('curvePreset', () => setEdited(getCurvePresetPoints(button.dataset.preset))));
+  }
+  document.getElementById('resetCurveBtn').addEventListener('click', () => replaceCurve('curveReset', () => {
+    // Every channel, not only the one shown.
+    for (const name of CHANNELS) {
+      state.curvePoints[name] = getCurvePresetPoints('linear');
+      updateCurveFromPoints(name);
+    }
     markCurrentFileDirty();
-    scheduleFullUpdate();
-  });
+  }));
 
-  // Get canvas position from mouse event
-  function getCurvePosition(e) {
+  function positionOf(event) {
     const rect = curveDragRect || curveCanvas.getBoundingClientRect();
-    const scaleX = curveCanvas.width / rect.width;
-    const scaleY = curveCanvas.height / rect.height;
-    const canvasX = (e.clientX - rect.left) * scaleX;
-    const canvasY = (e.clientY - rect.top) * scaleY;
+    const width = rect.width - MARGIN * 2, height = rect.height - MARGIN * 2;
+    const left = event.clientX - rect.left - MARGIN, top = event.clientY - rect.top - MARGIN;
     return {
-      x: Math.max(0, Math.min(255, Math.round((canvasX / curveCanvas.width) * 255))),
-      y: Math.max(0, Math.min(255, 255 - Math.round((canvasY / curveCanvas.height) * 255))),
-      canvasX,
-      canvasY
+      x: Math.max(0, Math.min(255, Math.round((left / width) * 255))),
+      y: Math.max(0, Math.min(255, 255 - Math.round((top / height) * 255))),
+      left, top, width, height,
+      outside: event.clientX < rect.left - OUTSIDE || event.clientX > rect.right + OUTSIDE
+        || event.clientY < rect.top - OUTSIDE || event.clientY > rect.bottom + OUTSIDE,
     };
   }
+  const near = (at, reach) => findNearPointIndex(edited(), at.left, at.top, at.width, at.height, reach);
+  const isEnd = index => index === 0 || index === edited().length - 1;
 
-  // Find point near position
-  function findNearPoint(canvasX, canvasY, threshold = 15) {
-    return findNearPointIndex(
-      state.curvePoints[currentCurveChannel],
-      canvasX, canvasY,
-      curveCanvas.width, curveCanvas.height,
-      threshold
-    );
-  }
-
-  let curvePreUndoSnapshot = null;
-
-  curveCanvas.addEventListener('mousedown', (e) => {
-    beginPreviewTierSession('curve');
-    curvePreUndoSnapshot = captureSnapshot('curveEdit');
+  let lastPress = { index: -1, time: -Infinity };
+  curveCanvas.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || drag) return;
+    event.preventDefault();
+    curveCanvas.focus({ preventScroll: true });
     curveDragRect = curveCanvas.getBoundingClientRect();
-    const pos = getCurvePosition(e);
-    const nearPoint = findNearPoint(pos.canvasX, pos.canvasY);
-
-    if (nearPoint >= 0) {
-      // Start dragging existing point
-      draggingPoint = nearPoint;
-    } else {
-      // Add new point in sorted order
-      draggingPoint = insertCurvePoint(state.curvePoints[currentCurveChannel], pos.x, pos.y);
-      updateCurveFromPoints(currentCurveChannel);
-      markCurrentFileDirty();
+    const at = positionOf(event);
+    let index = near(at, event.pointerType === 'mouse' ? 9 : 18);
+    if (index >= 0 && index === lastPress.index && event.timeStamp - lastPress.time < DOUBLE_PRESS_MS && !isEnd(index)) {
+      lastPress = { index: -1, time: -Infinity };
+      replaceCurve('curvePointDelete', () => setEdited(edited().filter((point, i) => i !== index)));
+      return;
     }
-    renderCurve();
-  });
-
-  curveCanvas.addEventListener('mousemove', (e) => {
-    const pos = getCurvePosition(e);
-
-    if (draggingPoint !== null) {
-      touchPreviewTierSession('curve');
-      moveCurvePoint(state.curvePoints[currentCurveChannel], draggingPoint, pos.x, pos.y);
-      updateCurveFromPoints(currentCurveChannel);
-      renderCurve();
-      markCurrentFileDirty();
+    beginPreviewTierSession('curve');
+    drag = { id: event.pointerId, before: captureSnapshot('curveEdit'), changed: false, points: copy(edited()), index };
+    if (index < 0) {
+      index = drag.index = insertCurvePoint(drag.points, at.x, at.y);
+      drag.changed = true;
+      setEdited(drag.points);
       schedulePreviewUpdate();
-    } else {
-      // Update hover state
-      const nearPoint = findNearPoint(pos.canvasX, pos.canvasY);
-      if (nearPoint !== hoveredPoint) {
-        hoveredPoint = nearPoint;
-        renderCurve();
-      }
-      curveCanvas.style.cursor = nearPoint >= 0 ? 'grab' : 'crosshair';
     }
-  });
-
-  curveCanvas.addEventListener('mouseup', () => {
-    endPreviewTierSession('mouseup', 'curve');
-    curveDragRect = null;
-    if (draggingPoint !== null) {
-      if (curvePreUndoSnapshot) {
-        commitUndoSnapshot(curvePreUndoSnapshot);
-        curvePreUndoSnapshot = null;
-        updateUndoRedoButtons();
-      }
-      draggingPoint = null;
-      scheduleFullUpdate();
-    }
-  });
-
-  curveCanvas.addEventListener('mouseleave', () => {
-    endPreviewTierSession('mouseleave', 'curve');
-    curveDragRect = null;
-    if (draggingPoint !== null) {
-      if (curvePreUndoSnapshot) {
-        commitUndoSnapshot(curvePreUndoSnapshot);
-        curvePreUndoSnapshot = null;
-        updateUndoRedoButtons();
-      }
-      draggingPoint = null;
-      scheduleFullUpdate();
-    }
-    hoveredPoint = null;
+    lastPress = { index, time: event.timeStamp };
+    chosen = index;
+    try { curveCanvas.setPointerCapture(event.pointerId); } catch { /* let go already */ }
+    curveCanvas.style.cursor = 'grabbing';
     renderCurve();
   });
-
-  // Double-click to remove point (except endpoints)
-  curveCanvas.addEventListener('dblclick', (e) => {
-    const pos = getCurvePosition(e);
-    const nearPoint = findNearPoint(pos.canvasX, pos.canvasY);
-
-    if (nearPoint > 0 && nearPoint < state.curvePoints[currentCurveChannel].length - 1) {
-      pushUndo('curvePointDelete');
-      state.curvePoints[currentCurveChannel].splice(nearPoint, 1);
-      updateCurveFromPoints(currentCurveChannel);
+  takeTouchDrags(curveCanvas);
+  curveCanvas.addEventListener('pointermove', event => {
+    const at = positionOf(event);
+    if (!drag) {
+      if (event.pointerType !== 'mouse') return;
+      const over = near(at, 9);
+      if (over === (hovered ?? -1)) return;
+      hovered = over < 0 ? null : over;
+      curveCanvas.style.cursor = over < 0 ? 'crosshair' : 'grab';
       renderCurve();
-      markCurrentFileDirty();
-      scheduleFullUpdate();
+      return;
     }
-  });
-
-  // Touch-friendly pointer support for iOS Safari. Keep mouse path above unchanged for PC.
-  let activeCurvePointerId = null;
-
-  curveCanvas.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'mouse') return;
-    e.preventDefault();
-    beginPreviewTierSession('curve');
-    curvePreUndoSnapshot = captureSnapshot('curveEdit');
-    curveDragRect = curveCanvas.getBoundingClientRect();
-
-    const pos = getCurvePosition(e);
-    const nearPoint = findNearPoint(pos.canvasX, pos.canvasY);
-
-    if (nearPoint >= 0) {
-      draggingPoint = nearPoint;
-    } else {
-      draggingPoint = insertCurvePoint(state.curvePoints[currentCurveChannel], pos.x, pos.y);
-      updateCurveFromPoints(currentCurveChannel);
-      markCurrentFileDirty();
-    }
-
-    activeCurvePointerId = e.pointerId;
-    curveCanvas.setPointerCapture(e.pointerId);
-    renderCurve();
-  }, { passive: false });
-
-  curveCanvas.addEventListener('pointermove', (e) => {
-    if (e.pointerType === 'mouse') return;
-    if (activeCurvePointerId !== e.pointerId || draggingPoint === null) return;
-    e.preventDefault();
+    if (drag.id !== event.pointerId) return;
     touchPreviewTierSession('curve');
-
-    const pos = getCurvePosition(e);
-    moveCurvePoint(state.curvePoints[currentCurveChannel], draggingPoint, pos.x, pos.y);
-    updateCurveFromPoints(currentCurveChannel);
+    const point = drag.points[drag.index];
+    const was = `${point.x},${point.y},${drag.gone}`;
+    moveCurvePoint(drag.points, drag.index, at.x, at.y);
+    drag.gone = at.outside && drag.index > 0 && drag.index < drag.points.length - 1;
+    if (was === `${point.x},${point.y},${drag.gone}`) return;
+    drag.changed = true;
+    setEdited(drag.gone ? drag.points.filter(other => other !== point) : drag.points);
     renderCurve();
-    markCurrentFileDirty();
     schedulePreviewUpdate();
-  }, { passive: false });
-
-  function finishCurvePointerDrag(pointerId) {
-    if (activeCurvePointerId !== pointerId) return;
+  });
+  function endDrag(event) {
+    if (drag?.id !== event.pointerId) return;
     endPreviewTierSession('pointerup', 'curve');
     curveDragRect = null;
-    if (draggingPoint !== null) {
-      if (curvePreUndoSnapshot) {
-        commitUndoSnapshot(curvePreUndoSnapshot);
-        curvePreUndoSnapshot = null;
-        updateUndoRedoButtons();
-      }
-      draggingPoint = null;
+    const { before, changed, gone } = drag;
+    drag = null;
+    if (gone) chosen = null;
+    if (changed) {
+      commitUndoSnapshot(before);
       scheduleFullUpdate();
     }
-    if (curveCanvas.hasPointerCapture(pointerId)) {
-      curveCanvas.releasePointerCapture(pointerId);
-    }
-    activeCurvePointerId = null;
+    curveCanvas.style.cursor = 'crosshair';
+    renderCurve();
   }
-
-  curveCanvas.addEventListener('pointerup', (e) => {
-    if (e.pointerType === 'mouse') return;
-    finishCurvePointerDrag(e.pointerId);
+  curveCanvas.addEventListener('pointerup', endDrag);
+  curveCanvas.addEventListener('pointercancel', endDrag);
+  curveCanvas.addEventListener('pointerleave', () => {
+    if (drag || hovered === null) return;
+    hovered = null;
+    renderCurve();
   });
 
-  curveCanvas.addEventListener('pointercancel', (e) => {
-    if (e.pointerType === 'mouse') return;
-    finishCurvePointerDrag(e.pointerId);
+  // Presses close together are one step to undo.
+  let keyed = -Infinity;
+  function editByKey(event, label, change) {
+    const points = copy(edited());
+    if (change(points) === false) return;
+    if (event.timeStamp - keyed > 1000 || label !== 'curveEdit') pushUndo(label);
+    keyed = event.timeStamp;
+    setEdited(points);
+    renderCurve();
+    scheduleFullUpdate();
+  }
+  curveCanvas.addEventListener('keydown', event => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const last = edited().length - 1;
+    const at = Math.min(chosen ?? 0, last);
+    const step = event.shiftKey ? 10 : 1;
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      chosen = Math.max(0, Math.min(last, at + (event.key === 'ArrowLeft' ? -1 : 1)));
+      renderCurve();
+    } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+      chosen = at;
+      editByKey(event, 'curveEdit', points => { points[at].y = Math.max(0, Math.min(255, points[at].y + (event.key === 'ArrowUp' ? step : -step))); });
+    } else if (event.key === 'Enter') {
+      const next = Math.min(at, last - 1);
+      editByKey(event, 'curveEditAdd', points => {
+        const x = Math.round((points[next].x + points[next + 1].x) / 2);
+        if (x === points[next].x || x === points[next + 1].x) return false;
+        chosen = insertCurvePoint(points, x, buildCurveLut(points)[x]);
+      });
+    } else if (event.key === 'Delete' || event.key === 'Backspace') {
+      if (isEnd(at)) return;
+      chosen = at - 1;
+      editByKey(event, 'curvePointDelete', points => { points.splice(at, 1); });
+    } else {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
   });
+  curveCanvas.addEventListener('focus', () => { chosen ??= 0; renderCurve(); });
+  curveCanvas.addEventListener('blur', renderCurve);
 
   return {
     renderCurve, updateCurveFromPoints, curveCanvas, curveLayout, invalidateCurveBounds

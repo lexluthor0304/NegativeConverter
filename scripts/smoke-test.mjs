@@ -10,6 +10,7 @@ import { runEmbeddedPreviewSmoke } from './embedded-preview-smoke.mjs';
 import { runDisplaySessionSmoke } from './display-session-smoke.mjs';
 import { runInterpretationRoutesSmoke } from './interpretation-routes-smoke.mjs';
 import { expectLoadingOverlayIdle } from './loading-overlay-idle.mjs';
+import { STUDIO_PAGE, openAsNewVisitor, pressControl } from './studio-page.mjs';
 // End-to-end smoke test: drives the real app in headless Chrome via CDP.
 //
 //   node scripts/smoke-test.mjs
@@ -83,7 +84,8 @@ import { runTwoStageImportSmoke } from './two-stage-import-smoke.mjs';
 import { runIsolationSmoke } from './isolation-smoke.mjs';
 
 // UPNG is already a runtime dependency of the app; reuse it to decode screenshots.
-const UPNG = createRequire(import.meta.url)('upng-js');
+const require = createRequire(import.meta.url);
+const UPNG = require('upng-js'), JSZip = require('jszip');
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const FIXTURE = join(ROOT, 'negative2positive', 'test-fixtures', 'negative-sample.jpg');
@@ -394,10 +396,14 @@ async function drainDialogs() {
   }
 }
 
+// SMOKE_WAIT_LIMIT=40 gives up on every wait after 40 s: the limits below are
+// a CI runner's, and a change that breaks something shows sooner without them.
+const WAIT_LIMIT_MS = Number(process.env.SMOKE_WAIT_LIMIT) * 1000 || Infinity;
 async function waitFor(description, expression, timeoutMs = 60_000, { soft = false } = {}) {
   const start = Date.now();
-  while (Date.now() - start < timeoutMs) {
-    if (await evaluate(expression)) return true;
+  while (Date.now() - start < Math.min(timeoutMs, WAIT_LIMIT_MS)) {
+    // Between two documents there is no body to ask.
+    if (await evaluate(`document.body ? (${expression}\n) : false`)) return true;
     await drainDialogs();
     await wait(500);
   }
@@ -409,7 +415,10 @@ async function waitFor(description, expression, timeoutMs = 60_000, { soft = fal
 async function dumpDiagnostics(context) {
   try {
     const info = await evaluate(`(() => ({
-      badge: document.getElementById('statusBadge')?.className,
+      body: document.body.className,
+      busy: document.body.dataset.studioBusy,
+      step: document.body.dataset.step,
+      photo: document.getElementById('studioFilename')?.textContent,
       overlay: document.querySelector('.loading-overlay')?.className,
       loadingText: document.querySelector('.loading-progress-text')?.textContent,
       phaseText: document.querySelector('.loading-phase-text')?.textContent,
@@ -430,6 +439,7 @@ async function dumpDiagnostics(context) {
         pendingDetection: window.__ncAnalysis.pendingDetection(),
         state: window.__ncTwoStage.status(),
       },
+      roll: { matched: document.getElementById('rollAnalysisStatus')?.dataset.matched, text: document.getElementById('rollAnalysisStatus')?.textContent },
       toast: [...document.querySelectorAll('.toast-message')].map((t) => t.textContent),
     }))()`);
     console.error(`diagnostics [${context}]: ${JSON.stringify(info)}`);
@@ -471,7 +481,7 @@ function previewChange(a, b) {
 await send('Page.enable');
 // Keep the compile-once OpenCV check observable even after the full run's
 // imports and worker loads have filled the default Resource Timing buffer.
-await send('Page.addScriptToEvaluateOnNewDocument', { source: 'performance.setResourceTimingBufferSize(100000);' });
+await send('Page.addScriptToEvaluateOnNewDocument', { source: 'performance.setResourceTimingBufferSize(100000);' + STUDIO_PAGE });
 // A forced OpenCV build also reaches documents the app navigates to itself
 // (the kill switch the page reads after the query).
 if (FORCED_OPENCV_QUERY) {
@@ -531,7 +541,7 @@ const twoStage = env => async () => {
 
 unit('inline scenarios', 1.4, async () => {
 await send('Page.navigate', { url: `http://127.0.0.1:${PORT}/?lang=en` });
-await waitFor('app boot', `!!document.getElementById('studioImportAutoCrop')`);
+await waitFor('app boot', `!!window.negativeConverter`);
 await installDialogAutoAccept();
 await wait(1500); // let main.js finish wiring
 
@@ -1010,7 +1020,7 @@ await evaluate(`document.getElementById('studioTab-conversion').click(); documen
 await wait(400);
 await waitFor('reconversion overlay closed', `!document.querySelector('.loading-overlay.visible')`,150000);
 await expectLoadingOverlayIdle({ evaluate, waitFor, fail }, 'reconversion');
-const step3Expr = `document.getElementById('statusBadge').classList.contains('step3')`;
+const step3Expr = `document.body.dataset.step === '3'`;
 await waitFor('converted status', step3Expr, 150_000);
 console.log('ok: reconversion finished in the current workspace');
 
@@ -1018,13 +1028,13 @@ console.log('ok: reconversion finished in the current workspace');
 async function waitForDustSettled(description, { freshStatus = false } = {}) {
   // A detect response only supplies the mask. The app still awaits inpainting
   // before committing pixels and accepting brush input. Brush completion also
-  // needs a fresh status mutation: its previous Detected status stays visible.
+  // needs a fresh status mutation: its previous status stays visible.
   await waitFor(description, `(${!freshStatus} || window.__dustStatusUpdates > 0) &&
-    /^(Detected [0-9]+ dust particles|No dust detected|Error:)/.test(document.getElementById('dustStatus').textContent)`, 60_000);
-  const status = await evaluate(`document.getElementById('dustStatus').textContent`);
-  if (!/^(Detected [0-9]+ dust particles|No dust detected)$/.test(status)) {
+    ['done', 'none', 'failed'].includes(document.getElementById('dustStatus').dataset.state)`, 60_000);
+  const status = await evaluate(`({ state: document.getElementById('dustStatus').dataset.state, text: document.getElementById('dustStatus').textContent })`);
+  if (status.state === 'failed') {
     await dumpDiagnostics(description);
-    fail(`${description}: ${status}`);
+    fail(`${description}: ${status.text}`);
   }
 }
 await evaluate(`(() => {
@@ -1119,8 +1129,8 @@ await waitFor('dust worker pinned with its planes', `(async () => {
   return dustWorker.pinned && dustWorker.maskTag !== null;
 })()`, 30_000);
 await wait(500);
-const dustCount = text => /No dust/.test(text) ? 0 : Number(/(\d+)/.exec(text)?.[1]);
-const statusBeforeStroke = dustCount(await evaluate(`document.getElementById('dustStatus').textContent`));
+const dustCount = `Number(document.getElementById('dustStatus').dataset.count)`;
+const statusBeforeStroke = await evaluate(dustCount);
 // #254: the brush takes pointer events on the surface on screen (the GL
 // canvas stays on while the mask is shown), draws the stroke on its overlay
 // and writes nothing into #canvas while it paints.
@@ -1151,21 +1161,21 @@ if (brushBefore.after.feedback.drawing) fail('pen-up did not end the overlay str
 await waitFor('dust brush stroke', `window.__dustSources.some(source => source.type === 'stroke')`, 30_000);
 await waitForDustSettled('dust brush repair committed', { freshStatus: true });
 if (await evaluate(`window.__brushConversions !== 0`)) fail('dust brush reconverted the full image');
-if (await evaluate(`document.getElementById('dustStatus').textContent.startsWith('Error:')`)) {
+if (await evaluate(`document.getElementById('dustStatus').dataset.state === 'failed'`)) {
   fail('dust brush reported an error');
 }
 const strokeMessages = await evaluate(`window.__dustMessages.filter(message => message.type === 'stroke')`);
 if (strokeMessages.length !== 1 || strokeMessages[0].bytes > 1024 * 1024 || strokeMessages[0].image16 || strokeMessages[0].mask) {
   fail('a pinned dust stroke must post only its points: ' + JSON.stringify(strokeMessages));
 }
-const statusAfterStroke = dustCount(await evaluate(`document.getElementById('dustStatus').textContent`));
+const statusAfterStroke = await evaluate(dustCount);
 // Undo and redo of a stroke apply its bytes in place: no conversion, no new detection.
 await evaluate(`window.__dustMessages = []; window.__brushDetections = 0; document.getElementById('undoBtn').click()`);
 await wait(1500);
 const undoState = await evaluate(`({ conversions: window.__brushConversions, detections: window.__brushDetections,
-  status: document.getElementById('dustStatus').textContent, messages: window.__dustMessages })`);
+  count: ${dustCount}, messages: window.__dustMessages })`);
 if (undoState.conversions !== 0 || undoState.detections !== 0) fail('undoing a dust stroke re-converted or re-detected: ' + JSON.stringify(undoState));
-if (dustCount(undoState.status) !== statusBeforeStroke) fail(`undo did not restore the particle count: ${undoState.status} vs ${statusBeforeStroke}`);
+if (undoState.count !== statusBeforeStroke) fail(`undo did not restore the particle count: ${undoState.count} vs ${statusBeforeStroke}`);
 const followed = undoState.messages.find(message => message.type === 'maskDelta');
 if (!followed || followed.baseTag !== strokeMessages[0].tag || followed.tag !== strokeMessages[0].baseTag) {
   fail('the worker did not follow the undone mask: ' + JSON.stringify(undoState.messages));
@@ -1173,8 +1183,8 @@ if (!followed || followed.baseTag !== strokeMessages[0].tag || followed.tag !== 
 await evaluate(`window.__dustMessages = []; document.getElementById('redoBtn').click()`);
 await wait(1500);
 const redoState = await evaluate(`({ conversions: window.__brushConversions, detections: window.__brushDetections,
-  status: document.getElementById('dustStatus').textContent, messages: window.__dustMessages })`);
-if (redoState.conversions !== 0 || redoState.detections !== 0 || dustCount(redoState.status) !== statusAfterStroke) {
+  count: ${dustCount}, messages: window.__dustMessages })`);
+if (redoState.conversions !== 0 || redoState.detections !== 0 || redoState.count !== statusAfterStroke) {
   fail('redoing a dust stroke re-converted, re-detected or lost its count: ' + JSON.stringify(redoState));
 }
 // #254: a finger paints a dust-brush stroke: pointer events, captured, with
@@ -1268,13 +1278,6 @@ if (!(curveRevealed.cssWidth > 0 && curveRevealed.width === curveRevealed.cssWid
   && curveRevealed.height === curveRevealed.cssHeight * 2 && curveRevealed.alpha === 255)) {
   fail('curve editor is blank when its drawer is first opened: ' + JSON.stringify(curveRevealed));
 }
-await evaluate(`(() => {
-  const content = document.getElementById('additionalSectionContent');
-  if (content.classList.contains('collapsed')) {
-    document.querySelector('#additionalSection .section-header').click();
-  }
-})()`);
-await wait(300);
 await evaluate(`document.getElementById('curveCanvas').scrollIntoView({ block: 'center' })`);
 await wait(300);
 const curveRect = await evaluate(`(() => {
@@ -1307,7 +1310,7 @@ if (Math.abs(meanCurved - meanAfter) < 3) {
 }
 
 // ============================================================
-// Batch scenario: two files -> convert -> apply to selected ->
+// Batch scenario: two files -> convert -> one edit for the roll ->
 // switch file -> export ZIP (real download, verified with JSZip)
 // ============================================================
 
@@ -1333,13 +1336,12 @@ console.log('ok: select undo/redo restores both values');
 
 // Fresh app, two files through the real input
 await send('Page.navigate', { url: `http://127.0.0.1:${PORT}/?lang=en` });
-await waitFor('app reboot', `!!document.getElementById('studioImportAutoCrop')`);
+await waitFor('app reboot', `!!window.negativeConverter`);
 await installDialogAutoAccept();
 await wait(1500);
 await evaluate(`document.getElementById('studioImportAutoCrop').click()`);
-// Force the JSZip download fallback (the Firefox/Safari path):
-// showSaveFilePicker requires a real user gesture, which synthetic
-// clicks cannot provide.
+// The path of Safari, Firefox and phones: showSaveFilePicker requires a
+// real user gesture, which synthetic clicks cannot provide.
 await evaluate(`(() => { try { delete window.showSaveFilePicker; } catch {} return true; })()`);
 const doc2 = await send('DOM.getDocument');
 const input2 = await send('DOM.querySelector', {
@@ -1348,41 +1350,39 @@ const input2 = await send('DOM.querySelector', {
 await send('DOM.setFileInputFiles', { files: [FIXTURE, FIXTURE2], nodeId: input2.result.nodeId });
 
 await waitFor('batch file list',
-  `document.getElementById('fileListSection').style.display !== 'none'
+  `document.getElementById('studioFilmstrip').getClientRects().length > 0
    && document.querySelectorAll('.file-list-item').length === 2`, 90_000);
 console.log('ok: batch mode, 2 files listed');
 
 await waitFor('batch automatic conversion', `document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy`,180000);
-await waitFor('Step 3 (batch)',
-  `document.getElementById('statusBadge').classList.contains('step3')`, 180_000);
+await waitFor('Step 3 (batch)', step3Expr, 180_000);
 console.log('ok: first file converted in batch mode');
 
-// Persist settings for the current file, then copy them to every selected file
-await waitFor('batch step-3 actions',
-  `document.getElementById('saveSettingsBtn').style.display !== 'none'`, 30_000);
-await evaluate(`document.getElementById('saveSettingsBtn').click()`);
-await wait(400);
-await evaluate(`document.getElementById('applyToSelectedBtn').click()`);
+// The first by name is open. From the other one, an edit for the whole roll reaches both.
+await evaluate(`document.querySelector('.file-list-name[data-index="0"]').click()`);
+await waitFor('first file open', `document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy && document.querySelector('.file-list-name[data-index="0"]').getAttribute('aria-current') === 'true'`, 90_000);
+await pressControl({ send, evaluate, fail }, 'scopeRoll');
+const setWarmth = value => evaluate(`(() => {
+  const slider = document.getElementById('coreTemperature'); slider.value = '${value}';
+  slider.dispatchEvent(new Event('input', { bubbles: true })); slider.dispatchEvent(new Event('change', { bubbles: true }));
+})()`);
+await setWarmth(9);
 await wait(600);
-const settingsBadges = await evaluate(
-  `document.querySelectorAll('.file-list-settings-badge').length`);
-if (settingsBadges < 2) {
-  await dumpDiagnostics('apply to selected');
-  fail(`expected settings badges on both files, saw ${settingsBadges}`);
-}
-console.log('ok: settings applied to both files');
 
 // Switch to the second file — exercises persist/restore of settings
 await evaluate(`document.querySelector('.file-list-name[data-index="1"]').click()`);
 await waitFor('second file active',
-  `document.querySelector('.file-list-name[data-index="1"]').closest('.file-list-item').classList.contains('active')`, 90_000);
-console.log('ok: switched to second file');
+  `document.querySelector('.file-list-name[data-index="1"]').closest('.file-list-item').classList.contains('active') && document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy`, 90_000);
+if (await evaluate(`document.getElementById('coreTemperature').value`) !== '9') {
+  await dumpDiagnostics('an edit for the roll');
+  fail('an edit for the whole roll did not reach the other photo');
+}
+console.log('ok: an edit for the whole roll reaches the second file, which opens with it');
 
-// Export all files. Without showSaveFilePicker the app intentionally falls
-// back from streaming ZIP to individual <a download> clicks (the
-// Firefox/Safari path). Headless Chrome does not reliably materialize
-// anchor-click downloads, so capture the blobs in-page instead — the whole
-// app pipeline (convert, encode, name) still runs for real.
+// Export all files. Without showSaveFilePicker (Safari, Firefox, phones) the
+// app gathers one archive and downloads it. Headless Chrome does not reliably
+// materialize anchor-click downloads, so capture the blobs in-page instead —
+// the whole app pipeline (convert, encode, name, archive) still runs for real.
 await evaluate(`(() => {
   window.__downloads = [];
   const pendingUrls = new Set();
@@ -1395,11 +1395,13 @@ await evaluate(`(() => {
       const name = this.download;
       pendingUrls.add(href);
       window.__downloads.push(
-        fetch(href).then((r) => r.arrayBuffer()).then((buf) => {
+        fetch(href).then((r) => r.blob()).then((blob) => new Promise((resolve) => {
           pendingUrls.delete(href);
           origRevoke(href);
-          return { name, size: buf.byteLength, head: [...new Uint8Array(buf.slice(0, 8))] };
-        })
+          const reader = new FileReader();
+          reader.onload = () => resolve({ name, size: blob.size, base64: reader.result.split(',')[1] });
+          reader.readAsDataURL(blob);
+        }))
       );
       return;
     }
@@ -1412,41 +1414,45 @@ const zipDisabled = await evaluate(`document.getElementById('exportZipBtn').disa
 if (zipDisabled) fail('Export ZIP button is disabled with 2 selected files');
 await evaluate(`document.getElementById('exportZipBtn').click()`);
 
-await waitFor('batch export downloads', `window.__downloads.length >= 2`, 180_000);
+await waitFor('batch export download', `window.__downloads.length >= 1 && !document.querySelector('.loading-overlay.visible')`, 180_000);
 const downloads = await evaluate(`Promise.all(window.__downloads)`);
-for (const d of downloads) {
-  const isPng = d.head[0] === 0x89 && d.head[1] === 0x50 && d.head[2] === 0x4e && d.head[3] === 0x47;
-  const isZip = d.head[0] === 0x50 && d.head[1] === 0x4b;
-  if (!isPng && !isZip) fail(`exported file ${d.name} is neither PNG nor ZIP`);
-  if (d.size < 10_000) fail(`exported file ${d.name} is suspiciously small (${d.size} bytes)`);
+if (downloads.length !== 1 || downloads[0].name !== 'converted_negatives.zip') fail(`the roll must come as one archive: ${JSON.stringify(downloads.map(({ name, size }) => ({ name, size })))}`);
+const exported = Object.values((await JSZip.loadAsync(Buffer.from(downloads[0].base64, 'base64'), { checkCRC32: true })).files);
+if (exported.length !== 2) fail(`the archive holds ${exported.length} files instead of 2`);
+for (const entry of exported) {
+  const bytes = await entry.async('nodebuffer');
+  if (bytes.readUInt32BE(0) !== 0x89504e47) fail(`exported file ${entry.name} is no PNG`);
+  if (bytes.length < 10_000) fail(`exported file ${entry.name} is suspiciously small (${bytes.length} bytes)`);
 }
-console.log(`ok: batch export produced ${downloads.length} files: ${downloads.map((d) => `${d.name} (${Math.round(d.size / 1024)}kB)`).join(', ')}`);
+const exportNotice = await evaluate(`[...document.querySelectorAll('.toast-message')].map(t => t.firstChild.textContent)`);
+if (exportNotice.length > 2 || !exportNotice.some(text => /^2 photos exported to converted_negatives\.zip\./.test(text))) fail(`the export must end with one notice: ${JSON.stringify(exportNotice)}`);
+console.log(`ok: a browser that cannot write into a file as it goes gets the roll as one archive: ${exported.map(entry => entry.name).join(', ')}`);
 
 // 保存済み設定を持つ破損ファイルへ切り替えても、表示中の画像を変更しない。
 await wait(800);
 await evaluate(`(() => {
-  const originalCreate = document.createElement.bind(document);
-  document.createElement = function (tag, ...args) {
-    const element = originalCreate(tag, ...args);
-    if (tag === 'input') element.click = function () {
-      const transfer = new DataTransfer();
-      transfer.items.add(new File(['broken image'], 'broken.png', { type: 'image/png' }));
-      this.files = transfer.files;
-      this.dispatchEvent(new Event('change'));
-    };
-    return element;
+  const click = HTMLInputElement.prototype.click;
+  HTMLInputElement.prototype.click = function () {
+    if (this.type !== 'file') return click.call(this);
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(['broken image'], 'broken.png', { type: 'image/png' }));
+    this.files = transfer.files;
+    this.dispatchEvent(new Event('change', { bubbles: true }));
   };
-  try { document.getElementById('addMoreFilesBtn').click(); }
-  finally { document.createElement = originalCreate; }
+  try { document.getElementById('studioAdd').click(); }
+  finally { HTMLInputElement.prototype.click = click; }
 })()`);
-await evaluate(`document.getElementById('convertBtn').click()`);
-await waitFor('settings before failed-switch test', `document.getElementById('filmSettingsSection').style.display !== 'none'`);
-await evaluate(`document.getElementById('applyConvertBtn').click()`);
-await waitFor('conversion before failed-switch test', `document.getElementById('statusBadge').classList.contains('step3')`);
+await waitFor('broken file listed', `document.querySelectorAll('.file-list-item').length === 3`);
+// It is told of when it cannot be read, not when it is opened, and it can be put off the list there and then.
+await waitFor('broken file told of', `(() => { const toast = [...document.querySelectorAll('.toast-message')].find(t => /^broken\\.png: This file could not be read/.test(t.textContent)); return toast && toast.querySelector('[data-toast-action="removeUnreadable"]') && document.querySelector('.file-list-status.error')?.textContent === 'Unreadable'; })()`, 20_000);
+await evaluate(`document.getElementById('studioRetry').click()`);
+await wait(400);
+await waitFor('conversion before failed-switch test', `${step3Expr} && document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy`);
 await wait(1500);
-await evaluate(`document.getElementById('applyToSelectedBtn').click()`);
-await drainDialogs();
-await waitFor('third file with settings', `document.querySelectorAll('.file-list-settings-badge').length === 3`);
+// The broken file has edits waiting for it too.
+await evaluate(`document.getElementById('scopeRoll').click()`);
+await setWarmth(12);
+await wait(600);
 // 原寸化は非同期。プレビュー→原寸の更新を「失敗した切替による破損」と誤認しない。
 const failureProbeSize = await evaluate(`(async () => {
   const bitmap = await createImageBitmap(await (await fetch('/test-fixtures/negative-sample-2.jpg')).blob());
@@ -1463,7 +1469,7 @@ const beforeFailure = await evaluate(canvasFingerprint);
 // Display order follows file modification time, not append/queue order.
 // Address the corrupt fixture by its stable source index, wherever it appears.
 await evaluate(`document.querySelector('.file-list-name[data-index="2"]').click()`);
-await waitFor('failed file marked', `!!document.querySelector('.file-list-name[data-index="2"]')?.closest('.file-list-item').querySelector('.file-list-status.error')`);
+await waitFor('failed switch over', `!document.body.dataset.photoSwitching && !document.body.dataset.studioBusy && !!document.querySelector('.file-list-name[data-index="2"]')?.closest('.file-list-item').querySelector('.file-list-status.error')`);
 const restoredIndex = await evaluate(`Number(document.querySelector('.file-list-item.active .file-list-name')?.dataset.index ?? -1)`);
 const afterFailure = await evaluate(canvasFingerprint);
 if (restoredIndex !== 1 || JSON.stringify(beforeFailure) !== JSON.stringify(afterFailure)) {
@@ -1558,10 +1564,18 @@ if (!process.argv.some(arg => arg.endsWith('-only'))) unit('isolation', 0.6, () 
 
 
 // ---- the run: every unit in order, or this shard's ----
-const planned = shardPlan(units, SHARD);
+// SMOKE_UNITS="roll analysis,light table" runs those alone, in the order of the run.
+const NAMED = (process.env.SMOKE_UNITS || '').split(',').map(name => name.trim()).filter(Boolean);
+const unknown = NAMED.filter(name => !units.some(u => u.name === name));
+if (unknown.length) fail(`no such smoke unit: ${unknown.join(', ')}. The units: ${units.map(u => u.name).join(', ')}`);
+const planned = NAMED.length ? units.filter(u => NAMED.includes(u.name)) : shardPlan(units, SHARD);
 if (process.env.SMOKE_PLAN_ONLY) { console.log('SMOKE PLAN ONLY'); process.exit(0); }
 for (const u of planned) {
   const started = Date.now();
+  // What the unit before it left (a roll whose files come back with their edits, learned
+  // habits, open drawers) is not its own.
+  await openAsNewVisitor({ send, evaluate, waitFor }, PORT);
+  await installDialogAutoAccept();
   await u.run();
   console.log(`smoke unit done: ${u.name} (${Math.round((Date.now() - started) / 1000)} s)`);
 }

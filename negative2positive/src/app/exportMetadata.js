@@ -69,7 +69,17 @@ export async function attachMetadataToBlob(blob, format, metadata, colorSpace = 
     const parts = [blob.slice(0, offset), app2];
     if (exifPayload) parts.push(jpegApp1Exif(exifPayload));
     if (metadata.xmp) parts.push(jpegApp1Xmp(metadata.xmp));
-    parts.push(blob.slice(offset));
+    // Chrome's encoder writes an sRGB profile of its own: this one takes its place.
+    let rest = offset;
+    for (;;) {
+      const segment = await headBytes(blob.slice(rest), 16);
+      if (segment.length < 16 || segment[0] !== 0xFF || segment[1] < 0xE0 || segment[1] > 0xEF) break;
+      const end = rest + 2 + ((segment[2] << 8) | segment[3]);
+      const profile = segment[1] === 0xE2 && String.fromCharCode(...segment.subarray(4)) === 'ICC_PROFILE\0';
+      if (!profile) parts.push(blob.slice(rest, end));
+      rest = end;
+    }
+    parts.push(blob.slice(rest));
     return new Blob(parts, { type: blob.type || 'image/jpeg' });
   }
   return blob;

@@ -202,7 +202,6 @@ function createContext({ gainMap = 'on' } = {}) {
     getCurrentQueueItem: () => null,
     buildActiveExportFileName: () => 'frame.out',
     isTauriRuntime: () => false,
-    notifyReviewExport: () => {},
     // The export's Cancel button: `overlayCancel()` presses it once offered.
     getLoadingOverlay: () => ({
       show: async () => {}, updateProgress: () => {}, hide: () => {},
@@ -1304,7 +1303,7 @@ for (const [format, bitDepth] of [['jpeg', 8], ['png', 8], ['tiff', 16], ['png',
       clearTimeout(timer);
       holdNext = null;
     }
-    assert.deepEqual(outcome === 'still waiting' ? outcome : { ...outcome }, { saved: false, path: null }, 'Cancel ends the export during the map\'s pass');
+    assert.deepEqual(outcome === 'still waiting' ? outcome : { ...outcome }, { saved: false, stopped: true, path: null }, 'Cancel ends the export during the map\'s pass');
     assert.equal(saved.length, 0);
     assert.deepEqual(workerPosts.map((p) => p.type), ['applyAdjustments', 'encodeImage', 'gainMap16'], 'no fallback pass');
     assert.ok(workerInstances.at(-1).terminated, 'the map\'s worker is terminated');

@@ -4,7 +4,7 @@ import vm from 'node:vm';
 
 // Import intent warms the first photo's pipeline at most once per 30 s, and
 // only the triggers call it: nothing runs at page load (#236 part 6).
-const source = studioSource('cameraScanning');
+const source = studioSource('cameraScanning', 'dropImport');
 function functionSource(name) {
   const match = new RegExp(`^    (?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, `${name} exists`);
@@ -33,8 +33,8 @@ context.warmImportPipeline();
 assert.deepEqual(calls, ['autoFrame', 'conversion', 'conversion'], 'no OpenCV warm-up when auto-frame is off');
 
 // Every call site is an intent handler: the picker labels (pointer and
-// keyboard), the add-files action, a file drag and the watch-folder start.
-const callSites = [...source.matchAll(/(?<!function )warmImportPipeline\(\)|'pointerdown', warmImportPipeline/g)].length;
+// keyboard), a file drag, the watch-folder start, and photos put away for others.
+const callSites = [...source.matchAll(/(?<!function )warmImportPipeline\(\)|'pointerdown', warmImportPipeline|warm: warmImportPipeline/g)].length;
 assert.equal(callSites, 5, 'warm-up call sites changed; keep them to import intent');
-assert.match(source, /addEventListener\('dragenter', \(event\) => \{\n\s+if \(Array\.from\(event\.dataTransfer\?\.types \|\| \[\]\)\.includes\('Files'\)\) warmImportPipeline\(\);/);
+assert.match(source, /if \(!carriesFiles\(event\)\) return;[\s\S]{0,200}?\n\s*warm\(\);/, 'a drag warms it once it carries files');
 console.log('import warm-up: debounced, intent-only, OpenCV only with auto-frame');

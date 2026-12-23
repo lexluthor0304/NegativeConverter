@@ -25,6 +25,7 @@
 //   same clicks made after waiting export (runMeasureWhileWaiting).
 
 import { expectLoadingOverlayIdle, loadingOverlayIdle } from './loading-overlay-idle.mjs';
+import { forgetRolls } from './studio-page.mjs';
 import { selectSemanticImport, delaySemanticInference, waitForSemanticFixture } from './semantic-test-delay.mjs';
 
 // Imports the synthetic negative without auto crop, in a page expression: an
@@ -80,7 +81,7 @@ const TIMING_BUDGETS = !process.env.CI;
 
 export async function runCropApplySmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port }) {
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en` });
-  await waitFor('crop apply boot', `!!document.getElementById('studioImportAutoCrop') && !!window.__ncAnalysis && !!window.__ncGeometry`);
+  await waitFor('crop apply boot', `!!window.negativeConverter && !!window.__ncAnalysis && !!window.__ncGeometry`);
   await installDialogAutoAccept();
   await wait(300);
   // Nothing has shown the loading overlay yet: the idle check fails on a
@@ -131,7 +132,8 @@ export async function runCropApplySmoke({ send, evaluate, waitFor, wait, fail, i
   }
   const wanted = Math.min(Math.round(view.box.width * view.dpr), view.draft.frame.width);
   if (view.pixels[0] < wanted - 2) fail('the crop canvas is below display resolution: ' + JSON.stringify({ view, wanted }));
-  if (view.histograms - histogramsBefore !== 1) fail('the crop histogram was not drawn once on entry: ' + JSON.stringify(view));
+  // A converted photo is cropped as its print, whose histogram is there already.
+  if (view.histograms !== histogramsBefore) fail('the crop view drew a histogram of the negative over the print\'s: ' + JSON.stringify(view));
   await waitFor('crop view proxy', `window.__ncAnalysis.proxyReady() && !window.__ncAnalysis.draftView().standIn`, 30_000);
   const turn = async (button) => evaluate(`(async () => {
     const before = { histograms: window.__ncAnalysis.cropView.histograms, rotations: window.__ncGeometry.main.rotations, draws: window.__ncAnalysis.cropView.draws };
@@ -203,7 +205,9 @@ export async function runCropApplySmoke({ send, evaluate, waitFor, wait, fail, i
     document.getElementById('applyCropBtn').click();
     return read;
   })()`);
-  if (!firstFrame.visible || !firstFrame.immediate || firstFrame.opacity !== '1' || firstFrame.detectionStarted || firstFrame.geometryJobs || firstFrame.ms > 100) {
+  // A shared CI machine that draws in software now and then takes a quarter of a second for any frame.
+  const FIRST_FRAME_MS = process.env.CI ? 500 : 100;
+  if (!firstFrame.visible || !firstFrame.immediate || firstFrame.opacity !== '1' || firstFrame.detectionStarted || firstFrame.geometryJobs || firstFrame.ms > FIRST_FRAME_MS) {
     fail('the Apply overlay was not opaque in the first frame, before any work: ' + JSON.stringify(firstFrame));
   }
   await waitFor('crop applied and converted', `${ready} && !document.getElementById('canvasContainer').classList.contains('crop-mode') && !document.querySelector('.loading-overlay.visible')`, 120_000);
@@ -232,12 +236,14 @@ export async function runCropApplySmoke({ send, evaluate, waitFor, wait, fail, i
   if (applied.hits && (applied.conversions > 2 || applied.diagnostics?.method !== 'manual-image-window' || applied.diagnostics?.analysisNeedsReview)) fail('a hit must complete the diagnostics in at most two conversions: ' + JSON.stringify(applied));
   if (applied.misses && !applied.diagnostics?.analysisNeedsReview) fail('a miss must keep analysisNeedsReview: ' + JSON.stringify(applied));
   if (applied.cv !== 'undefined' || applied.script || applied.tasks.fallback) fail('Apply Crop booted OpenCV in the page: ' + JSON.stringify(applied));
+  // The miss is kept for the measurements. It is no question for the person,
+  // who has just said by hand where the picture is.
   const missed = await evaluate(AREA_STATE);
-  if (!applied.misses || missed.notice !== 'analysisReview' || missed.status === 'detecting' || missed.analysis !== 'analysisReview' || !missed.flagged) {
-    fail('the forced miss did not ask to confirm the image area: ' + JSON.stringify({ missed, applied }));
+  if (!applied.misses || missed.notice || missed.status === 'detecting' || missed.analysis !== 'analysisHint' || missed.flagged) {
+    fail('the forced miss asks about a crop made by hand: ' + JSON.stringify({ missed, applied }));
   }
   console.log(`ok: Apply overlay opaque in the first frame (${firstFrame.ms.toFixed(0)} ms), detection in the worker (${applied.hits ? 'hit' : 'miss'}, ${applied.conversions} conversion(s)), no OpenCV in the page`);
-  console.log('ok: while the detection ran the frame notice read "detecting" and nothing asked to confirm the image area; the forced miss then did (notice, composition pane, filmstrip)');
+  console.log('ok: while the detection ran the frame notice read "detecting" and nothing asked about the image area, nor after the forced miss: the crop was made by hand (notice, composition pane, filmstrip)');
   // Apply's detection showed the indeterminate strip, the conversion its
   // progress; once both are done the hidden overlay is idle (#261, R1-113).
   const overlayShows = await evaluate(`(() => { window.__overlayWatch.disconnect(); return window.__overlayShows; })()`);
@@ -322,8 +328,9 @@ async function runEditWhileDetecting({ send, evaluate, waitFor, wait, fail, inst
         await slider(['pointerdown', 'input', 'change'], gain, id);
       }
     };
+    await forgetRolls({ send, evaluate, waitFor }, port); // the edits of the run before would come back with the same file
     await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en` });
-    await waitFor(label + ': boot', `!!document.getElementById('studioImportAutoCrop') && !!window.__ncAnalysis && !!window.__ncGeometry`);
+    await waitFor(label + ': boot', `!!window.negativeConverter && !!window.__ncAnalysis && !!window.__ncGeometry`);
     await installDialogAutoAccept();
     await wait(300);
     if (manualWb) await selectSemanticImport(evaluate, waitFor);
@@ -516,8 +523,9 @@ async function runMeasureWhileWaiting({ send, evaluate, waitFor, wait, fail, ins
   const run = async ({ atOnce, detecting }) => {
     const released = detecting === 'grayPoint' ? 'colourCorrect' : 'grayPoint';
     const label = `${detecting} while detecting, ${released} after a release, ${atOnce ? 'at once' : 'after waiting'}`;
+    await forgetRolls({ send, evaluate, waitFor }, port);
     await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&largeImagePixels=100000&previewTier=normal` });
-    await waitFor(label + ': boot', `!!document.getElementById('studioImportAutoCrop') && !!window.__ncAnalysis && !!window.__ncGeometry`);
+    await waitFor(label + ': boot', `!!window.negativeConverter && !!window.__ncAnalysis && !!window.__ncGeometry`);
     await installDialogAutoAccept();
     await wait(300);
     await evaluate(`(async () => {

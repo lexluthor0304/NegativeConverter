@@ -1,6 +1,5 @@
 import { createInitialLensCorrectionState } from './recipeValues.js';
 import { DEFAULT_ADJUSTMENTS } from './defaultAdjustments.js';
-import { AUTO_FRAME_DEFAULT_120_FORMATS } from '../analysis/autoFrameFormats.js';
 import { EXPIRED_RESCUE_DEFAULTS } from '../pipeline/expiredRescue.js';
 import { sanitizeRollMetadata, sanitizeFrameMetadata } from './analogMetadata.js';
 import { EDGE_STYLE_AUTO } from '../analysis/edgeMarkingStyles.js';
@@ -73,10 +72,10 @@ export function createStudioState({
     filmTypeSource: 'manual',
     filmTypeConfidence: null,
     filmTypeReason: null,
+    filmTypeEvidence: null,
     mirrored: false,
     filmBase: { ...DEFAULT_FILM_BASE },
     filmBaseSet: false,
-    step2Mode: 'border', // 'border' | 'noBorder'
     frontierGuideAutoAppliedForImage: false,
     frontierGuideStep2ChoiceTouched: false,
     lensCorrection: createInitialLensCorrectionState(),
@@ -105,11 +104,6 @@ export function createStudioState({
     expiredBrightnessUserOverride: false,
     expiredContrastUserOverride: false,
     expiredAnalysis: null,
-    // Dynamic range compression (pipeline/dynamicRange.js): six tone
-    // settings, Amount 0 is off. They travel with Sync color like the core
-    // controls. `drcHintDismissed` is the photo's own: the hint that offers
-    // the compression stays away once dismissed or used.
-    drcHintDismissed: false,
     // Analog metadata: the roll (session-wide) and this frame (per file).
     rollMetadata: sanitizeRollMetadata({}),
     frameMetadata: sanitizeFrameMetadata({}),
@@ -170,10 +164,7 @@ export function createStudioState({
       marginRatio: 0.02,
       minConfidence: 0.55,
       highConfidence: 0.72,
-      autoApplyHighConfidence: true,
       formatPreference: 'auto', // 'auto' | '135' | '120'
-      allowed120Formats: Object.fromEntries(AUTO_FRAME_DEFAULT_120_FORMATS.map(format => [format, true])),
-      lowConfidenceBehavior: 'suggest', // 'suggest' | 'rotateOnly' | 'ignore'
       rotate180Default: false,
       // #251 part 4b (a flagged detector change): the line search reads only
       // the grey plane of a frame whose own film type is B&W or whose
@@ -189,8 +180,6 @@ export function createStudioState({
     },
 
     // Batch mode state
-    batchMode: false,
-    batchSessionActive: false,
     // fileQueue item: {id, file, selected, status, error, settings: null | {...}, isDirty: boolean}
     // settings = null means use auto-detect for film base
     fileQueue: [],
@@ -199,15 +188,11 @@ export function createStudioState({
     // Saved crop region for current image (used when saving settings)
     cropRegion: null,
 
-    // Roll-level reference profile (session scoped)
-    rollReference: {
-      enabled: false,
-      sourceFileId: null,
-      settingsSnapshot: null,
-      applyLock: false,
-      applyCrop: false
-    },
-    // ... and the roll-wide result (session scoped, like the roll reference).
+    // A selection holds the open photo and others (editScope.js). Without one every photo of the
+    // roll is `selected`: an export takes them all, an edit only the open one.
+    picking: false,
+
+    // The roll-wide analysis (session scoped).
     rollAnalysis: {
       id: null,
       filmBase: null,

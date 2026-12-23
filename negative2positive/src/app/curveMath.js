@@ -1,6 +1,6 @@
 // Pure curve-editor math: spline interpolation, LUT building, and control
-// point manipulation. No DOM, no app state — the editor UI in main.js feeds
-// in points and canvas coordinates.
+// point manipulation. No DOM, no app state: curveEditor.js feeds in points
+// and canvas coordinates.
 
 /** Monotonic cubic spline through control points; returns y(x). */
 export function computeSpline(points) {
@@ -119,4 +119,30 @@ export function findNearPointIndex(points, canvasX, canvasY, canvasW, canvasH, t
     if (dist < threshold) return i;
   }
   return -1;
+}
+
+const clampByte = value => Math.max(0, Math.min(255, Math.round(value)));
+
+/** Whether the three channels have the same control points. */
+export function sameCurves({ r, g, b }) {
+  const same = (one, other) => one.length === other.length && one.every((point, i) => point.x === other[i].x && point.y === other[i].y);
+  return same(r, g) && same(r, b);
+}
+
+/**
+ * Control points for two curves in one: `over` applied to what `under` gives. They lie at the
+ * points of `under` and where it reaches those of `over`.
+ */
+export function composeCurves(under, over) {
+  const first = computeSpline(under);
+  const second = computeSpline(over);
+  const at = under.map(point => point.x);
+  for (const point of over) {
+    for (let x = 0; x < 256; x++) {
+      if (first(x) < point.x) continue;
+      if (at.every(taken => Math.abs(taken - x) > 3)) at.push(x);
+      break;
+    }
+  }
+  return at.sort((a, b) => a - b).map(x => ({ x, y: clampByte(second(clampByte(first(x)))) }));
 }

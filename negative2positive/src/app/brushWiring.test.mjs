@@ -15,9 +15,10 @@ import {
   strokeBrush, createLiveStrokeCoverage, addLiveStrokePoints, unionRect, MAX_STROKE_POINTS,
 } from '../pipeline/localExposure.js';
 import {
-  BRUSH_FEEDBACK_STYLES, pointerSamples, movedEnough, resampleStrokePoints, createStrokeRecorder, DENSE_STROKE_POINTS,
+  BRUSH_FEEDBACK_STYLES, drawStrokeTrail, pointerSamples, movedEnough, resampleStrokePoints, createStrokeRecorder, DENSE_STROKE_POINTS,
 } from './brushFeedback.js';
 import { buildDustTint, buildDustTintRect } from '../analysis/dustTint.js';
+import { wandered } from './dustTap.js';
 import { applyPreparedAdjustmentsToBuffer, createAdjustmentLutScratch } from '../pipeline/adjustmentPipeline.js';
 
 const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
@@ -99,12 +100,12 @@ async function drain() { for (let i = 0; i < 20; i++) await settle(); }
     gpuObjectId: (object) => { if (!object) return 0; if (!ids.has(object)) ids.set(object, nextId++); return ids.get(object); },
     localExposureGeometryFor: () => geometry, dodgeBurnGeometry: () => ({ ...geometry, width: W, height: H }),
     getSprocketFrameLayout: () => null, getSprocketFrameComposeOptions: () => ({}),
-    strokeBrush, basePointToWorking,
+    strokeBrush, basePointToWorking, aiBrushMarks: null, displayPreviewRebuild: null, BRUSH_FEEDBACK_STYLES, drawStrokeTrail,
     buildDustTintRect, buildDustTintInBands: async () => assert.fail('the worker tint is used'), yieldTaskForJob: async () => {},
   });
   vm.runInContext(['displayOverlaySize', 'dustTintWanted', 'dodgeStrokesWanted', 'dustTintCurrent', 'adoptDustTint', 'patchDustTint',
     'ensureDustTint', 'displayOverlayPlan', 'displayOverlayKey', 'drawDisplayOverlay', 'paintDisplayOverlay', 'syncDisplayOverlay', 'releaseDisplayOverlay',
-    'renderDodgeBurnOverlay'].map(functionSource).join('\n'), context);
+    'renderDodgeBurnOverlay', 'waitingBrushMarks'].map(functionSource).join('\n'), context);
   const puts = () => calls.filter(([key]) => key === 'putImageData');
   const strokes = () => calls.filter(([key]) => key === 'stroke');
   // The worker's tint of the detection, of the overlay's size, is put once.
@@ -158,6 +159,25 @@ async function drain() { for (let i = 0; i < 20; i++) await settle(); }
   state.localExposure = { strokes: state.localExposure.strokes.slice(0, 1) };
   context.syncDisplayOverlay();
   assert.equal(strokes().length, 1, 'a new list is drawn once');
+  // Strokes of the AI brush that wait for their repair: on the same layer, in their own colour, until it is there.
+  state.dodgeBurn.active = false;
+  state.repairStrokes = [{}];
+  const marks = [{ points: [{ x: 40, y: 40 }, { x: 80, y: 40 }], radius: 8, frameWidth: W, frameHeight: H }];
+  context.aiBrushMarks = { strokes: context.gpuObjectId(state.repairStrokes), source: context.gpuObjectId(state.conversionSourceImageData), marks };
+  calls.length = 0;
+  context.syncDisplayOverlay();
+  assert.deepEqual([puts().length, strokes().length], [1, 1], 'over the tint');
+  assert.deepEqual(calls.filter(([key, name]) => key === 'set' && ['strokeStyle', 'lineWidth', 'globalAlpha'].includes(name)).map(([, , value]) => value),
+    [4, BRUSH_FEEDBACK_STYLES.ai.colors.repair, BRUSH_FEEDBACK_STYLES.ai.opacity, 1]);
+  context.syncDisplayOverlay();
+  assert.equal(strokes().length, 1, 'drawn once');
+  state.dustRemoval.maskTag = 9;
+  context.patchDustTint(mask, 8, 9, { x: 0, y: 0, width: 1, height: 5 }, null);
+  assert.equal(puts().length, 1, 'and a patch of the tint does not go over them');
+  context.aiBrushMarks.repaired = true;
+  calls.length = 0;
+  context.syncDisplayOverlay();
+  assert.deepEqual([puts().length, strokes().length], [1, 0], 'gone with the repair');
   // Crop mode and the comparison hide it and let its backing go.
   state.cropping = true;
   context.syncDisplayOverlay();
@@ -537,6 +557,7 @@ for (const border of [false, true]) {
   const surface = { setPointerCapture() {} };
   const context = vm.createContext({ state, Math, window: { devicePixelRatio: 1 }, dustDrawing: false, dustBrushPoints: [], dustBrushSource: null,
     dustBrushToken: null, dustBrushPointerId: null, dustBrushSurface: null, dustBrushRect: null, dustBrushLastSample: null, dustBrushMode: null,
+    dustBrushScale: 1, dustBrushRadius: 1, dustBrushDown: null, wandered,
     coreReprocessToken: 4, canPaintAiBrush: () => false, canPaintDodgeBurn: () => false, currentPhotoExact: () => true, getDustSource: () => ({}),
     captureBrushPointer() {}, brushSurfaceRect: () => rect, BRUSH_FEEDBACK_STYLES, movedEnough, pointerSamples,
     brushFeedback: { begin: (options) => { feedback.begun = options; }, add: (points) => feedback.points.push(...points) } });
@@ -544,17 +565,19 @@ for (const border of [false, true]) {
   const event = (clientX, clientY, extra = {}) => ({ clientX, clientY, pointerId: 3, pointerType: 'mouse', button: 0, altKey: true, currentTarget: surface,
     preventDefault() {}, stopImmediatePropagation() {}, ...extra });
   context.onDustBrushStart(event(600.3, 402.9));
+  assert.ok(context.dustBrushDown, 'a tap until the pointer wanders');
   for (const [x, y] of [[604.1, 405.2], [611.8, 409.7]]) context.onDustBrushMove(event(x, y));
   const stored = Array.from(context.dustBrushPoints, point => ({ ...point }));
   assert.equal(context.dustBrushMode, 'direct');
+  assert.equal(context.dustBrushDown, null, 'this one painted');
   assert.deepEqual(stored, [[600.3, 402.9], [604.1, 405.2], [611.8, 409.7]].map(([x, y]) => ({
     x: Math.round((x - rect.left) * W / rect.width), y: Math.round((y - rect.top) * H / rect.height) })), 'the stored points: rounded pixels, as before');
   assert.deepEqual(Array.from(feedback.points, point => ({ ...point })), stored.map(point => ({ x: point.x + 0.5, y: point.y + 0.5 })),
     'the live dab at each pixel\'s centre');
-  assert.equal(feedback.begun.radius, 8);
+  assert.equal(feedback.begun.radius, 14, 'eight pixels of the screen, on a photo shown at 58 %');
   // The committed disc of a point is centred exactly there.
   for (const [index, point] of stored.entries()) {
-    const raster = rasterizeBrushStroke([point], 8, W, H);
+    const raster = rasterizeBrushStroke([point], 14, W, H);
     let sx = 0, sy = 0, n = 0;
     for (let y = 0; y < raster.rect.height; y++) for (let x = 0; x < raster.rect.width; x++) {
       if (!raster.brush[y * raster.rect.width + x]) continue;

@@ -113,7 +113,10 @@ for (const container of [{ width: 1110 - 300, height: 700 - 100 }, { width: 1440
     assert.equal(f.context.zoomIndicatorText(), '100%', 'the indicator reads 100 % at true 100 %');
     const geometry = f.context.getZoomGeometry();
     const centreX = (container.width / 2 - geometry.baseX - f.state.panX) / f.state.zoomLevel;
-    assert.ok(Math.abs(centreX - cssWidth(f) / 2) < 1e-6, 'the view centre stays on the image centre');
+    // What was under the view's centre stays there: the image's, but for what the fit moved it by.
+    const moved = parseFloat(f.wrapper.style.left);
+    assert.ok(Math.abs(moved) <= 0.5 / dpr + 1e-3, 'the fit moves the photo onto whole device pixels and no further');
+    assert.ok(Math.abs(centreX - (cssWidth(f) / 2 - moved)) < 1e-6, 'the view centre stays on the image centre');
     // ...and back to fit, whose resize settles now (not in the next tick).
     f.context.toggleActualPixels();
     assert.equal(f.state.zoomLevel, 1, '1:1 toggles back to fit');

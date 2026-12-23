@@ -181,12 +181,9 @@ export function recipeDiff(current, recipeSettings) {
   return changes;
 }
 
-/** Short human label for a diff entry (numbers and names; curves as "curve"). */
-export function describeRecipeChange(change) {
-  const show = (value) => {
-    if (value === null || value === undefined) return '–';
-    if (typeof value === 'object') return change.key === 'curvePoints' ? 'curve' : change.key === 'look' ? 'look' : '…';
-    return String(value);
-  };
-  return `${change.key}: ${show(change.from)} → ${show(change.to)}`;
+/** One line on a changed setting: its name, and its value before and after where that says something. */
+export function describeRecipeChange(change, nameOf = key => key) {
+  const values = [change.from, change.to];
+  if (!values.every(Number.isFinite)) return nameOf(change.key);
+  return `${nameOf(change.key)}: ${values.map(value => Math.round(value * 100) / 100).join(' → ')}`;
 }

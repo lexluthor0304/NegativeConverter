@@ -1,0 +1,162 @@
+/* Buttons, fields, sliders and drawers. Element rules first: a class below only says how a
+   control differs. */
+button, .upload-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--tap);
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--round);
+  background: var(--press);
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--quick), color var(--quick);
+}
+button svg, .upload-btn svg { flex: none; width: 18px; height: 18px; }
+@media (hover: hover) {
+  button:hover:not(:disabled) { background: var(--press-more); }
+}
+/* Pressed, chosen or the one to press: ink and ground change places, like a negative. */
+button:is(.active, .primary, [aria-pressed="true"], [aria-selected="true"]) { background: var(--fill); color: var(--on-fill); }
+@media (hover: hover) {
+  button:is(.active, .primary, [aria-pressed="true"]):hover:not(:disabled) { background: var(--fill); }
+}
+button:disabled, .is-disabled { opacity: .4; cursor: default; }
+.is-disabled { pointer-events: none; }
+/* No plate until it is touched. */
+.quiet { background: transparent; }
+
+input, select, textarea { font: inherit; color: inherit; touch-action: manipulation; }
+select, input:is([type="text"], [type="search"], [type="number"], :not([type])), textarea {
+  min-width: 0;
+  min-height: var(--tap);
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--round);
+  background: var(--well);
+  color: var(--ink);
+}
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 28px;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50% 62%, transparent 62%), linear-gradient(-45deg, transparent 50%, currentColor 50% 62%, transparent 62%);
+  background-position: right 15px center, right 9px center;
+  background-size: 7px 7px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+option { background: Field; color: FieldText; }
+textarea { padding: 9px 10px; line-height: 1.5; }
+:is(select, input, textarea):disabled { opacity: .45; cursor: default; }
+input[type="number"] { appearance: textfield; -moz-appearance: textfield; font-variant-numeric: tabular-nums; }
+input[type="number"]::-webkit-inner-spin-button { display: none; }
+
+input[type="checkbox"], input[type="radio"] {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--ink-soft);
+  border-radius: 3px;
+  background: var(--well);
+  color: var(--on-fill);
+  cursor: pointer;
+}
+input[type="checkbox"]:checked, input[type="radio"]:checked { border-color: var(--fill); background: var(--fill); }
+input[type="checkbox"]:checked::after { content: ''; width: 5px; height: 9px; margin-top: -2px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+input[type="radio"] { border-radius: 50%; }
+input[type="color"] { width: 44px; height: 30px; padding: 2px; border: 1px solid var(--line); border-radius: var(--round); background: var(--well); cursor: pointer; }
+label:has(> input:is([type="checkbox"], [type="radio"])) { cursor: pointer; }
+
+/* A slider is a scale with a pointer on it. The scale shows what the slider does. */
+input[type="range"] {
+  --track: var(--ink-soft);
+  --track-h: 2px;
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  background: linear-gradient(var(--track), var(--track)) center / 100% var(--track-h) no-repeat;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 6px;
+  height: 22px;
+  border: 0;
+  border-radius: 1px;
+  background: var(--ink);
+  box-shadow: 0 0 0 2px var(--ground);
+}
+input[type="range"]::-moz-range-thumb { width: 6px; height: 22px; border: 0; border-radius: 1px; background: var(--ink); box-shadow: 0 0 0 2px var(--ground); }
+input[type="range"]::-moz-range-track { background: transparent; }
+@media (pointer: coarse) {
+  input[type="range"] { height: 40px; }
+  input[type="range"]::-webkit-slider-thumb { width: 14px; height: 30px; border-radius: 3px; }
+  input[type="range"]::-moz-range-thumb { width: 14px; height: 30px; border-radius: 3px; }
+}
+/* One step of the wedge has the tone of the card it lies on: a hairline holds it together. */
+#coreExposure, #enlargerExposure { background: linear-gradient(transparent calc(50% - 8px), var(--line) 0 calc(50% - 7px), transparent 0 calc(50% + 7px), var(--line) 0 calc(50% + 8px), transparent 0), var(--wedge) center / 100% 16px no-repeat; }
+#coreContrast { background: linear-gradient(90deg, #777, #fff) 0 6px / 100% 8px no-repeat, linear-gradient(90deg, #777, #000) 0 14px / 100% 8px no-repeat; }
+#coreTemperature { background: linear-gradient(90deg, #6f86c4, #a8a8a8, #d8bd55) center / 100% 12px no-repeat; }
+#coreTint { background: linear-gradient(90deg, #6fa36b, #a8a8a8, #bb70a6) center / 100% 12px no-repeat; }
+#coreCyan { background: linear-gradient(90deg, #c9665b, #a8a8a8, #58aeb9) center / 100% 12px no-repeat; }
+/* A filter in the enlarger works the other way: more of it takes its colour out of the print. */
+#enlargerCyan { background: linear-gradient(90deg, #58aeb9, #a8a8a8, #c9665b) center / 100% 12px no-repeat; }
+#enlargerMagenta { background: linear-gradient(90deg, #bb70a6, #a8a8a8, #6fa36b) center / 100% 12px no-repeat; }
+#enlargerYellow { background: linear-gradient(90deg, #d8bd55, #a8a8a8, #6f86c4) center / 100% 12px no-repeat; }
+#coreSaturation { background: linear-gradient(90deg, #a8a8a8, #c9765b, #c9a33f, #5f9f68, #5b82c4) center / 100% 12px no-repeat; }
+@media (pointer: coarse) {
+  #coreContrast { background-position: 0 12px, 0 20px; }
+}
+
+.slider-control { display: grid; }
+.slider-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.slider-value-group { display: flex; align-items: center; gap: 4px; }
+.slider-number-input { width: 58px; min-height: 28px !important; padding: 2px 6px !important; border-color: transparent !important; background: transparent !important; text-align: right; }
+.slider-number-input:is(:hover, :focus) { border-color: var(--line) !important; background: var(--well) !important; }
+.slider-unit { min-width: 12px; color: var(--ink-soft); }
+.slider-readout { font-variant-numeric: tabular-nums; }
+
+/* Something folded away, named by its row. */
+details > summary { cursor: pointer; list-style: none; }
+details > summary::-webkit-details-marker { display: none; }
+.studio-drawer { border-top: 1px solid var(--line); }
+.studio-drawer > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 46px;
+  padding: 6px 18px;
+}
+.studio-drawer > summary::after, .fold::after {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 3px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform var(--quick);
+}
+.studio-drawer[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
+@media (hover: hover) { .studio-drawer > summary:hover { background: var(--press); } }
+.studio-drawer > summary:focus-visible { outline-offset: -3px; }
+.studio-drawer-body { display: grid; gap: 14px; padding: 2px 18px 20px; }
+.studio-drawer-body > * { min-width: 0; }
+.studio-drawer-hint { color: var(--ink-soft); font-size: var(--size-small); }

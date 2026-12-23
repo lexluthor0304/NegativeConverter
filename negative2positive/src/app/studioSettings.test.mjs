@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { pickStudioColors, mergeStudioColors, createStudioThumbnail } from './studioSettings.js';
+import { pickStudioColors, mergeStudioColors } from './studioSettings.js';
 
 const source = { coreExposure: 42, coreTemperature: 18, coreColorModel: 'warm',
   cropRegion: { left: 20 }, rotationAngle: 90, mirrored: true,
@@ -19,12 +19,4 @@ assert.equal(source.curvePoints.r[0].y, 2, '曲線は参照を共有しない');
 assert.equal(target.coreExposure, 0);
 assert.equal(pickStudioColors(source).filmBase, undefined);
 assert.deepEqual(mergeStudioColors(target, {}), target);
-for (const [width, height] of [[600, 400], [400, 600], [1, 1], [3000, 2000]]) {
-  const data = new Uint8ClampedArray(width * height * 4).fill(127);
-  const thumb = createStudioThumbnail({ width, height, data });
-  assert.ok(thumb.width <= 144 && thumb.height <= 144);
-  assert.ok(Math.abs(thumb.width / thumb.height - width / height) < .02);
-  assert.equal(thumb.data.length, thumb.width * thumb.height * 4);
-  assert.ok(thumb.data.every(value => value === 127));
-}
-console.log('studioSettings: 色同期の分離・深いコピー・縦横比のテストに成功');
+console.log('studioSettings: 色同期の分離・深いコピーのテストに成功');

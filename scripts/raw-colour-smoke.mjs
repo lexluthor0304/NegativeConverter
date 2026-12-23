@@ -23,7 +23,7 @@ export async function runRawColourSmoke({ send, evaluate, waitFor, wait, fail, i
   let stored;
   const boot = async () => {
     await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en` });
-    await waitFor('raw colour boot', `!!document.getElementById('autoRollOnImport')&&!!document.getElementById('studioImportAutoCrop')&&!!window.__ncTwoStage`);
+    await waitFor('raw colour boot', `!!document.getElementById('autoRollOnImport')&&!!window.negativeConverter&&!!window.__ncTwoStage`);
     await installDialogAutoAccept();
     await wait(1500);
     const before = await evaluate(`(()=>{const before=localStorage.getItem('${KEY}');
@@ -125,7 +125,7 @@ export async function runRawColourSmoke({ send, evaluate, waitFor, wait, fail, i
     const reopen = async (project, files, name) => {
       await boot();
       await setFiles('#projectInput', [...files, name]);
-      await waitFor('raw colour project reopened', `${ready}&&window.__rawColour.toasts.some(text=>/^Project opened/.test(text))`, 180000);
+      await waitFor('raw colour project reopened', `${ready}&&window.__rawColour.toasts.some(window.__projectOpened)`, 180000);
       await settle('reopened project');
       return save();
     };

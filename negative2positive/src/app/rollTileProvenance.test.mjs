@@ -1,5 +1,6 @@
 import { studioSource } from './controllerTestSource.mjs';
 import { largeRepair } from './conversionReview.js';
+import { balancesItself } from './colorModel.js';
 // Tile provenance across an automatic roll import (#229 review: R1-029,
 // R1-033, R1-036), on the real main.js functions:
 // 1. a frame's per-frame `analysis` tile is the roll's own tile recipe, so
@@ -18,12 +19,13 @@ globalThis.ImageData ||= class ImageData {
   constructor(data, width, height) { this.data = data; this.width = width; this.height = height; }
 };
 const { createAdjustedPhotoPreview } = await import('./photoPreview.js');
-const { createStudioThumbnail } = await import('./studioSettings.js');
+const { reducePicture } = await import('../render/reducePicture.js');
 const { downsampleImageDataForMaxDim } = await import('../runtime/imageDataOps.js');
 const { reducedTileGeometry, tileGeometryKey } = await import('../analysis/reducedGeometry.js');
 const { buildRollSample } = await import('../analysis/rollSample.js');
 const { sanitizeCropRect } = await import('../pipeline/imageGeometry.js');
 const { resolveAnalysisRegion, analysisPixelBounds } = await import('../analysis/analysisRegion.js');
+const { picturesSampled } = await import('../analysis/colourArea.js');
 const { estimateAutoWhiteBalance } = await import('./autoWhiteBalance.js');
 const { canPublishThumbnail } = await import('./thumbnailRank.js');
 const { exactSettingsKey } = await import('./settingsKey.js');
@@ -86,7 +88,7 @@ function negative(width, height, seed = 17) {
   const flushed = [];
   const state = { fileQueue: [current, item], currentFileIndex: 0, loadedFile: current.file, flatFields: {},
     dustRemoval: { enabled: false, strength: 3, maxParticleSize: 40, ai: false } };
-  const context = vm.createContext({ largeRepair,
+  const context = vm.createContext({ largeRepair, balancesItself,
     state, console, aiRepair: { revision: 1 }, automaticRollImportRunning: false, automaticRollPendingItems: new Set(),
     frameThumbnailWorkers: null, frameThumbnailJobs: new Set(),
     createConversionWorkerPool: () => Object.assign(request => convert(request), { dispose() {} }),
@@ -95,8 +97,8 @@ function negative(width, height, seed = 17) {
     getCurrentQueueItem: () => current, thumbnailSources: { put() {} },
     usesSilverCoreConversion: () => true, sanitizePresetType: type => type, lensCorrectionActive: () => false,
     sanitizeSettings: settings => structuredClone(settings), perPhotoSettingsFallback: () => ({}),
-    STUDIO_TILE_PREVIEW_MAX: 288, reducedTileGeometry, tileGeometryKey, sanitizeCropRect,
-    resolveAnalysisRegion, analysisPixelBounds, estimateAutoWhiteBalance, canPublishThumbnail, exactSettingsKey,
+    TILE_SIDE: 288, reducedTileGeometry, tileGeometryKey, sanitizeCropRect,
+    resolveAnalysisRegion, analysisPixelBounds, picturesSampled, estimateAutoWhiteBalance, canPublishThumbnail, exactSettingsKey,
     buildRouterSettings: (settings, size) => ({ ...routerSettings(settings), analysisRegion: resolveAnalysisRegion(settings, size) }),
     // What the 1703835 per-frame recipe asked the converter for.
     buildCoreConversionSettings: routerSettings,
@@ -108,7 +110,7 @@ function negative(width, height, seed = 17) {
     thumbnailDataUrl: (image, maxSize = 144) => {
       tiles.push(image);
       const fits = image.width <= maxSize && image.height <= maxSize && image.data.length === image.width * image.height * 4;
-      const tile = fits ? image : createStudioThumbnail(image, maxSize);
+      const tile = fits ? image : reducePicture(image, maxSize);
       return `rgba:${tile.width}x${tile.height}:${createHash('sha256').update(tile.data).digest('hex')}`;
     },
   });
@@ -182,6 +184,7 @@ function negative(width, height, seed = 17) {
     thumbnailSources: { put() {} },
     // A cold switch's provisional frame (#235): only its job matters here.
     provisionalRequest: null, viewerLongSidePx: () => 2000, provisionalToneFor: () => ({}), isTiffContainerRawName,
+    supersedeExactRenders() {},
     getEmbeddedPreviewPool: () => ({ request: job => { jobs.push(job); return new Promise(() => {}); } }),
   });
   h.target.document.getElementById = () => null;
@@ -193,9 +196,12 @@ function negative(width, height, seed = 17) {
   const before = new Map(roll.map(item => [item, tileOf(item)]));
   const samples = { get: async item => ({ id: item.id, __baseSize: { width: 40, height: 30 } }), put: async () => {}, delete: async () => {}, clear: async () => {} };
 
+  // Matching a roll as it comes in is part of the import. Once there is something to undo,
+  // it is a step of its own.
+  h.target.undoStack.push(c.trimHistorySnapshot(c.captureSnapshot('coreExposure')));
   const result = await c.runRollAnalysis({ items: roll, automatic: true, samples });
   assert.equal(result.status, 'committed');
-  assert.deepEqual(h.target.undoStack.map(entry => entry.label), ['rollAnalysis'], 'the commit is one undo step');
+  assert.deepEqual(h.target.undoStack.map(entry => entry.label), ['coreExposure', 'rollAnalysis'], 'the commit is one undo step');
   const after = new Map(roll.map(item => [item, tileOf(item)]));
   for (const item of roll) {
     assert.equal(item.thumbnail, `data:commit:${item.id}`);

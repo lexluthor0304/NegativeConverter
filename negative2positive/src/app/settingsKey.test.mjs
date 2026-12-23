@@ -18,9 +18,9 @@ const image = { width: 8, height: 6, data: new Uint8ClampedArray(8 * 6 * 4).fill
 const defaults = app.createDefaultSettings(image, null);
 assert.ok(defaults.curves.r instanceof Uint8Array, 'createDefaultSettings carries LUT curves');
 const sanitized = app.sanitizeSettings(defaults, { fallbackSettings: defaults });
-assert.equal(defaults.coreColorModel, 'neutral-axis', 'new imports use Neutral Axis');
-assert.equal(sanitized.coreColorModel, 'neutral-axis');
-for (const coreColorModel of ['standard', 'warm', 'frontier']) {
+assert.equal(defaults.coreColorModel, 'print', 'new imports print the negative');
+assert.equal(sanitized.coreColorModel, 'print');
+for (const coreColorModel of ['neutral-axis', 'standard', 'warm', 'frontier', 'print-frontier']) {
   const saved = app.sanitizeSettings({ coreColorModel }, { fallbackSettings: defaults });
   assert.equal(saved.coreColorModel, coreColorModel, 'an explicit saved model wins over the new default');
 }

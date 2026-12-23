@@ -99,4 +99,16 @@ for (const abort of [false, true]) {
   claim?.release(); await tick();
   assert.equal(starts, abort ? 0 : 1); assert.equal(stopped, 1); assert.equal(budget.idle, true);
 }
+// A file the page cannot read, or cannot hand over, is said to be that. An abort stays an abort.
+for (const [arrayBuffer, code] of [
+  [async () => { throw new DOMException('The file could not be read', 'NotReadableError'); }, 'HEIC_DECODE_FAILED'],
+  [async () => ({ not: 'a buffer' }), 'HEIC_DECODE_FAILED'],
+  [async () => { throw new DOMException('gone', 'AbortError'); }, DOMException.ABORT_ERR]
+]) {
+  const worker = { terminate() { this.ended = true; }, postMessage(message, transfer) { structuredClone(message, { transfer }); } };
+  const pending = decodeHeifInWorker({ arrayBuffer }, { workerFactory: () => worker });
+  worker.onmessage({ data: { ready: true } });
+  await assert.rejects(pending, error => error.code === code && Boolean(error.message));
+  assert.equal(worker.ended, true);
+}
 console.log('HEIF served worker: library readiness and file-read dispatch admission, counted bytes and abort passed');

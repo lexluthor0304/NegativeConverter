@@ -43,7 +43,8 @@
 //   R2-033).
 //
 // TWO_STAGE_SCENES (comma-separated: settle, during, crop, crop-leave, crop-history, failure, leave,
-// roll, adopt, failure-lanes) runs only those scenes.
+// roll, adopt, failure-lanes) runs only those scenes; crop-leave-standard, -print and
+// -corrected are the three parts of crop-leave.
 //
 // Opt-in, real files (never in the repo): TWO_STAGE_PARITY_FILES=/abs/a.DNG:/abs/b.dng
 // runs the same scenarios for each file, with the second generated DNG as
@@ -54,6 +55,8 @@ import { tmpdir } from 'node:os';
 import { join, basename } from 'node:path';
 import { writeSyntheticDng, previewSizes, stubJpeg, pack12, cfaValue } from './perf/fixtures.mjs';
 import { installFrozenHistoryControl, runInterpretationHistoryCropSmoke } from './interpretation-history-smoke.mjs';
+import { forgetRolls } from './studio-page.mjs';
+import { defaultExpiredRescueParams } from '../negative2positive/src/pipeline/expiredRescue.js';
 
 // A separate small CFA fixture with the clear, textured image window used by
 // crop-apply-smoke. The benchmark scene's thin side rebate makes its window
@@ -250,7 +253,15 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
   parityFiles = (process.env.TWO_STAGE_PARITY_FILES || '').split(':').filter(Boolean) }) {
   const dir = mkdtempSync(join(tmpdir(), 'nc-two-stage-'));
   const endHistoryControl = await installFrozenHistoryControl({ send, onCdpEvent, root, fail });
+  // The first photo of the list is the one that opens: the roll is sorted to begin with it.
   const importFiles = async paths => {
+    const names = paths.map(path => basename(path));
+    await evaluate(`(() => {
+      const sort = document.getElementById('studioPhotoSort');
+      sort.disabled = false; // there is nothing to sort yet
+      sort.value = '${[...names].sort()[0] === names[0] ? 'name-asc' : 'name-desc'}';
+      sort.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
     const doc = await send('DOM.getDocument');
     const input = await send('DOM.querySelector', { nodeId: doc.result.root.nodeId, selector: '#fileInput' });
     if (!input.result?.nodeId) fail('#fileInput not found');
@@ -270,9 +281,11 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
   // user switched it on for (?rescueDefault=on): its measurement crosses
   // them instead.
   const boot = async (query, { holdSemantic = false, corrected = false } = {}) => {
+    // Every run begins with photos the app has not seen, or their last edits come back.
+    await forgetRolls({ send, evaluate, waitFor }, port);
     const previous = await evaluate('performance.timeOrigin');
     await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&debug=1${corrected ? '&rescueDefault=on' : ''}${query}` });
-    await waitFor('two-stage boot', `performance.timeOrigin !== ${previous} && document.readyState === 'complete' && !!document.getElementById('studioImportAutoCrop') && !!window.__ncTwoStage`);
+    await waitFor('two-stage boot', `performance.timeOrigin !== ${previous} && document.readyState === 'complete' && !!window.negativeConverter && !!window.__ncTwoStage`);
     await installDialogAutoAccept();
     await wait(800);
     await evaluate(CAPTURE);
@@ -392,7 +405,7 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
   const filename = name => `document.getElementById('studioFilename').textContent === ${JSON.stringify(name)}`;
   const short = entries => Object.fromEntries(Object.entries(entries).map(([key, entry]) => [key, entry.decoded ? entry.decoded.slice(0, 12) : short(entry)]));
   const editExposure = `(() => { const el = document.getElementById('coreExposure'); el.value = '15'; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); })()`;
-  const rollCommitted = `window.__twoStageToasts.some(text => /Roll analysis:/.test(text))`;
+  const rollCommitted = `!!document.getElementById('rollAnalysisStatus').dataset.matched`;
 
   // The scenarios for photo `a` (and `b`, the other photo of the roll),
   // against one decode of the same files with the same query `extra`.
@@ -600,11 +613,11 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
     // R2-052: the stand-in's crop detector hits, then the photo is left
     // before the full base installs. Export All must replay the same edits
     // and measure the image window on the full base, as one decode does.
-    // New photos use only the Neutral Axis response. Explicit Standard
-    // still measures an automatic grey point. Test both and the rescue.
-    if (runs('crop-leave')) for (const mode of ['standard', 'neutral-axis', 'corrected']) {
+    // New photos are printed, which has a balance of its own. Explicit
+    // Standard still measures an automatic grey point. Test both and the rescue.
+    for (const mode of ['standard', 'print', 'corrected'].filter(mode => runs('crop-leave') || runs(`crop-leave-${mode}`))) {
       const corrected = mode === 'corrected';
-      const model = corrected ? 'neutral-axis' : mode;
+      const model = corrected ? 'print' : mode;
       const label = `${fileLabel} ${mode}`;
       const cropMode = `document.getElementById('canvasContainer').classList.contains('crop-mode')`;
       const flow = async (held, cropRecipe = null) => {
@@ -656,7 +669,7 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
       const learnedKeys = ['NONE', 'GENERIC'].map(stock => JSON.stringify([stock, '', 'color']));
       const deviceLearned = await evaluate(`import('/src/app/learnedDefaultsStore.js').then(async m => {
         const records = await m.readLearnedDefaults();
-        for (const key of ${JSON.stringify(learnedKeys)}) await m.writeLearnedDefaults({ version: 1, key, rolls: [{ id: 'smoke', frames: { f: { coreTemperature: 6, coreContrast: -6 } } }] });
+        for (const key of ${JSON.stringify(learnedKeys)}) await m.writeLearnedDefaults({ version: 2, key, rolls: [{ id: 'smoke', frames: { f: { coreTemperature: 6, coreContrast: -6 } } }] });
         return records;
       })`);
       const staged = await flow(true);
@@ -691,6 +704,11 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
       // the tile lane and the export lane must measure the same sample.
       const measured = run => run.measurements.map(m => `${m.frame.join('x')}/${m.sample.join('x')}${m.analysisPreview ? 'p' : ''}${m.region ? 'r' : ''}`).join(' ');
       for (const [name, run] of [['two stages', staged], ['one stage', single]]) console.log(`${label}: crop then leave, ${name}: rescue measurements ${measured(run)}`);
+      // And both follow what was measured last, not the frame before the crop.
+      if (corrected) for (const { settings } of [resolved, reference]) {
+        const measured = defaultExpiredRescueParams(settings.expiredAnalysis);
+        for (const key of ['expiredBrightness', 'expiredContrast']) if (settings[key] !== measured[key]) fail(`${label}: ${key} is ${settings[key]} and the measurement of the crop says ${measured[key]}`);
+      }
       same(label + ': settled crop rescue measurement', rescue(resolved.settings), rescue(reference.settings));
       if (Boolean(resolved.settings.expiredEnabled) !== corrected || corrected !== Boolean(resolved.settings.expiredAnalysis)) {
         fail(label + ': crop then leave ' + (corrected ? 'without the correction it started with' : 'corrected although it started without'));
@@ -700,7 +718,7 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
         if (model === 'standard') {
           if (!settings.wbAutoConfidence) fail(label + ': crop then leave has no automatic gray point: ' + JSON.stringify(wb(settings)));
         } else {
-          same(label + ': no automatic grey-point pass over Neutral Axis', wb(settings),
+          same(label + ': no automatic grey-point pass over a print', wb(settings),
             { wbR: 1, wbG: 1, wbB: 1, wbAutoConfidence: null, wbUserOverride: false });
         }
       }
@@ -715,7 +733,7 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
     // then creates history by editing exposure while those pixels are pending.
     if (runs('crop-history')) {
       const historyTimings = ['pending-hit', 'completed-hit', 'pending-at-swap', 'conversion-in-flight', 'cold-undo-edit', 'cold-redo-edit',
-        'ownership-wb', 'ownership-conversion', 'ownership-reset-wb', 'ownership-reset-conversion', 'ownership-confirm-wb'];
+        'ownership-wb', 'ownership-conversion', 'ownership-reset-wb', 'ownership-confirm-wb'];
       for (const timing of historyTimings.filter(t => !process.env.TWO_STAGE_HISTORY_TIMINGS
         || process.env.TWO_STAGE_HISTORY_TIMINGS.split(',').includes(t))) {
         const historyRestore = timing.startsWith('cold-');
@@ -975,15 +993,6 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
               await waitFor(scene + ': ' + action + ' settled', `${ready} && !window.__ncAnalysis.converting()`, 120_000);
             };
             await restore('undo'); // Hot entry before the later Confirm.
-            if (resetRestore && !wbReplayOnly) {
-              // Reset is available before cold restoration clears the
-              // positive. Its real confirmation can complete afterward.
-              await evaluate(`window.__historyResetConfirmHold = event => {
-                if (event.target.closest?.('[data-app-dialog-confirm]')) event.stopImmediatePropagation();
-              }; document.addEventListener('click', window.__historyResetConfirmHold, true);
-              document.getElementById('studioTab-conversion').click(); document.getElementById('studioResetAll').click()`);
-              await waitFor(scene + ': reset confirmation held before cold restore', `!!document.querySelector('[data-app-dialog-confirm]')`, 10_000);
-            }
             if (staged) {
               const before = await evaluate('window.__ncGeometry.diagnostics.coldRestores');
               await evaluate(`window.__historyCropProbe.historyOn = true; window.__historyCropProbe.conversionOn = true;
@@ -1018,9 +1027,7 @@ export async function runTwoStageImportSmoke({ send, evaluate, waitFor, wait, fa
             }
             let expectedWb = confirmed.wb;
             if (resetRestore) {
-              if (wbReplayOnly) await evaluate(`document.getElementById('studioTab-conversion').click(); document.getElementById('studioResetAll').click()`);
-              else await evaluate(`document.removeEventListener('click', window.__historyResetConfirmHold, true);
-                delete window.__historyResetConfirmHold; document.querySelector('[data-app-dialog-confirm]').click()`);
+              await evaluate(`document.getElementById('studioTab-conversion').click(); document.getElementById('studioResetAll').click()`);
               await waitFor(scene + ': actual reset unity WB', `document.getElementById('coreExposure').value === '0'
                 && ['wbR', 'wbG', 'wbB'].every(key => ${status}.settings[key] === 1)`, 30_000);
               expectedWb = await evaluate('window.__ncAnalysis.whiteBalance()');

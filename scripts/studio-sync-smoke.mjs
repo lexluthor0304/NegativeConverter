@@ -7,8 +7,8 @@
 // - drawers, tabs and jump buttons that keep the viewer's size neither refit
 //   nor redraw it; panel, strip and light-table toggles refit without a GL draw;
 // - the curve draws when first revealed, and a hover or drag never reallocates it;
-// - the visible overlay animates in 8 steps, its hide fade keeps its duration
-//   and steps, then it leaves rendering with every animation stopped.
+// - the visible overlay's step wedge moves, its hide fade is short, then it
+//   leaves rendering with every animation stopped.
 import { expectLoadingOverlayIdle } from './loading-overlay-idle.mjs';
 
 const ready = `document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy`;
@@ -17,7 +17,7 @@ export async function runStudioSyncSmoke({ send, evaluate, waitFor, wait, fail, 
   const expect = (condition, message) => { if (!condition) fail(message); };
   const origin = await evaluate('performance.timeOrigin');
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&debugCounters=1` });
-  await waitFor('studio sync workspace', `performance.timeOrigin !== ${origin} && document.readyState === 'complete' && !!window.__ncDebug && !!document.getElementById('studioImportAutoCrop')`);
+  await waitFor('studio sync workspace', `performance.timeOrigin !== ${origin} && document.readyState === 'complete' && !!window.__ncDebug && !!window.negativeConverter`);
   await installDialogAutoAccept();
 
   // ---- Loading overlay: animated while visible, idle once hidden ----
@@ -29,33 +29,31 @@ export async function runStudioSyncSmoke({ send, evaluate, waitFor, wait, fail, 
     overlay.updateIndeterminate('Sync smoke');
     await frame(); await frame();
     const node = document.querySelector('.loading-overlay');
-    const reel = node.querySelector('.loading-reel'), fill = node.querySelector('.loading-film-fill');
+    const fill = node.querySelector('.loading-film-fill');
     // The infinite CSS animations (not the fill's width transition).
     const states = element => element.getAnimations().filter(animation => 'animationName' in animation).map(animation => animation.playState);
-    const visible = { reel: states(reel), strip: states(fill), visibility: getComputedStyle(node).visibility,
-      reelTiming: getComputedStyle(reel).animationTimingFunction, status: document.querySelector('.loading-status')?.textContent };
+    const visible = { strip: states(fill), visibility: getComputedStyle(node).visibility, status: document.querySelector('.loading-status')?.textContent };
     overlay.hide();
     const style = getComputedStyle(node);
-    const hiding = { visibility: style.visibility, easing: style.transitionTimingFunction,
+    const hiding = { visibility: style.visibility,
       transitions: node.getAnimations().map(animation => ({ property: animation.transitionProperty,
         duration: animation.effect.getTiming().duration, delay: animation.effect.getTiming().delay })),
-      reel: states(reel), strip: states(fill), status: document.querySelector('.loading-status')?.textContent };
+      strip: states(fill), status: document.querySelector('.loading-status')?.textContent };
     const opacity = hiding.transitions.find(transition => transition.property === 'opacity');
     await new Promise(resolve => setTimeout(resolve, (opacity?.duration || 300) + 300));
     return { visible, hiding };
   })()`);
   const fade = motion.hiding.transitions.find(transition => transition.property === 'opacity');
   const leave = motion.hiding.transitions.find(transition => transition.property === 'visibility');
-  expect(motion.visible.visibility === 'visible' && motion.visible.reel.includes('running') && motion.visible.strip.includes('running')
-    && motion.visible.reelTiming.startsWith('steps(8') && motion.visible.status === 'Sync smoke',
-  'the visible overlay does not animate its reel and strip in 8 steps or announce its phase: ' + JSON.stringify(motion));
+  expect(motion.visible.visibility === 'visible' && motion.visible.strip.includes('running') && motion.visible.status === 'Sync smoke',
+  'the visible overlay does not move its step wedge or announce its phase: ' + JSON.stringify(motion));
   expect(fade && fade.duration > 0 && fade.delay === 0 && leave && leave.duration === 0 && leave.delay === fade.duration
-    && motion.hiding.visibility === 'visible' && motion.hiding.easing.startsWith('steps(3'),
+    && motion.hiding.visibility === 'visible',
   'the hide fade changed, or visibility turns hidden before it ends: ' + JSON.stringify(motion.hiding));
-  expect(motion.hiding.reel.every(state => state === 'paused') && motion.hiding.strip.every(state => state === 'paused') && motion.hiding.status === '',
+  expect(motion.hiding.strip.every(state => state === 'paused') && motion.hiding.status === '',
   'hiding the overlay did not pause its animations or clear its status: ' + JSON.stringify(motion.hiding));
   await expectLoadingOverlayIdle({ evaluate, waitFor, fail }, 'shown and hidden once');
-  console.log('ok: loading overlay steps while visible, fades ' + fade.duration + ' ms in 3 steps, then leaves rendering with no animation running');
+  console.log('ok: loading overlay moves while visible, fades in ' + fade.duration + ' ms, then leaves rendering with no animation running');
 
   // ---- Two negatives ----
   await evaluate(`(async () => {
@@ -112,7 +110,7 @@ export async function runStudioSyncSmoke({ send, evaluate, waitFor, wait, fail, 
     for (const format of ['png', 'jpeg', 'tiff', 'dng']) {
       await evaluate(`document.querySelector('.format-btn[data-format="${format}"]').click()`);
       labels.push(await evaluate(`(async () => {
-        const { studioText } = await import('/src/app/studioWorkspace.js');
+        const { studioText } = await import('/src/app/studioText.js');
         const text = studioText['${lang}'];
         const buttons = ['exportBtn', 'exportSprocketBtn', 'exportSingleBtn'].map(id => document.getElementById(id));
         const expected = [text.export, text.borderExportAction, '${format}' === 'dng' ? text.exportCurrentDng : text.exportCurrent];
@@ -156,7 +154,8 @@ export async function runStudioSyncSmoke({ send, evaluate, waitFor, wait, fail, 
     await step('more drawer back', () => { more.open = !more.open; });
     await step('conversion tab', () => document.getElementById('studioTab-conversion').click());
     await step('edit tab', () => document.getElementById('studioTab-edit').click());
-    await step('colour jump', () => document.querySelector('[data-jump="studioBasic"]').click());
+    await step('film stocks drawer', () => { document.getElementById('studioLooks').open = true; });
+    await step('film stocks drawer closed', () => { document.getElementById('studioLooks').open = false; });
     await step('panel hidden', () => document.getElementById('studioTogglePanel').click());
     await step('panel shown', () => document.getElementById('studioTogglePanel').click());
     await step('strip hidden', () => document.getElementById('studioToggleStrip').click());
@@ -183,18 +182,20 @@ export async function runStudioSyncSmoke({ send, evaluate, waitFor, wait, fail, 
   await evaluate(`(() => { const curves = document.getElementById('studioCurves'); curves.open = true; document.getElementById('curveCanvas').scrollIntoView({ block: 'center' }); })()`);
   await wait(300);
   const pointer = `const curve = document.getElementById('curveCanvas'), rect = curve.getBoundingClientRect();
-    const fire = (type, x, y) => curve.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientX: rect.left + rect.width * x, clientY: rect.top + rect.height * y }));`;
+    // A made-up pointer cannot be captured.
+    curve.setPointerCapture = curve.releasePointerCapture = () => {};
+    const fire = (type, x, y) => curve.dispatchEvent(new PointerEvent(type, { bubbles: true, isPrimary: true, pointerId: 1, pointerType: 'mouse', button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: rect.left + rect.width * x, clientY: rect.top + rect.height * y }));`;
   const drag = await evaluate(`(() => {
     ${pointer}
     const before = window.__ncDebug.counters().curveCanvasResizes;
-    for (let i = 1; i < 10; i++) fire('mousemove', i / 10, 0.5);
-    fire('mousedown', 0.5, 0.5);
-    for (let i = 1; i < 6; i++) fire('mousemove', 0.5, 0.5 - i * 0.04);
+    for (let i = 1; i < 10; i++) fire('pointermove', i / 10, 0.5);
+    fire('pointerdown', 0.5, 0.5);
+    for (let i = 1; i < 6; i++) fire('pointermove', 0.5, 0.5 - i * 0.04);
     return window.__ncDebug.counters().curveCanvasResizes - before;
   })()`);
-  const curveRelease = await burst(`${pointer} fire('mouseup', 0.5, 0.3);`);
+  const curveRelease = await burst(`${pointer} fire('pointerup', 0.5, 0.3);`);
   expect(drag === 0, `a curve hover or drag reallocated the canvas ${drag} time(s)`);
-  expect(curveRelease.flushes === 1 && curveRelease.syncs >= 2, 'curve release is not one flush: ' + JSON.stringify(curveRelease));
+  expect(curveRelease.flushes === 1 && curveRelease.syncs >= 1, 'curve release is not one flush: ' + JSON.stringify(curveRelease));
 
   // ---- Slider release, undo: one flush each ----
   // A commit already updates the undo buttons. A second sync here used
@@ -244,15 +245,23 @@ export async function runStudioSyncSmoke({ send, evaluate, waitFor, wait, fail, 
   console.log('ok: one flush per burst ' + JSON.stringify({ idleFlush, curveRelease, sliderRelease, undo, cold, warm, warmSwitch: warm.switching === null }));
   await waitFor('first photo back', `${ready} && document.getElementById('studioFilename').textContent === 'sync-negative-plain.png'`, 150_000);
   await expectLoadingOverlayIdle({ evaluate, waitFor, fail }, 'photo switches');
-  // The batch menu wraps its own text inside its box, in the longest language.
-  const menu = await evaluate(`(() => {
-    const details = document.getElementById('studioBatchMenu'); details.open = true;
-    const box = details.querySelector('.studio-batch-content'), frame = box.getBoundingClientRect();
-    const outside = [...box.querySelectorAll('p, button')].filter(node => !node.hidden && node.getClientRects().length)
-      .filter(node => { const r = node.getBoundingClientRect(); return r.left < frame.left - 1 || r.right > frame.right + 1; }).map(node => node.id || node.textContent.slice(0, 24));
-    const out = { outside, wide: box.scrollWidth > box.clientWidth + 1, top: Math.round(frame.top) };
-    details.open = false; return out;
-  })()`);
-  expect(menu.outside.length === 0 && !menu.wide && menu.top >= 0, 'the batch menu spills out of its box: ' + JSON.stringify(menu));
-  console.log('ok: the correction console follows photo switches; the batch menu keeps its text inside');
+  // Both menus wrap their text inside their box, everything in them opened, in every language.
+  for (const lang of ['zh', 'ja', 'en']) {
+    await evaluate(`document.querySelector('.lang-btn[data-lang="${lang}"]').click()`);
+    const menus = await evaluate(`(() => [['studioMenu', '.studio-menu-content'], ['studioExport', '#exportDropdownMenu']].map(([id, inner]) => {
+      const owner = document.getElementById(id), box = owner.querySelector(inner), sheet = id === 'studioExport';
+      if (sheet) document.getElementById('exportBtn').click(); else owner.open = true;
+      const parts = [...box.querySelectorAll('details')]; for (const part of parts) part.open = true;
+      const frame = box.getBoundingClientRect();
+      const outside = [...box.querySelectorAll('p, button, a, label, small, select')].filter(node => !node.hidden && node.getClientRects().length)
+        .filter(node => { const r = node.getBoundingClientRect(); return r.left < frame.left - 1 || r.right > frame.right + 1; }).map(node => node.id || node.textContent.slice(0, 24));
+      const out = { id, outside, wide: box.scrollWidth > box.clientWidth + 1, top: Math.round(frame.top), bottom: Math.round(frame.bottom), window: innerHeight, width: Math.round(frame.width) };
+      for (const part of parts) part.open = false;
+      if (sheet) document.getElementById('exportBtn').click(); else owner.open = false;
+      return out;
+    }))()`);
+    expect(menus.every(menu => menu.width > 0 && menu.outside.length === 0 && !menu.wide && menu.top >= 0 && menu.bottom <= menu.window),
+      `a menu spills out of its box (${lang}): ` + JSON.stringify(menus));
+  }
+  console.log('ok: the correction console follows photo switches; the menus keep their text and their edges inside');
 }

@@ -1,9 +1,11 @@
-Convert scanned film negatives into positive photographs on your iPhone or iPad.
+Turn scanned or photographed film negatives into positive photographs on your iPhone or iPad.
 
-Import your scans, choose film conversion settings, and adjust exposure, white balance, color and curves in the Studio. Crop and rotate each frame, compare the result, and export PNG images to the app's folder in Files.
+Choose one photo of a negative or a whole roll. Negative Converter recognizes color negatives, black-and-white negatives and slides, finds the picture inside the film's border, removes the orange mask and makes a print of every frame. The photos of one roll are measured together so that they match.
 
-Keep working on a roll across app restarts. Imported originals and applied edits are saved in app-owned storage. Large files and rolls are checked against the device's memory limits before processing or restoring.
+To make a photo your own, tap the small print you like best: a little brighter, darker, warmer or cooler. Or use the sliders and curves. An edit can apply to one photo, to the ones you select or to the whole roll. Pinch to look closely, swipe to the next photo.
 
-The interface is available in English, Japanese and Chinese. Photo processing takes place on your device without uploading your images to a server.
+Crop, straighten and turn. Take out dust and hairs with a tap. Correct the fading of old film. Add the film's own border and make a contact sheet. Save as JPEG, PNG or TIFF to the app's folder in Files.
 
-Negative Converter includes LibRaw under the CDDL-1.0 license. LibRaw source: https://github.com/LibRaw/LibRaw. Third-party notices are available from the Studio menu. Any terms differing from the CDDL-1.0 are offered by NEO ANALOG LABO K.K. alone, not by LibRaw's developers.
+Your originals and edits stay on the device and are there the next time you open the app. Photos are never sent to a server. The app is in English, Japanese and Chinese, free, and needs no account.
+
+Negative Converter includes LibRaw under the CDDL-1.0 license. LibRaw source: https://github.com/LibRaw/LibRaw. Third-party notices are in the app's menu under Help and about. Any terms differing from the CDDL-1.0 are offered by NEO ANALOG LABO K.K. alone, not by LibRaw's developers.

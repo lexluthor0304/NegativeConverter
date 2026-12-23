@@ -32,13 +32,13 @@ capability out of the ACL.
    restarts (`nc_desktop_update_dismissed`, `{ version, at }`): automatic
    checks keep it hidden, a newer version shows at once, and after a day the
    banner comes back.
-3. The Studio menu (Help & settings) has **Check for updates** under the
-   guide and notices links. It checks at once and always answers: the banner
-   when there is a newer version (also a snoozed one), "You're up to date
-   (version x)" otherwise, and a plain message when the check fails. The
-   entry and every check exist only where the shell reports the `updater`
-   capability (`hasPlatformCapability('updater')`): the Mac App Store and
-   iOS builds and the web show neither (`docs/ios-p1-platform.md`).
+3. The menu has **Check for updates** under Help and about. It checks at once
+   and always answers: the banner when there is a newer version (also a
+   snoozed one), "You're up to date (version x)" otherwise, and a plain
+   message when the check fails. The entry and every check exist only where
+   the shell reports the `updater` capability
+   (`hasPlatformCapability('updater')`): the Mac App Store and iOS builds and
+   the web show neither (`docs/ios-p1-platform.md`).
 4. On start the webview asks the backend `get_desktop_update_capability`. When
    the build can replace itself the banner button reads "Download and
    install"; otherwise (App Store build, unpackaged binary, a previous in-app

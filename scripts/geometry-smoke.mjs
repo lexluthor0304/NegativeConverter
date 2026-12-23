@@ -81,7 +81,7 @@ export async function runGeometrySmoke({ send, evaluate, waitFor, wait, fail, in
 
   try {
     await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en` });
-    await waitFor('geometry workspace boot', `!!document.getElementById('studioImportAutoCrop') && !!window.__ncGeometry`);
+    await waitFor('geometry workspace boot', `!!window.negativeConverter && !!window.__ncGeometry`);
     await installDialogAutoAccept();
     await wait(300);
     const counters = `(() => {
@@ -249,7 +249,7 @@ export async function runGeometrySmoke({ send, evaluate, waitFor, wait, fail, in
     // worker's canvas writes the page canvas's bytes in this browser. No
     // rotation runs on the main thread.
     await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en` });
-    await waitFor('geometry workspace reboot for the 8-bit scan', `!!document.getElementById('studioImportAutoCrop') && !!window.__ncGeometry`);
+    await waitFor('geometry workspace reboot for the 8-bit scan', `!!window.negativeConverter && !!window.__ncGeometry`);
     await installDialogAutoAccept();
     await wait(300);
     const canvasCounters = `(() => { const g = window.__ncGeometry; return { ...g.diagnostics, poolRotations: g.pool.rotations, canvasRotations: g.pool.canvasRotations,
@@ -304,7 +304,7 @@ export async function runGeometrySmoke({ send, evaluate, waitFor, wait, fail, in
     // measurement can still be running when a photo is left, and the session
     // is then kept differently; the rescue has smokes of its own.
     await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&debug=1` });
-    await waitFor('geometry workspace reboot', `!!document.getElementById('studioImportAutoCrop') && !!window.__ncGeometry`);
+    await waitFor('geometry workspace reboot', `!!window.negativeConverter && !!window.__ncGeometry`);
     await installDialogAutoAccept();
     await wait(300);
     await evaluate(`window.__ncGeometry.diagnostics.coldSessions = true`);

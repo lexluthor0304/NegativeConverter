@@ -11,7 +11,7 @@ const {
   applyRotationToImageData, mirrorImageDataHorizontal, applyGeometryChainToImageData, sanitizeCropRect, geometryCounters
 } = await import('../pipeline/imageGeometry.js');
 const { cropImageDataRegion, downsampleImageDataForMaxDim } = await import('../runtime/imageDataOps.js');
-const { createStudioThumbnail } = await import('../app/studioSettings.js');
+const { reducePicture } = await import('../render/reducePicture.js');
 const {
   buildReducedGeometrySample, reducedTileGeometry, renderReducedGeometry, tileGeometryKey
 } = await import('./reducedGeometry.js');
@@ -79,7 +79,7 @@ const { TILE_ANALYSIS_REFERENCE_PIXELS } = await import('../analysis/thumbnailSo
 // main.js delegates to rollSample.js, which the roll-frame worker shares (#252).
 const rollSample = await import('../analysis/rollSample.js');
 const app = vm.createContext({ buildReducedGeometrySample, sampleAnalysisArea, TILE_ANALYSIS_REFERENCE_PIXELS, reducedTileGeometry,
-  renderReducedGeometry, sanitizeCropRegionForImage: sanitizeCropRect, STUDIO_TILE_PREVIEW_MAX: 288,
+  renderReducedGeometry, sanitizeCropRegionForImage: sanitizeCropRect, TILE_SIDE: 288,
   buildRollSampleOf: rollSample.buildRollSample });
 vm.runInContext(['buildRollSample', 'tileAnalysisReference'].map(functionSource).join('\n'), app);
 
@@ -194,7 +194,7 @@ for (const [width, height] of [[1980, 1320], [1320, 1980]]) {
     const tile = renderReducedGeometry(half, geometry, { step: frame.step, fullWidth: size.width, fullHeight: size.height });
     // Steps come in whole half-size pixels, so the working image may be a
     // step smaller; the 144 px tile it becomes keeps HEAD's size within 1 px.
-    const final = image => createStudioThumbnail(image, 144);
+    const final = image => reducePicture(image, 144);
     assert.ok(Math.abs(final(tile).width - final(expected).width) <= 1 && Math.abs(final(tile).height - final(expected).height) <= 1,
       `half-size tile ${tile.width}x${tile.height} against ${expected.width}x${expected.height}`);
     assert.ok(Math.max(tile.width, tile.height) <= 288);

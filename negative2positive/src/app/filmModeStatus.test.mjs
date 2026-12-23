@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { i18n } from './i18n.js';
 import { uncertainFilmStatus } from './filmTypeStatus.js';
-import { ROLL_MONOCHROME } from './rollFilmType.js';
+import { ROLL_REASONS } from './rollFilmType.js';
 
 const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
 function functionSource(name) {
@@ -28,7 +28,7 @@ const element = id => {
 };
 const state = { filmType: 'positive', positiveMode: 'correct', step2Mode: 'border', samplingMode: null };
 const target = {
-  state, uncertainFilmStatus, ROLL_MONOCHROME, i18n, currentLang: 'en',
+  state, uncertainFilmStatus, ROLL_REASONS, i18n, currentLang: 'en',
   document: { getElementById: element },
   requiresFilmBase: () => state.filmType !== 'positive',
   usesSilverCoreConversion: () => true
@@ -66,13 +66,15 @@ for (const lang of ['en', 'zh', 'ja']) {
   assert.equal(restored.text, i18n[lang].filmTypeUncertain);
   assert.equal(restored.confidence, 'low');
 }
-assert.match(i18n.en.filmTypeUncertain, /positive orientation/);
-assert.match(i18n.en.filmTypeMonochrome, /treated as a B&W negative/);
+assert.match(i18n.en.filmTypeUncertain, /as a positive/);
+assert.match(i18n.en.filmTypeMonochrome, /as a B&W negative/);
 
 // Every other line is chosen as before.
 const lines = [
   [['bw', 'auto', 'low', 'monochrome'], 'filmTypeMonochrome'],
-  [['bw', 'auto', 'medium', 'rollMonochrome'], 'filmTypeRollMonochrome'],
+  [['bw', 'auto', 'medium', 'roll'], 'filmTypeRoll'],
+  [['color', 'auto', 'high', 'roll'], 'filmTypeRoll'],
+  [['bw', 'auto', 'medium', 'rollMonochrome'], 'filmTypeRoll'],
   [['positive', 'auto', 'low', 'warmScene'], 'filmTypeUncertain'],
   [['positive', 'auto', 'low', 'empty'], 'filmTypeUncertain'],
   [['positive', 'auto', 'medium', 'noMask'], 'filmTypeSuggested'],

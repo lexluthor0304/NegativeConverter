@@ -25,8 +25,8 @@ for (const [key, value] of Object.entries(DEFAULT_ADJUSTMENTS)) {
   assert.equal(state[key], value, key);
   assert.equal(fresh[key], value, key);
 }
-assert.equal(fresh.coreColorModel, 'neutral-axis');
-assert.equal(buildCoreConversionSettings(fresh).colorModel, 'neutral-axis');
+assert.equal(fresh.coreColorModel, 'print');
+assert.equal(buildCoreConversionSettings(fresh).colorModel, 'print');
 assert.equal(fresh.expiredEnabled, false);
 assert.notEqual(state.flatFields, makeStudio().state.flatFields);
 state.curvePoints.r[0].x = 1;
@@ -42,8 +42,10 @@ state.colorCorrectRoll = true;
 const pinned = defaultSettingsInputs();
 state.coreBorderBuffer = 13;
 const camera = createDefaultSettings(plane, { file: raw }, pinned);
-assert.equal(camera.coreSaturation, 140);
-assert.equal(camera.coreColorModel, 'neutral-axis');
+assert.equal(camera.coreSaturation, 100);
+assert.equal(camera.filmBase.primaries, 'camera', 'the base is a colour in the camera\'s primaries');
+assert.equal(createDefaultSettings(plane).filmBase.primaries, undefined);
+assert.equal(camera.coreColorModel, 'print');
 assert.equal(camera.coreBorderBuffer, 6);
 assert.equal(camera.expiredEnabled, true);
 assert.equal(createDefaultSettings(plane).coreBorderBuffer, 13);

@@ -42,7 +42,6 @@ export async function checkPresetSwitch(page, origin, scan) {
     await ready(1);
     before = await controls();
     assert.equal(before.filmPreset, 'none');
-    assert.notEqual(before.coreSaturation, '125');
   } finally {
     release();
   }
@@ -54,9 +53,12 @@ export async function checkPresetSwitch(page, origin, scan) {
   await ready(1);
   assert.deepEqual(await controls(), before, 'late film preset edited a different photo');
   await choose('frontier-lab');
-  await page.waitForFunction(() => document.getElementById('coreSaturation').value === '125');
+  // A print takes a part of the preset's own strength (printLooks.js presetOnPrint).
+  await page.waitForFunction(saturation => document.getElementById('coreSaturation').value !== saturation, before.coreSaturation);
   await ready(1);
-  assert.equal((await controls()).coreEnhancedProfile, 'frontier');
+  const applied = await controls();
+  assert.ok(Number(applied.coreSaturation) > Number(before.coreSaturation) && Number(applied.coreSaturation) < 125, 'the preset, as strong as a print takes it');
+  assert.equal(applied.filmPreset, 'frontier-lab');
   await page.evaluate(() => document.getElementById('undoBtn').click());
   await page.waitForFunction(() => document.getElementById('filmPreset').value === 'none');
   await ready(1);

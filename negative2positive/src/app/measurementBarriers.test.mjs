@@ -49,26 +49,20 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 const gainsOf = state => [state.wbR, state.wbG, state.wbB].map(value => Number(value.toFixed(5)));
 const whiteBalanceOf = state => ({ wbR: state.wbR, wbG: state.wbG, wbB: state.wbB, wbAutoConfidence: state.wbAutoConfidence ?? null });
 
-// Apply film type to roll: the click listener, or the function it calls
-// (#255 names it, to wait for a two-stage import's full decode first).
-const NAMED_ROLL_HANDLER = /^    async function applyFilmTypeToRoll\(/m.test(source);
 // The real functions on the measurement path, beside the harness's.
 const MEASURE_FUNCTIONS = [
   // A retained frame's 16-bit plane (#233).
   'releaseCorePreviewRetained', 'requestCorePreviewCommit', 'maybeCommitCorePreviewPlane', 'settleCorePreviewWaiters',
   'settleCorePreviewPlane',
   // The barrier and the measurements behind it.
-  'measurementInputsPending', 'settleMeasurementInputs', 'handleSamplingClick', 'sampleGrayPoint', 'sampleFilmBase',
+  'measurementInputsPending', 'settleMeasurementInputs', 'handleSamplingClick', 'sampleAt', 'sampleGrayPoint', 'sampleFilmBase',
   'clampBetween', 'setExpiredEnabled', 'dropAutomaticGrayPoint', 'estimateGrayPointWithoutCorrection', 'setExpiredSession', 'analyzeExpiredAgain', 'runExpiredAnalysis', 'expiredAnalysisSample',
   'applyExpiredAnalysisDefaults', 'resetExpiredStrengthsInState', 'hasCurrentExpiredAnalysis', 'expiredSourceKey',
-  'baseSizeSource', 'sanitizeNumeric', 'cropImageData', 'sanitizeCropRegionForImage', 'resetStudioColors',
-  'refreshExpiredAfterColorReset', 'runLabMatch', 'alignLabPair', 'renderCurrentForMatching', 'currentRecipeCode', 'copyRecipe',
-  ...(NAMED_ROLL_HANDLER ? ['applyFilmTypeToRoll'] : [])
+  'baseSizeSource', 'sanitizeNumeric', 'cropImageData', 'sanitizeCropRegionForImage', 'resetStudioColors', 'resetColours',
+  'refreshExpiredAfterColorReset', 'runLabMatch', 'alignLabPair', 'renderCurrentForMatching', 'currentRecipeCode', 'copyRecipe'
 ];
 const INLINE_HANDLERS = [
-  inlineSource('onReset', '        onReset: () => {', '\n        },'),
-  inlineSource('expiredAnalyzeClick', "    document.getElementById('expiredAnalyzeBtn')?.addEventListener('click', () => {", '\n    });'),
-  ...(NAMED_ROLL_HANDLER ? [] : [inlineSource('applyFilmTypeToRoll', "    document.getElementById('applyFilmTypeToRollBtn').addEventListener('click', async () => {", '\n    });')])
+  inlineSource('expiredAnalyzeClick', "    document.getElementById('expiredAnalyzeBtn')?.addEventListener('click', () => {", '\n    });')
 ];
 
 // The harness with the measurement path. `analysed` records each expired
@@ -342,7 +336,7 @@ function showRetained(t, frame) {
     showRetained(t, frame);
     Object.assign(t.state, { expiredEnabled: true, expiredSession: false });
     if (action === 'analyze') t.c.expiredAnalyzeClick();
-    else t.c.onReset();
+    else t.c.resetColours();
     assert.equal(t.analysed.length, 0, `${action}: waits for the plane`);
     assert.equal(t.commits.length, 1);
     t.commits[0].resolve(plane);
@@ -357,7 +351,7 @@ function showRetained(t, frame) {
   t.c.runExpiredAnalysis(frame);
   const measured = t.analysed.length;
   showRetained(t, frame);
-  t.c.onReset();
+  t.c.resetColours();
   assert.equal(t.analysed.length, measured, 'the current measurement is reused');
   assert.deepEqual(t.target.undoStack.map(entry => entry.label), ['studioReset'], 'a Reset without a measurement runs at once');
   assert.equal(t.body.dataset.studioBusy, undefined);
@@ -603,30 +597,6 @@ const hitView = t => ({
   assert.equal(t.copied.length, 1);
   assert.deepEqual(JSON.parse(t.copied[0].slice(4)), { wb: [HIT_WB.wbR, HIT_WB.wbG, HIT_WB.wbB], method: 'manual-image-window' });
   assert.equal(t.elements.recipeCode.value, t.copied[0]);
-}
-
-{
-  // Apply film type to roll persists and restores the open photo: after the
-  // hit, so the restore cannot end the detection unapplied (R1-073).
-  const t = detectionContext();
-  await t.apply();
-  const item = { file: t.state.loadedFile, settings: { filmType: 'color' } };
-  const restored = [];
-  Object.assign(t.target, {
-    getCurrentQueueItem: () => item, restoreSettings: settings => { restored.push(settings); }
-  });
-  t.state.fileQueue = [item, { file: { name: 'other.tif' }, settings: null }];
-  const applying = t.c.applyFilmTypeToRoll();
-  await settle();
-  assert.equal(t.persisted.length, 0, 'the roll action waits for the detection');
-  await t.hitLands();
-  await applying;
-  assert.equal(t.persisted.length, 1);
-  assert.equal(t.persisted[0].pending, false);
-  assert.equal(t.persisted[0].meta.method, 'manual-image-window', 'the photo is persisted with the hit');
-  assert.deepEqual(t.persisted[0].wb, HIT_WB);
-  assert.equal(t.target.cropDetectionStats.stale, 0, 'the hit was not dropped');
-  assert.equal(restored.length, 1);
 }
 
 {

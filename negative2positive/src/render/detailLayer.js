@@ -273,6 +273,50 @@ export function snapPanToDevicePixels(pan, base, zoom, offsetCss, dpr) {
   return Math.round(device) / scale - base - zoom * offsetCss;
 }
 
+// How far a region's corner may move for the view to move less, and how much
+// further a corner is looked for that lies on a whole device pixel already.
+const CORNER_STEPS = [0, 1, -1, 2, -2];
+const SETTLED_STEPS = [3, -3, 4, -4];
+const SETTLED = 1e-6;
+
+/**
+ * A planned region at rest: its corner on a whole device pixel. The corner
+ * moves by a source pixel or two, whichever lets the view stay nearest to where
+ * it is; the view (`panX`, `panY`) moves by what is left. A view this has settled
+ * stays where it is, so a photo's saved zoom returns to the same place.
+ *
+ * `scale`: CSS pixels per source pixel of the photo's box at zoom 1 ({ x, y });
+ * `view.originX`, `view.originY`: where the container lies on the page.
+ */
+export function settleDetailRegion(plan, view, scale) {
+  const { zoom, dpr, panX, panY } = view;
+  if (!(zoom > 1)) return { plan, panX, panY };
+  const step = plan.fromLevel ? plan.levelFactor : 1;
+  const settle = (start, seen, pan, base, cssPerPixel) => {
+    let best = null;
+    for (const steps of [...CORNER_STEPS, ...SETTLED_STEPS]) {
+      const at = start + steps * step;
+      // Inside the frame, and still over all of the view that the plan is over.
+      if (at < 0 || (steps > 0 && start <= seen && at > seen)) continue;
+      const settled = snapPanToDevicePixels(pan, base, zoom, at * cssPerPixel, dpr);
+      const moved = Math.abs(settled - pan);
+      if (moved < SETTLED) return { at, pan: settled };
+      if (CORNER_STEPS.includes(steps) && (!best || moved < best.moved - SETTLED)) best = { at, pan: settled, moved };
+    }
+    return best;
+  };
+  const x = settle(plan.x, plan.visible.x, panX, (view.originX || 0) + view.baseX, scale.x);
+  const y = settle(plan.y, plan.visible.y, panY, (view.originY || 0) + view.baseY, scale.y);
+  const width = plan.x + plan.width - x.at, height = plan.y + plan.height - y.at;
+  const region = { ...plan, x: x.at, y: y.at, width, height,
+    outWidth: Math.max(1, Math.round(width * plan.density)), outHeight: Math.max(1, Math.round(height * plan.density)) };
+  if (width > 0 && height > 0 && detailSizeAllowed(region.outWidth, region.outHeight, DETAIL_MAX_OUTPUT_PIXELS, DETAIL_MAX_DIMENSION)
+    && (plan.fromLevel || width * height <= Math.max(DETAIL_MAX_NATIVE_PIXELS, plan.width * plan.height))) return { plan: region, panX: x.pan, panY: y.pan };
+  // At the limit of what may be converted: the region as planned.
+  return { plan, panX: snapPanToDevicePixels(panX, (view.originX || 0) + view.baseX, zoom, plan.x * scale.x, dpr),
+    panY: snapPanToDevicePixels(panY, (view.originY || 0) + view.baseY, zoom, plan.y * scale.y, dpr) };
+}
+
 /** Rows [y, y + height) and columns [x, x + width) of an RGBA plane, as a new plane. */
 export function copyRegionRows(data, width, rect) {
   assertDetailAllocation(rect.width, rect.height);

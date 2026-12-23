@@ -148,7 +148,10 @@ try {
       assert.deepEqual(findWindowLineQuads(image, src), reference.findWindowLineQuads(image, src), `${name}: quads`);
     } finally { src.delete(); }
   }
-  assert.deepEqual(detectImageWindow(images.strip, targets), reference.detectImageWindow(images.strip, targets), 'strip: window');
+  // The window is the reference's; the colour of the film around it came later (rebate.js).
+  const { clearFilm, ...found } = detectImageWindow(images.strip, targets);
+  assert.deepEqual(found, reference.detectImageWindow(images.strip, targets), 'strip: window');
+  assert.deepEqual(clearFilm, base);
 } finally { cv.findContours = findContours; }
 for (const [name, targeted] of [['holder', false], ['holder', true], ['noise', true]]) {
   assert.deepEqual(detectImageWindow(images[name], targets, { targeted }), reference.detectImageWindow(images[name], targets, { targeted }), `${name}: window with contours (targeted ${targeted})`);

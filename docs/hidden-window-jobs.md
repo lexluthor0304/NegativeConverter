@@ -55,7 +55,7 @@ job start: when the foreground is busy again after the admission (a hidden
 wait, an uncached header read) or after the frame's memory reservation, the
 job gives back what it holds and waits for the foreground first. Only its
 later steps wait while it holds one, at most 2 s each. A desktop batch export
-and Analyze roll keep the foreground busy and admit their own items here, so a
+and the roll analysis keep the foreground busy and admit their own items here, so a
 lane that waited holding the one hidden slot would stall them until the window
 is shown, with nothing reported as paused. A full-resolution render that only
 waits for its first frame does not make the foreground busy for the lanes

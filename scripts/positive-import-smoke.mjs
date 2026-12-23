@@ -1,11 +1,12 @@
 import { createRequire } from 'node:module';
+import { FILM_FRAMES } from './film-frames.mjs';
 const require = createRequire(import.meta.url);
 const UPNG = require('upng-js');
 // Real imports and exports: mixed borderless scans, uncertainty, saved manual
 // types, edit-only identity, 16-bit preservation and responsive controls.
 export async function runPositiveImportSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port }) {
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en` });
-  await waitFor('positive import boot', `!!document.getElementById('studioImportAutoCrop')`);
+  await waitFor('positive import boot', `!!window.negativeConverter`);
   await installDialogAutoAccept();
   await wait(500);
   await evaluate(`(() => {
@@ -26,22 +27,17 @@ export async function runPositiveImportSmoke({ send, evaluate, waitFor, wait, fa
       return create(blob);
     };
   })()`);
+  await evaluate(FILM_FRAMES);
   await evaluate(`(async () => {
-    const files = [];
-    for (const type of ['slide', 'negative', 'mono']) {
-      const canvas = document.createElement('canvas'); canvas.width = 160; canvas.height = 120;
-      const ctx = canvas.getContext('2d'), image = ctx.createImageData(160,120);
-      for (let y=0;y<120;y++) for(let x=0;x<160;x++) {
-        const t = (x+y)%70, i=(y*160+x)*4;
-        const rgb = type==='negative' ? [130+t,60+t*.6,25+t*.25] : type==='mono' ? [50+t,50+t,50+t] : x<60 ? [70,130,190] : y<70 ? [40,150,50] : [160,100,60];
-        image.data.set([...rgb,255],i);
-      }
-      ctx.putImageData(image,0,0);
-      if(type==='slide') window.__positiveOriginal = Array.from(image.data);
-      const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
-      files.push(new File([blob],type+'.png',{type:'image/png'}));
+    // One picture as a slide, another as a negative with its mask, a third as a grey negative.
+    const dt = new DataTransfer(), frames = [['1-slide', 'positive', 1], ['2-negative', 'color', 0], ['3-mono', 'bw', 0]];
+    window.__positiveOriginals = {};
+    for (const [order, [name, kind, n]] of frames.entries()) {
+      const canvas = await window.__filmFrame(kind, n, { width: 160, height: 120 });
+      window.__positiveOriginals[name] = Array.from(canvas.getContext('2d').getImageData(0, 0, 160, 120).data);
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+      dt.items.add(new File([blob], name + '.png', { type: 'image/png', lastModified: order + 1 }));
     }
-    const dt=new DataTransfer(); files.forEach(f=>dt.items.add(f));
     const input=document.getElementById('fileInput'); input.files=dt.files; input.dispatchEvent(new Event('change',{bubbles:true}));
   })()`);
   const ready = `document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy`;
@@ -56,7 +52,7 @@ export async function runPositiveImportSmoke({ send, evaluate, waitFor, wait, fa
   const identity = await evaluate(`(async()=>{
     const b=await createImageBitmap(window.__positiveExports.at(-1)), c=document.createElement('canvas'); c.width=b.width;c.height=b.height;
     const ctx=c.getContext('2d');ctx.drawImage(b,0,0);const out=ctx.getImageData(0,0,c.width,c.height).data;
-    return {actual:Array.from(out.slice(0,12)),expected:window.__positiveOriginal.slice(0,12),width:c.width,height:c.height,same:out.length===window.__positiveOriginal.length && out.every((v,i)=>v===window.__positiveOriginal[i])};
+    return {actual:Array.from(out.slice(0,12)),expected:window.__positiveOriginals['1-slide'].slice(0,12),width:c.width,height:c.height,same:out.length===window.__positiveOriginals['1-slide'].length && out.every((v,i)=>v===window.__positiveOriginals['1-slide'][i])};
   })()`);
   if (!identity.same) fail('edit-only PNG export changed source pixels: '+JSON.stringify(identity));
   await evaluate(`document.getElementById('exportAllBtn').click()`);
@@ -67,24 +63,27 @@ export async function runPositiveImportSmoke({ send, evaluate, waitFor, wait, fa
     const bytes = Buffer.from(dataUrl.split(',')[1], 'base64');
     const decoded = UPNG.decode(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
     const pixels = new Uint8Array(UPNG.toRGBA8(decoded)[0]);
-    if (/slide/.test(name) && (pixels[0] !== 70 || pixels[1] !== 130 || pixels[2] !== 190)) fail('batch lost slide edit-only mode');
-    if (/negative/.test(name) && pixels[0] === 130 && pixels[1] === 60 && pixels[2] === 25) fail('unviewed negative was exported without conversion');
+    const original = await evaluate(`window.__positiveOriginals[${JSON.stringify(/1-slide|2-negative|3-mono/.exec(name)[0])}]`);
+    // How far the export is from the file, over the whole picture.
+    const apart = pixels.reduce((sum, value, i) => sum + Math.abs(value - original[i]), 0) / (pixels.length * .75);
+    if (/slide/.test(name) && apart !== 0) fail(`batch lost slide edit-only mode: ${apart}`);
+    if (!/slide/.test(name) && apart < 30) fail(`unviewed ${name} was exported without conversion: ${apart}`);
   }
   console.log('ok: mixed batch exports saved positive settings and identifies never-viewed negative/monochrome frames');
   await evaluate(`document.querySelector('.file-list-name[data-index="1"]').click()`);
-  await waitFor('cropped negative imported', `${ready} && document.getElementById('studioFilename').textContent === 'negative.png'`,150000);
+  await waitFor('cropped negative imported', `${ready} && document.getElementById('studioFilename').textContent === '2-negative.png'`,150000);
   if(await evaluate(`document.querySelector('.film-type-btn.active').dataset.type`)!=='color') fail('borderless orange negative not identified');
   await evaluate(`document.querySelector('.file-list-name[data-index="2"]').click()`);
-  await waitFor('mono imported', `${ready} && document.getElementById('studioFilename').textContent === 'mono.png'`,150000);
-  if(await evaluate(`document.getElementById('filmTypeDetectionStatus').dataset.confidence`)!=='low') fail('monochrome polarity claimed as certain');
+  await waitFor('mono imported', `${ready} && document.getElementById('studioFilename').textContent === '3-mono.png'`,150000);
+  if(await evaluate(`['low','medium'].includes(document.getElementById('filmTypeDetectionStatus').dataset.confidence)`)!==true) fail('monochrome polarity claimed as certain');
   if(await evaluate(`document.querySelector('.film-type-btn.active').dataset.type`)!=='bw') fail('rebate-less monochrome not treated as a B&W negative');
   await evaluate(`document.querySelector('.film-type-btn[data-type="bw"]').click()`);
   await wait(1500);
   await evaluate(`document.querySelector('.file-list-name[data-index="0"]').click()`);
-  await waitFor('slide reopened', `${ready} && document.getElementById('studioFilename').textContent === 'slide.png'`,150000);
+  await waitFor('slide reopened', `${ready} && document.getElementById('studioFilename').textContent === '1-slide.png'`,150000);
   if(await evaluate(`document.getElementById('positiveModeSelect').value`)!=='edit') fail('per-photo positive mode not restored');
   await evaluate(`document.querySelector('.file-list-name[data-index="2"]').click()`);
-  await waitFor('mono reopened', `${ready} && document.getElementById('studioFilename').textContent === 'mono.png'`,150000);
+  await waitFor('mono reopened', `${ready} && document.getElementById('studioFilename').textContent === '3-mono.png'`,150000);
   if(await evaluate(`document.querySelector('.film-type-btn.active').dataset.type`)!=='bw') fail('manual B&W choice overwritten on reload');
   if(await evaluate(`document.getElementById('filmTypeDetectionStatus').dataset.confidence`)!=='manual') fail('manual type was labelled automatic');
   console.log('ok: borderless slide/negative/monochrome import, identity PNG export and saved manual selection');

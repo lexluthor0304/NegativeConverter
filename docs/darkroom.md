@@ -1,14 +1,24 @@
 # Darkroom paradigm: test strip, enlarger controls, dodge and burn, paper emulation
 
-Roadmap items #149, #150, #151 and #152. The Edit and Retouch tabs gain the
+Roadmap items #149, #150, #151 and #152. The Print and Retouch pages have the
 vocabulary of a printing darkroom on top of the existing engine: nothing new
 is stored for the enlarger view, the strokes and the paper choice are ordinary
 per-file settings, and everything applies identically to the preview and to
-the full-resolution export.
+the full-resolution export. These tools are for the few: they appear with **Show
+professional tools** in the menu's settings, when the finder (⌘K) opens one, and while a photo
+uses one (`docs/studio.md`).
+
+The print model (`docs/print-model.md`) speaks the same language and is what the units
+below act on for a new photo: Brightness is the time under the enlarger (28 units a
+stop), the filters are densities in front of its lamp (22 units), Contrast is the grade
+of the paper. The tables and calibrations here are those of the earlier models, whose
+sliders were the curve engine's. On black and white there is no filter to turn: warm and
+cool **tone** the print, brown or cold blue-black at the same lightness, more in the
+shadows than in the lights, as a toning bath does (`printCurve.js`, `TONING`).
 
 ## Test strip (#149)
 
-**Test strip** drawer in the Edit tab. Choose an axis, a step and 5 or 7
+**Test strip** drawer on the Print page. Choose an axis, a step and 5 or 7
 patches; **Make strip** renders the current photo at 360 px through the real
 conversion (`convertFrameWithRouter` with a dedicated `scratch` cache slot in
 `silverAdapter.js`, so the preview and export caches are untouched) plus the
@@ -54,7 +64,7 @@ paradigms never changes the image. Split-grade printing is not implemented.
 
 ## Dodge and burn (#151)
 
-**Dodge and burn** drawer in the Retouch tab. **Paint on the photo** turns the
+**Dodge and burn** drawer on the Retouch page. **Paint on the photo** turns the
 canvas into a brush (pointer events with capture, `touch-action: none`, so
 pens and fingers work): choose dodge or burn, stops, brush size (% of the
 short side) and feather. Each stroke is stored as a vector path in normalised

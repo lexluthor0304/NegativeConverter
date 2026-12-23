@@ -55,7 +55,7 @@ export async function runRollHomeSmoke({ send, evaluate, waitFor, wait, fail, in
   // perf=1 records the processFileWithSettings stage marks the contact sheet
   // check reads (User Timing only).
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&perf=1` });
-  await waitFor('roll home workspace boot', `!!document.getElementById('studioImportAutoCrop') && (!!document.getElementById('fileInput') && !!document.getElementById('metaStock'))`);
+  await waitFor('roll home workspace boot', `!!window.negativeConverter && (!!document.getElementById('fileInput') && !!document.getElementById('metaStock'))`);
   await installDialogAutoAccept();
   await installDownloadCapture(evaluate);
   await wait(300);
@@ -138,7 +138,7 @@ async function runProjectScenario({ send, evaluate, waitFor, wait, fail, install
   writeFileSync(projectPath, text);
 
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en` });
-  await waitFor('roll home reboot', `!!document.getElementById('studioImportAutoCrop') && (!!document.getElementById('projectInput'))`);
+  await waitFor('roll home reboot', `!!window.negativeConverter && (!!document.getElementById('projectInput'))`);
   await installDialogAutoAccept();
   await installDownloadCapture(evaluate);
   await wait(300);
@@ -151,10 +151,10 @@ async function runProjectScenario({ send, evaluate, waitFor, wait, fail, install
   await send('DOM.setFileInputFiles', { files: [fixture, projectPath], nodeId: input.result.nodeId });
   await waitFor('project reopened', `${ready} && document.getElementById('studioFilename').textContent === 'negative-strip-dx.png' && document.getElementById('metaIso').value === '400'`, 150_000);
   await wait(800);
-  const restored = await evaluate(`({ iso: document.getElementById('metaIso').value, frame: document.getElementById('metaFrameNumber').value, camera: document.getElementById('metaCamera').value, toasts: window.__rollToasts.filter((t) => /Project/.test(t)) })`);
+  const restored = await evaluate(`({ iso: document.getElementById('metaIso').value, frame: document.getElementById('metaFrameNumber').value, camera: document.getElementById('metaCamera').value, toasts: window.__rollToasts })`);
   console.log('roll home project restored:', JSON.stringify(restored));
   if (restored.frame !== '31A' || restored.camera !== 'Nikon FM2') fail('project did not restore the metadata: ' + JSON.stringify(restored));
-  if (!restored.toasts.some((t) => /Project opened: 1 photo/.test(t))) fail('project toast missing: ' + JSON.stringify(restored.toasts));
+  if (!restored.toasts.some((t) => /^1 photo is open, with its edits\./.test(t))) fail('project toast missing: ' + JSON.stringify(restored.toasts));
   console.log('ok: the roll project saves the queue, settings and metadata and restores them when reopened with the original');
 }
 
@@ -192,12 +192,12 @@ async function runRecipeScenario({ evaluate, waitFor, wait, fail }) {
     input.dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
 
-  await waitFor('recipe read', `/Recipe read: \\d+ change/.test(document.getElementById('recipeStatus').textContent)`, 10_000);
+  await waitFor('recipe read', `!document.getElementById('recipeApplyBtn').hidden && document.querySelectorAll('#recipeDiff li').length > 0`, 10_000);
   const imported = await evaluate(`({ code: document.getElementById('recipeCode').value, exposure: document.getElementById('coreExposureValue').value, reset: document.getElementById('recipeQrInput').value })`);
   if (imported.code !== code || imported.exposure !== '0' || imported.reset !== '') fail('QR import must preview without applying and reset the file input: ' + JSON.stringify(imported));
   const diff = await evaluate(`[...document.querySelectorAll('#recipeDiff li')].map((li) => li.textContent)`);
   console.log('roll home recipe diff:', JSON.stringify(diff));
-  if (!diff.some((line) => /coreExposure: 0 → 20/.test(line))) fail('recipe diff does not list the exposure change: ' + JSON.stringify(diff));
+  if (!diff.includes('Brightness: 0 → 20')) fail('recipe diff does not list the exposure change: ' + JSON.stringify(diff));
   await evaluate(`document.getElementById('recipeApplyBtn').click()`);
   await waitFor('recipe applied', `document.getElementById('coreExposureValue').value === '20'`, 10_000);
   await waitFor('QR reader available again', `!document.getElementById('recipeUploadBtn').disabled`);
@@ -208,10 +208,10 @@ async function runRecipeScenario({ evaluate, waitFor, wait, fail }) {
     input.dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
   await waitFor('invalid QR image handled', `window.__rollToasts.some((t) => /Could not read this image/.test(t)) && !document.getElementById('recipeUploadBtn').disabled`);
-  const cleared = await evaluate(`({ code: document.getElementById('recipeCode').value, count: document.querySelectorAll('#recipeDiff li').length, disabled: document.getElementById('recipeApplyBtn').disabled && document.getElementById('recipeApplySelectedBtn').disabled })`);
+  const cleared = await evaluate(`({ code: document.getElementById('recipeCode').value, count: document.querySelectorAll('#recipeDiff li').length, disabled: document.getElementById('recipeApplyBtn').hidden })`);
   if (cleared.code || cleared.count || !cleared.disabled) fail('Failed QR import retained an old recipe: ' + JSON.stringify(cleared));
-  await evaluate(`(() => { const box = document.getElementById('recipeCode'); box.value = 'NC99.AAAA'; box.dispatchEvent(new Event('input', { bubbles: true })); document.getElementById('recipeDecodeBtn').click(); })()`);
-  await waitFor('newer recipe refused', `window.__rollToasts.some((t) => /newer version/.test(t))`, 10_000);
+  await evaluate(`(() => { const box = document.getElementById('recipeCode'); box.value = 'NC99.AAAA'; box.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await waitFor('newer recipe refused', `/newer version/.test(document.getElementById('recipeStatus').textContent)`, 10_000);
   await wait(300);
   console.log('ok: a recipe copies as a short NC1 code with a QR, reads back with a diff, applies to the photo, and a newer-version code is refused');
 }

@@ -1,7 +1,7 @@
 // 実際の PNG 書き出しを比較し、解析範囲と出力範囲の分離を検証する。
 export async function runStudioColorAnalysisSmoke({ send, evaluate, waitFor, wait, fail, port, installDialogAutoAccept }) {
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=zh` });
-  await waitFor('color analysis boot', `!!document.getElementById('studioImportAutoCrop') && (!!document.getElementById('studioConfirmAnalysis'))`);
+  await waitFor('color analysis boot', `!!window.negativeConverter && (!!document.getElementById('studioConfirmAnalysis'))`);
   await installDialogAutoAccept(); await wait(300);
   await evaluate(`(async () => {
     document.getElementById('studioImportAutoCrop').click();
@@ -23,12 +23,9 @@ export async function runStudioColorAnalysisSmoke({ send, evaluate, waitFor, wai
       const n=(x*17+y*23)%80; ctx.fillStyle='rgb('+(40+n)+','+(20+n/2)+','+(12+n/3)+')'; ctx.fillRect(x,y,4,4);
     }
     const blob = await new Promise(r=>c.toBlob(r)); const dt=new DataTransfer();
-    // The strip sorts newest first. One shared timestamp keeps import order,
-    // so the batch below always exports color-reference.png first; separate
-    // Date.now() stamps reverse it whenever a millisecond passes between them.
-    const lastModified = Date.now();
-    dt.items.add(new File([blob], 'color-reference.png', {type:'image/png', lastModified}));
-    dt.items.add(new File([blob], 'color-reference-2.png', {type:'image/png', lastModified}));
+    // The photos stand by name, and the first by name is the one that opens.
+    dt.items.add(new File([blob], 'color-reference-1.png', {type:'image/png'}));
+    dt.items.add(new File([blob], 'color-reference-2.png', {type:'image/png'}));
     document.getElementById('fileInput').files=dt.files; document.getElementById('fileInput').dispatchEvent(new Event('change',{bubbles:true}));
   })()`);
   await waitFor('color analysis ready', `document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy`, 120000);
@@ -92,18 +89,17 @@ export async function runStudioColorAnalysisSmoke({ send, evaluate, waitFor, wai
   await waitFor('second color reference', `document.getElementById('studioFilename').textContent === 'color-reference-2.png' && !document.body.dataset.studioBusy`,120000);
   if (String(await exportImage()) !== '640,480') fail('analysis confirmation leaked output geometry to the second photo');
   await evaluate(`document.querySelector('.file-list-name[data-index="0"]').click()`);
-  await waitFor('reopened color reference', `document.getElementById('studioFilename').textContent === 'color-reference.png' && !document.body.dataset.studioBusy`,120000);
+  await waitFor('reopened color reference', `document.getElementById('studioFilename').textContent === 'color-reference-1.png' && !document.body.dataset.studioBusy`,120000);
   if (String(await exportImage()) !== String(cropped)) fail('reopening lost per-photo geometry');
   const reopeningMatches = await evaluate(`(async()=>{const a=await window.__colorExports[${confirmedIndex}],b=await window.__colorExports.at(-1);return a.data.every((v,i)=>v===b.data[i]);})()`);
   if (!reopeningMatches) fail('reopening lost the color analysis reference');
   const batchStart = await evaluate('window.__colorExports.length');
   await evaluate(`document.getElementById('exportAllBtn').click()`);
   await waitFor('analysis-aware batch exports', `window.__colorExports.length >= ${batchStart + 2}`,120000);
-  // The batch writes in the film strip's order, newest File.lastModified
-  // first (#228). Both Files above are created within a few milliseconds, so
-  // which one comes first depends on a clock tick: find each output by name.
+  // The batch writes in the order of the film strip (#228). What each file
+  // holds is checked here, so each output is found by its name.
   const batchOutput = (prefix) => evaluate(`window.__colorExportNames.findIndex((name, i) => i >= ${batchStart} && name.startsWith(${JSON.stringify(prefix)}))`);
-  const firstBatch = await batchOutput('color-reference_');
+  const firstBatch = await batchOutput('color-reference-1_');
   const secondBatch = await batchOutput('color-reference-2_');
   if (firstBatch < 0 || secondBatch < 0) fail('batch export names: ' + JSON.stringify(await evaluate(`window.__colorExportNames.slice(${batchStart})`)));
   const same = (a, b) => `(async()=>{const a=await window.__colorExports[${a}],b=await window.__colorExports[${b}];return a.width===b.width&&a.height===b.height&&a.data.every((v,i)=>v===b.data[i]);})()`;

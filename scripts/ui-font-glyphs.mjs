@@ -1,11 +1,11 @@
-// Which characters the Studio UI can draw, and which pixel-font subset draws
-// them. Shared by the build-time subsetter (build-ui-fonts.mjs) and by
-// negative2positive/src/app/uiFontCoverage.test.mjs, so the test checks
-// exactly what the build cuts. Text only: nothing here parses a font.
+// Which characters the Studio UI can draw, and which font draws them. Shared by the
+// build-time subsetter (build-ui-fonts.mjs) and by
+// negative2positive/src/app/uiFontCoverage.test.mjs, so the test checks exactly
+// what the build cuts. Text only: nothing here parses a font.
 //
 // Glyph sources:
 // - i18n.js and every other locale map ({ zh, en, ja } object literals, such as
-//   studioText in studioWorkspace.js), per locale;
+//   studioText.js), per locale;
 // - every other string literal in the UI modules under src/app and src/ui,
 //   including getLocalizedText fallbacks, and in index.html's inline scripts;
 // - index.html text and attribute values, including the labels of the Chinese
@@ -19,34 +19,28 @@ import { parseAst } from 'vite';
 export const APP_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', 'negative2positive');
 export const UI_LOCALES = ['zh', 'en', 'ja'];
 
-// No bundled Fusion Pixel face has a glyph for these (nativePixelFontCoverage.js
-// has nothing in U+2200–U+230B). They render in the system monospace fallback,
-// as they always have, so no subset or face may claim them.
-export const FALLBACK_CODE_POINTS = [0x2212, 0x2260];
-// The span every full face's unicode-range leaves out, so those characters
-// reach monospace without downloading a 0.7 MB face that cannot draw them.
-export const FULL_FACE_GAP = [0x2200, 0x230b];
+// Characters the UI may use although neither the Latin face nor a CJK face has them; the
+// system's own type draws them: the Option key of a Mac.
+export const FALLBACK_CODE_POINTS = [0x2325];
 
-// What the committed NC Studio Latin subset covers: must match the populate()
-// list in scripts/subset-studio-font.py and its unicode-range in pixel-fonts.css.
-export const LATIN_SUBSET_RANGES = [
-  [0x20, 0x24f], [0x2000, 0x206f], [0x2190, 0x21ff],
-  [0x25b6, 0x25b6], [0x25b8, 0x25b8], [0x25bc, 0x25bc], [0x25be, 0x25be], [0x25cf, 0x25cf],
-];
+// Lettering like that of an engraved camera or enlarger: National Park draws Latin, digits and
+// signs in every language, Resource Han Rounded draws Chinese and Japanese.
+export const LATIN_FACE = { family: 'Studio Latin', cjkFamily: 'Studio Latin CJK', file: 'national-park-latin.woff2', postScriptName: 'NationalPark-Regular' };
+// Punctuation both have. Chinese and Japanese text takes it from the CJK face, whose dashes,
+// quotes and dots fill the square; 'Studio Latin CJK' is the Latin face without them.
+export const CJK_PUNCTUATION = [0xb7, 0x2014, 0x2015, 0x2018, 0x2019, 0x201c, 0x201d, 0x2025, 0x2026];
 
 // Modules whose string literals never reach the screen.
 const NON_UI_MODULES = new Set([
   'src/app/analogMetadata.js', // XMP packet (byte-order mark), written into exported files
   'src/app/nativePixelFontCoverage.js',
+  'src/app/nativePixelFont.js',
 ]);
 
-// The UI subsets, each cut from its own locale face. SC is used by the default
-// and zh stacks behind NC Studio Latin, so it leaves Latin to that face. The ja
-// stack has no Latin face in front of it: JP draws U+00B7 and the curly quotes
-// differently from SC, so JP carries its own Latin.
+// The CJK subsets, each cut from its own language's face with the characters the UI uses.
 export const UI_FACES = [
-  { id: 'sc', family: 'Fusion Pixel SC UI', postScriptName: 'FusionPixelSCUI', source: 'zh_hans', locales: ['zh', 'en'], includeLatin: false },
-  { id: 'jp', family: 'Fusion Pixel JP UI', postScriptName: 'FusionPixelJPUI', source: 'ja', locales: ['ja', 'en'], includeLatin: true },
+  { id: 'sc', family: 'Studio SC', postScriptName: 'NCStudioSC', source: 'han-rounded-sc.woff2', locales: ['zh', 'en'] },
+  { id: 'jp', family: 'Studio JP', postScriptName: 'NCStudioJP', source: 'han-rounded-jp.woff2', locales: ['ja'] },
 ];
 
 export const inRanges = (ranges, code) => ranges.some(([first, last]) => code >= first && code <= last);
@@ -242,46 +236,36 @@ export function codePointsOf(text) {
 }
 
 /**
- * What each UI face covers. `hasGlyph(code, faceId)` answers whether the face
- * that draws `code` in that stack has it (NC Studio Latin for Latin-range code
- * points in the SC stack); the default assumes every glyph exists, which is
- * how the build asks HarfBuzz for a draft before reading back what the faces
- * really have.
+ * What each CJK subset covers. `latin` is the set of code points the Latin face has and
+ * `cmaps[id]` that of each source face; without them every glyph is taken to exist.
  *
- * Per face: `required` are the UI code points it must draw, `codePoints` what
- * it will contain (required plus JP's Latin fill, both limited to the face),
- * and `ranges` those collapsed for its unicode-range. `missing` maps every UI
- * code point no face has to the sources that use it; `unexpected` is the part
- * of it that is not on the fallback list, which fails the build and the test.
+ * Per face: `codePoints` are the UI characters it draws and `ranges` those collapsed for its
+ * unicode-range. `missing` maps every UI character no face has to the sources that use it;
+ * `unexpected` is the part of it that is not on the fallback list, which fails the build.
  */
-export function planUiFaces(entries, hasGlyph = () => true) {
+export function planUiFaces(entries, { latin = null, cmaps = {} } = {}) {
   const missing = new Map();
   const faces = UI_FACES.map(face => {
-    const required = new Set();
     const codes = new Set();
     for (const entry of entries) {
       if (entry.locale !== 'common' && !face.locales.includes(entry.locale)) continue;
       for (const code of codePointsOf(entry.text)) {
-        if (!hasGlyph(code, face.id)) {
+        const cjk = entry.locale !== 'en' && CJK_PUNCTUATION.includes(code);
+        if (latin?.has(code) && !cjk) continue;
+        if (!latin && code < 0x250) continue;
+        if (cmaps[face.id] && !cmaps[face.id].has(code)) {
+          if (latin?.has(code)) continue;
+          // Text of no stated language may hold the other language's characters.
+          if (entry.locale === 'common' && UI_FACES.some(other => cmaps[other.id]?.has(code))) continue;
           if (!missing.has(code)) missing.set(code, new Set());
           missing.get(code).add(`${entry.source}${entry.locale === 'common' ? '' : ` (${entry.locale})`}`);
           continue;
         }
-        // NC Studio Latin draws these in front of the SC stack.
-        if (!face.includeLatin && inRanges(LATIN_SUBSET_RANGES, code)) continue;
-        required.add(code);
         codes.add(code);
       }
     }
-    if (face.includeLatin) {
-      for (const [first, last] of LATIN_SUBSET_RANGES) {
-        for (let code = first; code <= last; code++) {
-          if (!FALLBACK_CODE_POINTS.includes(code) && hasGlyph(code, face.id)) codes.add(code);
-        }
-      }
-    }
     const sorted = [...codes].sort((a, b) => a - b);
-    return { ...face, required: [...required].sort((a, b) => a - b), codePoints: sorted, ranges: toRanges(sorted) };
+    return { ...face, codePoints: sorted, ranges: toRanges(sorted) };
   });
   const unexpected = [...missing].filter(([code]) => !FALLBACK_CODE_POINTS.includes(code))
     .map(([code, sources]) => ({ code, sources: [...sources].sort() }))

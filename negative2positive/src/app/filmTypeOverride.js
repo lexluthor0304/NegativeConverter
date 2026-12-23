@@ -37,6 +37,11 @@ export function filmEdgeChoice(edge) {
   return edge.polarity === 'light' && edge.filmKind === 'bw' ? 'bwPositive' : edge.filmKind;
 }
 
+// How a recipe says where its film type comes from: found on import ('auto', with its
+// confidence, the reason and the evidence for the roll), or chosen by the user.
+export const FILM_TYPE_ORIGIN = Object.freeze(['filmTypeSource', 'filmTypeConfidence', 'filmTypeReason', 'filmTypeEvidence']);
+export const MANUAL_FILM_TYPE = Object.freeze({ filmTypeSource: 'manual', filmTypeConfidence: null, filmTypeReason: null, filmTypeEvidence: null });
+
 // The recipe fields of a film-type button's choice.
 export function filmTypeFieldsOfChoice(choice) {
   if (choice === 'bwPositive') return { filmType: 'positive', positiveMonochrome: true };
@@ -48,14 +53,15 @@ export function filmTypeFieldsOfChoice(choice) {
 export function applyFilmTypeOverride(settings, override) {
   const choice = sanitizeFilmTypeOverride(override);
   if (!choice) return settings;
-  return applyInterpretationPatch(settings, { ...choice, filmTypeSource: 'manual', filmTypeConfidence: null, filmTypeReason: null });
+  return applyInterpretationPatch(settings, { ...choice, ...MANUAL_FILM_TYPE });
 }
 
 // An automatic retype (the roll decision of #231) changes the type the same
 // way but stays automatic, so later detection and the review queue still see
 // it as a suggestion. Only the confidence changes when the type is the same.
-export function applyAutomaticFilmType(settings, { filmType, confidence, reason }) {
-  return applyInterpretationPatch(settings, { filmType, filmTypeSource: 'auto', filmTypeConfidence: confidence, filmTypeReason: reason });
+// The frame keeps its own evidence.
+export function applyAutomaticFilmType(settings, { choice, confidence, reason }) {
+  return applyInterpretationPatch(settings, { ...filmTypeFieldsOfChoice(choice), filmTypeSource: 'auto', filmTypeConfidence: confidence, filmTypeReason: reason });
 }
 
 // The interpretation the expired rescue measures, as main.js keys it
