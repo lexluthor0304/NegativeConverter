@@ -1,0 +1,247 @@
+/* The pages around the app: guides, download, privacy. They lie on the same light table as the
+   app's first screen: black type on a lit ground, film where the text is about film, one weight
+   of one typeface. Colour appears only in pictures and film.
+
+   Headings stand in a column of their own on the left, so a reader can scan them, and the text
+   keeps to a line one can read. */
+@import './film.css';
+
+@font-face {
+  font-family: 'Page Latin';
+  src: url('../assets/fonts/studio/national-park-latin.woff2') format('woff2');
+  font-display: swap;
+}
+/* Chinese and Japanese text takes quotes, dashes and dots from its own face, where they fill the
+   square (as in the app, scripts/ui-font-glyphs.mjs). */
+@font-face {
+  font-family: 'Page Latin CJK';
+  src: url('../assets/fonts/studio/national-park-latin.woff2') format('woff2');
+  font-display: swap;
+  unicode-range: U+20-B6, U+B8-24F, U+2010-2013, U+2020-2022, U+2030-215F, U+2190-22FF;
+}
+
+:root {
+  --ground: #f7f8f8;
+  --sheet: #fff;
+  --ink: #000;
+  --ink-soft: #3a3a3a;
+  --line: rgb(0 0 0 / .2);
+  --press: rgb(0 0 0 / .06);
+  --paper: #f1f1ef;
+  --pencil: #d2372c;
+  --round: 4px;
+  --gutter: clamp(20px, 3.4vw, 56px);
+  --measure: 41em;
+  --type: 'Page Latin', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color-scheme: light;
+}
+:root:lang(zh) { --type: 'Page Latin CJK', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif; }
+:root:lang(ja) { --type: 'Page Latin CJK', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', 'Noto Sans CJK JP', sans-serif; }
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-synthesis: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-padding-top: 24px; }
+body {
+  background: var(--ground);
+  color: var(--ink);
+  font: 400 17px/1.62 var(--type);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+:lang(zh) body, :lang(ja) body { font-size: 16px; line-height: 1.8; }
+h1, h2, h3, strong, b, th, summary { font-weight: 400; }
+img { display: block; }
+a { color: inherit; text-underline-offset: 4px; text-decoration-thickness: 1px; text-decoration-color: var(--line); }
+@media (hover: hover) { a:hover { text-decoration-color: currentColor; } }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 2px; }
+::selection { background: var(--ink); color: var(--ground); }
+[hidden] { display: none !important; }
+
+/* The top of every page. */
+.skip-link { position: absolute; z-index: 1; top: -100px; left: var(--gutter); padding: 10px 16px; background: var(--ink); color: var(--sheet); }
+.skip-link:focus { top: 8px; }
+.page-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 26px;
+  padding: 18px var(--gutter);
+  font-size: 15px;
+  line-height: 1.4;
+}
+.brand { margin-inline-end: auto; font-size: 18px; text-decoration: none; }
+.brand span { margin-inline-start: 7px; color: var(--ink-soft); font-size: 14px; }
+.page-top nav { display: flex; flex-wrap: wrap; gap: 4px 24px; }
+.page-top nav a, .languages button { padding-block: 6px; text-decoration: none; }
+@media (hover: hover) { .page-top nav a:hover { text-decoration: underline; } }
+.languages { display: flex; gap: 16px; }
+.languages button { border: 0; background: none; color: var(--ink-soft); font: inherit; cursor: pointer; }
+.languages [aria-pressed="true"] { color: var(--ink); box-shadow: inset 0 -2px var(--ink); }
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 56px;
+  padding: 10px 30px;
+  border-radius: var(--round);
+  background: var(--ink);
+  color: var(--sheet);
+  font-size: 18px;
+  line-height: 1.3;
+  text-align: center;
+  text-decoration: none;
+}
+@media (hover: hover) { .button:hover { background: #303030; } }
+.page-top .button { min-height: 38px; padding: 6px 16px; font-size: 15px; }
+
+/* The opening: what the page is about, and film where there is something to show. */
+.opening {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 44px clamp(32px, 5vw, 88px);
+  align-items: center;
+  padding: clamp(28px, 6vh, 72px) var(--gutter) clamp(48px, 9vh, 104px);
+  overflow: hidden; /* the strip runs out of the window */
+}
+h1 { max-width: 17em; font-size: clamp(34px, 4.3vw, 62px); line-height: 1.1; letter-spacing: -.014em; text-wrap: balance; }
+:lang(zh) h1, :lang(ja) h1 { font-size: clamp(30px, 3.6vw, 50px); line-height: 1.32; letter-spacing: 0; }
+:lang(ja) h1 { word-break: keep-all; overflow-wrap: anywhere; } /* it breaks at the zero-width spaces in the text */
+.lead { max-width: 35em; margin-top: 22px; color: var(--ink-soft); font-size: clamp(18px, 1.4vw, 20px); line-height: 1.58; text-wrap: pretty; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 26px; margin-top: 30px; }
+
+/* A negative and the print made from it. */
+.on-the-table { --mm: clamp(6.4px, .72vw, 11px); position: relative; min-width: 0; padding-bottom: calc(15 * var(--mm)); }
+.on-the-table .film-strip { margin-inline-start: calc(9 * var(--mm)); }
+.print {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: calc(36 * var(--mm));
+  border: solid var(--paper);
+  border-width: max(7px, calc(1.1 * var(--mm)));
+  background: var(--paper);
+  box-shadow: 0 0 1px rgb(0 0 0 / .5), 0 3px 10px rgb(0 0 0 / .26);
+}
+.print img { width: 100%; height: auto; }
+/* What a slide and a black-and-white negative look like on the same table. */
+.film-strip.slide { background: #0b0a0a; box-shadow: 0 0 1px #000, 0 2px 5px rgb(0 0 0 / .4); }
+.film-strip.grey { background: rgb(186 187 189); box-shadow: 0 0 1px rgb(40 40 40 / .8), 0 2px 5px rgb(0 0 0 / .26); }
+.film-strip.grey img { filter: grayscale(1) invert(1) contrast(.72) brightness(.92); }
+/* A whole roll, and the kinds of film: pieces one above the other. */
+.pieces { --mm: clamp(4.4px, .5vw, 8px); display: grid; gap: calc(4 * var(--mm)); justify-items: start; min-width: 0; }
+.prints { display: flex; gap: calc(2 * var(--mm)); padding-inline-start: calc(2 * var(--mm)); }
+.prints .print { position: static; flex: none; border-width: calc(1 * var(--mm)); }
+.kinds { --mm: clamp(3.4px, .35vw, 5.4px); gap: 0; font-size: 14px; color: var(--ink-soft); }
+.kinds span { margin: 6px 0 calc(3 * var(--mm)); }
+.kinds span:last-child { margin-bottom: 0; }
+.bordered img, .screen img { display: block; width: 100%; height: auto; box-shadow: 0 3px 10px rgb(0 0 0 / .26); }
+.screen img { border-radius: 8px; }
+
+@media (min-width: 1000px) {
+  .opening:has(.on-the-table, .pieces, .bordered, .screen) { grid-template-columns: minmax(0, 6fr) minmax(0, 7fr); }
+  .opening:has(.on-the-table, .pieces, .bordered, .screen) h1 { font-size: clamp(34px, 3.7vw, 56px); }
+}
+
+/* The text. */
+.text-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px clamp(24px, 4vw, 72px); padding: 0 var(--gutter) clamp(44px, 8vh, 84px); }
+.text-section > h2 { font-size: 25px; line-height: 1.25; letter-spacing: -.005em; text-wrap: balance; }
+.text-section > div { min-width: 0; }
+.text-section :is(p, ul, ol, dl, h3, .note) { max-width: var(--measure); }
+.text-section :is(p, ul, ol, dl) + :is(p, ul, ol, dl, .table) { margin-top: 1em; }
+.text-section p, .text-section li, .text-section dd { text-wrap: pretty; overflow-wrap: break-word; }
+.text-section h3 { margin-top: 1.7em; font-size: inherit; }
+.text-section h3:first-child { margin-top: 0; }
+.text-section h3 + p { margin-top: .25em; color: var(--ink-soft); }
+.text-section ul { padding-inline-start: 1.1em; }
+.text-section li + li { margin-top: .5em; }
+.text-section li::marker { color: var(--ink-soft); }
+.text-section kbd { padding: 1px 6px; border: 1px solid var(--line); border-radius: 3px; font: inherit; font-size: .9em; }
+.note { color: var(--ink-soft); font-size: 15px; }
+
+.steps { list-style: none; counter-reset: step; }
+.steps > li { position: relative; padding-inline-start: 2.4em; color: var(--ink-soft); counter-increment: step; }
+.steps > li + li { margin-top: 1.15em; }
+.steps > li::before { content: counter(step); position: absolute; left: 0; color: var(--ink); }
+.steps strong { display: block; color: var(--ink); }
+
+.table { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.table + p, p + .table, .table + .note { margin-top: 1.1em; }
+table { width: 100%; min-width: 34em; max-width: 64em; border-collapse: collapse; font-size: 16px; line-height: 1.5; }
+th, td { padding: 11px 24px 11px 0; border-bottom: 1px solid var(--line); text-align: start; vertical-align: top; }
+th { color: var(--ink-soft); font-size: 14px; }
+td:first-child { min-width: 8em; }
+td:not(:first-child) { color: var(--ink-soft); }
+
+.text-section dl { display: grid; grid-template-columns: minmax(7em, auto) minmax(0, 1fr); gap: 8px 26px; }
+.text-section dt { color: var(--ink-soft); }
+
+/* Files to download: the name, whom it suits, its size. */
+.text-section ul.files { max-width: none; padding: 0; list-style: none; }
+.files li { display: grid; grid-template-columns: 13em minmax(0, 1fr) 5em; gap: 4px 28px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.files li:first-child { padding-top: 4px; }
+.files li + li { margin: 0; }
+.files a { justify-self: start; }
+.files span { max-width: 34em; color: var(--ink-soft); }
+.files .size { text-align: end; }
+
+/* Checksums are long: the name of the file stands above its own. */
+.text-section dl.sums { display: block; max-width: none; margin-top: 14px; font-size: 14px; }
+details { margin-top: 1em; }
+summary { cursor: pointer; }
+summary + p { margin-top: .6em; color: var(--ink-soft); }
+.sums dt { color: var(--ink); overflow-wrap: anywhere; }
+.sums dd { margin-bottom: 10px; color: var(--ink-soft); font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 12.5px; overflow-wrap: anywhere; }
+/* A page that holds its text in every language shows the one <html lang> names. */
+.content { display: none; }
+:root:lang(en) .content[data-lang="en"], :root:lang(zh) .content[data-lang="zh"], :root:lang(ja) .content[data-lang="ja"] { display: block; }
+.page-title { max-width: 17em; font-size: clamp(30px, 3.6vw, 50px); line-height: 1.32; }
+:lang(ja) .page-title { word-break: keep-all; overflow-wrap: anywhere; }
+.guide-choice { display: grid; gap: 6px; max-width: var(--measure); margin-top: 1em; padding: 16px 18px; border-radius: var(--round); background: var(--press); }
+.guide-choice label { display: flex; align-items: baseline; gap: 10px; cursor: pointer; }
+.guide-choice input { flex: none; width: 17px; height: 17px; accent-color: var(--ink); transform: translateY(2px); }
+
+.guides { max-width: none !important; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19em), 1fr)); gap: 22px 40px; padding: 0 !important; list-style: none; }
+.guides li { margin: 0 !important; color: var(--ink-soft); font-size: 15px; line-height: 1.5; }
+.guides a { display: block; color: var(--ink); font-size: 17px; }
+
+@media (min-width: 900px) {
+  .text-section { grid-template-columns: minmax(0, 3fr) minmax(0, 8fr); }
+  .text-section > h2 { max-width: 13em; padding-top: 1px; }
+}
+
+.page-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px 40px;
+  margin: 0 var(--gutter);
+  padding: 22px 0 30px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-soft);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.page-foot nav { display: flex; flex-wrap: wrap; gap: 4px 22px; }
+
+@media (max-width: 640px) {
+  .page-top { gap: 6px 18px; padding-block: 14px; }
+  .page-top .button { display: none; } /* the same button stands below the heading */
+  .page-top nav { width: 100%; }
+  table { min-width: 0; }
+  .many :is(table, tbody, tr, td) { display: block; }
+  .many thead { display: none; }
+  .many tr { padding-block: 14px; border-bottom: 1px solid var(--line); }
+  .many :is(td, td:last-child) { padding: 0; border: 0; }
+  .many td[data-head] { display: grid; grid-template-columns: 7.4em minmax(0, 1fr); gap: 14px; margin-top: 6px; }
+  .many td[data-head]::before { content: attr(data-head); font-size: 14px; line-height: 1.7; }
+  .files li { grid-template-columns: minmax(0, 1fr) auto; }
+  .files li span:not(.size) { grid-row: 2; grid-column: 1 / -1; font-size: 15px; }
+  .opening { padding-top: 20px; }
+  .actions .button { width: 100%; }
+}
+@media (pointer: coarse) { .page-top nav a, .languages button, .page-foot nav a, .guides a { padding-block: 9px; } .page-top .button { min-height: 44px; } }
+
+@media print {
+  .page-top nav, .page-top .button, .actions, .on-the-table, .pieces { display: none; }
+  body { background: none; font-size: 11pt; }
+}

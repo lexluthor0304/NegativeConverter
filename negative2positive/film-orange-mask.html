@@ -2,161 +2,188 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Film Orange Mask Removal | Convert Color Negatives Correctly</title>
   <meta name="description" content="Learn what the orange mask in color negative film is, why simple inversion looks wrong, and how Negative Converter removes the mask locally in the browser.">
-  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="author" content="NeoAnalogLab">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
   <link rel="canonical" href="https://negative-converter.tokugai.com/film-orange-mask.html">
   <link rel="alternate" hreflang="en" href="https://negative-converter.tokugai.com/film-orange-mask.html">
   <link rel="alternate" hreflang="x-default" href="https://negative-converter.tokugai.com/film-orange-mask.html">
-  <link rel="stylesheet" href="/seo-content.css">
+  <link rel="stylesheet" href="/src/styles/pages.css">
   <meta property="og:type" content="article">
-  <meta property="og:site_name" content="Negative Converter">
-  <meta property="og:title" content="Film Orange Mask Removal">
-  <meta property="og:description" content="Why color negative film has an orange mask and how to remove it during negative conversion.">
+  <meta property="og:site_name" content="Negative Converter by NeoAnalogLab">
+  <meta property="og:title" content="Film Orange Mask Removal | Convert Color Negatives Correctly">
+  <meta property="og:description" content="Learn what the orange mask in color negative film is, why simple inversion looks wrong, and how Negative Converter removes the mask locally in the browser.">
   <meta property="og:url" content="https://negative-converter.tokugai.com/film-orange-mask.html">
   <meta property="og:image" content="https://negative-converter.tokugai.com/og-cover.png">
-  <meta property="og:image:alt" content="Negative Converter film negative conversion tool preview">
+  <meta property="og:image:alt" content="Color negatives on a light table, seen as photos through a loupe">
+  <meta property="og:locale" content="en_US">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Film Orange Mask Removal">
-  <meta name="twitter:description" content="Learn why color negatives have an orange mask, why simple inversion looks wrong, and how Negative Converter neutralizes the mask locally.">
+  <meta name="twitter:title" content="Film Orange Mask Removal | Convert Color Negatives Correctly">
+  <meta name="twitter:description" content="Learn what the orange mask in color negative film is, why simple inversion looks wrong, and how Negative Converter removes the mask locally in the browser.">
   <meta name="twitter:image" content="https://negative-converter.tokugai.com/og-cover.png">
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@graph": [
-      {
-        "@type": "Article",
-        "@id": "https://negative-converter.tokugai.com/film-orange-mask.html#article",
-        "headline": "Film Orange Mask Removal",
-        "description": "What the color negative orange mask is and how to correct it when converting film negatives to positives.",
-        "datePublished": "2026-05-24",
-        "dateModified": "2026-09-07",
-        "author": { "@type": "Organization", "name": "NeoAnalogLab" },
-        "publisher": { "@type": "Organization", "name": "NeoAnalogLab", "url": "https://negative-converter.tokugai.com/" },
-        "image": "https://negative-converter.tokugai.com/og-cover.png",
-        "mainEntityOfPage": "https://negative-converter.tokugai.com/film-orange-mask.html",
-        "isAccessibleForFree": true
-      },
-      {
-        "@type": "FAQPage",
-        "@id": "https://negative-converter.tokugai.com/film-orange-mask.html#faq",
-        "mainEntity": [
-          {
-            "@type": "Question",
-            "name": "Why do color negatives look orange?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Most color negative films include an orange mask in the film base. It helps the film printing process, but scanned negatives need that mask neutralized before the image looks natural."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "Why does simple invert look blue or cyan?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Simple inversion flips the orange base into a strong blue or cyan cast. A negative converter needs a mask baseline and color correction, not only a pixel inversion."
-            }
-          }
-        ]
-      }
-    ]
-  }
-  </script>
-  <script type="module" src="./src/app/analytics.js"></script>
-  <meta name="theme-color" content="#17141f">
+  <meta name="theme-color" content="#f7f8f8">
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Article",
+      "@id": "https://negative-converter.tokugai.com/film-orange-mask.html#article",
+      "headline": "What the orange mask is, and how to remove it",
+      "name": "What the orange mask is, and how to remove it",
+      "description": "Learn what the orange mask in color negative film is, why simple inversion looks wrong, and how Negative Converter removes the mask locally in the browser.",
+      "url": "https://negative-converter.tokugai.com/film-orange-mask.html",
+      "inLanguage": "en",
+      "datePublished": "2026-05-24",
+      "dateModified": "2026-12-23",
+      "mainEntityOfPage": "https://negative-converter.tokugai.com/film-orange-mask.html",
+      "author": {
+        "@id": "https://negative-converter.tokugai.com/#org"
+      },
+      "publisher": {
+        "@id": "https://negative-converter.tokugai.com/#org"
+      },
+      "image": "https://negative-converter.tokugai.com/og-cover.png",
+      "isAccessibleForFree": true
+    },
+    {
+      "@type": "Organization",
+      "@id": "https://negative-converter.tokugai.com/#org",
+      "name": "NeoAnalogLab",
+      "url": "https://negative-converter.tokugai.com/about.html",
+      "sameAs": [
+        "https://github.com/lexluthor0304/NegativeConverter"
+      ]
+    },
+    {
+      "@type": "BreadcrumbList",
+      "@id": "https://negative-converter.tokugai.com/film-orange-mask.html#breadcrumbs",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://negative-converter.tokugai.com/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "What the orange mask is, and how to remove it",
+          "item": "https://negative-converter.tokugai.com/film-orange-mask.html"
+        }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://negative-converter.tokugai.com/film-orange-mask.html#faq",
+      "inLanguage": "en",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Why do color negatives look orange?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Colored couplers in the film correct the impurities of its dyes. They leave an even orange tint that is meant to be filtered out when the negative is printed or scanned."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Why does simple invert look blue or cyan?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Blue and cyan are the opposite of orange. Inverting the pixels turns the mask into its opposite. It has to be divided out in linear light before the tones are reversed."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Do all negatives have an orange mask?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. Black-and-white film has none, and a few color films, among them Harman Phoenix and films made for aerial photography, have a pale or purple base instead."
+          }
+        }
+      ]
+    }
+  ]
+}
+  </script>
+  <script type="module" src="./src/app/analytics.js"></script>
 </head>
 <body>
-  <header class="site-header">
-    <a class="brand" href="/">Negative<span>Converter</span></a>
-    <nav>
-      <a href="/guide.html">Guide</a>
-      <a href="/raw-negative-converter.html">RAW</a>
-      <a href="/download.html">Desktop</a>
-      <a class="cta" href="/">Open App</a>
-    </nav>
+  <a class="skip-link" href="#content">Skip to content</a>
+  <header class="page-top">
+    <a class="brand" href="/">NeoAnalogLab<span>Negative Converter</span></a>
+    <nav aria-label="Pages"><a href="/guide.html">Guide</a><a href="/download.html">Desktop app</a><a href="https://github.com/lexluthor0304/NegativeConverter">GitHub</a></nav>
+    <a class="button" href="/">Open the converter</a>
   </header>
-  <main>
+  <main id="content">
     <article>
-      <section class="hero">
-        <div class="eyebrow">Color negative basics</div>
-        <h1>Remove the orange mask from color negative film scans.</h1>
-        <p class="lead">A color negative is not just an inverted photo. The orange film base has to be measured and neutralized before the scan can look like a natural positive image.</p>
-        <p class="page-meta"><time datetime="2026-09-07">Last updated: September 7, 2026</time></p>
-        <div class="cta-row">
-          <a class="btn primary" href="/">Open the converter</a>
-          <a class="btn ghost" href="/guide.html">Full negative conversion guide</a>
+      <header class="opening">
+        <div>
+          <h1>What the orange mask is, and how to remove it</h1>
+          <p class="lead">Color negatives are orange on purpose. If you only invert the scan, the orange turns into a strong blue cast. To get natural colors, the mask has to be measured and taken out before the tones are reversed.</p>
+          <p class="actions"><a class="button" href="/">Open the converter</a><a href="/download.html">Get the desktop app</a></p>
+        </div>
+        <div class="on-the-table" aria-hidden="true"><div class="film-strip" style="--frames: 2"><img style="--frame: 0" src="/src/assets/light-table/stall-negative.webp" width="1200" height="800" alt="" decoding="async"><img style="--frame: 1" src="/src/assets/light-table/taxi-negative.webp" width="1200" height="800" alt="" decoding="async"></div><div class="print"><img src="/src/assets/light-table/stall-print.webp" width="1200" height="800" alt="" decoding="async"></div></div>
+      </header>
+      <section class="text-section" id="section-1">
+        <h2>Why color negatives are orange</h2>
+        <div><p>A color negative stores the picture in three dye layers: cyan, magenta and yellow. The dyes are not pure. Magenta dye also absorbs some blue light, and cyan dye absorbs some green and blue. Printed as it is, every color would be dirtied by its neighbors.</p>
+<p>Film makers cancel this with colored couplers. Where a layer forms no dye, a faint yellow or reddish color stays behind that has exactly the unwanted absorption. The error is then the same everywhere in the picture, and a printer can remove it with a filter. What you see of it is the orange mask.</p></div>
+      </section>
+      <section class="text-section" id="section-2">
+        <h2>Why inverting is not enough</h2>
+        <div><p>Inverting a scan flips the orange into a blue or cyan veil. A color picker or an automatic white balance can neutralize one tone, but the shadows and the highlights then drift in different directions, because the three layers have different contrast.</p>
+<p>The steps have to be taken in the right order: bring the scan to linear light, divide by the color of the clear film, take the logarithm to get densities, undo the mixing of the dyes, balance the contrast of the three layers, and only then reverse the tones.</p></div>
+      </section>
+      <section class="text-section" id="section-3">
+        <h2>What Negative Converter does</h2>
+        <div><p>All of this happens when you open a scan. The clear film is measured at the edge or between two frames if the scan shows it. Otherwise it is estimated from the picture and from the other photos of the roll, which share the same mask.</p>
+<p>If a photo still leans to one side, there are three ways to help, from the quickest to the most precise:</p>
+<ul>
+<li>In the Print tab, press the variation that looks right, or use “Pick something gray” and click a gray wall, a road or a cloud.</li>
+<li>Under Film, open “Orange mask” and take the color from the clear film yourself.</li>
+<li>Open the whole roll and not only the single frame. The more frames, the better the mask is known.</li>
+</ul></div>
+      </section>
+      <section class="text-section" id="section-4">
+        <h2>When it goes wrong</h2>
+        <div><div class="table many"><table><thead><tr><th>What you see</th><th>Likely cause</th><th>What helps</th></tr></thead><tbody>
+<tr><td>Blue or cyan veil over everything</td><td data-head="Likely cause">The mask was not removed: the scan was taken for a slide</td><td data-head="What helps">Choose Color under Film</td></tr>
+<tr><td>Shadows green, highlights magenta</td><td data-head="Likely cause">Old or badly stored film, or tired chemistry</td><td data-head="What helps">“Correct fading and casts” in the Print tab</td></tr>
+<tr><td>One corner has a different color</td><td data-head="Likely cause">Uneven scanning light</td><td data-head="What helps">Photograph the empty light and use it as the flat field</td></tr>
+<tr><td>Colors are flat although the mask is gone</td><td data-head="Likely cause">The scanner already converted or balanced the file</td><td data-head="What helps">Switch off automatic corrections in the scanning software</td></tr>
+</tbody></table></div></div>
+      </section>
+      <section class="text-section" id="faq">
+        <h2>Questions</h2>
+        <div>
+          <h3>Why do color negatives look orange?</h3>
+          <p>Colored couplers in the film correct the impurities of its dyes. They leave an even orange tint that is meant to be filtered out when the negative is printed or scanned.</p>
+          <h3>Why does simple invert look blue or cyan?</h3>
+          <p>Blue and cyan are the opposite of orange. Inverting the pixels turns the mask into its opposite. It has to be divided out in linear light before the tones are reversed.</p>
+          <h3>Do all negatives have an orange mask?</h3>
+          <p>No. Black-and-white film has none, and a few color films, among them Harman Phoenix and films made for aerial photography, have a pale or purple base instead.</p>
         </div>
       </section>
-
-      <section>
-        <h2>What is the orange mask?</h2>
-        <div class="answer-box">
-          <p>The orange mask is the warm-colored base found in most color negative film. When a scan is simply inverted, that orange base becomes a strong blue or cyan cast. Correct negative conversion first estimates the mask baseline, then balances the image around it.</p>
-        </div>
-        <p>The exact mask color changes with film stock, exposure, scanner light, camera white balance, and development. That is why one fixed inversion formula rarely works across every roll.</p>
-      </section>
-
-      <section>
-        <h2>How Negative Converter corrects the mask</h2>
-        <ol>
-          <li>Crop to the effective film frame and keep unexposed border if available.</li>
-          <li>Choose Color Negative mode.</li>
-          <li>Sample the orange border manually, use auto mask detection, or reuse a roll reference.</li>
-          <li>Convert the frame, then sample a neutral gray point if the positive still has a cast.</li>
-          <li>Use temperature, tint, saturation, vibrance, and CMY controls to finish the look.</li>
-        </ol>
-      </section>
-
-      <section>
-        <h2>Manual mask sampling vs auto detection</h2>
-        <table>
-          <thead>
-            <tr><th>Method</th><th>Best for</th><th>Tradeoff</th></tr>
-          </thead>
-          <tbody>
-            <tr><td>Manual border sample</td><td>Scans with visible unexposed film border</td><td>Most stable when the border is clean and evenly lit</td></tr>
-            <tr><td>Auto mask detection</td><td>Borderless scans or holders that hide the film base</td><td>Faster, but can be less stable on unusual scenes</td></tr>
-            <tr><td>Roll reference</td><td>Whole-roll processing with consistent scan light</td><td>Works best when frames share the same stock and setup</td></tr>
-          </tbody>
-        </table>
-      </section>
-
-      <section>
-        <h2>Frequently asked questions</h2>
-        <details>
-          <summary>Why do color negatives look orange?</summary>
-          <p>Most color negative films include an orange mask in the film base. It helps the film printing process, but scanned negatives need that mask neutralized before the image looks natural.</p>
-        </details>
-        <details>
-          <summary>Why does simple invert look blue or cyan?</summary>
-          <p>Simple inversion flips the orange base into a strong blue or cyan cast. A negative converter needs a mask baseline and color correction, not only a pixel inversion.</p>
-        </details>
-      </section>
-
-      <section>
-        <h2>Related guides</h2>
-        <div class="link-grid">
-          <a class="link-card" href="/batch-film-negative-converter.html"><strong>Batch roll conversion</strong><span>Reuse a stable mask baseline across frames.</span></a>
-          <a class="link-card" href="/raw-negative-converter.html"><strong>RAW negative converter</strong><span>Use RAW files for more tonal headroom.</span></a>
-          <a class="link-card" href="/negative-lab-pro-alternative.html"><strong>Free standalone alternative</strong><span>Convert negatives without a Lightroom plugin.</span></a>
-        </div>
+      <section class="text-section" id="related">
+        <h2>More guides</h2>
+        <ul class="guides">
+          <li><a href="/guide.html">How to convert film negatives to positives online</a>From a scan to a finished photo, step by step.</li>
+          <li><a href="/film-type-detection.html">Is it a color negative, black and white, or a slide?</a>How the kind of film is recognized.</li>
+          <li><a href="/raw-negative-converter.html">Convert RAW film negatives in your browser</a>Open CR3, NEF, ARW, RAF or DNG files directly.</li>
+        </ul>
       </section>
     </article>
-  <aside class="product-guides" aria-label="Product guides"><p>Published by <a href="/about.html">NeoAnalogLab</a>. Explore <a href="/slide-film-correction.html">slide correction</a>, <a href="/ai-film-photo-repair.html">AI film repair</a> and <a href="/film-type-detection.html">film-type detection without borders</a>. <a href="/zh/" lang="zh-Hans">中文介绍</a> · <a href="/ja/" lang="ja">日本語ガイド</a></p></aside>
-</main>
-  <footer class="site-footer">
-    <div>Negative Converter processes color mask correction locally in the browser.</div>
-    <div>
-      <a href="/">App</a> ·
-      <a href="/guide.html">Guide</a> ·
-      <a href="/download.html">Desktop</a> ·
-      <a href="/privacy.html">Privacy</a> ·
-      <a href="https://github.com/lexluthor0304/NegativeConverter" rel="noopener">GitHub</a>
-    </div>
+  </main>
+  <footer class="page-foot">
+    <p>Published by NeoAnalogLab. Updated <time datetime="2026-12-23">23 December 2026</time>.</p>
+    <nav aria-label="Languages"><a href="/about.html">About</a><a href="/privacy.html">Privacy</a><a href="/" lang="en" hreflang="en">English</a><a href="/zh/" lang="zh-Hans" hreflang="zh-Hans">中文</a><a href="/ja/" lang="ja" hreflang="ja">日本語</a></nav>
   </footer>
 </body>
 </html>

@@ -1,35 +1,121 @@
-// Author content once; visible answers and structured data share that source.
+// Writes the pages in negative2positive/content/pages as HTML. The words a visitor reads and the
+// structured data for search engines are made from the same text, so they cannot drift apart.
+//
+//   node scripts/generate-search-pages.mjs           write the pages
+//   node scripts/generate-search-pages.mjs --check   fail when a page on disk is out of date
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { searchPages } from '../negative2positive/content/search-pages.mjs';
+import { searchPages, updated } from '../negative2positive/content/search-pages.mjs';
+
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'negative2positive');
 const site = 'https://negative-converter.tokugai.com';
-const date = '2026-09-07';
-const esc = value => String(value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-const localeLinks = [['en', '/'], ['zh-Hans', '/zh/'], ['ja', '/ja/'], ['x-default', '/']];
-const labels = {
-  en: { home:'Home', open:'Open converter', guide:'Guide', about:'About', faq:'Questions and answers', updated:'Updated', publisher:'Published by', related:'Related guides', langs:'Languages' },
-  'zh-Hans': {home:'首页',open:'打开转换器',guide:'英文指南',about:'关于项目（英文）',faq:'常见问题',updated:'更新日期',publisher:'发布者',related:'相关英文指南',langs:'语言'},
-  ja: {home:'ホーム',open:'変換ツールを開く',guide:'英語ガイド',about:'プロジェクト情報（英語）',faq:'よくある質問',updated:'更新日',publisher:'公開元',related:'関連ガイド（英語）',langs:'言語'}
+const source = 'https://github.com/lexluthor0304/NegativeConverter';
+const checking = process.argv.includes('--check');
+
+const esc = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+// A heading may hold zero-width spaces, where a line of it may end.
+const plain = heading => heading.replaceAll('\u200b', '');
+const heading = page => esc(page.heading).replaceAll('\u200b', '<wbr>');
+const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const written = {
+  en: (y, m, d) => `${d} ${months[m - 1]} ${y}`,
+  'zh-Hans': (y, m, d) => `${y} 年 ${m} 月 ${d} 日`,
+  ja: (y, m, d) => `${y} 年 ${m} 月 ${d} 日`,
 };
-const pathFor = page => '/' + page.path.replace(/index\.html$/, '');
-const related = searchPages.filter(page=>page.lang==='en'&&page.path!=='about.html');
-let stale = false;
-for (const page of searchPages) {
-  const ui = labels[page.lang], path = pathFor(page), url = site + path;
-  const langQuery = page.lang === 'zh-Hans' ? 'zh' : page.lang;
-  const app = page.lang==='en' ? '/' : `/?lang=${langQuery}`;
-  const alts = page.homeAlternate ? localeLinks : [[page.lang,path],['x-default',path]];
-  const article = { '@type': page.homeAlternate ? 'WebPage' : 'Article', '@id':url+'#article', headline:page.heading,
-    name:page.heading, description:page.description, url, inLanguage:page.lang, datePublished:date,dateModified:date,
-    mainEntityOfPage:url, author:{'@id':site+'/#org'},publisher:{'@id':site+'/#org'},image:site+'/og-cover.png',isAccessibleForFree:true };
-  const graph = [article,
-    {'@type':'Organization','@id':site+'/#org',name:'NeoAnalogLab',url:site+'/about.html',sameAs:['https://github.com/lexluthor0304/NegativeConverter']},
-    {'@type':'BreadcrumbList','@id':url+'#breadcrumbs',itemListElement:[{'@type':'ListItem',position:1,name:ui.home,item:site+'/'},{'@type':'ListItem',position:2,name:page.heading,item:url}]},
-    {'@type':'FAQPage','@id':url+'#faq',inLanguage:page.lang,mainEntity:page.faqs.map(([name,text])=>({'@type':'Question',name,acceptedAnswer:{'@type':'Answer',text}}))}
+const words = {
+  en: {
+    query: '', locale: 'en_US', skip: 'Skip to content', pages: 'Pages', languages: 'Languages', home: 'Home',
+    guide: 'Guide', desktop: 'Desktop app', about: 'About', privacy: 'Privacy', open: 'Open the converter', get: 'Get the desktop app',
+    faq: 'Questions', related: 'More guides', foot: date => `Published by NeoAnalogLab. Updated <time datetime="${updated}">${date}</time>.`,
+  },
+  'zh-Hans': {
+    query: '?lang=zh', locale: 'zh_CN', skip: '跳到正文', pages: '页面', languages: '语言', home: '首页',
+    guide: '英文指南', desktop: '桌面版', about: '关于（英文）', privacy: '隐私政策', open: '打开转换器', get: '下载桌面版',
+    faq: '常见问题', related: '更多指南（英文）', foot: date => `由 NeoAnalogLab 发布，更新于 <time datetime="${updated}">${date}</time>。`,
+  },
+  ja: {
+    query: '?lang=ja', locale: 'ja_JP', skip: '本文へ', pages: 'ページ', languages: '言語', home: 'ホーム',
+    guide: 'ガイド（英語）', desktop: 'デスクトップ版', about: 'このツールについて（英語）', privacy: 'プライバシー', open: '変換ツールを開く', get: 'デスクトップ版を入手',
+    faq: 'よくある質問', related: 'そのほかのガイド（英語）', foot: date => `公開元：NeoAnalogLab。最終更新：<time datetime="${updated}">${date}</time>`,
+  },
+};
+const everyLanguage = [['en', '/'], ['zh-Hans', '/zh/'], ['ja', '/ja/'], ['x-default', '/']];
+
+// What lies on the light table beside the heading. It shows the subject and says nothing the
+// text does not, so it is hidden from screen readers.
+const photo = (name, side, frame) => `<img${frame === undefined ? '' : ` style="--frame: ${frame}"`} src="/src/assets/light-table/${name}-${side}.webp" width="1200" height="800" alt="" decoding="async">`;
+const strip = (frames, kind = '') => `<div class="film-strip${kind && ` ${kind}`}" style="--frames: ${frames.length}">${frames.map(([name, side], i) => photo(name, side, i)).join('')}</div>`;
+const besideNegative = (name, next) => `<div class="on-the-table" aria-hidden="true">${strip([[name, 'negative'], [next, 'negative']])}<div class="print">${photo(name, 'print')}</div></div>`;
+const roll = ['stall', 'taxi', 'road'];
+const pictures = {
+  taxi: () => besideNegative('taxi', 'road'),
+  stall: () => besideNegative('stall', 'taxi'),
+  road: () => besideNegative('road', 'stall'),
+  roll: () => `<div class="pieces" aria-hidden="true">${strip(roll.map(name => [name, 'negative']))}<div class="prints">${roll.map(name => `<div class="print">${photo(name, 'print')}</div>`).join('')}</div></div>`,
+  slide: () => `<div class="pieces" aria-hidden="true">${strip([['road', 'print'], ['taxi', 'print'], ['stall', 'print']], 'slide')}</div>`,
+  kinds: () => `<div class="pieces kinds" aria-hidden="true">${strip(roll.map(name => [name, 'negative']))}<span>Color negative</span>${strip(roll.map(name => [name, 'print']), 'grey')}<span>Black-and-white negative</span>${strip(roll.map(name => [name, 'print']), 'slide')}<span>Slide</span></div>`,
+  border: () => '<div class="bordered" aria-hidden="true"><img src="/src/assets/light-table/framed.webp" width="1200" height="885" alt="" decoding="async"></div>',
+  app: () => '<div class="screen"><img src="/src/assets/light-table/app.webp" width="1600" height="1000" alt="Negative Converter with a roll of twelve photos open" decoding="async"></div>',
+};
+
+const stepList = steps => `<ol class="steps">\n${steps.map(([name, text]) => `<li><strong>${esc(name)}</strong>${esc(text)}</li>`).join('\n')}\n</ol>`;
+// A phone has no room for three columns: there each cell stands under the row's name with the
+// heading of its column, which it therefore carries.
+const tables = html => html.replace(/<table>.*?<\/table>/gs, table => {
+  const heads = [...table.matchAll(/<th>(.*?)<\/th>/gs)].map(match => match[1]);
+  if (heads.length < 3) return `<div class="table">${table}</div>`;
+  const rows = table.replace(/<tr>(?=<td>).*?<\/tr>/gs, row => {
+    let column = 0;
+    return row.replace(/<td>/g, () => column++ ? `<td data-head="${esc(heads[column - 1])}">` : '<td>');
+  });
+  return `<div class="table many">${rows}</div>`;
+});
+
+function structuredData(page, ui, url) {
+  const org = { '@id': `${site}/#org` };
+  const graph = [
+    {
+      '@type': page.homeAlternate ? 'WebPage' : 'Article', '@id': `${url}#article`, headline: plain(page.heading), name: plain(page.heading),
+      description: page.description, url, inLanguage: page.lang, datePublished: page.published, dateModified: updated,
+      mainEntityOfPage: url, author: org, publisher: org, image: `${site}/og-cover.png`, isAccessibleForFree: true,
+      ...(page.about && { about: page.about }),
+    },
+    { '@type': 'Organization', '@id': `${site}/#org`, name: 'NeoAnalogLab', url: `${site}/about.html`, sameAs: [source] },
+    {
+      '@type': 'BreadcrumbList', '@id': `${url}#breadcrumbs`, itemListElement: [
+        { '@type': 'ListItem', position: 1, name: ui.home, item: `${site}/` },
+        { '@type': 'ListItem', position: 2, name: plain(page.heading), item: url },
+      ],
+    },
+    {
+      '@type': 'FAQPage', '@id': `${url}#faq`, inLanguage: page.lang,
+      mainEntity: page.faqs.map(([name, text]) => ({ '@type': 'Question', name, acceptedAnswer: { '@type': 'Answer', text } })),
+    },
   ];
-  const body = `<!DOCTYPE html>
+  if (page.howTo) {
+    graph.splice(1, 0, {
+      '@type': 'HowTo', '@id': `${url}#howto`, name: page.howTo.name, inLanguage: page.lang, ...(page.howTo.time && { totalTime: page.howTo.time }),
+      estimatedCost: { '@type': 'MonetaryAmount', currency: 'USD', value: '0' },
+      tool: [{ '@type': 'HowToTool', name: 'Negative Converter' }],
+      step: page.howTo.steps.map(([name, text], i) => ({ '@type': 'HowToStep', position: i + 1, name, text })),
+    });
+  }
+  return JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }, null, 2).replace(/</g, '\\u003c');
+}
+
+function render(page) {
+  const ui = words[page.lang];
+  const path = `/${page.path.replace(/index\.html$/, '')}`;
+  const url = site + path;
+  const up = page.path.includes('/') ? '../' : './';
+  const alternates = page.homeAlternate ? everyLanguage : [[page.lang, path], ['x-default', path]];
+  const related = page.homeAlternate ? searchPages.filter(other => other.lang === 'en' && other.path !== 'about.html') : page.related.map(to => searchPages.find(other => other.path === to));
+  const section = ([title, html], i) => `      <section class="text-section" id="section-${i + 1}">
+        <h2>${esc(title)}</h2>
+        <div>${html === 'steps' ? stepList(page.howTo.steps) : tables(html.trim())}</div>
+      </section>`;
+  return `<!DOCTYPE html>
 <html lang="${page.lang}">
 <head>
   <meta charset="UTF-8">
@@ -39,50 +125,84 @@ for (const page of searchPages) {
   <meta name="author" content="NeoAnalogLab">
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
   <link rel="canonical" href="${url}">
-${alts.map(([lang,href])=>`  <link rel="alternate" hreflang="${lang}" href="${site+href}">`).join('\n')}
-  <link rel="stylesheet" href="/seo-content.css">
-  <meta property="og:type" content="${page.homeAlternate?'website':'article'}">
+${alternates.map(([lang, href]) => `  <link rel="alternate" hreflang="${lang}" href="${site + href}">`).join('\n')}
+  <link rel="stylesheet" href="/src/styles/pages.css">
+  <meta property="og:type" content="${page.homeAlternate ? 'website' : 'article'}">
   <meta property="og:site_name" content="Negative Converter by NeoAnalogLab">
   <meta property="og:title" content="${esc(page.title)}">
   <meta property="og:description" content="${esc(page.description)}">
   <meta property="og:url" content="${url}">
   <meta property="og:image" content="${site}/og-cover.png">
-  <meta property="og:image:alt" content="Negative Converter by NeoAnalogLab">
-  <meta property="og:locale" content="${page.lang==='ja'?'ja_JP':page.lang==='zh-Hans'?'zh_CN':'en_US'}">
+  <meta property="og:image:alt" content="Color negatives on a light table, seen as photos through a loupe">
+  <meta property="og:locale" content="${ui.locale}">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="${esc(page.title)}">
   <meta name="twitter:description" content="${esc(page.description)}">
   <meta name="twitter:image" content="${site}/og-cover.png">
-  <meta name="theme-color" content="#17141f">
+  <meta name="theme-color" content="#f7f8f8">
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <script type="application/ld+json">
-${JSON.stringify({'@context':'https://schema.org','@graph':graph},null,2).replace(/</g,'\\u003c')}
+${structuredData(page, ui, url)}
   </script>
-  <script type="module" src="${page.path.includes('/')?'../':'./'}src/app/analytics.js"></script>
+  <script type="module" src="${up}src/app/analytics.js"></script>
 </head>
 <body>
-  <a class="skip-link" href="#content">${page.lang==='ja'?'本文へ':page.lang==='zh-Hans'?'跳至正文':'Skip to content'}</a>
-  <header class="site-header"><a class="brand" href="/">NeoAnalogLab · Negative Converter</a><nav aria-label="${esc(ui.guide)}"><a href="/guide.html">${ui.guide}</a><a href="/about.html">${ui.about}</a><a class="cta" href="${app}">${ui.open}</a></nav></header>
+  <a class="skip-link" href="#content">${ui.skip}</a>
+  <header class="page-top">
+    <a class="brand" href="/${ui.query}">NeoAnalogLab<span>Negative Converter</span></a>
+    <nav aria-label="${ui.pages}"><a href="/guide.html">${ui.guide}</a><a href="/download.html${ui.query}">${ui.desktop}</a><a href="${source}">GitHub</a></nav>
+    <a class="button" href="/${ui.query}">${ui.open}</a>
+  </header>
   <main id="content">
-    <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/">${ui.home}</a> / <span>${esc(page.heading)}</span></nav>
     <article>
-      <section class="hero"><h1>${esc(page.heading)}</h1><p class="lead">${esc(page.lead)}</p><p class="page-meta">${ui.publisher} <a href="/about.html">NeoAnalogLab</a> · ${ui.updated}: <time datetime="${date}">${date}</time></p><div class="cta-row"><a class="btn primary" href="${app}">${ui.open}</a></div></section>
-${page.sections.map(([heading,html],i)=>`      <section id="section-${i+1}"><h2>${esc(heading)}</h2>${html}</section>`).join('\n')}
-      <section id="faq"><h2>${ui.faq}</h2>${page.faqs.map(([q,a])=>`<h3>${esc(q)}</h3><p>${esc(a)}</p>`).join('\n')}</section>
-      <section><h2>${ui.related}</h2><ul>${related.filter(other=>other.path!==page.path).map(other=>`<li><a href="/${other.path}">${esc(other.heading)}</a></li>`).join('')}</ul></section>
+      <header class="opening">
+        <div>
+          <h1>${heading(page)}</h1>
+          <p class="lead">${esc(page.lead)}</p>
+          <p class="actions"><a class="button" href="/${ui.query}">${ui.open}</a><a href="/download.html${ui.query}">${ui.get}</a></p>
+        </div>
+${page.picture ? `        ${pictures[page.picture]()}\n` : ''}      </header>
+${page.sections.map(section).join('\n')}
+      <section class="text-section" id="faq">
+        <h2>${ui.faq}</h2>
+        <div>
+${page.faqs.map(([question, answer]) => `          <h3>${esc(question)}</h3>\n          <p>${esc(answer)}</p>`).join('\n')}
+        </div>
+      </section>
+      <section class="text-section" id="related">
+        <h2>${ui.related}</h2>
+        <ul class="guides">
+${related.map(other => `          <li><a href="/${other.path}">${heading(other)}</a>${esc(other.summary)}</li>`).join('\n')}
+        </ul>
+      </section>
     </article>
   </main>
-  <footer><p>NeoAnalogLab · <a href="/about.html">${ui.about}</a> · <a href="/privacy.html">${page.lang==='ja'?'プライバシー':page.lang==='zh-Hans'?'隐私政策':'Privacy'}</a></p><nav aria-label="${ui.langs}"><a href="/" lang="en" hreflang="en">English</a> · <a href="/zh/" lang="zh-Hans" hreflang="zh-Hans">中文</a> · <a href="/ja/" lang="ja" hreflang="ja">日本語</a></nav></footer>
+  <footer class="page-foot">
+    <p>${ui.foot(written[page.lang](...updated.split('-').map(Number)))}</p>
+    <nav aria-label="${ui.languages}"><a href="/about.html">${ui.about}</a><a href="/privacy.html${ui.query}">${ui.privacy}</a><a href="/" lang="en" hreflang="en">English</a><a href="/zh/" lang="zh-Hans" hreflang="zh-Hans">中文</a><a href="/ja/" lang="ja" hreflang="ja">日本語</a></nav>
+  </footer>
 </body>
 </html>
 `;
-  const target = resolve(root,page.path);
-  if(process.argv.includes('--check')) {
-    let actual='';try{actual=readFileSync(target,'utf8');}catch{}
-    if(actual!==body){console.error(`Stale search page: ${page.path}`);stale=true;}
-  } else { mkdirSync(dirname(target),{recursive:true});writeFileSync(target,body); }
 }
-if(stale) process.exit(1);
-console.log(`Search pages: ${searchPages.length} ${process.argv.includes('--check')?'in sync':'generated'}`);
+
+const stale = [];
+for (const page of searchPages) {
+  const target = resolve(root, page.path);
+  const html = render(page);
+  if (checking) {
+    let current = '';
+    try { current = readFileSync(target, 'utf8'); } catch { /* not written yet */ }
+    if (current !== html) stale.push(page.path);
+  } else {
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, html);
+  }
+}
+if (stale.length) {
+  console.error(`Out of date, run npm run seo:generate: ${stale.join(', ')}`);
+  process.exit(1);
+}
+console.log(`Search pages: ${searchPages.length} ${checking ? 'in sync' : 'generated'}`);

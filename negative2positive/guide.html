@@ -1,746 +1,340 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>How to Convert Film Negatives Online | Negative Converter</title>
   <meta name="description" content="Step-by-step guide to converting scanned film negatives to positives in your browser. Free, private, no uploads, with RAW, 16-bit PNG, TIFF, and ProRaw support.">
   <meta name="author" content="NeoAnalogLab">
-  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
   <link rel="canonical" href="https://negative-converter.tokugai.com/guide.html">
   <link rel="alternate" hreflang="en" href="https://negative-converter.tokugai.com/guide.html">
   <link rel="alternate" hreflang="x-default" href="https://negative-converter.tokugai.com/guide.html">
-
+  <link rel="stylesheet" href="/src/styles/pages.css">
   <meta property="og:type" content="article">
-  <meta property="og:site_name" content="Negative Converter">
-  <meta property="og:title" content="How to Convert Film Negatives Online">
-  <meta property="og:description" content="Step-by-step guide to inverting and color-correcting scanned film negatives in your browser. Free, private, supports RAW (NEF/CR2/ARW/DNG/RW2) and iPhone ProRaw.">
+  <meta property="og:site_name" content="Negative Converter by NeoAnalogLab">
+  <meta property="og:title" content="How to Convert Film Negatives Online | Negative Converter">
+  <meta property="og:description" content="Step-by-step guide to converting scanned film negatives to positives in your browser. Free, private, no uploads, with RAW, 16-bit PNG, TIFF, and ProRaw support.">
   <meta property="og:url" content="https://negative-converter.tokugai.com/guide.html">
   <meta property="og:image" content="https://negative-converter.tokugai.com/og-cover.png">
-  <meta property="og:image:alt" content="Negative Converter film negative conversion guide">
+  <meta property="og:image:alt" content="Color negatives on a light table, seen as photos through a loupe">
   <meta property="og:locale" content="en_US">
-
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="How to Convert Film Negatives Online">
-  <meta name="twitter:description" content="Free, private, browser-based film negative converter. Supports RAW (NEF/CR2/ARW/DNG/RW2), 16-bit PNG, and iPhone ProRaw.">
+  <meta name="twitter:title" content="How to Convert Film Negatives Online | Negative Converter">
+  <meta name="twitter:description" content="Step-by-step guide to converting scanned film negatives to positives in your browser. Free, private, no uploads, with RAW, 16-bit PNG, TIFF, and ProRaw support.">
   <meta name="twitter:image" content="https://negative-converter.tokugai.com/og-cover.png">
-
-  <meta name="theme-color" content="#17141f">
+  <meta name="theme-color" content="#f7f8f8">
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <script type="module" src="./src/app/analytics.js"></script>
-
   <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@graph": [
-      {
-        "@type": "Article",
-        "@id": "https://negative-converter.tokugai.com/guide.html#article",
-        "headline": "How to Convert Film Negatives to Positives Online — A Complete Guide",
-        "description": "A complete guide to converting scanned film negatives into positive images for free in the browser, including supported RAW formats, film presets, and a step-by-step walkthrough.",
-        "datePublished": "2026-04-28",
-        "dateModified": "2026-09-07",
-        "inLanguage": "en",
-        "url": "https://negative-converter.tokugai.com/guide.html",
-        "mainEntityOfPage": "https://negative-converter.tokugai.com/guide.html",
-        "author": {
-          "@type": "Organization",
-          "name": "NeoAnalogLab",
-          "url": "https://negative-converter.tokugai.com/"
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Article",
+      "@id": "https://negative-converter.tokugai.com/guide.html#article",
+      "headline": "How to convert film negatives to positives online",
+      "name": "How to convert film negatives to positives online",
+      "description": "Step-by-step guide to converting scanned film negatives to positives in your browser. Free, private, no uploads, with RAW, 16-bit PNG, TIFF, and ProRaw support.",
+      "url": "https://negative-converter.tokugai.com/guide.html",
+      "inLanguage": "en",
+      "datePublished": "2026-04-28",
+      "dateModified": "2026-12-23",
+      "mainEntityOfPage": "https://negative-converter.tokugai.com/guide.html",
+      "author": {
+        "@id": "https://negative-converter.tokugai.com/#org"
+      },
+      "publisher": {
+        "@id": "https://negative-converter.tokugai.com/#org"
+      },
+      "image": "https://negative-converter.tokugai.com/og-cover.png",
+      "isAccessibleForFree": true,
+      "about": [
+        "Film photography",
+        "Film scanning",
+        "Negative to positive conversion",
+        "RAW image processing"
+      ]
+    },
+    {
+      "@type": "HowTo",
+      "@id": "https://negative-converter.tokugai.com/guide.html#howto",
+      "name": "How to convert a film negative to a positive image online",
+      "inLanguage": "en",
+      "totalTime": "PT2M",
+      "estimatedCost": {
+        "@type": "MonetaryAmount",
+        "currency": "USD",
+        "value": "0"
+      },
+      "tool": [
+        {
+          "@type": "HowToTool",
+          "name": "Negative Converter"
+        }
+      ],
+      "step": [
+        {
+          "@type": "HowToStep",
+          "position": 1,
+          "name": "Drop in your scans",
+          "text": "Open the converter and drop photos, a folder or a whole roll anywhere in the window. JPG, PNG, TIFF, HEIC and camera RAW files open directly."
         },
-        "publisher": {
-          "@type": "Organization",
-          "name": "NeoAnalogLab",
-          "url": "https://negative-converter.tokugai.com/"
+        {
+          "@type": "HowToStep",
+          "position": 2,
+          "name": "Look at the result",
+          "text": "Each scan is recognized as a color negative, a black-and-white negative or a slide, cropped to the picture, straightened and converted. If one was read wrongly, choose the right film type under Film."
         },
-        "image": "https://negative-converter.tokugai.com/og-cover.png",
-        "isAccessibleForFree": true,
-        "about": ["Film photography", "Film scanning", "Negative to positive conversion", "RAW image processing"]
-      },
-      {
-        "@type": "HowTo",
-        "@id": "https://negative-converter.tokugai.com/guide.html#howto",
-        "name": "How to convert a film negative to a positive image online",
-        "description": "Convert a scanned color or B&W film negative into a positive image entirely in your browser, in three steps.",
-        "totalTime": "PT2M",
-        "estimatedCost": { "@type": "MonetaryAmount", "currency": "USD", "value": "0" },
-        "supply": [
-          { "@type": "HowToSupply", "name": "A scanned film negative (JPG, PNG, or RAW)" }
-        ],
-        "tool": [
-          { "@type": "HowToTool", "name": "Negative Converter (web app)", "url": "https://negative-converter.tokugai.com/" }
-        ],
-        "step": [
-          {
-            "@type": "HowToStep",
-            "position": 1,
-            "name": "Import and inspect",
-            "text": "Open Negative Converter in your browser and drag in your scanned negative. Use the crop box to keep only the film area; rotate or auto-frame if needed."
-          },
-          {
-            "@type": "HowToStep",
-            "position": 2,
-            "name": "Confirm film type and rendering",
-            "text": "Choose Color, B&W, or Positive mode. Pick a film preset (Portra Classic, Frontier Lab, Sepia Classic, Slide Rich). For color negatives, sample the orange mask manually, automatically, or via a roll reference."
-          },
-          {
-            "@type": "HowToStep",
-            "position": 3,
-            "name": "Adjust and export",
-            "text": "Tune white balance, temperature, tint, vibrance, saturation, and CMY channels in real time. Export the final positive as PNG, JPEG, or TIFF (8-bit or 16-bit)."
+        {
+          "@type": "HowToStep",
+          "position": 3,
+          "name": "Press the one that looks right",
+          "text": "The Print tab shows your photo in small variations: lighter, darker, warmer, cooler. Press the one you prefer, or use the sliders. An edit applies to this photo, to the photos you select or to the whole roll."
+        },
+        {
+          "@type": "HowToStep",
+          "position": 4,
+          "name": "Export",
+          "text": "Save JPEG, PNG or TIFF with 8 or 16 bits per channel, or a linear DNG. In the browser a roll arrives as one ZIP; the desktop app writes the files into a folder you choose."
+        }
+      ]
+    },
+    {
+      "@type": "Organization",
+      "@id": "https://negative-converter.tokugai.com/#org",
+      "name": "NeoAnalogLab",
+      "url": "https://negative-converter.tokugai.com/about.html",
+      "sameAs": [
+        "https://github.com/lexluthor0304/NegativeConverter"
+      ]
+    },
+    {
+      "@type": "BreadcrumbList",
+      "@id": "https://negative-converter.tokugai.com/guide.html#breadcrumbs",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://negative-converter.tokugai.com/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "How to convert film negatives to positives online",
+          "item": "https://negative-converter.tokugai.com/guide.html"
+        }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://negative-converter.tokugai.com/guide.html#faq",
+      "inLanguage": "en",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "What is the best free film negative converter online?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Negative Converter is a free, browser-based tool that converts scanned film negatives to positive images. It runs on your own device, needs no signup, and opens JPG, PNG, TIFF, HEIC and camera RAW files including CR2, CR3, NEF, ARW, RAF, DNG and RW2. It is open source under the MIT license."
           }
-        ]
-      },
-      {
-        "@type": "FAQPage",
-        "@id": "https://negative-converter.tokugai.com/guide.html#faq",
-        "mainEntity": [
-          {
-            "@type": "Question",
-            "name": "What is the best free film negative converter online?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Negative Converter is a free, browser-based tool that converts scanned film negatives to positive images. It runs entirely in your browser, requires no signup, and supports JPG, 16-bit PNG, and RAW formats including CR2, NEF, ARW, DNG, and RW2. It is free under the MIT license."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "Can I convert NEF (Nikon RAW) negatives directly without uploading?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Yes. Negative Converter decodes NEF files locally in the browser using a WebAssembly build of LibRaw. The file never leaves your device, and you can export the converted positive as a PNG, JPEG, or TIFF."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "Does this tool support iPhone ProRaw DNG files?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Yes. iPhone ProRaw DNG files are parsed via UTIF.js with special handling, so you can shoot a film negative on an iPhone in ProRaw and convert it to a positive directly in the browser."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "Is the converter really 100% private?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Yes. All image processing — RAW decoding, inversion, color correction, export — runs in your browser via WebAssembly. No image data is uploaded to any server, and no account is required."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "Which film presets are included?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "37 presets in three groups: 16 color negative renderings (Frontier Lab, Noritsu Lab, Portra Classic, Gold Warm, Superia Vivid, Crystal Archive, Cinema Stock and more), 18 black-and-white tones (Selenium Cold and Warm, Warmtone, Cooltone, Palladium, Sepia Classic and Deep, Cyanotype, Platinum and more), and 3 positive (slide) presets. They are tone and color renderings rather than emulations of specific branded stocks."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "Can I export 16-bit images?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Yes. Negative Converter exports 16-bit PNG and 16-bit TIFF in addition to 8-bit PNG, JPEG, and TIFF, so you can preserve tonal range for further editing in Photoshop, Lightroom, or Capture One."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "Does it work on a phone or tablet?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Yes. The web app works in any modern mobile browser. RAW decoding requires WebAssembly and enough memory, so very large RAW files may run faster on a desktop or laptop."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "Is there an offline desktop version?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Yes. Offline desktop builds for Windows, macOS, and Linux are available via Tauri. They wrap the same web app and run fully offline once installed."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "How does it compare to Negative Lab Pro?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Negative Lab Pro is a paid Lightroom plugin that uses Lightroom's RAW pipeline and editing controls. Negative Converter is free, browser-based, and standalone — it does not require Lightroom, Photoshop, or any local install. The trade-off is that it does not integrate into a Lightroom catalog or use Adobe's RAW engine."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "Can I batch-process a whole roll?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Yes. You can load multiple files, set a frame as the roll reference, apply its settings to selected frames, and export everything as a ZIP or download individually."
-            }
+        },
+        {
+          "@type": "Question",
+          "name": "Can I convert NEF (Nikon RAW) negatives directly without uploading?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. NEF files are decoded on your device with LibRaw. The file never leaves it, and you can export JPEG, PNG, TIFF or DNG."
           }
-        ]
-      },
-      {
-        "@type": "BreadcrumbList",
-        "@id": "https://negative-converter.tokugai.com/guide.html#breadcrumb",
-        "itemListElement": [
-          { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://negative-converter.tokugai.com/" },
-          { "@type": "ListItem", "position": 2, "name": "Guide", "item": "https://negative-converter.tokugai.com/guide.html" }
-        ]
-      }
-    ]
-  }
+        },
+        {
+          "@type": "Question",
+          "name": "Does this tool support iPhone ProRaw DNG files?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. Photograph the negative on a light source in ProRaw and open the DNG directly. There is also an app for iPhone and iPad."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Is the converter really 100% private?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Your photos are decoded, converted and exported on your device, and no image data is sent to a server. No account is needed. The website counts page views, which does not involve your photos."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Which film presets are included?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "37 renderings in three groups: 16 for color negatives (Frontier Lab, Noritsu Lab, Portra Classic, Gold Warm, Superia Vivid, Crystal Archive, Cinema Stock and more), 18 for black and white (selenium, warm, cool, palladium, platinum, sepia and cyanotype tones among them) and 3 for slides. They are tone and color styles, not measured copies of a brand’s film."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Can I export 16-bit images?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. PNG and TIFF can be saved with 16 bits per channel, and a linear DNG is available for further work in Lightroom, Photoshop or Capture One."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does it work on a phone or tablet?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. The website works in current mobile browsers, and there is a free app for iPhone and iPad with iOS 17 or later. Very large RAW files open faster on a computer."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Is there an offline desktop version?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. There are free desktop apps for macOS, Windows and Linux. They are the same program and work without an internet connection."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How does it compare to Negative Lab Pro?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Negative Lab Pro is a paid plugin that works inside Lightroom. Negative Converter is free and stands on its own: it needs neither Lightroom nor Photoshop. In return it is not connected to a Lightroom catalog and does not use Adobe’s RAW decoder."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Can I batch-process a whole roll?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. Drop the folder in. The photos are measured together so that they match, an edit can go to all of them at once, and the finished roll is exported as one ZIP or as separate files."
+          }
+        }
+      ]
+    }
+  ]
+}
   </script>
-
-  <style>
-    :root {
-      --bg-primary: #1a1a1a;
-      --bg-secondary: #252525;
-      --bg-tertiary: #2d2d2d;
-      --bg-hover: #363636;
-      --text-primary: #e0e0e0;
-      --text-secondary: #a0a0a0;
-      --text-muted: #777;
-      --accent: #4a9eff;
-      --accent-hover: #6db3ff;
-      --accent-dim: #3a7ecc;
-      --accent-magenta: #ff5fbf;
-      --accent-cyan: #5ff0d5;
-      --border: #3a3a3a;
-      --border-light: #444;
-      --shadow: rgba(0, 0, 0, 0.3);
-    }
-
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-
-    html { scroll-behavior: smooth; }
-
-    body {
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background: var(--bg-primary);
-      color: var(--text-primary);
-      line-height: 1.65;
-      -webkit-font-smoothing: antialiased;
-    }
-
-    a { color: var(--accent); text-decoration: none; }
-    a:hover { color: var(--accent-hover); text-decoration: underline; }
-
-    header.site-header {
-      position: sticky; top: 0; z-index: 10;
-      display: flex; justify-content: space-between; align-items: center;
-      padding: 14px 24px;
-      background: rgba(26, 26, 26, 0.92);
-      backdrop-filter: blur(8px);
-      border-bottom: 1px solid var(--border);
-    }
-    header.site-header .brand { font-weight: 700; letter-spacing: 0.02em; }
-    header.site-header .brand .accent { color: var(--accent); }
-    header.site-header nav a {
-      margin-left: 18px;
-      color: var(--text-secondary);
-      font-size: 14px;
-    }
-    header.site-header nav a.cta {
-      background: var(--accent);
-      color: #0e1620;
-      padding: 7px 14px;
-      border-radius: 6px;
-      font-weight: 600;
-    }
-    header.site-header nav a.cta:hover { background: var(--accent-hover); text-decoration: none; }
-
-    main {
-      max-width: 880px;
-      margin: 0 auto;
-      padding: 48px 24px 96px;
-    }
-
-    .hero { margin-bottom: 56px; }
-    .hero h1 {
-      font-size: clamp(28px, 4vw, 40px);
-      line-height: 1.2;
-      margin-bottom: 16px;
-      letter-spacing: -0.01em;
-    }
-    .hero h1 .accent {
-      background: linear-gradient(90deg, var(--accent-cyan), var(--accent), var(--accent-magenta));
-      -webkit-background-clip: text;
-      background-clip: text;
-      color: transparent;
-    }
-    .hero p.lead {
-      font-size: 18px;
-      color: var(--text-secondary);
-      margin-bottom: 24px;
-      max-width: 720px;
-    }
-    .hero p.page-meta {
-      color: var(--text-muted);
-      font-size: 13px;
-      margin-top: 10px;
-    }
-    .hero .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 28px; }
-    .hero .badge {
-      font-size: 12px;
-      padding: 4px 10px;
-      border: 1px solid var(--border-light);
-      border-radius: 999px;
-      color: var(--text-secondary);
-      background: var(--bg-secondary);
-    }
-    .hero .cta-row { display: flex; flex-wrap: wrap; gap: 12px; }
-    .hero .btn {
-      display: inline-block;
-      padding: 12px 22px;
-      border-radius: 8px;
-      font-weight: 600;
-      font-size: 15px;
-    }
-    .hero .btn.primary {
-      background: var(--accent);
-      color: #0e1620;
-    }
-    .hero .btn.primary:hover { background: var(--accent-hover); text-decoration: none; }
-    .hero .btn.ghost {
-      background: transparent;
-      color: var(--text-primary);
-      border: 1px solid var(--border-light);
-    }
-    .hero .btn.ghost:hover { background: var(--bg-secondary); text-decoration: none; }
-
-    section { margin-bottom: 56px; }
-    section h2 {
-      font-size: 24px;
-      margin-bottom: 14px;
-      letter-spacing: -0.005em;
-      border-left: 3px solid var(--accent);
-      padding-left: 12px;
-    }
-    section h3 { font-size: 18px; margin: 24px 0 8px; color: var(--text-primary); }
-    section p { margin-bottom: 14px; color: var(--text-primary); }
-    section p.muted { color: var(--text-secondary); }
-
-    ul, ol { margin: 0 0 14px 22px; }
-    li { margin-bottom: 6px; }
-
-    .answer-box {
-      background: var(--bg-secondary);
-      border: 1px solid var(--border);
-      border-left: 3px solid var(--accent);
-      padding: 16px 20px;
-      border-radius: 6px;
-      margin-bottom: 18px;
-    }
-
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      margin: 16px 0 24px;
-      font-size: 14px;
-      background: var(--bg-secondary);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      overflow: hidden;
-    }
-    th, td {
-      padding: 12px 14px;
-      text-align: left;
-      border-bottom: 1px solid var(--border);
-    }
-    th {
-      background: var(--bg-tertiary);
-      font-weight: 600;
-      color: var(--text-primary);
-    }
-    tr:last-child td { border-bottom: none; }
-    td.center, th.center { text-align: center; }
-
-    .step-list { counter-reset: step; list-style: none; margin-left: 0; padding-left: 0; }
-    .step-list li {
-      counter-increment: step;
-      position: relative;
-      padding: 14px 16px 14px 56px;
-      background: var(--bg-secondary);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      margin-bottom: 10px;
-    }
-    .step-list li::before {
-      content: counter(step);
-      position: absolute;
-      left: 14px; top: 14px;
-      width: 28px; height: 28px;
-      background: var(--accent);
-      color: #0e1620;
-      border-radius: 50%;
-      display: flex; align-items: center; justify-content: center;
-      font-weight: 700;
-      font-size: 14px;
-    }
-    .step-list li strong { display: block; margin-bottom: 4px; }
-
-    .feature-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 14px;
-      margin: 16px 0 24px;
-    }
-    .feature {
-      background: var(--bg-secondary);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 16px;
-    }
-    .feature h3 { font-size: 15px; margin: 0 0 6px; color: var(--accent); }
-    .feature p { font-size: 14px; color: var(--text-secondary); margin: 0; }
-
-    .preset-group { margin-bottom: 16px; }
-    .preset-group h3 { color: var(--accent-cyan); }
-    .preset-group .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-    .preset-group .chip {
-      font-size: 12px;
-      padding: 4px 10px;
-      background: var(--bg-tertiary);
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      color: var(--text-secondary);
-    }
-
-    details {
-      background: var(--bg-secondary);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 14px 18px;
-      margin-bottom: 8px;
-    }
-    details summary {
-      cursor: pointer;
-      font-weight: 600;
-      list-style: none;
-      color: var(--text-primary);
-    }
-    details summary::-webkit-details-marker { display: none; }
-    details summary::before { content: '▸ '; color: var(--accent); margin-right: 4px; }
-    details[open] summary::before { content: '▾ '; }
-    details[open] summary { margin-bottom: 8px; }
-    details p { color: var(--text-secondary); margin: 0; }
-
-    footer.site-footer {
-      max-width: 880px;
-      margin: 0 auto;
-      padding: 24px;
-      border-top: 1px solid var(--border);
-      color: var(--text-muted);
-      font-size: 13px;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 16px;
-      justify-content: space-between;
-    }
-    footer.site-footer a { color: var(--text-secondary); }
-
-    @media (max-width: 600px) {
-      header.site-header { padding: 12px 16px; }
-      header.site-header nav a { margin-left: 12px; font-size: 13px; }
-      main { padding: 32px 18px 64px; }
-    }
-  </style>
+  <script type="module" src="./src/app/analytics.js"></script>
 </head>
-
 <body>
-  <header class="site-header">
-    <div class="brand">Negative<span class="accent">Converter</span></div>
-    <nav>
-      <a href="/guide.html">Guide</a>
-      <a href="/download.html">Desktop</a>
-      <a href="https://github.com/lexluthor0304/NegativeConverter" rel="noopener">GitHub</a>
-      <a class="cta" href="/">Open the App</a>
-    </nav>
+  <a class="skip-link" href="#content">Skip to content</a>
+  <header class="page-top">
+    <a class="brand" href="/">NeoAnalogLab<span>Negative Converter</span></a>
+    <nav aria-label="Pages"><a href="/guide.html">Guide</a><a href="/download.html">Desktop app</a><a href="https://github.com/lexluthor0304/NegativeConverter">GitHub</a></nav>
+    <a class="button" href="/">Open the converter</a>
   </header>
-
-  <main>
-
-    <section class="hero">
-      <h1>The free, private way to <span class="accent">convert film negatives to positives</span> — right in your browser.</h1>
-      <p class="lead">
-        Negative Converter is a free online tool that turns scanned film negatives into finished positive images. Every step — RAW decoding, inversion, color correction, export — runs locally in your browser. No account, no upload, no watermark.
-      </p>
-      <p class="page-meta"><time datetime="2026-09-07">Last updated: September 7, 2026</time></p>
-      <div class="badges">
-        <span class="badge">Free · MIT</span>
-        <span class="badge">100% client-side</span>
-        <span class="badge">RAW: NEF · CR2 · ARW · DNG · RW2</span>
-        <span class="badge">16-bit PNG / TIFF</span>
-        <span class="badge">iPhone ProRaw</span>
-      </div>
-      <div class="cta-row">
-        <a class="btn primary" href="/">Open the converter →</a>
-        <a class="btn ghost" href="/download.html">Get the desktop app</a>
-      </div>
-    </section>
-
-    <section id="what">
-      <h2>What is a film negative converter?</h2>
-      <div class="answer-box">
-        <p>
-          A <strong>film negative converter</strong> is a tool that turns a scanned negative — where colors and tones are inverted and color negatives carry an orange base mask — into a normal-looking positive image. A good converter inverts tones correctly, neutralizes the orange mask on color negatives, and gives you control over white balance and color so the final image matches the look of the original film stock.
-        </p>
-      </div>
-      <p>
-        Most photographers use either a paid Lightroom plugin (like Negative Lab Pro) or a desktop app to do this. <strong>Negative Converter</strong> takes a different approach: it runs entirely in your browser using WebAssembly, so it works on any operating system, requires no install, and never uploads selected photo pixels for processing. The web site downloads program assets and records page-view analytics; see the <a href="/privacy.html">privacy policy</a>.
-      </p>
-    </section>
-
-    <section id="how-to">
-      <h2>How to convert a film negative to a positive (3 steps)</h2>
-      <ol class="step-list">
-        <li>
-          <strong>Import and inspect</strong>
-          Open the converter and drop in your scanned negative — JPG, 16-bit PNG, or a RAW file (NEF, CR2, ARW, DNG, RW2). Crop to the film area, and rotate or auto-frame if needed.
-        </li>
-        <li>
-          <strong>Confirm film type and rendering</strong>
-          Check the suggested <em>Color</em>, <em>B&amp;W</em>, or <em>Positive</em> type and correct it if needed. The film border is optional. For slides, choose Correct slide or Edit only. Select a film preset (Portra Classic, Frontier Lab, Sepia Classic, Slide Rich, etc.). For color negatives, sample the orange mask manually, automatically, or via a roll reference.
-        </li>
-        <li>
-          <strong>Adjust and export</strong>
-          Tune white balance with one click, then refine temperature, tint, vibrance, saturation, and the cyan / magenta / yellow channels in real time. Export as PNG, JPEG, or TIFF — 8-bit or 16-bit.
-        </li>
-      </ol>
-    </section>
-
-    <section id="positive-and-repair">
-      <h2>Positive slides, borderless scans and AI repair</h2>
-      <p><a href="/slide-film-correction.html">Positive correction</a> preserves orientation and uses a shared tone mapping. Edit only skips automatic analysis for already finished scans. <a href="/film-type-detection.html">Import detection</a> supports scans without film borders, but a borderless grayscale photo may require a manual positive or negative choice.</p>
-      <p>The <a href="/ai-film-photo-repair.html">AI repair brush</a> works independently of automatic dust detection. Open Retouch, wait for the model-ready status, paint a small defect and inspect the result. AI predicts replacement texture rather than recovering hidden original detail.</p>
-    </section>
-    <section id="formats">
-      <h2>Supported file formats</h2>
-      <p>Negative Converter handles the formats most film scanners and digital camera scans produce, including direct camera RAW.</p>
-      <table>
-        <thead>
-          <tr>
-            <th>Format</th>
-            <th>Type</th>
-            <th>Source</th>
-            <th class="center">Bit depth</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr><td>JPG / JPEG</td><td>Compressed</td><td>Most flatbed scanners, phone scans</td><td class="center">8-bit</td></tr>
-          <tr><td>PNG</td><td>Lossless</td><td>Software-exported scans</td><td class="center">8 / 16-bit</td></tr>
-          <tr><td>CR2</td><td>RAW</td><td>Canon DSLR / mirrorless</td><td class="center">14-bit</td></tr>
-          <tr><td>NEF</td><td>RAW</td><td>Nikon DSLR / Z series</td><td class="center">12 / 14-bit</td></tr>
-          <tr><td>ARW</td><td>RAW</td><td>Sony Alpha / RX</td><td class="center">14-bit</td></tr>
-          <tr><td>DNG</td><td>RAW</td><td>Adobe, Pentax, Leica, drones</td><td class="center">12 / 14 / 16-bit</td></tr>
-          <tr><td>DNG (ProRaw)</td><td>RAW</td><td>iPhone 12 Pro and later</td><td class="center">12-bit</td></tr>
-          <tr><td>RW2</td><td>RAW</td><td>Panasonic Lumix</td><td class="center">12 / 14-bit</td></tr>
-        </tbody>
-      </table>
-      <p class="muted">Output: PNG (8 / 16-bit), JPEG (8-bit), TIFF (8 / 16-bit). 16-bit output preserves headroom for further editing in Lightroom, Photoshop, or Capture One.</p>
-    </section>
-
-    <section id="why">
-      <h2>Why use a browser-based film converter?</h2>
-      <div class="feature-grid">
-        <div class="feature">
-          <h3>Free and open source</h3>
-          <p>$0, no signup, no watermark, no usage cap. MIT-licensed open source.</p>
+  <main id="content">
+    <article>
+      <header class="opening">
+        <div>
+          <h1>How to convert film negatives to positives online</h1>
+          <p class="lead">Negative Converter is a free tool that turns scanned film negatives into finished photos. Drop in one scan or a whole roll: the orange mask, the crop and an even look across the roll are taken care of. It all runs in your browser, with no account, no upload and no watermark.</p>
+          <p class="actions"><a class="button" href="/">Open the converter</a><a href="/download.html">Get the desktop app</a></p>
         </div>
-        <div class="feature">
-          <h3>Private by design</h3>
-          <p>Photos never leave your device. RAW decoding and color correction run in your browser via WebAssembly.</p>
+        <div class="on-the-table" aria-hidden="true"><div class="film-strip" style="--frames: 2"><img style="--frame: 0" src="/src/assets/light-table/taxi-negative.webp" width="1200" height="800" alt="" decoding="async"><img style="--frame: 1" src="/src/assets/light-table/road-negative.webp" width="1200" height="800" alt="" decoding="async"></div><div class="print"><img src="/src/assets/light-table/taxi-print.webp" width="1200" height="800" alt="" decoding="async"></div></div>
+      </header>
+      <section class="text-section" id="section-1">
+        <h2>What is a film negative converter?</h2>
+        <div><p>A film negative converter turns a scan of a negative, where light and dark are swapped and color film carries an orange tint, into a normal photo. Inverting the pixels is not enough. A good converter measures the orange mask and takes it off, reverses the tones the way photographic paper does, and brings the colors back into balance.</p>
+<p>Most photographers do this with a paid Lightroom plugin or a desktop program. Negative Converter does it in the browser. It works on any computer, needs no installation and never uploads the photos you open. The website itself loads program files and counts page views; the <a href="/privacy.html">privacy policy</a> says exactly what is sent.</p></div>
+      </section>
+      <section class="text-section" id="section-2">
+        <h2>How to convert a negative in four steps</h2>
+        <div><ol class="steps">
+<li><strong>Drop in your scans</strong>Open the converter and drop photos, a folder or a whole roll anywhere in the window. JPG, PNG, TIFF, HEIC and camera RAW files open directly.</li>
+<li><strong>Look at the result</strong>Each scan is recognized as a color negative, a black-and-white negative or a slide, cropped to the picture, straightened and converted. If one was read wrongly, choose the right film type under Film.</li>
+<li><strong>Press the one that looks right</strong>The Print tab shows your photo in small variations: lighter, darker, warmer, cooler. Press the one you prefer, or use the sliders. An edit applies to this photo, to the photos you select or to the whole roll.</li>
+<li><strong>Export</strong>Save JPEG, PNG or TIFF with 8 or 16 bits per channel, or a linear DNG. In the browser a roll arrives as one ZIP; the desktop app writes the files into a folder you choose.</li>
+</ol></div>
+      </section>
+      <section class="text-section" id="section-3">
+        <h2>How the colors are found</h2>
+        <div><p>For a color negative, the converter works the way a darkroom does. It measures how dense each of the three color layers is compared with the clear film, undoes what the dyes and the scanning light mix together, and prints the result on a virtual paper with a soft shoulder in the highlights. All photos of a roll are measured together, so neighboring frames match.</p>
+<p>You do not have to include the edge of the film in the scan. When it is there, it is used. The <a href="/film-orange-mask.html">orange mask guide</a> explains this in more detail.</p></div>
+      </section>
+      <section class="text-section" id="section-4">
+        <h2>Files you can open</h2>
+        <div><div class="table many"><table><thead><tr><th>File</th><th>Where it comes from</th><th>Bits per channel</th></tr></thead><tbody>
+<tr><td>JPG</td><td data-head="Where it comes from">Flatbed scanners, lab scans, phones</td><td data-head="Bits per channel">8</td></tr>
+<tr><td>PNG, TIFF</td><td data-head="Where it comes from">Scanner software and photo editors</td><td data-head="Bits per channel">8 or 16</td></tr>
+<tr><td>HEIC, HEIF</td><td data-head="Where it comes from">iPhone and other phones</td><td data-head="Bits per channel">8</td></tr>
+<tr><td>CR2, CR3</td><td data-head="Where it comes from">Canon cameras</td><td data-head="Bits per channel">12 or 14</td></tr>
+<tr><td>NEF, NRW</td><td data-head="Where it comes from">Nikon cameras</td><td data-head="Bits per channel">12 or 14</td></tr>
+<tr><td>ARW</td><td data-head="Where it comes from">Sony cameras</td><td data-head="Bits per channel">12 or 14</td></tr>
+<tr><td>RAF</td><td data-head="Where it comes from">Fujifilm cameras</td><td data-head="Bits per channel">14 or 16</td></tr>
+<tr><td>RW2, ORF, PEF</td><td data-head="Where it comes from">Panasonic, Olympus and OM System, Pentax</td><td data-head="Bits per channel">12 or 14</td></tr>
+<tr><td>DNG</td><td data-head="Where it comes from">Leica, Pentax, Adobe, iPhone ProRaw</td><td data-head="Bits per channel">12 to 16</td></tr>
+</tbody></table></div>
+<p>Other formats that LibRaw can decode open too. Whether a very new camera works depends on that decoder.</p></div>
+      </section>
+      <section class="text-section" id="section-5">
+        <h2>Looks, film stocks and papers</h2>
+        <div><p>Four looks sit at the top of the Print tab: Natural, Warm, Vivid and Soft. Under “Film stocks and papers” there are 37 further renderings. They are tone and color styles, not measured copies of a brand’s film.</p>
+<p>For color there are 16, among them Frontier Lab, Noritsu Lab, Portra Classic, Gold Warm, Superia Vivid, Crystal Archive and Cinema Stock. For black and white there are 18, among them Selenium, Warmtone, Cooltone, Palladium, Platinum, Sepia and Cyanotype. For slides there are three: Slide Neutral, Slide Rich and Slide Soft.</p></div>
+      </section>
+      <section class="text-section" id="section-6">
+        <h2>Slides, black and white, and repairs</h2>
+        <div><p>Slides are already positive, so they are <a href="/slide-film-correction.html">corrected and not inverted</a>. Black-and-white negatives need no mask removal. The converter <a href="/film-type-detection.html">recognizes the kind of film</a> on import, with or without the film edge in the scan.</p>
+<p>One press removes dust and hairs, and a <a href="/ai-film-photo-repair.html">repair brush</a> fills in whatever you paint over. Both run on your device.</p></div>
+      </section>
+      <section class="text-section" id="section-7">
+        <h2>Online converter or desktop program?</h2>
+        <div><div class="table many"><table><thead><tr><th></th><th>Negative Converter</th><th>Negative Lab Pro</th><th>FilmLab</th></tr></thead><tbody>
+<tr><td>Price</td><td data-head="Negative Converter">Free, MIT license</td><td data-head="Negative Lab Pro">Paid, one-time license</td><td data-head="FilmLab">Paid, subscription or app</td></tr>
+<tr><td>Runs in</td><td data-head="Negative Converter">Any browser, or an offline app</td><td data-head="Negative Lab Pro">Lightroom on Mac and Windows</td><td data-head="FilmLab">Desktop and mobile app</td></tr>
+<tr><td>Account</td><td data-head="Negative Converter">None</td><td data-head="Negative Lab Pro">License key</td><td data-head="FilmLab">Account or app store</td></tr>
+<tr><td>Uploads photos</td><td data-head="Negative Converter">No</td><td data-head="Negative Lab Pro">No</td><td data-head="FilmLab">No</td></tr>
+<tr><td>Camera RAW</td><td data-head="Negative Converter">Decoded with LibRaw on your device</td><td data-head="Negative Lab Pro">Lightroom’s own decoder</td><td data-head="FilmLab">Built in</td></tr>
+<tr><td>16-bit export</td><td data-head="Negative Converter">PNG, TIFF, linear DNG</td><td data-head="Negative Lab Pro">Through Lightroom</td><td data-head="FilmLab">Yes</td></tr>
+<tr><td>Lightroom catalog</td><td data-head="Negative Converter">Not connected</td><td data-head="Negative Lab Pro">Works inside it</td><td data-head="FilmLab">Not connected</td></tr>
+</tbody></table></div>
+<p>If your whole archive already lives in Lightroom, a plugin fits it more closely. If you want something free that works on any computer and asks for nothing, this is what Negative Converter is for.</p></div>
+      </section>
+      <section class="text-section" id="faq">
+        <h2>Questions</h2>
+        <div>
+          <h3>What is the best free film negative converter online?</h3>
+          <p>Negative Converter is a free, browser-based tool that converts scanned film negatives to positive images. It runs on your own device, needs no signup, and opens JPG, PNG, TIFF, HEIC and camera RAW files including CR2, CR3, NEF, ARW, RAF, DNG and RW2. It is open source under the MIT license.</p>
+          <h3>Can I convert NEF (Nikon RAW) negatives directly without uploading?</h3>
+          <p>Yes. NEF files are decoded on your device with LibRaw. The file never leaves it, and you can export JPEG, PNG, TIFF or DNG.</p>
+          <h3>Does this tool support iPhone ProRaw DNG files?</h3>
+          <p>Yes. Photograph the negative on a light source in ProRaw and open the DNG directly. There is also an app for iPhone and iPad.</p>
+          <h3>Is the converter really 100% private?</h3>
+          <p>Your photos are decoded, converted and exported on your device, and no image data is sent to a server. No account is needed. The website counts page views, which does not involve your photos.</p>
+          <h3>Which film presets are included?</h3>
+          <p>37 renderings in three groups: 16 for color negatives (Frontier Lab, Noritsu Lab, Portra Classic, Gold Warm, Superia Vivid, Crystal Archive, Cinema Stock and more), 18 for black and white (selenium, warm, cool, palladium, platinum, sepia and cyanotype tones among them) and 3 for slides. They are tone and color styles, not measured copies of a brand’s film.</p>
+          <h3>Can I export 16-bit images?</h3>
+          <p>Yes. PNG and TIFF can be saved with 16 bits per channel, and a linear DNG is available for further work in Lightroom, Photoshop or Capture One.</p>
+          <h3>Does it work on a phone or tablet?</h3>
+          <p>Yes. The website works in current mobile browsers, and there is a free app for iPhone and iPad with iOS 17 or later. Very large RAW files open faster on a computer.</p>
+          <h3>Is there an offline desktop version?</h3>
+          <p>Yes. There are free desktop apps for macOS, Windows and Linux. They are the same program and work without an internet connection.</p>
+          <h3>How does it compare to Negative Lab Pro?</h3>
+          <p>Negative Lab Pro is a paid plugin that works inside Lightroom. Negative Converter is free and stands on its own: it needs neither Lightroom nor Photoshop. In return it is not connected to a Lightroom catalog and does not use Adobe’s RAW decoder.</p>
+          <h3>Can I batch-process a whole roll?</h3>
+          <p>Yes. Drop the folder in. The photos are measured together so that they match, an edit can go to all of them at once, and the finished roll is exported as one ZIP or as separate files.</p>
         </div>
-        <div class="feature">
-          <h3>No install required</h3>
-          <p>Works on Chrome, Firefox, Safari, and Edge. Use it on macOS, Windows, Linux, ChromeOS, iPad, or Android.</p>
-        </div>
-        <div class="feature">
-          <h3>Real RAW, real bit depth</h3>
-          <p>Direct CR2 / NEF / ARW / DNG / RW2 decoding via LibRaw, plus 16-bit PNG and TIFF input/output for serious editing.</p>
-        </div>
-      </div>
-    </section>
-
-    <section id="presets">
-      <h2>Built-in film presets</h2>
-      <p>37 presets across color negative, black-and-white negative, and positive (slide) film. They are tone and color renderings, not emulations of specific branded stocks:</p>
-      <div class="preset-group">
-        <h3>Color negative (16)</h3>
-        <div class="chips">
-          <span class="chip">Frontier Lab</span>
-          <span class="chip">Noritsu Lab</span>
-          <span class="chip">Portra Classic</span>
-          <span class="chip">Gold Warm</span>
-          <span class="chip">Superia Vivid</span>
-          <span class="chip">Crystal Archive</span>
-          <span class="chip">Cinema Stock</span>
-          <span class="chip">Standard Auto</span>
-          <span class="chip">Rich Depth</span>
-          <span class="chip">Neutral Clean</span>
-          <span class="chip">Clean Contrast</span>
-          <span class="chip">Bold Contrast</span>
-          <span class="chip">Portrait Warm</span>
-          <span class="chip">Fashion Tone</span>
-          <span class="chip">Scanner Rich</span>
-          <span class="chip">Standard Flat</span>
-        </div>
-      </div>
-      <div class="preset-group">
-        <h3>Black &amp; white negative (18)</h3>
-        <div class="chips">
-          <span class="chip">Selenium Cold</span>
-          <span class="chip">Selenium Warm</span>
-          <span class="chip">Warmtone</span>
-          <span class="chip">Cooltone</span>
-          <span class="chip">Palladium</span>
-          <span class="chip">Fomatone</span>
-          <span class="chip">Kodak Brown</span>
-          <span class="chip">Sepia Classic</span>
-          <span class="chip">Sepia Deep</span>
-          <span class="chip">Cyanotype</span>
-          <span class="chip">Platinum</span>
-          <span class="chip">Cold Neutral</span>
-          <span class="chip">Warm Neutral</span>
-          <span class="chip">High Contrast</span>
-          <span class="chip">Soft B&amp;W</span>
-          <span class="chip">Filmic B&amp;W</span>
-          <span class="chip">Rich B&amp;W</span>
-          <span class="chip">Flat B&amp;W</span>
-        </div>
-      </div>
-      <div class="preset-group">
-        <h3>Positive (slide) (3)</h3>
-        <div class="chips">
-          <span class="chip">Slide Neutral</span>
-          <span class="chip">Slide Rich</span>
-          <span class="chip">Slide Soft</span>
-        </div>
-      </div>
-    </section>
-
-    <section id="vs-desktop">
-      <h2>Online vs desktop film negative converters</h2>
-      <p>Negative Converter is the online option in a small market. Here is how it compares to the most common desktop and plugin tools.</p>
-      <table>
-        <thead>
-          <tr>
-            <th>Feature</th>
-            <th>Negative Converter</th>
-            <th>Negative Lab Pro</th>
-            <th>FilmLab</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr><td>Price</td><td>Free (MIT)</td><td>Paid (one-time license)</td><td>Paid (subscription / app)</td></tr>
-          <tr><td>Where it runs</td><td>Browser (also offline desktop build)</td><td>Lightroom plugin (Mac/Win)</td><td>Desktop &amp; mobile app</td></tr>
-          <tr><td>Account required</td><td>No</td><td>License key</td><td>Account / app store</td></tr>
-          <tr><td>Image upload</td><td>None — local only</td><td>Local (Lightroom)</td><td>Local</td></tr>
-          <tr><td>RAW decoding</td><td>LibRaw WASM, in-browser</td><td>Lightroom’s engine</td><td>App-internal</td></tr>
-          <tr><td>iPhone ProRaw DNG</td><td>Yes</td><td>Yes (via Lightroom)</td><td>Limited</td></tr>
-          <tr><td>16-bit export</td><td>PNG &amp; TIFF</td><td>Via Lightroom</td><td>Yes</td></tr>
-          <tr><td>Lightroom integration</td><td>No</td><td>Yes (native)</td><td>No</td></tr>
-        </tbody>
-      </table>
-      <p class="muted">
-        If you are already deep in a Lightroom catalog workflow and want the closest integration, a paid plugin is hard to beat. If you want a free, install-free, privacy-respecting tool that just works in any browser — including for one-off conversions or shared computers — Negative Converter is built for that case.
-      </p>
-    </section>
-
-    <section id="more-guides">
-      <h2>More film scanning guides</h2>
-      <p>These focused guides cover the conversion problems people usually search for after the first scan: RAW files, iPhone ProRaw, orange mask removal, batch roll processing, and 35mm border effects.</p>
-      <ul>
-        <li><a href="/raw-negative-converter.html">RAW negative converter guide for CR2, NEF, ARW, DNG, and RW2 files</a></li>
-        <li><a href="/iphone-proraw-negative-converter.html">How to convert iPhone ProRaw DNG film scans</a></li>
-        <li><a href="/negative-lab-pro-alternative.html">Negative Converter as a free Negative Lab Pro alternative</a></li>
-        <li><a href="/batch-film-negative-converter.html">Batch convert a whole roll of film negatives</a></li>
-        <li><a href="/film-orange-mask.html">What the orange mask is and how to remove it</a></li>
-        <li><a href="/35mm-film-border-sprocket-holes.html">35mm film border, sprocket holes, and edge marking export</a></li>
-      </ul>
-    </section>
-
-    <section id="faq">
-      <h2>Frequently asked questions</h2>
-
-      <details>
-        <summary>What is the best free film negative converter online?</summary>
-        <p>Negative Converter is a free, browser-based tool that converts scanned film negatives to positive images. It runs entirely in your browser, requires no signup, and supports JPG, 16-bit PNG, and RAW formats including CR2, NEF, ARW, DNG, and RW2. It is free under the MIT license.</p>
-      </details>
-
-      <details>
-        <summary>Can I convert NEF (Nikon RAW) negatives directly without uploading?</summary>
-        <p>Yes. Negative Converter decodes NEF files locally using a WebAssembly build of LibRaw. The file never leaves your device, and you can export as PNG, JPEG, or TIFF.</p>
-      </details>
-
-      <details>
-        <summary>Does this tool support iPhone ProRaw DNG files?</summary>
-        <p>Yes. iPhone ProRaw DNG files are parsed via UTIF.js with special handling, so you can shoot or scan a film negative on an iPhone in ProRaw and convert it directly in the browser.</p>
-      </details>
-
-      <details>
-        <summary>Is the converter really 100% private?</summary>
-        <p>Yes. All image processing — RAW decoding, inversion, color correction, export — runs in your browser via WebAssembly. No image data is uploaded to any server, and no account is required.</p>
-      </details>
-
-      <details>
-        <summary>Which film presets are included?</summary>
-        <p>37 presets in three groups: 16 color negative renderings (Frontier Lab, Noritsu Lab, Portra Classic, Gold Warm, Superia Vivid, Crystal Archive, Cinema Stock and more), 18 black-and-white tones (Selenium Cold and Warm, Warmtone, Cooltone, Palladium, Sepia Classic and Deep, Cyanotype, Platinum and more), and 3 positive (slide) presets. They are tone and color renderings rather than emulations of specific branded stocks.</p>
-      </details>
-
-      <details>
-        <summary>Can I export 16-bit images?</summary>
-        <p>Yes. Negative Converter exports 16-bit PNG and 16-bit TIFF in addition to 8-bit PNG, JPEG, and TIFF, so you can preserve tonal range for further editing in Photoshop, Lightroom, or Capture One.</p>
-      </details>
-
-      <details>
-        <summary>Does it work on a phone or tablet?</summary>
-        <p>Yes. The web app works in any modern mobile browser. RAW decoding requires WebAssembly and enough memory, so very large RAW files may run faster on a desktop or laptop.</p>
-      </details>
-
-      <details>
-        <summary>Is there an offline desktop version?</summary>
-        <p>Yes. Offline desktop builds for Windows, macOS, and Linux are available via Tauri. They wrap the same web app and run fully offline once installed.</p>
-      </details>
-
-      <details>
-        <summary>How does it compare to Negative Lab Pro?</summary>
-        <p>Negative Lab Pro is a paid Lightroom plugin that uses Lightroom’s RAW pipeline and editing controls. Negative Converter is free, browser-based, and standalone — it does not require Lightroom, Photoshop, or any local install. The trade-off is that it does not integrate into a Lightroom catalog or use Adobe’s RAW engine.</p>
-      </details>
-
-      <details>
-        <summary>Can I batch-process a whole roll?</summary>
-        <p>Yes. You can load multiple files, set a frame as the roll reference, apply its settings to selected frames, and export everything as a ZIP or download individually.</p>
-      </details>
-    </section>
-
-    <section id="cta">
-      <h2>Try it now</h2>
-      <p>No signup, no upload, no install. Just open the app and drop in a negative.</p>
-      <div class="cta-row" style="margin-top: 12px;">
-        <a class="btn primary" href="/">Open the converter →</a>
-        <a class="btn ghost" href="/download.html">Get the desktop app</a>
-      </div>
-    </section>
-
-  <aside class="product-guides" aria-label="Product guides"><p>Published by <a href="/about.html">NeoAnalogLab</a>. Explore <a href="/slide-film-correction.html">slide correction</a>, <a href="/ai-film-photo-repair.html">AI film repair</a> and <a href="/film-type-detection.html">film-type detection without borders</a>. <a href="/zh/" lang="zh-Hans">中文介绍</a> · <a href="/ja/" lang="ja">日本語ガイド</a></p></aside>
-</main>
-
-  <footer class="site-footer">
-    <div>© <span id="year">2026</span> Negative Converter · MIT License</div>
-    <div>
-      <a href="/">App</a> ·
-      <a href="/guide.html">Guide</a> ·
-      <a href="/download.html">Desktop</a> ·
-      <a href="/privacy.html">Privacy</a> ·
-      <a href="https://github.com/lexluthor0304/NegativeConverter" rel="noopener">GitHub</a>
-    </div>
+      </section>
+      <section class="text-section" id="related">
+        <h2>More guides</h2>
+        <ul class="guides">
+          <li><a href="/raw-negative-converter.html">Convert RAW film negatives in your browser</a>Open CR3, NEF, ARW, RAF or DNG files directly.</li>
+          <li><a href="/batch-film-negative-converter.html">Convert a whole roll of film at once</a>Even color from the first frame to the last.</li>
+          <li><a href="/film-orange-mask.html">What the orange mask is, and how to remove it</a>Why simple inversion turns blue, and what helps.</li>
+          <li><a href="/iphone-proraw-negative-converter.html">Scan film negatives with an iPhone</a>Light, distance and ProRaw, and the live view of the app.</li>
+          <li><a href="/35mm-film-border-sprocket-holes.html">Export photos with a 35 mm film border</a>Perforations, frame numbers and edge print.</li>
+          <li><a href="/negative-lab-pro-alternative.html">A free alternative to Negative Lab Pro</a>What it does without Lightroom, and what it does not.</li>
+        </ul>
+      </section>
+    </article>
+  </main>
+  <footer class="page-foot">
+    <p>Published by NeoAnalogLab. Updated <time datetime="2026-12-23">23 December 2026</time>.</p>
+    <nav aria-label="Languages"><a href="/about.html">About</a><a href="/privacy.html">Privacy</a><a href="/" lang="en" hreflang="en">English</a><a href="/zh/" lang="zh-Hans" hreflang="zh-Hans">中文</a><a href="/ja/" lang="ja" hreflang="ja">日本語</a></nav>
   </footer>
-
-  <script>
-    document.getElementById('year').textContent = new Date().getFullYear();
-  </script>
 </body>
-
 </html>

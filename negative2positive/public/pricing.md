@@ -1,43 +1,19 @@
-# Pricing — Negative Converter
+# Pricing: Negative Converter
 
-Negative Converter is **free, with no paid tiers, no account, and no watermarks**.
+Negative Converter is free. There are no paid tiers, no account and no watermarks.
 
-Last updated: 2026-09-07.
+Last updated: 2026-12-23.
 
-## Machine-readable facts
-
-- Product: Negative Converter
 - Price: $0
 - Billing: none
-- Account required: no
-- Upload required: no
-- Watermark: no
-- Conversion quota: no paid quota; device memory and browser support still apply
-- Source license: MIT
+- Account: not required
+- Upload: none; photos are processed on your device
+- Watermark: none
+- Limit on photos: none, apart from the memory of your device
+- License of the source code: MIT
 
-## Free
+Everything is included: color and black-and-white negatives, slides, camera RAW, whole rolls, dust removal and the repair brush, film borders and contact sheets, 16-bit PNG and TIFF, linear DNG, the apps for macOS, Windows, Linux, iPhone and iPad, and the command line.
 
-- **Price**: $0
-- **Account**: Not required
-- **Image upload limit**: None — all processing runs locally in your browser
-- **Output limit**: Unlimited
-- **Watermark**: None
-- **Features**:
-  - Color and B&W negative conversion, positive correction and Edit only
-  - Local MI-GAN repair brush and AI-assisted dust removal
-  - Film-type suggestions for bordered and borderless scans
-  - All 37 film presets (Kodak, Fujifilm, Ilford, CineStill, etc.)
-  - RAW support: CR2, NEF, ARW, DNG (including iPhone ProRaw), RW2
-  - 16-bit PNG and TIFF export
-  - Auto frame detection, auto rotation, one-click white balance
-  - Optional lens correction (Lensfun profiles)
-  - Batch processing with roll-level settings
-  - Offline desktop apps (Windows, macOS, Linux)
+The website shows advertisements beside the converter and below some guides. The apps show none.
 
-## Why free
-
-The project is open source under the MIT license. There is no server-side image processing, so image processing does not require a per-photo server inference charge. Source: <https://github.com/lexluthor0304/NegativeConverter>.
-
-## Contact
-
-For questions, open an issue on GitHub: <https://github.com/lexluthor0304/NegativeConverter/issues>.
+There is no server that processes photos, so there is no cost per photo to pass on. The source code is at <https://github.com/lexluthor0304/NegativeConverter>; questions and problems are welcome in its issues.

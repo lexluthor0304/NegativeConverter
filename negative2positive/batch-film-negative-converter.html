@@ -2,174 +2,252 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Batch Film Negative Converter | Convert a Whole Roll Online</title>
-  <meta name="description" content="Batch convert a whole roll of film negatives in your browser. Reuse roll reference settings, apply adjustments, and export ZIP or individual files.">
-  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="description" content="Batch convert a whole roll of film negatives in your browser. The photos are measured together so they match, one edit reaches them all, and export is one ZIP.">
+  <meta name="author" content="NeoAnalogLab">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
   <link rel="canonical" href="https://negative-converter.tokugai.com/batch-film-negative-converter.html">
   <link rel="alternate" hreflang="en" href="https://negative-converter.tokugai.com/batch-film-negative-converter.html">
   <link rel="alternate" hreflang="x-default" href="https://negative-converter.tokugai.com/batch-film-negative-converter.html">
-  <link rel="stylesheet" href="/seo-content.css">
+  <link rel="stylesheet" href="/src/styles/pages.css">
   <meta property="og:type" content="article">
-  <meta property="og:site_name" content="Negative Converter">
-  <meta property="og:title" content="Batch Film Negative Converter">
-  <meta property="og:description" content="Convert a whole roll of film negatives with roll reference settings and batch export.">
+  <meta property="og:site_name" content="Negative Converter by NeoAnalogLab">
+  <meta property="og:title" content="Batch Film Negative Converter | Convert a Whole Roll Online">
+  <meta property="og:description" content="Batch convert a whole roll of film negatives in your browser. The photos are measured together so they match, one edit reaches them all, and export is one ZIP.">
   <meta property="og:url" content="https://negative-converter.tokugai.com/batch-film-negative-converter.html">
   <meta property="og:image" content="https://negative-converter.tokugai.com/og-cover.png">
-  <meta property="og:image:alt" content="Negative Converter film negative conversion tool preview">
+  <meta property="og:image:alt" content="Color negatives on a light table, seen as photos through a loupe">
+  <meta property="og:locale" content="en_US">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Batch Film Negative Converter">
-  <meta name="twitter:description" content="Batch convert a whole roll of film negatives locally in your browser. Reuse roll settings, apply adjustments to selected frames, and export ZIP files.">
+  <meta name="twitter:title" content="Batch Film Negative Converter | Convert a Whole Roll Online">
+  <meta name="twitter:description" content="Batch convert a whole roll of film negatives in your browser. The photos are measured together so they match, one edit reaches them all, and export is one ZIP.">
   <meta name="twitter:image" content="https://negative-converter.tokugai.com/og-cover.png">
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@graph": [
-      {
-        "@type": "Article",
-        "@id": "https://negative-converter.tokugai.com/batch-film-negative-converter.html#article",
-        "headline": "Batch Film Negative Converter",
-        "description": "How to batch convert a whole roll of film negatives using roll-level settings and export controls.",
-        "datePublished": "2026-05-24",
-        "dateModified": "2026-09-07",
-        "author": { "@type": "Organization", "name": "NeoAnalogLab" },
-        "publisher": { "@type": "Organization", "name": "NeoAnalogLab", "url": "https://negative-converter.tokugai.com/" },
-        "image": "https://negative-converter.tokugai.com/og-cover.png",
-        "mainEntityOfPage": "https://negative-converter.tokugai.com/batch-film-negative-converter.html",
-        "isAccessibleForFree": true
-      },
-      {
-        "@type": "HowTo",
-        "@id": "https://negative-converter.tokugai.com/batch-film-negative-converter.html#howto",
-        "name": "How to batch convert a roll of film negatives",
-        "step": [
-          { "@type": "HowToStep", "position": 1, "name": "Load multiple files", "text": "Add a folder or multiple scan files to Negative Converter." },
-          { "@type": "HowToStep", "position": 2, "name": "Create a reference", "text": "Convert one representative frame and save its settings or roll reference." },
-          { "@type": "HowToStep", "position": 3, "name": "Apply and export", "text": "Apply settings to selected frames and export as ZIP or individual files." }
-        ]
-      },
-      {
-        "@type": "FAQPage",
-        "@id": "https://negative-converter.tokugai.com/batch-film-negative-converter.html#faq",
-        "mainEntity": [
-          {
-            "@type": "Question",
-            "name": "Can Negative Converter batch convert a whole roll?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Yes. Negative Converter can load multiple scans, let you create a roll-level baseline from one representative frame, apply that baseline to selected images, and export the results as a ZIP in the browser."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "When should I use the desktop app for batch conversion?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Use the desktop app for larger rolls, repeated local workflows, or when you prefer individual batch exports without relying on browser memory limits. The browser version remains useful for small and medium roll reviews."
-            }
-          }
-        ]
-      }
-    ]
-  }
-  </script>
-  <script type="module" src="./src/app/analytics.js"></script>
-  <meta name="theme-color" content="#17141f">
+  <meta name="theme-color" content="#f7f8f8">
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Article",
+      "@id": "https://negative-converter.tokugai.com/batch-film-negative-converter.html#article",
+      "headline": "Convert a whole roll of film at once",
+      "name": "Convert a whole roll of film at once",
+      "description": "Batch convert a whole roll of film negatives in your browser. The photos are measured together so they match, one edit reaches them all, and export is one ZIP.",
+      "url": "https://negative-converter.tokugai.com/batch-film-negative-converter.html",
+      "inLanguage": "en",
+      "datePublished": "2026-05-24",
+      "dateModified": "2026-12-23",
+      "mainEntityOfPage": "https://negative-converter.tokugai.com/batch-film-negative-converter.html",
+      "author": {
+        "@id": "https://negative-converter.tokugai.com/#org"
+      },
+      "publisher": {
+        "@id": "https://negative-converter.tokugai.com/#org"
+      },
+      "image": "https://negative-converter.tokugai.com/og-cover.png",
+      "isAccessibleForFree": true
+    },
+    {
+      "@type": "HowTo",
+      "@id": "https://negative-converter.tokugai.com/batch-film-negative-converter.html#howto",
+      "name": "How to batch convert a roll of film negatives",
+      "inLanguage": "en",
+      "estimatedCost": {
+        "@type": "MonetaryAmount",
+        "currency": "USD",
+        "value": "0"
+      },
+      "tool": [
+        {
+          "@type": "HowToTool",
+          "name": "Negative Converter"
+        }
+      ],
+      "step": [
+        {
+          "@type": "HowToStep",
+          "position": 1,
+          "name": "Drop the folder in",
+          "text": "All the scans of the roll appear along the edge of the window, already converted, cropped and straightened. A second roll can follow while you work; it is added and does not replace the first."
+        },
+        {
+          "@type": "HowToStep",
+          "position": 2,
+          "name": "Look at the roll as a whole",
+          "text": "Press “Whole roll” to lay the photos out like a contact sheet. Frames that differ from their neighbors stand out there, and the ones worth a second look are marked."
+        },
+        {
+          "@type": "HowToStep",
+          "position": 3,
+          "name": "Choose what an edit applies to",
+          "text": "Above the controls you choose between this photo and all of them. Select a few photos and they become a third choice. Brightness, color, film type and crop all follow it."
+        },
+        {
+          "@type": "HowToStep",
+          "position": 4,
+          "name": "Export the roll",
+          "text": "In the browser you receive one ZIP. The desktop app writes the files into a folder, and can continue where it stopped if it was interrupted."
+        }
+      ]
+    },
+    {
+      "@type": "Organization",
+      "@id": "https://negative-converter.tokugai.com/#org",
+      "name": "NeoAnalogLab",
+      "url": "https://negative-converter.tokugai.com/about.html",
+      "sameAs": [
+        "https://github.com/lexluthor0304/NegativeConverter"
+      ]
+    },
+    {
+      "@type": "BreadcrumbList",
+      "@id": "https://negative-converter.tokugai.com/batch-film-negative-converter.html#breadcrumbs",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://negative-converter.tokugai.com/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Convert a whole roll of film at once",
+          "item": "https://negative-converter.tokugai.com/batch-film-negative-converter.html"
+        }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://negative-converter.tokugai.com/batch-film-negative-converter.html#faq",
+      "inLanguage": "en",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Can Negative Converter batch convert a whole roll?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. Drop a folder of scans in. The photos are converted together so that they match, edits can apply to all of them, and the roll is exported as one ZIP or as separate files."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "When should I use the desktop app for batch conversion?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Use it for many rolls or large RAW files, or when you want the files written straight into a folder. It is free and works offline."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Can I convert several rolls at the same time?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. Photos taken on the same film are found and matched to each other, and the films do not influence one another. Black-and-white and color photos may be mixed too."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Do I have to copy settings from photo to photo?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. Choose “All” above the controls and whatever you change goes to every photo of the roll."
+          }
+        }
+      ]
+    }
+  ]
+}
+  </script>
+  <script type="module" src="./src/app/analytics.js"></script>
 </head>
 <body>
-  <header class="site-header">
-    <a class="brand" href="/">Negative<span>Converter</span></a>
-    <nav>
-      <a href="/guide.html">Guide</a>
-      <a href="/raw-negative-converter.html">RAW</a>
-      <a href="/download.html">Desktop</a>
-      <a class="cta" href="/">Open App</a>
-    </nav>
+  <a class="skip-link" href="#content">Skip to content</a>
+  <header class="page-top">
+    <a class="brand" href="/">NeoAnalogLab<span>Negative Converter</span></a>
+    <nav aria-label="Pages"><a href="/guide.html">Guide</a><a href="/download.html">Desktop app</a><a href="https://github.com/lexluthor0304/NegativeConverter">GitHub</a></nav>
+    <a class="button" href="/">Open the converter</a>
   </header>
-  <main>
+  <main id="content">
     <article>
-      <section class="hero">
-        <div class="eyebrow">Roll-level workflow</div>
-        <h1>Batch convert a whole roll of film negatives in the browser.</h1>
-        <p class="lead">Negative Converter supports multi-file film workflows. Process one frame, save or reuse the roll baseline, apply settings to selected frames, and export the batch as a ZIP or individual files.</p>
-        <p class="page-meta"><time datetime="2026-09-07">Last updated: September 7, 2026</time></p>
-        <div class="cta-row">
-          <a class="btn primary" href="/">Open batch converter</a>
-          <a class="btn ghost" href="/download.html">Use offline desktop app</a>
+      <header class="opening">
+        <div>
+          <h1>Convert a whole roll of film at once</h1>
+          <p class="lead">Drop a folder of scans into Negative Converter and the whole roll is converted together. The photos match without any setting being copied, and one edit can reach all of them.</p>
+          <p class="actions"><a class="button" href="/">Open the converter</a><a href="/download.html">Get the desktop app</a></p>
+        </div>
+        <div class="pieces" aria-hidden="true"><div class="film-strip" style="--frames: 3"><img style="--frame: 0" src="/src/assets/light-table/stall-negative.webp" width="1200" height="800" alt="" decoding="async"><img style="--frame: 1" src="/src/assets/light-table/taxi-negative.webp" width="1200" height="800" alt="" decoding="async"><img style="--frame: 2" src="/src/assets/light-table/road-negative.webp" width="1200" height="800" alt="" decoding="async"></div><div class="prints"><div class="print"><img src="/src/assets/light-table/stall-print.webp" width="1200" height="800" alt="" decoding="async"></div><div class="print"><img src="/src/assets/light-table/taxi-print.webp" width="1200" height="800" alt="" decoding="async"></div><div class="print"><img src="/src/assets/light-table/road-print.webp" width="1200" height="800" alt="" decoding="async"></div></div></div>
+      </header>
+      <section class="text-section" id="section-1">
+        <h2>Why a roll should be converted together</h2>
+        <div><p>The frames of a roll share the film, the development and usually the scanning light. The orange mask is therefore the same for all of them, and measuring it once from the whole roll is more reliable than guessing it again for every photo. A frame full of green leaves or a red wall no longer pulls its own colors off balance.</p>
+<p>Exposure is different: it belongs to each photo. The converter judges every frame’s brightness on its own and then brings the roll to a common level.</p></div>
+      </section>
+      <section class="text-section" id="section-2">
+        <h2>Four steps</h2>
+        <div><ol class="steps">
+<li><strong>Drop the folder in</strong>All the scans of the roll appear along the edge of the window, already converted, cropped and straightened. A second roll can follow while you work; it is added and does not replace the first.</li>
+<li><strong>Look at the roll as a whole</strong>Press “Whole roll” to lay the photos out like a contact sheet. Frames that differ from their neighbors stand out there, and the ones worth a second look are marked.</li>
+<li><strong>Choose what an edit applies to</strong>Above the controls you choose between this photo and all of them. Select a few photos and they become a third choice. Brightness, color, film type and crop all follow it.</li>
+<li><strong>Export the roll</strong>In the browser you receive one ZIP. The desktop app writes the files into a folder, and can continue where it stopped if it was interrupted.</li>
+</ol></div>
+      </section>
+      <section class="text-section" id="section-3">
+        <h2>More than one film in the folder</h2>
+        <div><p>Scans of two or three rolls can go in together. The converter compares the color of the clear film and the grays of the photos, works out which of them were taken on the same film, and matches each film to itself. A photo that belongs to none of them is converted by its own measurements.</p></div>
+      </section>
+      <section class="text-section" id="section-4">
+        <h2>Strips scanned in one piece</h2>
+        <div><p>A flatbed often takes a whole strip, or several, in one scan. The converter counts the pictures on it, gives them one color balance and offers to split the scan: one press, and every picture is a photo of the roll with a crop of its own. The file itself is not changed.</p></div>
+      </section>
+      <section class="text-section" id="section-5">
+        <h2>When photos should not match</h2>
+        <div><p>Some rolls hold two seasons, or lamps and daylight on neighboring frames. Edits to “This photo” never touch the others. If a photo is wrong because the roll misled it, press “Treat each on its own” under Film.</p>
+<p>To use one photo as the model, adjust it, choose “All” and press “Match their color to this photo”. Each photo keeps its own crop, film base and retouching.</p></div>
+      </section>
+      <section class="text-section" id="section-6">
+        <h2>Come back later</h2>
+        <div><p>The edits of the roll you worked on last are kept on your device. When you open the same files again, it looks the way you left it. To keep more rolls, or to go on at another computer, save the edits as a small file next to the scans.</p></div>
+      </section>
+      <section class="text-section" id="section-7">
+        <h2>Browser or desktop app?</h2>
+        <div><div class="table many"><table><thead><tr><th></th><th>Browser</th><th>Desktop app</th></tr></thead><tbody>
+<tr><td>Good for</td><td data-head="Browser">A roll or two, on any computer</td><td data-head="Desktop app">Many rolls, large RAW files</td></tr>
+<tr><td>Export</td><td data-head="Browser">One ZIP, or files one by one</td><td data-head="Desktop app">Straight into a folder</td></tr>
+<tr><td>Internet</td><td data-head="Browser">Needed to open the page</td><td data-head="Desktop app">Not needed</td></tr>
+</tbody></table></div>
+<p>Several photos are converted at the same time. How many depends on the memory and processor of the computer.</p></div>
+      </section>
+      <section class="text-section" id="faq">
+        <h2>Questions</h2>
+        <div>
+          <h3>Can Negative Converter batch convert a whole roll?</h3>
+          <p>Yes. Drop a folder of scans in. The photos are converted together so that they match, edits can apply to all of them, and the roll is exported as one ZIP or as separate files.</p>
+          <h3>When should I use the desktop app for batch conversion?</h3>
+          <p>Use it for many rolls or large RAW files, or when you want the files written straight into a folder. It is free and works offline.</p>
+          <h3>Can I convert several rolls at the same time?</h3>
+          <p>Yes. Photos taken on the same film are found and matched to each other, and the films do not influence one another. Black-and-white and color photos may be mixed too.</p>
+          <h3>Do I have to copy settings from photo to photo?</h3>
+          <p>No. Choose “All” above the controls and whatever you change goes to every photo of the roll.</p>
         </div>
       </section>
-
-      <section>
-        <h2>What is batch film negative conversion?</h2>
-        <div class="answer-box">
-          <p>Batch film negative conversion means using one consistent baseline across multiple frames from the same roll. Negative Converter lets you tune one image, save those settings, apply them to selected images, and export the whole set without uploading the scans.</p>
-        </div>
-        <p>This is useful because frames from the same roll usually share a film stock, scanner setup, light source, and color negative mask. A shared baseline saves time and makes the roll look more consistent.</p>
-      </section>
-
-      <section>
-        <h2>Recommended batch workflow</h2>
-        <ol>
-          <li>Add all scans from the roll with Select File, Select Folder, or Add.</li>
-          <li>Pick a representative frame with normal exposure and a visible film border if possible.</li>
-          <li>Crop, choose film type, set the orange mask, and adjust the image.</li>
-          <li>Click Save Settings for the current image.</li>
-          <li>Use Apply to Selected for frames that should share the baseline.</li>
-          <li>Fine-tune outlier frames if exposure or scene lighting differs.</li>
-          <li>Export all frames as a ZIP in the browser, or use the desktop app for individual batch export.</li>
-        </ol>
-      </section>
-
-      <section>
-        <h2>When to use a roll reference</h2>
-        <p>Use a roll reference when the film stock and scanning light are consistent across the set. The reference is especially helpful for color negatives because it keeps the orange mask correction stable from frame to frame.</p>
-        <p>Do not force the same settings onto every frame if the roll includes very different scenes, mixed lighting, or frames with severe underexposure. Start with a shared baseline, then adjust problem frames individually.</p>
-      </section>
-
-      <section>
-        <h2>Browser batch vs desktop batch</h2>
-        <table>
-          <thead>
-            <tr><th>Workflow</th><th>Best for</th><th>Export behavior</th></tr>
-          </thead>
-          <tbody>
-            <tr><td>Browser app</td><td>Small and medium batches, quick roll review</td><td>ZIP export or individual downloads</td></tr>
-            <tr><td>Desktop app</td><td>Larger local workflows and repeated roll processing</td><td>Offline processing and individual batch export</td></tr>
-          </tbody>
-        </table>
-      </section>
-
-      <section>
-        <h2>Batch conversion FAQ</h2>
-        <h3>Can Negative Converter batch convert a whole roll?</h3>
-        <p>Yes. Negative Converter can load multiple scans, let you create a roll-level baseline from one representative frame, apply that baseline to selected images, and export the results as a ZIP in the browser.</p>
-        <h3>When should I use the desktop app for batch conversion?</h3>
-        <p>Use the desktop app for larger rolls, repeated local workflows, or when you prefer individual batch exports without relying on browser memory limits. The browser version remains useful for small and medium roll reviews.</p>
-      </section>
-
-      <section>
-        <h2>Related guides</h2>
-        <div class="link-grid">
-          <a class="link-card" href="/raw-negative-converter.html"><strong>RAW negative converter</strong><span>Batch camera-scanned RAW files.</span></a>
-          <a class="link-card" href="/film-orange-mask.html"><strong>Orange mask correction</strong><span>Set a stable color negative baseline.</span></a>
-          <a class="link-card" href="/35mm-film-border-sprocket-holes.html"><strong>35mm border export</strong><span>Add sprocket holes and edge markings to output.</span></a>
-        </div>
+      <section class="text-section" id="related">
+        <h2>More guides</h2>
+        <ul class="guides">
+          <li><a href="/raw-negative-converter.html">Convert RAW film negatives in your browser</a>Open CR3, NEF, ARW, RAF or DNG files directly.</li>
+          <li><a href="/film-orange-mask.html">What the orange mask is, and how to remove it</a>Why simple inversion turns blue, and what helps.</li>
+          <li><a href="/35mm-film-border-sprocket-holes.html">Export photos with a 35 mm film border</a>Perforations, frame numbers and edge print.</li>
+        </ul>
       </section>
     </article>
-  <aside class="product-guides" aria-label="Product guides"><p>Published by <a href="/about.html">NeoAnalogLab</a>. Explore <a href="/slide-film-correction.html">slide correction</a>, <a href="/ai-film-photo-repair.html">AI film repair</a> and <a href="/film-type-detection.html">film-type detection without borders</a>. <a href="/zh/" lang="zh-Hans">中文介绍</a> · <a href="/ja/" lang="ja">日本語ガイド</a></p></aside>
-</main>
-  <footer class="site-footer">
-    <div>For very large batches, use the offline desktop build from the download page.</div>
-    <div>
-      <a href="/">App</a> ·
-      <a href="/guide.html">Guide</a> ·
-      <a href="/download.html">Desktop</a> ·
-      <a href="/privacy.html">Privacy</a> ·
-      <a href="https://github.com/lexluthor0304/NegativeConverter" rel="noopener">GitHub</a>
-    </div>
+  </main>
+  <footer class="page-foot">
+    <p>Published by NeoAnalogLab. Updated <time datetime="2026-12-23">23 December 2026</time>.</p>
+    <nav aria-label="Languages"><a href="/about.html">About</a><a href="/privacy.html">Privacy</a><a href="/" lang="en" hreflang="en">English</a><a href="/zh/" lang="zh-Hans" hreflang="zh-Hans">中文</a><a href="/ja/" lang="ja" hreflang="ja">日本語</a></nav>
   </footer>
 </body>
 </html>
