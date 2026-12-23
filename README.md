@@ -1,130 +1,80 @@
-# Film Negative → Positive Converter
+# Negative Converter
+
+Turns scans of film into finished photos: color negatives, black-and-white negatives and
+slides, one photo or a whole roll. It runs in the browser and as an app, and your photos never
+leave your device.
 
 <p align="center">
-  <img src="img/SAMPLE.jpg" alt="Negative Converter sample output" width="100%">
+  <img src="negative2positive/src/assets/light-table/app.webp" alt="Negative Converter with a roll of twelve photos open" width="100%">
 </p>
 
-Negative Converter helps film photographers turn scanned or camera-digitized film into clean, natural-looking positives with a workflow made for everyday editing. It brings frame cleanup, film-aware conversion, roll consistency, finishing controls, and export into one focused workspace.
+- **Web**: [negative-converter.tokugai.com](https://negative-converter.tokugai.com)
+- **Mac, iPhone and iPad**: [App Store](https://apps.apple.com/app/id6797694070)
+- **Windows, Linux and a DMG for the Mac**: [download page](https://negative-converter.tokugai.com/download.html)
 
-Whether you are reviewing a fresh roll, restoring family negatives, or preparing a consistent set for sharing, the app is designed to make film conversion feel fast, approachable, and dependable while keeping your photos private.
+## How it works
 
-## Batch processing with an agent
+1. **Drop in your scans.** Photos, a folder or a whole roll, anywhere in the window: camera RAW,
+   TIFF, PNG, JPEG or HEIC. Drop more later and they join the roll.
+2. **Look at the result.** The kind of film is recognized, the picture is found, cropped and
+   straightened, the orange mask is taken off and the roll gets an even look. Photos that need a
+   second look are marked.
+3. **Press the one that looks right.** The Print tab shows your photo a little lighter, darker
+   and towards each color, the way a printer finds the right filters. There are sliders too.
+   “Edits apply to” decides whether an edit reaches one photo, a selection or the whole roll.
+4. **Export** JPEG, PNG, TIFF with up to 16 bits, or a linear DNG; with a film border or as a
+   contact sheet if you like.
 
-Give your agent a folder of camera scans and a separate output directory.
-The [local CLI](docs/agent-batch.md) exports positives, a JSON review report
-and an editable Studio project. The [scan station](docs/scan-station.md) adds
-roll inspection, lighting calibration, lab matching and a local library.
-See [AGENTS.md](AGENTS.md) for the CLI and MCP workflow.
+`⌘K` (`Ctrl K`) finds every function by name.
 
-```sh
-node scripts/agent.mjs --input ./roll --output ./positives --dry-run
-```
+Also in it: dust removal and a repair brush that run on your device, dodging and burning,
+correction of faded and expired film, curves for each layer, lens correction, focus recovery, a
+flat field for uneven light, matching a lab scan, 37 film characters, reading the code along the
+edge of 35 mm film, metadata for film and camera, live scanning with a phone or a camera on a USB
+cable, and project files that keep a roll with all its edits.
 
-## Simpler local workflow
+## Color
 
-HEIC import, automatic same-stock roll analysis, local semantic colour anchors,
-learned defaults, review filtering and consistent colour-profile export are
-available in the local workflow. CMYD remains a primary control above basic
-adjustments; Advanced reveals the optional tools. Desktop folder watching is
-optional. See the [automation design](docs/simplicity-automation.md),
-[workflow guide](docs/simplicity-workflow.md) and
-[validation and remaining acceptance](docs/simplicity-validation.md).
+A scan is brought to linear light and divided by the color of the clear film. Its densities are
+separated into the three dye layers, the contrast of the layers is balanced, and the result is
+printed on a virtual paper with a soft shoulder. Exposure and gray balance come from a small
+neural network that was trained on simulated film, and a roll is balanced together. How that was
+built and how well it does: [docs/print-model.md](docs/print-model.md). How the kind of film is
+recognized: [docs/folder-import-and-film-type.md](docs/folder-import-and-film-type.md).
 
-## 🌟 Features
+## For agents
 
-- 📷 **Opens HEIC/HEIF, JPEG, PNG, TIFF and camera RAW locally** (including 16-bit PNG/TIFF scans and camera RAW via LibRaw: Canon CR2/CR3/CRW, Nikon NEF/NEFX/NRW, Sony ARW/SRF/SR2, Fujifilm RAF, Panasonic RW2/RAW, Olympus/OM System ORF, Pentax PEF, Leica RWL, DNG and more)
-- 🔄 **Rotation correction** via slider or number input
-- ✂️ **Visual cropping** with drag-and-drop overlay and a film-format ratio lock (135, 120, 4×5/8×10, 5×7)
-- ⚖️ **One-click white balance** by clicking a gray area in the image
-- 🎛️ **Live controls** for:
-  - Temperature & Tint
-  - Vibrance & Saturation
-  - Cyan / Magenta / Yellow (CMY) channels
-- 🎞️ **Film presets** for color negative, B&W negative, and positive slide stocks across Kodak / Fujifilm / Ilford
-- 🔍 **Film edge reader**: whole-strip scans that show the perforations get their DX edge barcode decoded (ISO 1007), the stock named from The Big Film Database, a matching preset suggested and the film base sampled from the unexposed rebate (see `docs/film-edge-reader.md`)
-- 🎞️ **Roll analysis**: analyse the selected frames together like a minilab — one film base and one tone analysis for the roll, a per-frame exposure offset, and frames that do not belong flagged as outliers (see `docs/roll-analysis.md`)
-- 🗂️ **Light table**: grow the film strip into a thumbnail grid of the whole roll with stock and outlier badges, RAW thumbnails and keyboard navigation (see `docs/light-table.md`)
-- 🔬 **Darkroom paradigm**: a test strip of patches along one axis (click to apply), enlarger controls with CMY filtration, exposure in stops and multigrade paper grades, a dodge & burn brush applied in linear light before the curves and at full resolution on export, and paper emulation for RA-4 and B&W papers with toning (see `docs/darkroom.md`)
-- 📷 **Camera scanning**: a flat field from a blank light-pad frame removes the pad's falloff before inversion, a lab scan of the same frame is aligned and its look fitted as a colour matrix plus curves, 2–5 shots of one frame merge as a noise-averaged or HDR 16-bit file, and a live loupe converts the camera feed through the current recipe and captures into the photo list (see `docs/camera-scanning.md`)
-- 🗃️ **The roll's home**: film stock, ISO, camera, lens, lab and frame numbers written into EXIF/XMP (AnalogExif schema) on every export, a printable 300 dpi contact sheet with sprockets and frame numbers, a project file that saves and reopens the whole roll (with an IndexedDB recovery copy), and shareable conversion recipes as short codes or QR (see `docs/roll-home.md`)
-- 🔬 **Technical depth**: the Step-3 adjustments run at 16 bits on export so 16-bit PNG/TIFF carry real 16-bit data, a linear DNG export (inverted, film-base normalised, no tone curve) for Lightroom / Capture One, and on-device AI dust repair with bundled MI-GAN over the mask's tiles, falling back to TELEA (see `docs/technical-depth.md`)
-- 🧪 **Expired film rescue**: a separate entry and flow for aged rolls, negatives and positives alike — fog, overall cast, shadow/highlight crossover and lost speed are measured on the positive and corrected by density (a colour table over luminance plus one shared tone curve), and OpenCV.js measures what varies across the frame (uneven fog surface, local contrast), with a diagnosis and seven strengths on the preview, the 16-bit export and batch exports (see `docs/expired-film-rescue.md`)
-- 🗂️ **Data-driven preset system** defined in `negative2positive/src/silvercore/engine/FilmPresets.js` (supports alias fallback for older preset IDs)
-- 🔍 **Optional lens profile workflow**: search/select Lensfun profiles manually, or skip lens correction and continue
-- 🧷 **Roll-level lens settings**: lens correction on/off and parameters can be applied to selected files or reused via roll reference
-- 🛡️ **Privacy-friendly**: all image processing happens locally in your browser
-- 💾 **Flexible export**: PNG / JPEG / TIFF with selectable bit depth (8-bit, plus 16-bit for PNG/TIFF)
+| Where | How |
+| --- | --- |
+| In the open page | `window.negativeConverter`, and WebMCP where the browser has it: [docs/page-tools.md](docs/page-tools.md) |
+| Folders of scans, from a terminal | `node scripts/agent.mjs --input ./roll --output ./positives --dry-run`: [docs/agent-batch.md](docs/agent-batch.md) |
+| As an MCP server | `plan_scans` and `develop_scans`: [docs/agent-batch.md](docs/agent-batch.md#mcp-over-stdio) |
+| Working on this repository | [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md) |
 
-## 🚀 How to Use
+None of them uploads a photo or returns one.
 
-### Workflow (Step 1 → 3)
-
-1. **Step 1: Crop**
-   - Rotate / Auto Frame / Crop until only the film area remains
-   - Click **Next: Film Settings** (negatives) or **Next: Positive Mode** (slides)
-2. **Step 2: Film Settings**
-   - Pick film type: **Color**, **B&W**, or **Positive**
-   - **Color negatives**: set the mask baseline (sample manually / auto-detect / roll reference)
-   - Click **Next: Convert and Continue**
-3. **Step 3: Adjust & Export**
-   - White balance + sliders + curves to taste
-   - Export PNG / JPEG / TIFF
-
-### Film type quickstart
-
-- **Color negative**: Step 1 → **Next: Film Settings** → keep **Color** → set mask → **Next: Convert and Continue** → Step 3
-- **B&W negative**: Step 1 → **Next: Film Settings** → select **B&W** → **Next: Convert and Continue** (no mask) → Step 3
-- **Positive slide**: Step 1 → **Next: Positive Mode** (or select **Positive** in Step 2) → **Next: Convert and Continue** → Step 3
-
-### Batch workflow (multiple files)
-
-1. Click **Add** and choose multiple images (File List appears)
-2. Process one frame fully to Step 3
-3. Use **Save Settings** for the current frame, or **Apply to Selected** for roll-wide settings
-4. (Optional) Use **Set Current as Reference** + **Apply Reference to Selected** for roll reference
-5. Export via **Export All (ZIP)** or **Download All Individually**
-
-### Guided Mode
-
-- Studio is the only workspace: automatic conversion, color-first controls, and dedicated Crop / Retouch / Border / Convert tabs.
-
-## ⚙️ Technical Highlights
-
-See the [scan channel benchmarks](docs/imaging-pipeline-v3.md) and [previous imaging pipeline results](docs/imaging-pipeline-v2.md) (中文).
-
-- [png-rs](wasm/png-decode/README.md) and [LibTIFF](wasm/tiff-decode/README.md) decode 16-bit scans locally.
-- Neutral Axis estimates the film base and channel response from the scan. You can sample the film base, use the standard model or match a compatible roll.
-- [Two-stage RAW import](docs/two-stage-raw-import.md) gives large mosaics an editable sensor preview while the exact image is developing.
-- Uses a [pinned LibRaw WASM build](negative2positive/vendor/libraw-wasm/README.md) to support camera RAW formats such as `.cr2`, `.cr3`, `.nef`, `.nefx`, `.arw`, `.raf`, `.rw2`, `.orf`, `.pef` and `.dng` (the full list is in `negative2positive/src/codecs/importFormats.js`)
-- [ICC colour management](wasm/icc-transform/README.md) reads tagged PNG/TIFF scans and can export 16-bit scans in sRGB, Display P3 or Adobe RGB-compatible colour.
-- Color adjustment logic is based on RGB ↔ HSL and RGB ↔ CMY conversions  
-- Film preset metadata lives in `FilmPresets.js` and is grouped dynamically by film type in the UI
-- Optional lens correction loads the [Lensfun bridge, database and WASM](negative2positive/vendor/lensfun-wasm/BUILD.md) together from the app.
-- Auto frame detection uses [`@techstark/opencv-js`](https://www.npmjs.com/package/@techstark/opencv-js) loaded dynamically from the npm package asset URL  
-- Performance optimizations include:
-  - Cached DOM access
-  - Offscreen canvas reuse
-  - Throttled rendering with `requestAnimationFrame`
-
-## Live Demo
-
-[Film Negative → Positive Converter](https://negative-converter.tokugai.com)
-
-## 🖥️ Desktop App (Tauri)
-
-This repo includes a Tauri wrapper to package the web app as an offline desktop application for Windows / macOS / Linux.
-
-Desktop usage statistics are optional and off by default. Open **Help & settings →
-Usage statistics** to review the fields or change your choice. Sharing never
-includes photo content, filenames or a device ID. The [desktop reporting guide](docs/desktop-usage.md)
-explains the separate Cloudflare dataset and how to read its counts.
-
-### Development
+## Development
 
 ```bash
 npm ci
-npm run dev:web
+npm run dev:web        # http://localhost:5173
+npm test               # unit tests and consistency checks
+npm run test:smoke     # the app in a real Chrome
+npm run build:web
 ```
+
+The app is plain JavaScript with Vite; `src-tauri/` wraps it for the desktop, iPhone and iPad.
+[CLAUDE.md](CLAUDE.md) describes the structure, the pipeline and the rules that tests enforce, and
+`docs/` has a page for each larger part. `npm run bench:interactive` measures how fast the
+interface answers ([docs/performance-benchmark.md](docs/performance-benchmark.md)).
+
+RAW files are decoded by LibRaw, in WebAssembly and on some desktops natively
+([docs/raw-decoding.md](docs/raw-decoding.md)); [png-rs](wasm/png-decode/README.md) and
+[LibTIFF](wasm/tiff-decode/README.md) read 16-bit scans, [color profiles](wasm/icc-transform/README.md)
+are respected, OpenCV finds frames and dust, and ONNX Runtime runs the repair network.
+
+The pictures of the website and of the stores are taken from the running app:
+`node scripts/site-images.mjs` and `node scripts/appstore-screenshots.mjs`.
 
 ### Cloudflare hosting
 
@@ -179,35 +129,22 @@ The production CORS allowlist covers the site and Tauri webviews. Keep
 `FEEDBACK_ALLOW_LOCAL_ORIGINS` disabled in production. See the
 [Worker setup](cloudflare/README.md) for the origin fallback and local checks.
 
-### Desktop dev (Tauri)
+## Desktop and mobile apps
 
 ```bash
-npm run tauri:dev
+npm run tauri:dev      # run it
+npm run tauri:build    # installers in src-tauri/target/release/bundle/
 ```
 
-### Build installers
+Statistics about the use of the desktop app are off unless you turn them on under **Menu, Help and
+about, Usage statistics**. They never contain photos, file names or an identifier
+([docs/desktop-usage.md](docs/desktop-usage.md)).
 
-```bash
-npm run tauri:build
-```
+### macOS: “Negative Converter is damaged”
 
-Build outputs are placed under:
-- `src-tauri/target/release/bundle/`
-
-### macOS installation troubleshooting
-
-If macOS shows **"Negative Converter is damaged and can't be opened"**, this is because the app is not yet notarized by Apple. Use one of these methods:
-
-**Method 1 — Terminal command (recommended):**
-```bash
-xattr -cr /Applications/Negative\ Converter.app
-```
-
-**Method 2 — Right-click open:**
-Right-click (or Control-click) the app → select **Open** → click **Open** in the confirmation dialog.
-
-**Method 3 — System Settings:**
-Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to the blocked app message.
+The DMG is not notarized by Apple; the version in the App Store is. For the DMG, either run
+`xattr -cr "/Applications/Negative Converter.app"`, or open **System Settings, Privacy & Security**
+and choose **Open Anyway**.
 
 ### Linux AppImage troubleshooting
 
@@ -239,16 +176,11 @@ Go to **System Settings → Privacy & Security**, scroll down and click **Open A
   context): not run yet.
 - If startup still fails on older distros, use the compatibility AppImage (`*_legacy-glibc235.AppImage`).
 
-### Release (GitHub Actions)
+### Releases
 
-1. Update versions:
-   - `src-tauri/tauri.conf.json`
-   - `src-tauri/Cargo.toml`
-2. Merge to `main`
-3. GitHub Actions automatically:
-   - creates a `vX.Y.Z` tag
-   - publishes a GitHub Release with the installers
-   - (optional) syncs installers to Cloudflare R2 under `negative-converter/release/vX.Y.Z/`
+Merging to `main` publishes the desktop apps on GitHub and on the download server, and submits the
+App Store versions ([docs/mas-release.md](docs/mas-release.md), [docs/ios-release.md](docs/ios-release.md)).
+The direct downloads then update themselves ([docs/desktop-updater.md](docs/desktop-updater.md)).
 
 #### Cloudflare R2 sync (optional)
 
@@ -267,21 +199,18 @@ If you want the release workflow to upload installers to R2, add **one** of thes
 - `CLOUDFLARE_ACCOUNT_ID`
 - `R2_BUCKET`
 
-## 💡 Development & Contributions
+## Contributing
 
-Feel free to fork, open issues, or submit pull requests with ideas or improvements.  
-This tool is designed to be simple, fast, and modifiable.
+Issues and pull requests are welcome.
 
-## 📄 License
+## License
 
-MIT License
+MIT. The parts keep their own licenses, which are in
+[negative2positive/public/licenses](negative2positive/public/licenses) and beside each vendored
+library. The desktop app links LibRaw 0.22.3 under the CDDL-1.0; its source is in
+`src-tauri/vendor/libraw`. The three photographs on the first screen (`stall`, `taxi` and `road` in
+`negative2positive/src/assets/light-table`) belong to NeoAnalogLab and are not under the MIT license.
 
-## 🙏 Acknowledgments
-
-Special thanks to [LibRaw-Wasm by ybouane](https://github.com/ybouane/LibRaw-Wasm),  
-which made it possible to support various raw image formats such as `.cr2`, `.nef`, `.arw`, `.dng`, `.raw`, and `.rw2` directly in the browser via WebAssembly.  
-Your work was an essential reference and greatly accelerated development.
-
-HEIC/HEIF decoding uses the browser when supported, then the bundled libheif WASM decoder in a worker. See `negative2positive/public/codecs/README.md` for licence and replacement instructions.
-
-The desktop app can decode RAW files with LibRaw 0.22.3 linked natively (used under CDDL-1.0; source in `src-tauri/vendor/libraw`, notices in `negative2positive/public/licenses/raw-decoder-notices.txt`). See `docs/native-raw-decode.md`.
+Thanks to [LibRaw-Wasm](https://github.com/ybouane/LibRaw-Wasm) by ybouane, which brought camera RAW
+to this project, and to Andrea Volpato, whose [film profiles](https://github.com/andreavolpato/spektrafilm)
+helped to check the print model.

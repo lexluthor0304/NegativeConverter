@@ -1,6 +1,6 @@
 # Focus recovery
 
-A slider on the Retouch tab (Cleanup → **Focus recovery**, 0–100, off by
+A slider on the Retouch page (**Focus recovery**, 0–100, off by
 default) for photos shot slightly out of focus. It is a deconvolution, not a
 sharpening: the frame's own excess blur is estimated and a share of it is
 undone, on the luminance, on the GPU.

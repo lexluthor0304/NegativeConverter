@@ -8,7 +8,7 @@ short recipe code. Nothing leaves the browser.
 
 ## Analog metadata in EXIF and XMP (#157)
 
-**Roll & frame** drawer in the Edit tab. Roll fields (roll name, stock,
+**Roll and frame details** drawer on the Film page. Roll fields (roll name, stock,
 ISO, camera, lens, process / developer, lab, date) are session-wide; frame
 fields (frame number, notes) are a per-file setting (`settings.frameMetadata`).
 The DX read prefills the stock; an empty frame number becomes the frame's
@@ -68,26 +68,27 @@ a frame without an image area or with a semantic map, the expired-rescue
 analysis) are evaluated at cell scale, and dust is not removed. Single and
 batch exports are unchanged.
 
-## Roll project file (#159)
+## The saved roll (#159)
 
-**Save project…** / **Open project…** in the batch menu write and read
+**Save the roll's edits…** / **Open a saved roll…** in the menu write and read
 `<roll>.ncroll.json`: a version field, the photo list (name, size, content
 hash over the first megabyte plus the size, path where the platform gives
 one), each frame's sanitised settings and colour copy, selection, roll
 order, the roll reference, the roll analysis, the lens parameters (the lens
 profile by lensfun's name for it, never a handle, which another lensfun
-build does not share: #278, `docs/photo-sessions.md`) and the roll metadata
-(`rollProject.js`). Reopen by dropping the project file
-together with the originals (or through **Open project…**, which accepts
-both): files are matched by hash, then by name and size, then by name alone
+build does not share: #278, `docs/photo-sessions.md`), the roll metadata and
+the edits that wait for a photo nobody has opened yet (`waiting`: they go over
+the recipe it gets) (`rollProject.js`). Reopen by dropping the file anywhere on
+the window, together with the originals (or through **Open a saved roll…**,
+which accepts both): files are matched by hash, then by name and size, then by name alone
 and reported as changed; missing originals are listed. Curve LUTs and
 strokes survive as plain arrays and pass through the same sanitisers as a
 live edit. A version bump gets a step in `MIGRATIONS` and a case in
 `rollProject.test.mjs` (the unversioned prototype layout migrates today).
 
 A frame's light-table tile is saved with it (#247) when the tile is final
-and current for the saved recipe: `thumbnail` (the 144 px JPEG data URL,
-3-7 KB) and `thumbnailContext` (`renderVersion`, the global dust settings,
+and current for the saved recipe: `thumbnail` (the 384 px JPEG data URL,
+20-45 KB) and `thumbnailContext` (`renderVersion`, the global dust settings,
 the flat field the frame used, and whether the automatic gray point was
 applied). Frames with dust removal on or repair strokes, whose key holds a
 per-session AI-repair counter, are left out, as is the open photo in the
@@ -99,28 +100,42 @@ automatic gray point (a reopened recipe is restored as saved, so such tiles
 are rendered again). The light table is then complete without decoding the
 roll again. Both fields are optional: older files restore no tiles and older
 readers ignore them, so the version stays 1; only JPEG data URLs of a tile's
-size are accepted. A 116-frame roll grows by less than 1 MB.
+size are accepted. A 116-frame roll grows by about 4 MB.
 
 A recovery copy of the roll is written to IndexedDB a few seconds after
-every change; on the next launch a toast points at **Restore last roll** in
-the batch menu, which waits for the originals like a project file. Clearing
-the photo list or closing the session drops the copy.
+every change. A roll comes back in three ways (`pastRolls.js`, which keeps the
+last eight):
+
+- **Its photos are opened again.** If at least half of the files are from a
+  roll that was edited, its edits come with them, and the notice says so and
+  offers to begin anew. Nobody has to know about the copy.
+- **Reopen**, in the notice that follows closing a roll, or **Restore last
+  roll** in the menu. As long as the page still holds the originals nothing has
+  to be chosen.
+- **The empty screen after a new start** offers the last roll, up to 14 days
+  old. The copy has the edits and not the pixels, so the picker for the
+  originals opens at once.
+
+Closing a roll therefore asks nothing. iPhone and iPad keep copies of the
+originals (`docs/ios-p2-recovery.md`); closing a roll there deletes them.
 
 ## Shareable recipes (#160)
 
-**Recipe** drawer in the Edit tab. **Copy recipe code** packs this photo's
+**Recipe** drawer on the Film page. **Copy the code** packs this photo's
 conversion (film type, preset, colour model, paper, curves, colour
 controls, WB, look, sharpening; never crop, rotation, mirror or file data)
 into `NC1.<base64url(deflate(json))>` (`recipes.js`): keys travel as their
 index in the schema list, curves as point pairs, numbers to four decimals,
 and values equal to the photo's automatic defaults are left out, so a
 typical recipe is well under 300 characters. Tags (stock, lab, note) ride
-along. **Show QR** renders the code with `qrcode-generator`; **Scan QR**
-appears where the browser has a `BarcodeDetector` and reads one from the
-camera. Pasting a code and **Read recipe** validates it through the
-existing sanitisers and lists what would change; **Apply to this photo** or
-**Apply to selected** applies it with one undo entry. A code from a newer
-schema or a damaged code fails with a message.
+along. **Show a QR code** renders the code with `qrcode-generator`; **Scan with
+the camera** appears where the browser has a `BarcodeDetector`, and a picture of
+a code can be opened anywhere. A pasted code is read at once
+(`recipeControls.js`): it goes through the existing sanitisers and the drawer
+lists what it would change. **Apply the recipe** appears when there is something
+to change; it goes to this photo, or to all the photos the edits go to
+(`docs/studio.md`), with one undo entry. A code from a newer schema or a
+damaged code says so.
 
 ## Tests
 

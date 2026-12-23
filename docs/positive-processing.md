@@ -1,6 +1,23 @@
 # Positive processing and import detection
 
-Positive film offers **Correct slide** (shared RGB tone mapping, bounded highlight shoulder and high-confidence neutral balance) and **Edit only** (no histogram/white-balance analysis). Neutral Edit only preserves input 16-bit RGBA samples. Explicit manual edits, looks, flat fields, retouching and export format choices still apply.
+Positive film offers **Correct slide** (a lift of dark scans with a bounded highlight shoulder, and a balance of what is clearly tinted) and **Edit only** (no histogram/white-balance analysis). Neutral Edit only preserves input 16-bit RGBA samples. Explicit manual edits, looks, flat fields, retouching and export format choices still apply.
+
+## What Correct slide corrects
+
+Most positives people bring are finished: a lab's scan, a photo that was printed before. They have to come out as they went in. A camera's scan of a slide can be stops too dark, with the tint of its light. One picture cannot say for sure which of the two it is, so `silvercore/print/slideTones.js` expects rather than concludes: a small network (49 statistics of the picture's points in, 48 units, 11 KB) gives the exposure and the cast that are to be expected given that seven positives in ten need nothing. What stays below .12 stops or 1.2 % is left alone, so a photo that looks finished keeps its codes.
+
+It is fitted by `scripts/print-model/fit_slides.py` on the 19,700 photographs of `docs/print-model.md`, each as it is and twice as a scan of a slide: up to 2.2 stops too dark (one in three is not), a little harder or softer, red and blue off by 6 % (one standard deviation), with grain. `NC_PRINT_DATA=<data> python fit_slides.py <work folder> --install`.
+
+Measured on 1,500 photographs of that set (median / 80th / 95th percentile), and on 32 finished film scans that were never part of it:
+
+| | before 2.0 | now |
+| --- | --- | --- |
+| finished photographs: colour moved by (ΔE76, colour only) | 1.9 / 7.5 / 13.3 | 0.0 / 0.5 / 1.6 |
+| finished photographs moved by more than 5 | 29.7 % | 0.2 % |
+| the 32 film scans: colour moved by | 2.0 / 5.3 / 8.4 | 0.0 / 0.3 / 0.9 |
+| scans 0.7 and 1.5 stops too dark with a cast: left (from 14.6 / 20.6 / 25.4) | 8.6 / 12.7 / 16.6 | 7.7 / 10.5 / 14.9 |
+
+A cast on a photo of normal lightness is lowered by a sixth to a quarter only, because it cannot be told from the colours of the scene; **Correct fading and casts**, the ring of prints and the grey picker are there for it. Photos edited with a colour model from before the print model keep the reading of that time (`finishPositiveAnalysis`), which took any set of near-grey points for grey.
 
 The default positive model does not apply the negative model's blue hue adjustment. Film-base compensation remains exclusive to colour negatives. Shared analysis samples keep preview, crop and export consistent; changing positive mode invalidates cached analysis.
 

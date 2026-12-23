@@ -1,8 +1,10 @@
 # Photo-list sorting
 
 The film strip and light table share one Sort selector. Fresh devices default
-to **Modified: newest first**. The other choices are oldest first and natural
-filename order in either direction (`frame2` before `frame10` when ascending).
+to natural filename order (`frame2` before `frame10`): cameras and scanners
+number their files, so this is the order on the film, and the contact sheet
+reads like the roll. The other choices are the reverse and the modification
+time in either direction.
 The preference is stored under `nc_photo_sort_v1`; invalid values fall back to
 the default. Storage failures do not prevent sorting.
 

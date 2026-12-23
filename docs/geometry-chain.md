@@ -119,6 +119,14 @@ the admission, the hand-over, the differing-rasteriser, error, crash and
 no-worker cases on a stand-in rotation, and the real worker on a Node
 thread (no OffscreenCanvas: declined, bands still render).
 
+The lens correction comes after the crop, but a lens's faults grow from the
+middle of the scan: `placeInScan` says where the picture lies in it, and
+`buildPictureLensMaps` (`lensMaps.js`) asks lensfun for the part of the scan
+round its middle that holds the picture. Its middle stays where it was, and it
+is enlarged or reduced until it just fills its frame, so nothing outside it is
+read (that would be black film, which prints white). Every caller passes the
+size of the scan as `base`.
+
 The lens remap of the working image runs in the same pool (#293,
 `renderLensRemap`): `applyLensCorrectionWithSettings` splits the corrected
 image into 4–6 row bands; each band is sent the input rows its output rows

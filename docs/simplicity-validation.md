@@ -1,5 +1,8 @@
 # Roadmap #181: local validation
 
+A record of 2026-09-15. The names of controls, and the Undo of an automatic roll,
+are those of that time; `docs/studio.md` has today's.
+
 Implementation branch: `feat/simplicity-181`. No deployment or issue closure is
 implied by this local preview.
 

@@ -4,8 +4,9 @@ A group on the Tone panel, next to Highlights and Shadows: **Compression
 amount** (0–100, 0 is off and the default) and five fine adjustments under
 it, greyed while Amount is 0. For contrasty scenes (backlight, windows, sun
 and shade): bright and dark areas keep their detail at the same time. The
-photo is never compressed without the user: a hint offers it on photos where
-it helps, and **Auto** sets the six controls from the photo.
+photo is never compressed without the user: photos it helps have a switch,
+**Show hidden detail**, on the Print page, and **Auto** sets the six controls
+from the photo.
 
 The method is Fattal, Lischinski and Werman, *Gradient Domain High Dynamic
 Range Compression* (SIGGRAPH 2002), the one behind RawTherapee's Dynamic
@@ -16,14 +17,14 @@ RawPedia for what its controls mean.
 
 Code: `pipeline/dynamicRangeSolver.js` (FFT, DCT, the Poisson solve),
 `pipeline/dynamicRange.js` (the method, the sample, the solve, the
-per-pixel reference `exposeDrcReference`, saturation protection, the hint's
+per-pixel reference `exposeDrcReference`, saturation protection, the
 estimate and Auto), `render/dynamicRangeGpu.js` (the per-pixel stage on
 WebGL2, full resolution), the compression stage of `render/previewShader.js`
 (the GPU preview), `_planDrc` and `exposeDrcFrame` in
 `pipeline/silverAdapter.js` (where a conversion applies it), `drcBandSums` /
 `drcTablesFor` / `drcBandStage` in `pipeline/silverBands.js` (the band pool),
 `workers/drcMapWorker.js` (maps for the GPU preview),
-`app/dynamicRangeHint.js` (the page's sample, the map service and the hint)
+`app/dynamicRangeHint.js` (the page's sample, the map service and the offer)
 and the section "Dynamic range compression" of `app/main.js`.
 
 The split: the 512 px sample and the solve are CPU work (JavaScript, Float64,
@@ -346,7 +347,7 @@ weights (`applyDrcProtection`), as the curves are.
 | batch export, contact sheet | `processFileWithSettings` converts with the item's settings. On the band pool too: each band sums its cells of the sample, worker 0 solves in the tables step, every band runs the stage on its own worker's WebGL2 context with its frame coordinates. Byte-identical to one worker (`dynamicRange.test.mjs`, reference; `batch-pipeline-smoke.mjs`, GPU). A frame smaller than the solve grid stays in one worker |
 | filmstrip thumbnails, tiles | converted with the photo's settings from their small decode: the sample is made from that, so the compression is the same kind, not the same bytes (up to about 0.1–0.3 stops at the 99th percentile at 320 px) |
 | histogram, clipping warning | drawn from the converted frame, so they show it |
-| Sync color, recipes, processing settings, roll reference | the six controls travel with them (tone settings); the hint's dismissal does not |
+| Sync color, recipes, processing settings, roll reference | the six controls travel with them (tone settings) |
 | undo/redo, history, projects, batch job snapshots | all seven keys (`SNAPSHOT_SCALAR_KEYS`, `sanitizeSettings`, `deepCopySanitizedSettings`) |
 | linear DNG export | not applied: it exports the geometry-applied negative's linear data, before any conversion |
 | "Hold to see before" (the group's button) | converts the photo without the compression, with its Step 3, and shows it over the photo while held |
@@ -394,16 +395,17 @@ range already fits"). Detail stays at 50, Local contrast at 50 and
 Saturation protection at its default. Auto works from Amount 0 in one
 press, measuring the photo first if it has not been measured.
 
-**The hint** is offered when Auto's score is at least 6
-(`DRC_HINT_THRESHOLD`). It says what the user gains, from the end whose
-detail comes back: "Detail in this photo's bright areas (sky, windows,
-lights) is washed out…", "…dark areas is lost in shadow…" or both, with
-**Apply** (Auto) and **Not now**, as unobtrusive as before. It is measured
-about a second after a photo's automatic conversion, when the page is idle
-(a separate conversion of the display level in the worker), so opening a
-photo never waits for it. It comes once per photo per session; Not now,
-Apply, or moving Amount above 0 keeps it away for good (`drcHintDismissed`,
-saved with the photo).
+**The switch** is there when Auto's score is at least 6
+(`DRC_HINT_THRESHOLD`), under the sliders of the Print page, and says what
+the photo gains, from the end whose detail comes back: "There is more in the
+bright areas: sky, windows, lights.", "…in the dark areas." or both. Pressed,
+it does what Auto does; pressed again, Amount goes to 0. Until 2.0 a message
+asked this over the photo and waited for an answer. The photo is measured
+about a second after its automatic conversion, when the page is idle (a
+separate conversion of the display level in the worker), so opening a photo
+never waits for it, and again when its crop or its film type changes. The
+result is kept with the file (`offers` in `app/rangeControls.js`), so a photo
+opened again has its switch at once.
 
 For a two-stage RAW, the pause starts with the first automatic preview.
 Only the installed source can consume the suggestion or warm the default
@@ -417,12 +419,12 @@ frame converted at 1600 px; `.cache/drc/hint/`: `hinted_*.png`,
 `not_hinted_sample_*.png`, `auto_worst10_*.png`, each cell the frame without
 | with Auto, names in the `.txt` beside each page):
 
-- the hint goes to 19 of 98 frames: 8 of the 66 real negatives (L1001985 a
+- the switch is offered on 19 of 98 frames: 8 of the 66 real negatives (L1001985 a
   white car in sun, L1002419 a jellyfish on black, L1002425, L1002415 and
   L1002441 contrasty underwater B&W frames, L1002384 a forest pond, L1002376,
   L1002396 a night street with lamps) and 11 of the 32 public frames;
 - the public frames were made with an expanded range, so many have blown
-  whites by construction; some of those hinted look ordinary at thumbnail
+  whites by construction; some of those offered it look ordinary at thumbnail
   size, Auto bringing their whites down a little;
 - missed by eye: the tunnel window (L1002450, 5.3), a sun flare over grass
   and the coloured glasses (public), just under 6;
@@ -445,14 +447,14 @@ neither counts as clipped nor takes part in the solve. Tested in
 scan: the decision is the picture alone's; measured on the whole scan the
 holder adds over 20 % of "clipped" area). In the Studio on the owner's
 60 MP camera scan L1002152 (a B&W positive, uncropped, a strip of holder
-along its bottom edge): benefit 0.40, no hint; the same frame in Node reads
+along its bottom edge): benefit 0.40, no switch; the same frame in Node reads
 0.23 uncropped, 0.30 with the picture named as the analysis region, 0.33
 cropped to the picture (the strip is 1.6 % of the height; the Studio
 detected the frame but kept no analysis area for it).
 
 The measure sees the conversion's curves only: the stages after them (the
 automatic colour correction's tone, Step 3, a look) are not in it. Where
-they crush or lift the ends further, the hint can miss a photo that would
+they crush or lift the ends further, the offer can miss a photo that would
 show the gain on screen (`docs/audit-backlog.md`).
 
 ## Compared with RawTherapee
@@ -520,7 +522,7 @@ Without WebGL2 in the worker the reference runs: its fused exposure takes
 1.85 s at 24 MP and 4.65 s at 60 MP on one Node thread, about round 1's
 cost (+4.7 s per 60 MP export).
 
-The hint's estimate (four 256 px solves and 36 settings weighed) takes
+The estimate (four 256 px solves and 36 settings weighed) takes
 140–190 ms in the worker for a 1600–2400 px display level; it is measured
 when the page is idle after a photo opens, not with its conversion.
 
@@ -562,7 +564,7 @@ page's context is not needed for full resolution.
 When a photo opens, the page makes its sample in slices and asks the map
 worker for the map at the default settings once the page is idle. The
 first time Amount moves, the GPU preview draws at once with that map (24 ms
-in Chrome on the hint photo), then with the map for the chosen Amount when
+in Chrome on the smoke's photo), then with the map for the chosen Amount when
 it is solved; the frame on screen never waits.
 
 ### Memory
@@ -586,7 +588,7 @@ uncompressed one:
 
 ## Known limits
 
-- The hint and Auto measure the conversion's curves, not the stages after
+- The offer and Auto measure the conversion's curves, not the stages after
   them (the automatic colour correction's tone, Step 3, a look).
 - Lifted shadows lose some saturation (Saturation protection acts on the
   darkened side only).
@@ -631,19 +633,19 @@ lowers highlights; interactive = full-resolution path; the editor's sample =
 the conversion's own; a region = that window of the frame; protection only on
 darkened pixels; the estimate changes no pixel), the band pool equal to one
 worker byte for byte (colour, B&W, positive, with and without the editor's
-sample), the hint inside a film holder, no crushed or blown ends at Amount
+sample), the estimate inside a film holder, no crushed or blown ends at Amount
 30–100 on four scenes and the limit's own properties, Auto adding no
-clipped area and an ordinary frame getting no hint, and the fallback to the
+clipped area and an ordinary frame getting no offer, and the fallback to the
 reference (no GPU stage, one that cannot start, one that fails part-way).
 `dynamicRangeHint.test.mjs`:
 recipe code, Sync color, snapshots, main.js's key lists, the GPU preview
-gate, when the hint is wanted and what it says, Auto, the page's sampler.
+gate, when a photo is offered it and what it says, Auto, the page's sampler.
 
 The DRC smoke, in the real Studio: the GPU stage against the reference
 (within one code, across a band border, dense and tiled strokes, a
 positive), the GPU preview's shader stage against the CPU chain (within one
-level), WebGL2 in a worker; then a synthetic 9-stop 16-bit negative: the hint and
-Not now, Auto (the histogram's ends move in), Undo/Redo (the frame exact),
+level), WebGL2 in a worker; then a synthetic 9-stop 16-bit negative: the switch, Auto
+(the histogram's ends move in), Undo/Redo (the frame exact),
 Hold to see before, a single export and Export All (same pixels, the
 compression on screen), and Amount 0. The batch-pipeline smoke exports
 three photos with the compression serially and on the band pool: the files

@@ -31,8 +31,8 @@ JPEG (extended up to 64 KiB when APP segments push the SOF further).
 - `pickForViewer(previews, longSidePx)`: among previews of at most 4 MP, the
   smallest whose long side reaches 0.8 × the viewer's device-pixel long side,
   else the largest of at most 4 MP (M11 2112 × 1408, NEF 1620 × 1080; the 60 MP
-  and 24 MP previews are never displayed). `pickForTile(previews, 288)`: the
-  smallest with a long side of at least 288 px (M11 720 × 480).
+  and 24 MP previews are never displayed). `pickForTile(previews, 384)`: the
+  smallest with a long side of at least 384 px (M11 720 × 480).
 
 On the repo fixtures the IFD walk plus SOF checks read 23-27 KB
 (`rawEmbeddedPreview.test.mjs` checks them when they sit at the repo root).

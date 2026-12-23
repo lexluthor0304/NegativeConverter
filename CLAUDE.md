@@ -4,11 +4,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-NegativeConverter is a browser-based film negative to positive converter. It processes scanned film negatives entirely client-side (no server uploads) with real-time adjustments. The application has a 1980s cyberpunk aesthetic and supports Chinese, English, and Japanese.
+NegativeConverter is a browser-based film negative to positive converter. It processes scanned film negatives entirely client-side (no server uploads) with real-time adjustments. It looks like the places film is handled in (a light table, a darkroom) and speaks Chinese, English and Japanese. The rule for every feature: automatic first, one press to correct, no control the user has to learn before the photo looks right.
 
 The same web app (`negative2positive/`) ships on every platform but Android:
 
-- **Web**: https://negative-converter.tokugai.com (Vercel).
+- **Web**: https://negative-converter.tokugai.com, a Cloudflare Worker with static
+  assets that is deployed by hand from `cloudflare/` (`cloudflare/README.md`).
 - **Direct download**: Windows (`.exe`, `.msi`), macOS 10.15+ (`.dmg`) and
   Linux (`.AppImage`, `.deb`, `.rpm`, plus a `legacy-glibc235` AppImage for
   older distros), on GitHub Release + R2; they update themselves in-app
@@ -78,7 +79,7 @@ npm run test:rust
 Run `node scripts/check-pinned-versions.mjs` to catch unused or duplicate crates.
 
 実際の Chrome / CDP で唯一の Studio 画面に画像を読み込み、自動変換・除塵・曲線・
-履歴・一括書き出し・裁切時の色解析・ピクセル字体・クロスオリジン分離を検証する。
+履歴・一括書き出し・裁切時の色解析・字体・クロスオリジン分離を検証する。
 `main.js`、パイプライン、画面構成を変更したら実行する:
 ```bash
 npm run test:smoke
@@ -89,7 +90,13 @@ beside the four-platform Tauri build, as parallel jobs: the unit suite with
 the web build, the Rust tests, and the smoke in six shards (`SMOKE_SHARD=k/6`,
 planned from the smoke modules' weights in `scripts/smoke-test.mjs`;
 `SMOKE_PLAN_ONLY=1` prints the plan). A local `npm run test:smoke` still goes
-through every module in order.
+through every module in order; `SMOKE_UNITS="roll analysis,light table"` runs
+the named ones, `SMOKE_WAIT_LIMIT=30` gives up on a wait after 30 s. A smoke
+script reads state from the attributes listed in `docs/studio.md`, never from
+the words on the screen, opens the page, drawer or menu of a control through
+`scripts/studio-page.mjs`, and takes its film from photographs
+(`scripts/film-frames.mjs`): a drawn gradient does not look like a photo to the
+network that tells the kinds of film apart.
 
 Interactive performance benchmark against the Lightroom-grade budgets of #229
 (production build in its own worktree, trusted input, `scripts/perf/budgets.json`;
@@ -127,8 +134,10 @@ Live demo: https://negative-converter.tokugai.com
 ### File Structure
 ```
 negative2positive/
-├── index.html                  # App shell + DOM markup (SEO pages: guide.html etc. alongside)
-├── vite.config.js              # Multi-page Vite build (app + SEO pages)
+├── index.html                  # App shell + DOM markup
+├── content/pages/*.mjs         # The words of the guides; scripts/generate-search-pages.mjs makes guide.html etc.
+├── download.html, privacy.html # Written by hand, in three languages
+├── vite.config.js              # Multi-page Vite build
 ├── src/
 │   ├── app/main.js             # Studio composition and lifecycle
 │   ├── app/i18n.js             # zh/en/ja translation dictionary (data-i18n keys)
@@ -137,7 +146,7 @@ negative2positive/
 │   ├── codecs/                 # Scanner and RAW I/O, file formats and encoders
 │   ├── analysis/               # Film, crop and capture measurements
 │   ├── inference/              # On-demand ONNX sessions and model selection
-│   ├── styles/app.css          # All app styles — 1980s retro theme, design tokens in :root
+│   ├── styles/                 # main.css pulls in the app's; pages.css is for the pages around it
 │   ├── pipeline/               # Conversion routing + adapters
 │   ├── render/                 # Histogram/render services
 │   ├── silvercore/             # Core conversion engine modules
@@ -166,16 +175,43 @@ src-tauri/                      # Tauri desktop packaging
 - **LibTIFF** (`wasm/tiff-decode`) for TIFF scans. **moxcms** (`wasm/icc-transform`) for RGB and grayscale profiles. UTIF and UPNG remain development oracles.
 - **ONNX Runtime Web** loads model workers on demand. Keep browser models and runtimes on the same origin. See `cloudflare/README.md` for splitting large immutable assets.
 - **OpenCV.js** (npm: `@techstark/opencv-js` 5.0.0) for automatic border detection / auto crop / auto rotation, crop-colour and expired-film analysis, dust inpainting, lab match and multi-shot alignment. Two builds ship (#292): the package's scalar module (split into wasm + glue at build time by `scripts/opencv-assets.mjs`) and a WASM SIMD build of the same OpenCV tag in `negative2positive/public/codecs/opencv-simd.*`, made by `scripts/build-opencv-js.sh` (OpenCV 5.0.0, Emscripten 6.0.4 pinned). The page picks one per session with a `WebAssembly.validate` v128 probe (`?opencvSimd=0` forces scalar), compiles it once and hands the module plus the variant to every OpenCV worker (`src/runtime/opencvRuntime.js`, `docs/cross-origin-isolation.md`).
-- **Fonts**: Fusion Pixel 12px proportional の WOFF2 を `src/assets/fonts/fusion-pixel/`（ハッシュ付き `/assets` で配信）、ライセンスを `public/fonts/fusion-pixel/` に同梱。UI は `scripts/build-ui-fonts.mjs`（Vite プラグイン、`subset-font`）が dev/build 開始時に生成する言語別サブセット（git 管理外の `src/assets/fonts/ui/`）で表示し、原字体はその後ろのフォールバック。英字・CJK 対応、CDN 不要、Tauri オフライン対応。
+- **Fonts**: National Park for Latin, Resource Han Rounded for Chinese and Japanese (`src/assets/fonts/studio/`, licences in `public/fonts/studio/`). `scripts/build-ui-fonts.mjs` (a Vite plugin) cuts them down to the characters of the app's texts when dev or build starts and stops when one is missing. Fusion Pixel (`src/assets/fonts/fusion-pixel/`) stays for the dot-matrix lettering of the film border only.
 
-### UI Theme
-Studio が唯一の画面。旧 `workspace=classic` パラメーターも同じ画面を開く。
-`negative2positive/src/styles/studio.css` の中立的なダークグレーと暖色アクセントを使う。
-`pixel-fonts.css` で英字・CJK のピクセル字体を指定し、基本 12px、見出し 24px / 36px とする。
-`studio-pixel.css` は方角の部品と `steps()` の 8-bit 動作を担当。写真の描画にピクセル化を適用しない。
-旧ヘッダー・フッター・段階ガイド・表示モード切替の DOM は削除済み。再導入しない。
-空状態の `canvasTransformWrapper` はレイアウトから外し、アップロード欄を押し出さない。
-ブランド名は NeoAnalogLab。既存の共用コントロール・画像処理・履歴・一括処理を再利用し、旧画面への分岐を追加しない。
+### Design
+The page has two rooms. With nothing open it is a light table (`light-table.css`, `film.css`):
+a bright ground, 35 mm film in its real proportions, a loupe that shows the photo. With a photo
+open it is a darkroom (`workspace.css`, `panels.css`): a neutral grey ground, the print with its
+white paper border, the controls on a grey card, the roll as a contact strip on black. Colour
+belongs to the photos; the interface is grey, with a red pencil (`--pencil`) around the open frame
+and the amber of edge print (`--edge-print`) for frame numbers. The tokens are in `tokens.css`.
+
+- How the screen works (pages of the card, whom an edit is for, the state scripts read):
+  `docs/studio.md`.
+- One layout for every size (`app/studioLayout.js`, `studioFrame.js`): one bar, the strip below or
+  beside the photo by the shape of the window, borders that can be dragged, a wide card in two
+  columns. `compact.css` holds what is left for small windows. macOS 10.15 runs a WebKit of 2022:
+  `:has()` and `aspect-ratio` are fine, container queries, the Popover API and subgrid are not.
+- Text is plain and short: say what happens, no jargon, no “·” or “→” between words. It lives in
+  `app/studioText.js` and `app/i18n.js`, always in three languages.
+- The static pages lie on the same light table (`pages.css`). `scripts/site-images.mjs` and
+  `scripts/appstore-screenshots.mjs` take their pictures from the running app.
+
+### Edits, commands and agents
+- “Edits apply to” is the one notion of scope: this photo, the photos picked, or the whole roll
+  (`app/editScope.js`, `app/sharedEdits.js`). A control does not get an “apply to selected” of its own.
+- `app/studioCommands.js` lists what can be done. A `title` makes a command findable (⌘K,
+  `finder.js`) and gives it a key; an `about` makes it a tool for agents on the page
+  (`pageTools.js`, `docs/page-tools.md`). Neither returns pixels: a thumbnail for a language model
+  is an upload.
+- Dropped files join the open roll wherever they land (`app/dropImport.js`).
+
+### The Print Model
+`colorModel: 'print'` is what new photos convert with (`silvercore/print/`, `docs/print-model.md`):
+linear light over the clear film, dye layers separated, their contrast balanced, four greys placed
+by a small network, a virtual paper. A roll agrees on its balance (`printRoll.js`). The looks
+(`print-warm`, …) are variations of it. The older models stay for the recipes that name them, and
+those must keep giving the same picture. `scripts/print-model/` makes the training data and fits
+the networks; do not train on other people's film profiles (the reasons are in the doc).
 
 ### Geometry Chain
 Transforms compose in one fixed order, and every path that rebuilds an image
@@ -193,18 +229,33 @@ fog, cast, crossover and exposure by density, and its colour table (over
 luminance) plus shared tone curve run first in the Step-3 adjustment chain
 (8-bit and 16-bit); `analysis/expiredRescueOpenCv.js` adds the OpenCV fog surface.
 Negatives convert as usual first; positives are rescued directly. Outside
-that entry the stage is the automatic colour correction, and the user's
-choice: off for a new photo, switched per photo by the Edit pane's "One-click
-color correction", and for every photo of the roll and the ones added later
-by "whole roll" under it (measured once per conversion source; it replaces
-the automatic gray point, which comes back when it is switched off). The tab
-and its controls appear only in the explicit expired-roll session, whose
-photos start corrected. A positive in edit mode keeps it off outside the
-expired-roll session (its export stays the source). While it is on, a locked
-frame of a colour roll whose dye layers aged apart also converts through the
-roll's layer curves (`src/pipeline/layerCurves.js`, measured by the roll
-analysis, applied with the film-base compensation), so the switch converts
-the photo again before the rescue is measured. See `docs/expired-film-rescue.md`.
+that entry the stage is the switch "Correct fading and casts" on the Print page:
+off for a new photo, and made for whatever the edits apply to. It is measured
+once per conversion source and replaces the automatic gray point, which comes
+back when it is switched off. On a photo of the print model, whose own
+measurement already places brightness and contrast, it corrects color alone, at
+60 % (`ON_A_PRINT`). The tab and its controls appear only in the explicit
+expired-roll session, whose photos start corrected. A positive in edit mode
+keeps it off outside the expired-roll session (its export stays the source).
+With an older model, a locked frame of a colour roll whose dye layers aged
+apart also converts through the roll's layer curves
+(`src/pipeline/layerCurves.js`), so the switch converts the photo again before
+the rescue is measured. See `docs/expired-film-rescue.md`.
+
+### What Kind Of Film
+Color negative, slide, black and white negative or slide: what the rules see
+(orange mask, clear film, gray), what a small network makes of the picture
+(`analysis/filmTypeNetwork.js`) and what the neighbors on the roll are add up
+as evidence (`analysis/filmTypeEvidence.js`, `app/rollFilmType.js`). A frame that
+stays in doubt takes the likelier kind and is marked "to check". The recipe
+keeps the evidence, so a roll is judged again when photos are added. See
+`docs/folder-import-and-film-type.md`.
+
+### The Base Of The Film
+Where a scan shows film without a picture (beside the frame in its holder, at
+the perforations, along the edge) the print model takes the base from there
+(`app/clearFilmBase.js`, `analysis/rebate.js`), each frame its own; else it is
+estimated from the picture. The older models keep the estimate.
 
 ### Camera Scan (tethered capture)
 macOS and Windows desktop. The Leica M11 series was measured on the camera, on a Mac; other Leica bodies, Sony
@@ -234,7 +285,10 @@ photos. The blank-frame flat field of the Retouch tab is unchanged. See
 `docs/camera-scanning.md`.
 
 ### Several Pictures On One Scan
-"Split selected" in the batch tools cuts the pictures of scans that hold a
+A scan of a strip or of several strips is recognized on import
+(`analysis/stripPictures.js`, `pictureCuts.js`): the colors are measured on one
+of its pictures and a notice offers to make a photo of each. "Split scans into
+single pictures" in the menu cuts the pictures of scans that hold a
 grid of them into photos of their own: the lines are found over the selected
 scans together (`analysis/scanCells.js`), each picture is cut from the full decode
 with the scan's bare light taken out (`analysis/scanCellPlanes.js`), and a

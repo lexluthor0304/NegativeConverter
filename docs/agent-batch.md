@@ -1,153 +1,143 @@
-# Local batch development for agents
+# Developing folders of scans
 
-For camera scans, point the agent at a
-folder and give it a separate output path. For example, “Process the colour
-negatives in /Photos/Roll12 into 16-bit TIFFs in /Photos/Prints12. Keep the
-originals and tell me which frames need checking.” For a grid of multiple
-pictures in one capture, use `--split`. Inspect the resulting contact sheet for missed frames.
+For an agent, a script or anyone at a terminal: a folder of scans goes in, finished photos come
+out. It is the same converter as the app, run in an offline browser without a window. Nothing is
+uploaded, originals are never changed, and files that exist are never overwritten.
 
-In the local standalone package replace `node scripts/agent.mjs` with
-`./nc-agent` (on Windows, `nc-agent.cmd`). Keep the package together.
-It includes Node and Chromium. The app and the CLI run independently.
-
-For a source checkout use Node 22 or newer and Chrome or Chromium. Run
-`npm ci` once. The command builds Studio into a temporary directory and
-runs a fresh offline browser context. The driver fulfils bundled asset
-requests locally. It does not start a server or load a personal profile.
-The web and store builds omit the bridge. Set `CHROME_BIN` if needed.
+An agent on the open page of the converter uses the [page's own tools](page-tools.md) instead.
 
 ```sh
-node scripts/agent.mjs --help
-node scripts/agent.mjs --input "/Photos/Roll12" --output "/Photos/Prints12" --film color --dry-run
-node scripts/agent.mjs --input "/Photos/Roll12" --output "/Photos/Prints12" --film color
+npm ci                                   # once; needs Node 22 or newer and Chrome or Chromium
+node scripts/agent.mjs --input "/Photos/Roll12" --output "/Photos/Prints12" --dry-run
+node scripts/agent.mjs --input "/Photos/Roll12" --output "/Photos/Prints12"
 ```
 
-The npm equivalent starts with `npm run --silent agent --`. Use one
-`--input` per file or folder. Folder discovery uses Studio's image
-extensions including camera RAW, TIFF, JPEG and HEIC. It ignores hidden
-entries, symlinks and the output tree. `--recursive` mirrors subfolders.
-`--limit N` takes the first N files in natural order, including skips.
-Colliding destinations are rejected during planning.
+The dry run lists what would be done and writes nothing. In the standalone package the command is
+`./nc-agent` (`nc-agent.cmd` on Windows); it brings Node and Chromium. `CHROME_BIN` names a browser
+that is not found by itself.
 
-| Option | Behaviour |
+## What happens by itself
+
+For every photo: the kind of film is recognized, the picture is found and straightened, the orange
+mask comes off, exposure and color are balanced. The photos of one folder are taken for one roll
+once there are three: they are read first, and agree on the kind of film, the color of its base,
+the evenness of the light they were scanned on and the color balance, each keeping its own
+exposure. `--alone` develops every photo by itself.
+
+## Options
+
+Give one `--input` per file or folder. A folder gives every kind of file the app opens, in natural
+order; hidden files, links and the output folder are left out.
+
+| Option | What it does |
 | --- | --- |
-| `--film auto` | Detect each frame. Force `color`, `bw`, `positive` or `bw-positive` for known film. |
-| `--crop auto` | Keep the frame when detection is uncertain. Use `off` for full borders. |
-| `--format tiff` | TIFF and PNG default to 16 bits. Use `--depth 8` for smaller files. JPEG is 8-bit with `--quality 92` by default. |
-| `--dust` | Enable local dust removal without a downloaded AI model. |
-| `--color-correct` | Enable the per-frame correction for aged film. |
-| `--match-roll` | Also match at least three compatible measurements. Set `--strength 0` to `100`, default 75. |
-| `--inspect` | Add capture diagnostics. See [Scan station](scan-station.md) for review codes. |
-| `--scenes` | Add small scene-based adjustments after inspection. |
-| `--split` | Look for multiple cells in each scan. The dry run lists parents only. Unsplit scans stay whole. |
-| `--profile FILE` | Apply one exported .station.json profile. Use a matching light setup. Flat fields require unsplit captures. |
-| `--proofs`, `--contact` | JPEG proofs up to 2048 pixels and numbered 6 by 6 JPEG sheets. |
-| `--dust-mode fixed` | Limit removal to recurring specks that the single-frame detector also found. |
-| `--dust-mode standard`, `--dust-mode restore` | Regular or stronger removal. Inspect fine detail after repair. |
-| `--masks` | Save a PNG mask alongside each repaired export. White means selected for repair. |
-| `--edits FILE` | Per-frame JSON map of settings, applied after scene recommendations. |
-| `--retries N` | Retry a failed render 0 to 3 times. Default 1. |
-| `--review-from FILE` | Select failed and flagged inputs from an earlier JSON manifest. Keep split mode consistent and use a new output directory. |
+| `--recursive` | Subfolders too, each a roll of its own |
+| `--limit N` | The first N files only |
+| `--film auto` | Recognized for each photo. `color` or `bw` for negatives, `positive` or `bw-positive` when all are known to be the same |
+| `--crop auto` | Cut to the picture where it is found. `off` keeps the whole scan |
+| `--style natural` | `warm`, `vivid` or `soft` for every photo |
+| `--edits FILE` | Amounts for single photos, see below |
+| `--format tiff` | 16-bit TIFF. `png`, or `jpeg` with `--quality 92`; `--depth 8` for smaller files |
+| `--dust` | Repairs dust and scratches. `--dust-mode fixed` only specks that repeat from photo to photo, `restore` more, for damaged film |
+| `--masks` | Saves a PNG of what was repaired beside each photo |
+| `--split` | For scans that hold several pictures, such as strips of film: each becomes a photo |
+| `--color-correct` | For film that aged. `--match-roll` corrects a roll alike, `--strength 0` to `100` |
+| `--inspect` | Checks the scans themselves: sharpness, clipping, dust that repeats. Codes in [scan-station.md](scan-station.md) |
+| `--scenes` | Evens out photos of the same scene after the inspection |
+| `--profile FILE` | A `.station.json` from the camera scanning desk, for the same light |
+| `--proofs`, `--contact` | JPEGs of 2048 pixels, and contact sheets of 36 |
+| `--retries N` | Tries a photo again, 0 to 3 times |
+| `--review-from FILE` | Only what an earlier report marked or could not do, into a new folder |
 
-Matching groups by immediate folder, identified stock and film interpretation.
-Unknown stocks in a folder can group together. A group with too few readings
-keeps individual corrections. Matching reads peers again on a partial rerun,
-including files whose outputs already exist. Keep inputs and options the same
-when resuming. Use a new output directory for a different look.
+## The answer
 
-## Reading the result
+Standard output is one JSON object, progress goes to standard error. The exit code is 0 when all
+went well, 1 when a photo or a write failed, 2 when the command was wrong. Look at `error`, and at
+each entry of `files`: a photo that fails does not stop the others.
 
-Stdout contains one JSON object, progress goes to stderr. Exit 0 means the
-plan or run succeeded, 1 means a processing or write failure, and 2 means
-invalid arguments or inputs. Check `error` at the top level as well as each
-file. A failed photo does not stop later photos when the browser is healthy.
-
-Schema 1 reports `dryRun`, `options`, `output` and `files`. Each entry gives
-`input`, `output` and `status` (planned, skipped, excluded, exported or failed).
-Exported frames include width, height, bytes, film, crop, matched and review.
-Failed entries have an error. An interrupted job can leave planned entries.
-For example, `DSC_1234.NEF` produces `DSC_1234.NEF.positive.tiff`.
-The output filesystem must support hard links to publish completed files
-without overwriting an existing path. Each exported photo gets a `.nc.json` receipt. A verified skip
-checks SHA-256 for the input, main image and requested proofs and masks,
-plus a key covering the recipe, engine revision, profile and relevant peers.
-The updated renderer uses `nc-station-3`. Choose a fresh output directory
-for a job previously run under `nc-station-2`. Existing files remain in
-place. The separate station profile format stays at `nc-station-1`.
-An interrupted write can leave a file without a receipt. An unverified,
-missing or altered artifact is a failure. Retain it and choose a fresh folder.
-Only per-frame artifacts are verified. Keep the manifest, contact sheets and
-project separately. Only newly rendered images appear in a resumed project.
-
-When work runs, `manifest` points to a new JSON report containing local paths.
-`project` points to the new `.ncroll.json` for successfully exported frames
-from this run. Keep the original captures. In Studio, import those originals
-and open the project to inspect or adjust its saved recipes. A dry run or an
-all-skipped run writes nothing.
-
-| Review code | Inspect |
+| Field | Meaning |
 | --- | --- |
-| reviewFrame | Crop, borders or an incomplete frame |
-| reviewFilmType, reviewDx | Film polarity and edge markings |
-| reviewWhiteBalance | Neutral colour balance |
-| reviewHighlights, reviewShadows | Clipped highlights or blocked shadows |
-| reviewBlue | Unusually flat blue channel |
-| reviewRepair | Large dust repair area |
-| reviewDeviation, reviewRoll | Exposure or colour relative to peers |
-| reviewUnmatched | Missing roll correction, including an undersized group |
+| `status` | `planned`, `exported`, `skipped` (there already, and verified), `excluded`, `failed` with an `error` |
+| `output`, `width`, `height` | `DSC_1234.NEF` becomes `DSC_1234.NEF.positive.tiff` |
+| `film` | `color_negative`, `black_and_white_negative`, `color_positive`, `black_and_white_positive` |
+| `style`, `amounts` | What it was printed with |
+| `crop`, `roll` | The frame, and whether it shares the balance of its roll |
+| `pictures` | How many pictures the scan shows, when they were printed as one photo |
+| `cell` | Which picture of a split scan it is, from 1 |
+| `review` | What a person should look at |
 
-These are suggestions based on detection and reduced image measurements.
-They do not discard photographs. To retry a questionable crop, specify that
-file alone and use `--crop off` with a new output folder.
+| Code in `review` | Look at |
+| --- | --- |
+| `reviewFrame` | The crop, or a picture that is not complete |
+| `reviewFilmType`, `reviewDx` | Whether it is a negative, and which film |
+| `reviewWhiteBalance` | The color balance |
+| `reviewHighlights`, `reviewShadows` | Lights or shadows without detail |
+| `reviewBlue` | A blue layer without a picture |
+| `reviewRepair` | A large repair |
+| `reviewDeviation` | Exposure or color unlike the rest of the roll |
+| `reviewUnmatched` | Aged film that was not corrected with its roll |
+| `severalPictures` | A scan of several pictures that was printed whole. With `--split`, and `--review-from` this report, each becomes a photo |
 
+They are hints from measurements. Nothing is thrown away.
 
-## Edit a roll
+`manifest` names the report on disk, `project` a `.ncroll.json` with every recipe: open the
+originals in the app, then this file, and go on by hand.
 
-Use unique basenames or absolute input paths as keys. Add `#1`, `#2` and so
-on for split cells, following the manifest's `cell` field. Exposure ranges
-from −300 to 300, temperature, tint and contrast from −100 to 100, saturation
-from 0 to 200. Values use Studio slider units.
+## Amounts
+
+`--edits` takes a JSON file. The keys are file names, or full paths where names repeat; `#1`, `#2`
+name the pictures of a split scan. The words are those of the page's tools.
 
 ```json
-{"frame-02.dng":{"coreExposure":12,"coreTemperature":-3,"coreTint":2,"coreContrast":4,"coreSaturation":100}}
+{ "frame-02.dng": { "brightness": 6, "warmth": -5 }, "frame-07.dng": { "style": "soft" } }
 ```
 
+`brightness`, `contrast`, `warmth`, `green_magenta` and `red_cyan` go from -100 to 100,
+`saturation` from 0 to 200 with 100 in the middle. Small steps do: 5 shows, 15 is a lot, and 28 of
+brightness are one stop.
+
 ```sh
-./nc-agent --input ./roll --output ./prints --inspect --scenes --proofs --contact --dry-run
-./nc-agent --input ./roll --output ./prints --inspect --scenes --proofs --contact
-./nc-agent --input ./roll --output ./retry --review-from ./prints/batch-UUID.json --edits ./edits.json
+node scripts/agent.mjs --input ./roll --output ./prints --inspect --contact
+node scripts/agent.mjs --input ./roll --output ./retry --review-from ./prints/batch-UUID.json --edits ./edits.json
 ```
+
+## Going on after an interruption
+
+Run the same command again. Each finished photo has a receipt (`.nc.json`) with checksums of the
+original, the photo and everything that went into it, the other photos of its roll included. A
+photo whose receipt still holds is skipped. One that does not is an error, never overwritten: take
+a new output folder. Photos developed by an earlier version (`nc-station-3` and before; this one is
+`nc-station-4`) need one too. The output has to be on a disk that supports hard links.
 
 ## MCP over stdio
 
-Set the command to the absolute path of `nc-mcp`. Pass two existing,
-non-overlapping directories as arguments, first input then output. For
-source use `npm ci --prefix scripts/agent-mcp` and run
-`node scripts/agent-mcp/server.mjs INPUT OUTPUT`.
+The server has two tools, `plan_scans` and `develop_scans`, and sees two folders: the first is
+read, the second written. They have to exist and must not contain each other.
 
 ```json
 {
   "mcpServers": {
     "negative-converter": {
-      "command": "/path/to/NegativeConverter-Agent/nc-mcp",
-      "args": ["/Photos/Unprocessed", "/Photos/Prints"]
+      "command": "node",
+      "args": ["/path/to/NegativeConverter/scripts/agent-mcp/server.mjs", "/Photos/Unprocessed", "/Photos/Prints"]
     }
   }
 }
 ```
 
-Call `plan_scans` then `develop_scans` with the same arguments, for example
-`{"job":"roll12","files":["roll12"],"proofs":true,"contact":true}`.
-MCP always inspects and descends into folders. An omitted file list means
-the entire mounted input. Optional `adjustments` takes the edit map directly,
-`profile` is relative to the input root and `reviewFrom` is a previous
-`job/batch-UUID.json` under output. Choose a fresh job for a retry or
-different settings. Allow time for RAW processing in the client's timeout.
-The tool returns local filenames, paths and measurements to its caller.
-Use a trusted local client when this information is private.
+Run `npm ci --prefix scripts/agent-mcp` once before. In the standalone package the command is
+`nc-mcp` with the two folders.
 
-Build locally with `npm ci`, `npm ci --prefix scripts/agent-mcp`, then
-`PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/nc-playwright" node scripts/package-agent.mjs`.
-The build may download the matching headless browser. Choose a new destination
-as the script's first argument for later builds. This package targets the
-build host and has no distribution signature.
+Call `plan_scans`, then `develop_scans` with the same arguments, for example
+`{"job":"roll12","files":["roll12"],"contact":true}`. The scans are always inspected and folders
+read to the bottom; without `files` that is everything. `adjustments` takes the amounts directly,
+`profile` is a path in the input, `reviewFrom` a `job/batch-UUID.json` in the output. Other
+settings need another `job`. Allow for the time RAW files take. The answer names local files, so
+use a client you trust with those names. No picture is returned.
+
+## The standalone package
+
+`npm ci`, `npm ci --prefix scripts/agent-mcp`, then
+`PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/nc-playwright" node scripts/package-agent.mjs [folder]`.
+It is made for the machine that builds it, may download the matching browser once, and is not
+signed. The web and store builds do not contain the command line's bridge.

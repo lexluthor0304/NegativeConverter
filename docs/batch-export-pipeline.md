@@ -112,9 +112,16 @@ Now one driver (`runBatchExport` in `main.js`) runs the per-file pipeline
   detection and film edge in one request without a copy: the 8-bit buffer is
   transferred and handed back, the 16-bit plane stays (`runImportDetections`
   with `owned`, `docs/auto-frame-regression.md`).
-- The three sinks are thin adapters: streaming ZIP (browser), individual
-  downloads (browser) and folder writes (desktop). The dead JSZip desktop ZIP
-  path was removed. The desktop batch now also gets 16-bit output and the
+- The three sinks are thin adapters: a ZIP (browser), individual
+  downloads (browser, on request) and folder writes (desktop). The dead JSZip
+  desktop ZIP path was removed. The ZIP is written into the file somebody chose
+  as the frames are ready, where the browser can do that (`showSaveFilePicker`:
+  Chrome and Edge on a computer). Safari, Firefox and phones cannot:
+  `ZipDownloads` (`zipStoreWriter.js`) keeps the encoded Blobs, which the archive
+  takes by reference, and hands it over as one download. A roll over 1 GB
+  (256 MB on a phone) comes as `…_1.zip`, `…_2.zip`, each complete, so what the
+  page keeps stays bounded. Until 2.0 these browsers got one download for every
+  frame, most of which a phone asks about or blocks. The desktop batch now also gets 16-bit output and the
   analog metadata, which only the browser paths had before.
 - ZIP computes each entry's CRC while the payload is written once, then
   writes a standard ZIP32/ZIP64 data descriptor. The CRC runs in the
@@ -697,7 +704,7 @@ is recorded in the current audit report.
 npm test            # includes batchExportScheduler, conversion pool, export pool, geometry chain,
                     # planRollAnalysis, rollFrameTask (worker steps vs the lane sequence)
 npm run test:smoke -- --roll-frame-only  # OpenCV shared module, roll-frame worker and parallel detector in Chrome
-npm run test:smoke  # batch export scenario (ZIP fallback to individual downloads), roll import
+npm run test:smoke  # batch export scenario (the ZIP of a browser that cannot stream it), roll import
 npm run test:smoke -- --gain-map-only  # real-worker 16-bit result and gain map, gain-map requests per export intent,
                                        # a second JPEG export of the photo is the same file
 npm run test:smoke -- --png16-only     # PNG16 band pool in real workers: same bytes for 1/2/6 workers, one worker and the main thread

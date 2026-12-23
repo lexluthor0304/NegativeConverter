@@ -86,7 +86,8 @@ the state itself. Existing submissions are never withdrawn: deliver runs with
 
 ## Independent versioning
 
-The first iOS version is `fastlane/ios/release.json`'s `initialVersion` (`1.0.0`).
+`fastlane/ios/release.json`'s `initialVersion` is the first version of a series:
+`1.0.0` for the first iOS release, `2.0.0` since the app was rebuilt.
 After a successful App Store **submission**, the workflow creates an `ios/v*`
 tag pointing to the submitted commit. A later run bumps the highest iOS
 version's patch. Raising `initialVersion` above that sequence starts a new

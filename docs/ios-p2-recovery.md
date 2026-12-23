@@ -35,12 +35,12 @@ previous committed roll and the selected source in the live page. Editing
 again retries. A new page lease invalidates writes from a terminated page,
 and checkpoint revisions reject stale replacements.
 
-On restart, the empty editor offers **Restore project** in the menu, where it
-is reachable before importing photos. Restoration reads original bytes and
+On restart, the first screen offers **Restore last roll** above the ways to bring
+photos in, and so does the menu. Restoration reads original bytes and
 the applied recipe on explicit user action, keeping the active frame and
 stable identities. It does not automatically decode a potentially unsafe
-image every time WebContent restarts. **New session** and **Clear roll** clear
-both generations and reclaim the copies; ordinary cleanup retains both
+image every time WebContent restarts. **Close these photos** clears both
+generations and reclaims the copies; ordinary cleanup retains both
 generations. Uncommitted copies and abandoned `.part` files are reclaimed at
 the next healthy open. Nothing outside this store is deleted.
 

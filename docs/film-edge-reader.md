@@ -12,22 +12,27 @@ path used for unopened files in batch export read the rebate once per file.
 The reader runs in the auto-frame worker in the same `analyze-import` request
 as the frame detection, on the same buffer (#251; no OpenCV needed for the
 lanes and barcode), with a main-thread fallback; `mergeImportFilmEdge` folds
-the read into the settings after the frame result. For a fresh file the detection also sets
-the film type when the database says the stock is B&W or a slide film. The
-matched preset (`gold-warm` for Gold/Ultra Max, `portra-classic` for Portra,
-`superia-vivid` for Fuji consumer films, ...) and the film base sampled from
-the unexposed rebate (`method: 'rebate'`) are **offered, not applied**: the
-*Apply detected film* and *Use rebate as film base* buttons apply them with
-one click. Applying both on import was measured on a real Ultra Max strip at
-−0.7 stop and a cooler render than the border auto-detect with no preset, so
-the default rendering stays what it was before the reader existed.
+the read into the settings after the frame result. For a fresh file
 
-The result is stored per file as `settings.filmEdge` (`checked`, `found`,
-`dxNumber`, `filmName`, `frames`, `filmBase`, `applied*`), shown in the Convert
-pane ("Film edge" group with *Apply detected film* and *Use rebate as film
-base*), as a toast, and as a badge on the film strip thumbnail. A file whose
-rebate is not visible stores `checked: true, found: false` and is not analysed
-again.
+- the film type is what the database (or the edge text) says of the stock: color,
+  slide or black and white, with high confidence. It overrules what the picture
+  looks like, and tells the rest of its roll (`docs/folder-import-and-film-type.md`);
+- the **film base** is the color of the clear film the marks are printed on
+  (`method: 'rebate'`), if the frame converts with the print model. A film without a
+  picture on it is what the mask is measured on, so there is nothing to ask. A base
+  a person picked stays, and so does the base of the earlier color models, which
+  were tuned on the one read off the picture: applied to those, the rebate's base
+  and the preset together had cost 0.7 stop on a real Ultra Max strip;
+- the matching **preset** (`gold-warm` for Gold/Ultra Max, `portra-classic` for
+  Portra, `superia-vivid` for Fuji consumer films, ...) is offered and not applied:
+  it is a matter of taste.
+
+A notice says what the edge says ("The film's edge says Ultra Max 400."), once a
+roll. The result is stored per file as `settings.filmEdge` (`checked`, `found`,
+`dxNumber`, `filmName`, `frames`, `filmBase`, `applied*`), and shown on the Film
+page and as a mark on the frame of the roll. *Use the film edge's color* appears
+there only while the base is another one. A file whose rebate is not visible stores
+`checked: true, found: false` and is not analysed again.
 
 ## How the reader works (`src/analysis/filmEdgeReader.js`)
 
@@ -86,12 +91,10 @@ Unit tests (`npm test`):
 
 Smoke (`npm run test:smoke`, `scripts/film-edge-smoke.mjs`): imports
 `test-fixtures/negative-strip-dx.png` through the file input and requires the
-toast "Detected Kodak ULTRA MAX 400 GC400 (DX 95-7); its preset and rebate
-film base are under Film edge", the status "DX 95-7 · … · frames 30–32 · 5/5
-codes agree", preset still `none` and the film base still from the border
-auto-detect, the strip badge, then the *Use rebate as film base* button giving
-215/150/95 and the *Apply detected film* button selecting `gold-warm`, and
-silence on `negative-plain.png`. The gated RAW smoke (`AUTOFRAME_RAW_DIR=. npm run test:smoke`)
+notice with the film's name, the stock on the Film page, a film base of 215/150/95
+read off the edge with its button out of the way, the preset still `none` until
+**Use its preset** selects `gold-warm`, the mark on the roll, and silence on
+`negative-plain.png`. The gated RAW smoke (`AUTOFRAME_RAW_DIR=. npm run test:smoke`)
 adds the real strips below.
 
 Real scans (repository root, Nikon Zf camera scans of Kodak Ultra Max 400,

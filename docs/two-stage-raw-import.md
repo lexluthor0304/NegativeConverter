@@ -279,8 +279,8 @@ the stand-in:
 |---|---|
 | single export (DNG included), `ensureFullResolutionReadyForExport` (dust detection, AI brush plane) | waits behind the export overlay |
 | Export All, ZIP export, contact sheet, settings sync, roll reference, Save settings | wait before reading the current photo's recipe |
-| Analyze roll, Auto Frame and Auto Frame Selected, Apply film type to roll, Save Project | wait with "Preparing full resolution…" before they persist the current photo's recipe (`persistCurrentFileSettings` refuses in the window) and read it back or detect its frame |
-| AI brush, dust brush, "Use as flat field", and "Apply flat field to selected" (and "Find blank frame") when a photo without settings gets defaults measured on the open frame (`flatFieldDefaultsImage`) | wait with "Preparing full resolution…" |
+| The roll analysis, automatic framing, a film type given to the roll, saving the roll | wait with "Preparing full resolution…" before they persist the current photo's recipe (`persistCurrentFileSettings` refuses in the window) and read it back or detect its frame |
+| AI brush, dust brush, "This photo is the bare light", and evening the light of a selection (and "Find the bare light") when a photo without settings gets defaults measured on the open frame (`flatFieldDefaultsImage`) | wait with "Preparing full resolution…" |
 | automatic roll analysis, "These are B&W slides", lanes, prefetch | `studioBackgroundReady` / `foregroundBusyForBackground` wait while stage 2 runs or settles (after a failure, see below) |
 | photo sessions, roll samples | refuse the stand-in (`rememberPhotoSession`, `rememberPhotoBase`, `canReuseLoadedRollSource`) |
 
@@ -370,8 +370,8 @@ previously configured photos, hits, misses and manual confirmations.
   stand-in shows, the settle with its history rebase, and leaving early). The settle and a photo left with a window edit decide as
   their pass began (learned defaults, the roll's film type): one decode's
   recipe plus the edit; outside the window every roll decision and recipe
-  equals the old functions' (synthetic rolls). Analyze roll, Auto Frame
-  Selected, Apply film type to roll and Save Project clicked in the window
+  equals the old functions' (synthetic rolls). The roll analysis, automatic framing,
+  a film type given to the roll and saving the roll, clicked in the window,
   wait for the exact photo and end as on one decode (on one decode as
   before); crop mode and the automatic roll import (fake timers) still
   complete. Confirm image area on the stand-in survives the swap over the
@@ -403,7 +403,7 @@ previously configured photos, hits, misses and manual confirmations.
   same files decoded once: export after the settle, export during stage 2
   (each format clicked while stage 2 is held), crop mode open when stage 2
   lands, a failed stage 2, leaving before stage 2 then Export All, and
-  Analyze roll clicked during stage 2 after an exposure edit. Each compares
+  “Measure the roll again” clicked during stage 2 after an exposure edit. Each compares
   the whole settled recipe (a roll id aside), every photo's
   `automaticDefaults` (`__ncTwoStage.status()`), and PNG 8, PNG 16, TIFF 16,
   JPEG and DNG exports by the SHA-256 of their decoded samples (PNG through
@@ -414,7 +414,7 @@ previously configured photos, hits, misses and manual confirmations.
   photo's semantic colour pass could answer; its reference is one decode
   exported as soon as the photo shows, with that pass's answer held until
   the exports are written (on a photo whose semantic colour moves the white
-  balance the two differ). The exposure edit before Analyze roll is made the
+  balance the two differ). The exposure edit before “Measure the roll again” is made the
   same way in both runs, before the semantic colour pass answers; that
   scenario's exports are compared with one decode's Export All of the same
   recipe, because one decode's own export right after the roll analysis can
@@ -472,7 +472,7 @@ previously configured photos, hits, misses and manual confirmations.
   each listed file runs the smoke's scenarios and checks above, against one
   decode of it with the flag off: the settle, an export during stage 2 in
   each of the five formats, crop mode, a failed stage 2, leaving then Export
-  All and Analyze roll during stage 2, the other photo being a generated
+  All and “Measure the roll again” during stage 2, the other photo being a generated
   DNG; and the file opened from the prefetch slot against the file opened
   directly. The two-stage runs use `?twoStageMinMp=40`
   (`TWO_STAGE_PARITY_MIN_MP` sets another threshold, so smaller RAWs can go
