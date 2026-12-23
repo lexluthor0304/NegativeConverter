@@ -35,7 +35,8 @@ export const IGNORED_PATHS = [
   'scripts/**/*.test.mjs', 'scripts/perf/**', 'scripts/run-tests.mjs', 'scripts/smoke-test.mjs',
   'scripts/*-smoke.mjs', 'scripts/bench*.mjs', 'scripts/benchmark-*.mjs', 'scripts/eval-*.mjs',
   'scripts/check-*.mjs', 'scripts/test-*.py', 'scripts/verify-*.py', 'scripts/ios-*',
-  'scripts/asc-api.mjs', 'scripts/appstore-screenshots.mjs', 'scripts/build-mas.sh',
+  'scripts/asc-api.mjs', 'scripts/appstore-screenshots.mjs', 'scripts/studio-pictures.mjs', 'scripts/site-images.mjs',
+  'scripts/print-model/**', 'scripts/build-mas.sh', 'AGENTS.md',
   'fastlane/Fastfile', 'fastlane/metadata/**', 'fastlane/screenshots/**', 'fastlane/ios/release.json',
 ];
 
