@@ -42,6 +42,7 @@ import {
   channelLevelsFromHistograms,
   adjustSaturation,
   greyChannelLevels,
+  readGreySource,
 } from '../silvercore/engine/ImageProcessor.js';
 import {
   analyzePositive,
@@ -54,13 +55,14 @@ import { computeAutoColor } from '../silvercore/engine/WhiteBalance.js';
 import { generateCurves } from '../silvercore/engine/CurveEngine.js';
 import { applyUnsharpMaskBand, unsharpMaskHaloRows } from '../silvercore/engine/Sharpening.js';
 import { toImageData8, cloneImage16 } from '../silvercore/util/image16.js';
-import { packGreyTable, convertGreyFromSource, greyHistogramFromSource } from '../silvercore/util/greyPlane.js';
+import { packGreyTable, convertGreyFromSource } from '../silvercore/util/greyPlane.js';
 import { applyFlatFieldToImage16 } from './flatField.js';
 import { rasterizeExposureStopsTiled, exposureStopsBytes } from './localExposure.js';
 import { applyFilmBaseCompensationToBuffer } from './filmBaseCompensation.js';
+import { mergeBalanceGrid } from '../silvercore/print/printBalance.js';
 import { resolveConversionMode } from './conversionRouter.js';
 import { drcEnabled, drcSolveSize, solveDrcMap, drcMethodParams, drcPrepKey, drcPictureOf } from './dynamicRange.js';
-import { exposeDrcFrame, drcPrepFor, monochromeConversion } from './silverAdapter.js';
+import { analysisParamsFor, exposeDrcFrame, drcPrepFor, monochromeConversion } from './silverAdapter.js';
 import {
   buildSilverCoreParams,
   toGrayscaleInPlace,
@@ -93,12 +95,11 @@ export function planConversionBands(height, count) {
 
 /**
  * Whether a conversion request can run as bands: the forceFullProcess path of
- * SilverCore on a genuine 16-bit plane (8-bit sources, the legacy positive
- * engine and interactive requests keep the single worker).
+ * SilverCore on a genuine 16-bit plane (8-bit sources and interactive
+ * requests keep the single worker).
  */
 export function bandsSupported({ imageData, settings = {}, options = {} } = {}) {
   if (!options || !options.forceFullProcess || options.preview || options.scratch || options.workBuffer16) return false;
-  if (settings && settings.positiveEngine === 'legacy' && resolveConversionMode(settings) === 'positive') return false;
   const plane = imageData && imageData.__image16;
   // A compressed frame's bands sum its sample cells, which needs a frame at
   // least the size of the solve grid (smaller ones are sampled bilinearly).
@@ -128,7 +129,7 @@ function sharpenOf(settings) {
 function adoptAnalysis(engine, params, { positiveAnalysis, channelData }) {
   engine.positiveAnalysis = positiveAnalysis;
   engine.channelData = channelData;
-  engine.autoColor = params.imageType === 'positive' ? null : computeAutoColor(channelData);
+  engine.autoColor = params.imageType === 'positive' || channelData[0].print ? null : computeAutoColor(channelData);
   engine.lastLuts = null;
 }
 
@@ -149,7 +150,7 @@ export async function planSilverCoreBands({ settings = {}, width, height, analys
   await loadSilverCoreProfile(engine, params);
   const preprocess = silverCorePreprocessFor(settings, mode);
   const reference = silverCoreAnalysisReference(analysisImageData);
-  const analysisParams = reference ? { ...params, analysisRegion: null, excludeTransparent: true } : params;
+  const analysisParams = analysisParamsFor(params, reference, settings);
   // Dynamic range compression: the bands sum the frame's sample cells (unless
   // the editor sent the photo's sample), worker 0 solves the map once, each
   // band exposes its own rows with it. A B&W frame takes the RGBA path.
@@ -173,7 +174,7 @@ export async function planSilverCoreBands({ settings = {}, width, height, analys
   let analysis = 'none';
   if (!reference) {
     if (greyPath) {
-      if (!Array.isArray(params.analysisOverride)) analysis = 'grey-histogram';
+      if (!Array.isArray(params.analysisOverride)) analysis = 'grey';
     } else if (positive) {
       if (params.positiveMode !== 'edit') analysis = 'positive';
     } else if (!Array.isArray(params.analysisOverride)) {
@@ -191,7 +192,7 @@ export async function planSilverCoreBands({ settings = {}, width, height, analys
     reference: Boolean(reference),
     analysisPreview: Boolean(analysisPreview),
     analysis,
-    bounds: analysis === 'histogram' || analysis === 'grey-histogram' ? analysisBoundsFor(width, height, params) : null,
+    bounds: analysis === 'histogram' || analysis === 'grey' ? analysisBoundsFor(width, height, params) : null,
     positiveGrid: analysis === 'positive' ? positiveSampleGrid(width, height, params) : null,
     haloRows: 0,
     drc,
@@ -239,15 +240,8 @@ function prepareBandAnalysis(plan, band, y0) {
     if (preprocess.base) applyFilmBaseCompensationToBuffer(data, preprocess.base, preprocess.options);
   }
   if (plan.greyPath) {
-    if (plan.analysis !== 'grey-histogram') return { kind: 'none' };
-    const bounds = plan.bounds;
-    const top = Math.max(bounds.top, y0);
-    const bottom = Math.min(bounds.top + bounds.height, y0 + rows);
-    if (bottom <= top) return { kind: 'grey-histogram', hist: new Uint32Array(256), total: 0 };
-    const local = { left: bounds.left, top: top - y0, width: bounds.width, height: bottom - top };
-    const { hist, total } = greyHistogramFromSource(data, width, local, greyWeights(params), preSaturationRampOf(params),
-      Boolean(params.excludeTransparent));
-    return { kind: 'grey-histogram', hist, total };
+    if (plan.analysis !== 'grey') return { kind: 'none' };
+    return { kind: 'grey', ...readGreySource(data, width, plan.bounds, greyWeights(params), preSaturationRampOf(params), params, y0) };
   }
   if (monochromeConversion(plan.mode, params)) toGrayscaleInPlace(band, params.bwMix);
   // Engine._applyPreSaturation: before the analysis reads the pixels.
@@ -280,8 +274,13 @@ function mergePartials(partials) {
       }
       merged.histograms.total += partial.total;
       if (partial.axis) mergeAxisStats(merged.histograms.axis ??= createAxisStats(), partial.axis);
-    } else if (partial.kind === 'grey-histogram') {
-      if (!merged.grey) merged.grey = { hist: new Uint32Array(256), total: 0 };
+      if (partial.grid) merged.histograms.grid = mergeBalanceGrid(merged.histograms.grid, partial.grid);
+    } else if (partial.kind === 'grey') {
+      merged.grey ??= { hist: new Uint32Array(256), total: 0, grid: null };
+      if (partial.grid) {
+        merged.grey.grid = mergeBalanceGrid(merged.grey.grid, partial.grid);
+        continue;
+      }
       for (let i = 0; i < 256; i++) merged.grey.hist[i] += partial.hist[i];
       merged.grey.total += partial.total;
     } else if (partial.kind === 'positive') {
@@ -317,7 +316,7 @@ function buildBandTablesWithoutDrc(job, partials) {
 
   if (plan.greyPath) {
     if (!plan.reference) {
-      engine.analyzeGrey(() => greyChannelLevels(merged.grey.hist, merged.grey.total, params), params);
+      engine.analyzeGrey(() => greyChannelLevels(merged.grey, params), params);
     }
     const table = plan.analysisPreview ? engine.buildCurrentGreyTable(params) : engine.buildGreyTable(params);
     const preSatRamp = engine.preSaturationRamp(params);

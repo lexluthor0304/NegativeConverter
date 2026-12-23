@@ -1,8 +1,9 @@
 import { showToast } from '../ui/toast.js';
+import { interpolateText } from './textUtils.js';
 import { parseVersion, shouldCheckNow, bannerDecision, serializeDismissal, parseDismissal, SCHEDULE_TICK_MS } from './desktopUpdateSchedule.js';
 
 export function createDesktopUpdates({
-  getLocalizedText, applyTemplate, getLanguage, isTauriMobile, getInterpolatedText, isTauriRuntime,
+  getLocalizedText, getLanguage, isTauriMobile, getInterpolatedText, isTauriRuntime,
   hasPlatformCapability, safeStorageGet, safeStorageSet
 }) {
   // The version "Later" snoozed and when (desktopUpdateSchedule.js).
@@ -37,7 +38,7 @@ export function createDesktopUpdates({
     );
     const current = desktopUpdateState.currentVersion || '0.0.0';
     const latest = desktopUpdateState.latestVersion || '0.0.0';
-    body.textContent = applyTemplate(template, { current, latest });
+    body.textContent = interpolateText(template, { current, latest });
   }
 
   function showDesktopUpdateBanner(currentVersion, latestVersion) {
@@ -275,7 +276,7 @@ export function createDesktopUpdates({
   function setDesktopUpdateBody(key, vars, fallback) {
     const body = document.getElementById('desktopUpdateBody');
     if (!body) return;
-    body.textContent = applyTemplate(getLocalizedText(key, fallback), vars || {});
+    body.textContent = getInterpolatedText(key, vars || {}, fallback);
   }
 
   // The action button installs in place when the running build can, and

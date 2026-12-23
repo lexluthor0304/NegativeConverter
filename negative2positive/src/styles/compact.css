@@ -1,0 +1,96 @@
+/* Small windows, phones and the phone app. studioLayout.js calls an arrangement 'stacked' (print,
+   roll, card) or low (a phone on its side); size decides, never a device name. */
+
+/* ---- Stacked ---- */
+.studio:is(.studio-loaded, .studio-opening)[data-roll="stacked"] .app-main { grid-template: 'print' minmax(150px, 1fr) 'roll' max-content 'card' minmax(200px, 44%) / minmax(0, 1fr); }
+.studio-loaded.studio-panel-hidden[data-roll="stacked"] .app-main { grid-template: 'print' minmax(150px, 1fr) 'roll' max-content / minmax(0, 1fr); }
+/* The roll open on a small phone: photos are looked through, so the card gives way, not the print. */
+@media (max-height: 760px) {
+  .studio-loaded:not(.studio-strip-hidden, .studio-panel-hidden)[data-roll="stacked"] .app-main { grid-template-rows: minmax(150px, 1fr) max-content minmax(150px, 30%); }
+}
+/* ---- A phone on its side: the bar holds the tools, and the print has the height ---- */
+.studio[data-low]:is(.studio-loaded, .studio-opening) .studio-header { grid-template-columns: max-content minmax(0, 1fr) max-content; gap: 4px; min-height: 48px; padding: 2px 4px; }
+.studio[data-low] :is(#studioFilename, #studioToggleLightTable > span, #studioAdd > span) { display: none; }
+.studio[data-low] :is(#studioToggleLightTable, #studioAdd) { width: 44px; padding: 0; }
+.studio[data-low] .studio-bar-tools { overflow: auto hidden; scrollbar-width: none; }
+.studio[data-low] .preview-toolbar { justify-content: safe center; }
+.studio[data-low] .preview-toolbar > * { flex: none; }
+.studio[data-low] .preview-toolbar .toolbar-btn { padding-inline: 6px; }
+.studio[data-low]:is(.studio-loaded, .studio-opening) .studio-actions { grid-column: 3; justify-self: end; gap: 2px; }
+.studio[data-low] #studioHistory button { width: 34px; }
+.studio[data-low] #studioTogglePanel { width: 36px; }
+.studio[data-low] #studioMenu > summary { padding-inline: 8px; }
+.studio[data-low] #exportBtn { min-width: 0; padding-inline: 10px; }
+.studio[data-low] .studio-section-label { gap: 4px; }
+.studio[data-low] .studio-section-label button { padding: 0; }
+.studio[data-low] .toolbar-separator { display: none; }
+.studio[data-low] .canvas-container { margin: 4px; }
+.studio[data-low] .studio-now { gap: 0; }
+
+.studio[data-roll="stacked"] .studio-now { grid-area: 1 / 1; min-height: 34px; padding: 2px 10px 0 4px; }
+.studio[data-roll="stacked"] .canvas-container { margin: 4px; }
+.studio-now .zoom-controls { position: static; margin-left: auto; opacity: 1; }
+.studio-now .zoom-ctrl-btn { background: transparent; font-size: var(--size); }
+.studio[data-roll="stacked"] .preview-toolbar { justify-content: safe center; min-height: 44px; padding: 0 6px 4px; overflow: auto hidden; scrollbar-width: none; }
+.studio[data-roll="stacked"] .preview-toolbar::-webkit-scrollbar { display: none; }
+.studio[data-roll="stacked"] .preview-toolbar > * { flex: none; }
+.studio[data-roll="stacked"] .toolbar-separator { margin: 0 2px; }
+/* The roll is one line that opens: Photos and the count (R1-044). */
+.studio[data-roll="stacked"] #studioToggleStrip { display: inline-flex; padding-left: 4px; color: var(--w9); }
+#studioToggleStrip::after { content: ''; width: 7px; height: 7px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
+#studioToggleStrip[aria-expanded="false"]::after { transform: translateY(2px) rotate(-135deg); }
+.studio[data-roll="stacked"] .studio-strip-header { min-height: 38px; padding: 3px 10px; }
+.studio[data-roll="stacked"] #studioReviewFilter { margin-left: auto; }
+.studio[data-roll="stacked"]:not(.studio-lighttable) .file-list-items { padding-top: 15px; padding-bottom: 12px; padding-left: 14px; }
+.studio-strip-hidden[data-roll="stacked"] .file-list-items { display: none; }
+.studio-lighttable[data-roll="stacked"] #studioToggleStrip { display: none; }
+.studio-lighttable[data-roll="stacked"] .studio-strip-header { flex-wrap: wrap; }
+.studio-lighttable:is([data-roll="stacked"], [data-low]) .sheet-options span { display: none; }
+/* Over the contact sheet the line that says what is open is the way back to the photo. */
+.studio-strip-header .studio-now { min-height: 0; padding: 0; }
+.studio-strip-header .studio-now > :not(#studioToggleLightTable) { display: none !important; }
+
+/* A frame that is being cut has the whole height above its card. */
+.studio-cropping[data-roll="stacked"] :is(.studio-header, .studio-now, .studio-filmstrip) { display: none; }
+body.studio.studio-cropping[data-roll="stacked"] { background: var(--w2); }
+
+@media (max-width: 700px) {
+  .preview-toolbar .toolbar-btn { padding-inline: 9px; }
+  .studio-header { gap: 6px; padding-inline: 10px 6px; }
+  .studio:is(.studio-loaded, .studio-opening) .studio-header { grid-template-columns: minmax(0, 1fr); padding-left: 4px; }
+  .studio:is(.studio-loaded, .studio-opening) .studio-actions { grid-column: 1; justify-self: stretch; }
+  .studio-loaded #studioHistory { margin-right: auto; }
+  #studioAdd { width: 44px; padding: 0; }
+  #studioAdd > span { display: none; }
+  body.studio:not(.studio-loaded, .studio-opening) .studio-header { min-height: 56px; }
+  .studio-brand > span:last-child, .studio:not(.studio-loaded) .studio-public-links { display: none; }
+  .header-export-progress { position: absolute; inset: 100% 0 auto; z-index: 5; width: auto; padding: 8px 12px; background: var(--w1); }
+  .header-export-progress-fill { background-size: calc(100vw - 24px) 100%; }
+  :is(.studio-menu-content, .export-dropdown-menu) { position: fixed; top: calc(var(--safe-top) + 52px); right: calc(var(--safe-right) + 8px); width: min(340px, calc(100vw - 16px)); max-height: calc(var(--viewport-h) - var(--safe-top) - var(--safe-bottom) - 68px); }
+  .studio-discovery { gap: 0 16px; }
+  /* The framing notice needs the line more than the file's name does. */
+  .studio-now:has(#studioFrameNotice:not([hidden])) #studioFilename { display: none; }
+}
+
+/* A finger needs 44 px, and 16 px of type keeps iOS from zooming into a field. */
+@media (pointer: coarse) {
+  :is(.studio-tabs, .studio-scope, .studio-menu-content, .export-dropdown-menu, .frame-menu, .studio-strip-header) button, .menu-check, .menu-more > summary { min-height: 44px; }
+  .file-list-select-control { width: 44px; height: 44px; }
+  /* The whole corner takes the finger; what covers the picture stays small. */
+  .file-list-more { width: 44px; min-height: 44px; padding: 0 0 19px 15px; background: linear-gradient(rgb(0 0 0 / .66)) top right / 30px 26px no-repeat; }
+  .studio-picking .file-list-select-control, .file-list-item.active .file-list-more { opacity: 1; }
+  /* A corner that shows nothing belongs to the frame: a tap there opens the photo. */
+  .studio:not(.studio-picking) .file-list-select-control, .file-list-item:not(.active) .file-list-more { pointer-events: none; }
+  .slider-number-input { min-width: 58px; min-height: 44px !important; }
+  input:is([type="text"], [type="search"], [type="number"], :not([type])), textarea, select { font-size: 16px; }
+}
+
+/* ---- The phone app ---- */
+.shell-mobile, .shell-mobile body.studio { overflow: clip; }
+.shell-mobile body.studio { height: var(--viewport-h); min-height: 0; }
+.shell-mobile :is(.studio-public-links, .github-link, .studio-discovery, #uploadFolderBtn, #studioWatchControls, #desktopUpdateBanner),
+.shell-unknown :is(#uploadFolderBtn, #studioWatchControls, #desktopUpdateBanner) { display: none !important; }
+.shell-mobile .loupe-overlay[data-mode="scan"] { padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left); }
+.shell-mobile .loupe-overlay[data-mode="scan"] .loupe-modal { width: 100%; height: 100%; }
+.shell-mobile #mobileRecoveryStatus { max-width: 28em; margin: 4px 16px 10px; color: var(--ink-soft); overflow-wrap: anywhere; }
+.shell-mobile #mobileRecoveryStatus[data-status="error"] { color: #8d1710; }

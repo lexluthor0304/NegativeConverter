@@ -104,7 +104,7 @@ export function createConversionWorkerClient({ cacheInput = false, retainWorker 
       if (!entry) return;
       pending.delete(msg.id);
       if (msg.type === 'result' || msg.type === 'committed' || msg.type === 'ready' || msg.type === 'prepared' || msg.type === 'analyzed'
-        || msg.type === 'displayNegative' || msg.type === 'resampled' || msg.type === 'roi' || msg.type === 'exposureLive') entry.resolve(msg);
+        || msg.type === 'neutral' || msg.type === 'displayNegative' || msg.type === 'resampled' || msg.type === 'roi' || msg.type === 'exposureLive') entry.resolve(msg);
       else {
         const err = workerError(msg.message || 'Conversion worker error', CONVERSION_FAILED);
         // A lent source the worker hands back with its error.
@@ -421,6 +421,13 @@ export function createConversionWorkerClient({ cacheInput = false, retainWorker 
   convert.analyze = async (frame, key = null) => {
     const { result } = await request('analyze', frame, { key });
     return { key: result.key, channelData: result.channelData, autoColor: result.autoColor, positiveAnalysis: result.positiveAnalysis };
+  };
+
+  // How the colour sliders move so that `point` (0..1 across the frame) prints
+  // grey: { cyan, tint, temperature }, or null (neutralPrintFilters).
+  convert.neutral = async (frame, point) => {
+    const { result } = await request('neutral', frame, { point });
+    return result.filters;
   };
 
   // Whether the worker keeps `imageData` and `analysis` as its cached source

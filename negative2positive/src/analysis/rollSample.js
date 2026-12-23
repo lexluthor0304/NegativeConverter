@@ -4,6 +4,7 @@
 // and so exports; they must not change.
 import { buildReducedGeometrySample, reducedTileGeometry, renderReducedGeometry } from './reducedGeometry.js';
 import { sampleAnalysisArea } from './analysisRegion.js';
+import { sampledArea } from './colourArea.js';
 import { sanitizeCropRect } from '../pipeline/imageGeometry.js';
 import { TILE_ANALYSIS_REFERENCE_PIXELS } from './thumbnailSources.js';
 import { sampleFieldCells, sanitizeFieldCells } from '../pipeline/rollFlatField.js';
@@ -17,7 +18,7 @@ export function buildRollAnalysisSample(imageData, settings) {
 
 // The small 16-bit analysis reference of the frame's image area, or null.
 export function tileAnalysisReference(settings, base) {
-  const area = settings.autoFrameMeta?.imageArea || settings.autoFrameMeta?.analysisArea;
+  const area = sampledArea(settings.autoFrameMeta);
   return area ? sampleAnalysisArea(base, area, TILE_ANALYSIS_REFERENCE_PIXELS) : null;
 }
 
@@ -71,7 +72,7 @@ export function rollSampleSettings(settings) {
     rotationAngle: settings?.rotationAngle,
     mirrored: settings?.mirrored,
     cropRegion: settings?.cropRegion || null,
-    autoFrameMeta: meta ? { imageArea: meta.imageArea || null, analysisArea: meta.analysisArea || null } : null
+    autoFrameMeta: meta ? { imageArea: meta.imageArea || null, analysisArea: meta.analysisArea || null, pictures: meta.pictures || null } : null
   };
 }
 

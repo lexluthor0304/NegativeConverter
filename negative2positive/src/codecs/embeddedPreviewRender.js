@@ -259,7 +259,7 @@ export function applyProvisionalTone(data, width, height, { invert = true, monoc
 // Renderer
 // ---------------------------------------------------------------------------
 
-export const TILE_PREVIEW_MIN_LONG_SIDE = 288;
+export const TILE_PREVIEW_MIN_LONG_SIDE = 384;
 export const TILE_PREVIEW_LONG_SIDE = 320;
 
 function dataUrlBytes(url) {

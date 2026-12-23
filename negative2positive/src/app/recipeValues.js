@@ -109,7 +109,7 @@ function createInitialLensCorrectionState() {
     // The camera the search of `searchResults` was narrowed to, which a
     // profile chosen from them keeps (sanitizeLensSelection).
     searchCamera: null,
-    statusKey: 'lensStatusIdle',
+    statusKey: 'lensStatusNeedProfile',
     statusVars: {},
     source: null,
     // Session-wide: a crop factor, distance or grid step the user typed
@@ -169,15 +169,14 @@ function sanitizeLensCorrection(input, fallback = null) {
     ? fallback
     : createDefaultLensCorrectionSettings();
   const source = (input && typeof input === 'object') ? input : {};
-  const selectedLens = sanitizeLensSelection(source.selectedLens, fallbackValue.selectedLens);
+  // A photo that says it has no lens has none: never the open photo's.
+  const selectedLens = sanitizeLensSelection(source.selectedLens, source.selectedLens === undefined ? fallbackValue.selectedLens : null);
 
   const fallbackParams = (fallbackValue.params && typeof fallbackValue.params === 'object')
     ? fallbackValue.params
     : createDefaultLensCorrectionSettings().params;
   const sourceParams = (source.params && typeof source.params === 'object') ? source.params : {};
-  const stepMode = sourceParams.stepMode === 'manual'
-    ? 'manual'
-    : (fallbackParams.stepMode === 'manual' ? 'manual' : 'auto');
+  const stepMode = (sourceParams.stepMode ?? fallbackParams.stepMode) === 'manual' ? 'manual' : 'auto';
 
   const fallbackModes = (fallbackValue.modes && typeof fallbackValue.modes === 'object')
     ? fallbackValue.modes
@@ -235,11 +234,8 @@ function sanitizeCurvePointChannel(points, fallbackPoints = null) {
 
   const normalized = [];
   source.forEach((point) => {
-    if (!point || typeof point !== 'object') return;
-    const x = sanitizeNumeric(point.x, NaN, 0, 255);
-    const y = sanitizeNumeric(point.y, NaN, 0, 255);
-    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-    normalized.push({ x: Math.round(x), y: Math.round(y) });
+    if (!Number.isFinite(parseFloat(point?.x)) || !Number.isFinite(parseFloat(point?.y))) return;
+    normalized.push({ x: Math.round(sanitizeNumeric(point.x, 0, 0, 255)), y: Math.round(sanitizeNumeric(point.y, 0, 0, 255)) });
   });
   if (normalized.length < 2) return makeLinearCurvePoints();
 

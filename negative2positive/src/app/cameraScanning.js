@@ -5,14 +5,14 @@ import { TETHER_PREFIX, isTetherDevice, tetherErrorKey, createTetherFeed, exposu
 import { showToast } from '../ui/toast.js';
 import { convertAdjustedFrame } from '../pipeline/adjustedFrame.js';
 import { focusPeakingMask, paintFocusPeaking } from './focusPeaking.js';
+import { orderedFileIndices } from './fileListOrder.js';
 import { createConversionWorkerClient, WORKER_CRASHED, WORKER_TIMEOUT, WORKER_UNAVAILABLE } from './conversionWorkerClient.js';
 
 export function mountCameraScanning({
   hasPlatformCapability, getLocalizedText, getInterpolatedText, state, createDefaultSettings,
-  buildAdjustmentSettings, buildRouterSettings, switchToFile, isDesktopBatchExportLocked,
-  updateFileListUI, syncBatchUIState, updateExportButtons, adjustmentLutScratch, appAlert, loadFile,
-  addFilesToQueue, platformInfo, watchRollSamples, isTauriRuntime, automaticRollPendingItems,
-  scheduleAutomaticRollImport, warmImportPipeline, readLoupeEdits
+  buildAdjustmentSettings, buildRouterSettings, switchToFile, adjustmentLutScratch,
+  appAlert, loadFile, addFilesToQueue, platformInfo, watchRollSamples, isTauriRuntime, automaticRollPendingItems,
+  scheduleAutomaticRollImport, warmImportPipeline, readLoupeEdits, removeQueueItem
 }) {
   // ===========================================
   // Live loupe (camera scanning)
@@ -158,7 +158,7 @@ export function mountCameraScanning({
       camera.hidden = !connected;
       const note = loupeElement('scanRailNote');
       if (note) note.textContent = getLocalizedText(connected?.beta ? 'scanBetaNote' : 'scanRailNote', 'Each shot shows up here, converted.');
-      if (connected) camera.textContent = getInterpolatedText(connected.beta ? 'scanCameraChipBeta' : 'scanCameraChip', { model: connected.model, firmware: connected.firmware }, `${connected.model} · USB`);
+      if (connected) camera.textContent = getInterpolatedText(connected.beta ? 'scanCameraChipBeta' : 'scanCameraChip', { model: connected.model, firmware: connected.firmware }, connected.model);
     }
   }
 
@@ -384,9 +384,9 @@ export function mountCameraScanning({
     loupeElement('scanRailNote').hidden = items.length + pending > 0;
     const folder = loupeElement('scanFolder');
     const phone = liveLoupe.scanSource === 'phone';
-    const folderName = hotFolder && !phone ? hotFolder.path.split(/[\\/]/).filter(Boolean).pop() || hotFolder.path : '';
-    folder.parentElement.hidden = !folderName;
-    folder.textContent = getInterpolatedText('scanFolder', { folder: folderName }, `Saved to “${folderName}”`);
+    const savedTo = hotFolder && !phone ? folderName(hotFolder.path) : '';
+    folder.parentElement.hidden = !savedTo;
+    folder.textContent = getInterpolatedText('scanFolder', { folder: savedTo }, `Saved to “${savedTo}”`);
     folder.title = hotFolder?.path ?? '';
     const frames = loupeElement('scanFrames');
     const removeLabel = phone ? getLocalizedText('scanRemovePhone', 'Discard this shot') : getLocalizedText('scanRemove', 'Discard this shot (moves the file to the Trash)');
@@ -447,30 +447,6 @@ export function mountCameraScanning({
       scanDiscarding = false;
       refreshScanStrip();
     }
-  }
-
-  // Takes one photo out of the list. When it is the one on screen, a
-  // neighbour is opened first; the last photo of a list stays on screen
-  // until the next one arrives (queueHotFolderBatch), as after Clear.
-  async function removeQueueItem(item) {
-    if (isDesktopBatchExportLocked()) return false;
-    let index = state.fileQueue.indexOf(item);
-    if (index < 0) return false;
-    if (item.file === state.loadedFile) {
-      const other = state.fileQueue[index + 1] ?? state.fileQueue[index - 1];
-      if (other) {
-        await switchToFile(state.fileQueue.indexOf(other));
-        if (item.file === state.loadedFile) return false;
-      }
-    }
-    index = state.fileQueue.indexOf(item);
-    if (index < 0) return false;
-    state.fileQueue.splice(index, 1);
-    state.currentFileIndex = state.fileQueue.findIndex((entry) => entry.file === state.loadedFile);
-    updateFileListUI();
-    syncBatchUIState({ reason: 'removeQueueItem' });
-    updateExportButtons();
-    return true;
   }
 
   async function openScan(source = 'camera') {
@@ -553,7 +529,7 @@ export function mountCameraScanning({
         ? state.loadedFile?.name || '' : getLocalizedText('loupeRecipeAuto', 'automatic'));
       setLoupeStatus(getInterpolatedText('loupeLive', {
         width: String(video.videoWidth), height: String(video.videoHeight), recipe
-      }, `Live · ${video.videoWidth}×${video.videoHeight} · recipe: ${recipe}`));
+      }, `Live, ${video.videoWidth}×${video.videoHeight}, recipe: ${recipe}`));
     };
 
     const convertNewest = async () => {
@@ -588,7 +564,7 @@ export function mountCameraScanning({
               width: String(video.videoWidth),
               height: String(video.videoHeight),
               recipe: result.recipe
-            }, `Live · ${video.videoWidth}×${video.videoHeight} · recipe: ${result.recipe}`));
+            }, `Live, ${video.videoWidth}×${video.videoHeight}, recipe: ${result.recipe}`));
           }
         }
       } catch (error) {
@@ -668,7 +644,7 @@ export function mountCameraScanning({
     const tethered = liveLoupe.scan && liveLoupe.scanSource === 'phone' ? [] : await tetheredCameras();
     const current = liveLoupe.tether ? TETHER_PREFIX + liveLoupe.tether.id : liveLoupe.track?.getSettings?.().deviceId || '';
     const options = [
-      ...tethered.map((camera) => ({ value: TETHER_PREFIX + camera.id, label: getInterpolatedText('loupeTetherLabel', { name: camera.name }, `${camera.name} · USB`) })),
+      ...tethered.map((camera) => ({ value: TETHER_PREFIX + camera.id, label: getInterpolatedText('loupeTetherLabel', { name: camera.name }, `${camera.name} (USB)`) })),
       ...devices.map((device, index) => ({ value: device.deviceId, label: device.label || getInterpolatedText('loupeCameraLabel', { index: String(index + 1) }, `Camera ${index + 1}`) }))
     ];
     select.replaceChildren(...options.map(({ value, label }) => {
@@ -818,7 +794,9 @@ export function mountCameraScanning({
       liveLoupe.scan = false;
       applyScanMode();
     }
-    document.getElementById(liveLoupe.scanSource === 'phone' ? 'studioLoupe' : 'studioScan')?.focus();
+    // Back to what opened it; the menu's own button when that is out of sight.
+    const opener = document.getElementById(liveLoupe.scanSource === 'phone' ? 'uploadLoupeBtn' : 'studioScan');
+    (opener?.offsetParent ? opener : document.querySelector('#studioMenu > summary'))?.focus();
     // Captures made before any photo was open behave like added files.
     if (!state.originalImageData && state.fileQueue.length > 0) {
       void loadFile(state.fileQueue[Math.max(0, Math.min(state.currentFileIndex, state.fileQueue.length - 1))].file);
@@ -906,7 +884,7 @@ export function mountCameraScanning({
     if (!liveLoupe.scan) return;
     const previous = hotFolder?.path;
     stopLoupeStream();
-    await stopHotFolder();
+    await endHotFolder();
     await startHotFolder({ pick: true, scan: true });
     if (!hotFolder && previous) await startHotFolder({ scan: true });
     if (liveLoupe.scan && !loupeElement('loupeOverlay').hidden) void openLoupe(null);
@@ -978,7 +956,9 @@ export function mountCameraScanning({
   });
   window.addEventListener('pagehide', stopLoupeStream);
 
-  let hotFolder = null, hotFolderUnlisten = null, hotFolderEpoch = 0, hotFolderFiles = [], hotFolderQuiet;
+  let hotFolder = null, hotFolderUnlisten = null, hotFolderEpoch = 0, hotFolderQuiet = null;
+  // The arrivals that have been matched to each other.
+  let hotFolderMatched = new WeakSet();
   // The folder of the last watch, which the shell remembers across launches: watched again without the picker.
   let hotFolderRemembered = null;
   let hotFolderImports = Promise.resolve();
@@ -989,20 +969,24 @@ export function mountCameraScanning({
   const hotFolderPaths = new WeakMap();
   const HOT_FOLDER_BATCH_MS = 1000;
   async function stopHotFolder() {
-    hotFolderEpoch++; hotFolder = null; hotFolderFiles = []; clearTimeout(hotFolderQuiet);
+    hotFolderEpoch++; hotFolder = null; hotFolderMatched = new WeakSet();
+    clearTimeout(hotFolderQuiet); hotFolderQuiet = null;
     watchRollSamples.clear();
     hotFolderBatch = []; clearTimeout(hotFolderBatchTimer); hotFolderBatchTimer = null;
     if (hotFolderUnlisten) { hotFolderUnlisten(); hotFolderUnlisten = null; }
     if (isTauriRuntime()) await window.__TAURI__.core.invoke('stop_watch_import_folder');
     updateHotFolderUI();
   }
+  const folderName = path => path.split(/[\\/]/).filter(Boolean).pop() || path;
+  // The person ends a watch, and the photos stay: what has not been matched yet is matched now.
+  function endHotFolder() {
+    if (hotFolderQuiet !== null) matchHotFolderRoll();
+    return stopHotFolder();
+  }
   function updateHotFolderUI() {
     const button = document.getElementById('studioWatchFolder');
     if (!button) return;
-    const existing = document.getElementById('studioWatchExisting');
-    if (existing) existing.disabled = Boolean(hotFolder);
-    const folderName = (path) => path.split(/[\\/]/).filter(Boolean).pop() || path;
-    button.textContent = hotFolder ? getInterpolatedText('watchFolderActive', { folder: folderName(hotFolder.path) }, `Watching ${hotFolder.path} · Stop`)
+    button.textContent = hotFolder ? getInterpolatedText('watchFolderActive', { folder: folderName(hotFolder.path) }, `Stop watching ${hotFolder.path}`)
       : hotFolderRemembered ? getInterpolatedText('watchFolderResume', { folder: folderName(hotFolderRemembered) }, `Watch “${folderName(hotFolderRemembered)}”`)
       : getLocalizedText('watchFolder', 'Watch a folder…');
     const change = document.getElementById('studioWatchChange');
@@ -1034,11 +1018,12 @@ export function mountCameraScanning({
   }
 
   // Watch-folder arrivals take the normal import path (#247 part 4): one
-  // addFilesToQueue call per batch, no conversion here. Each frame's recipe
-  // is the one 1703835 gave it (#229 review, R1-124): the first arrival
-  // opens when nothing is open, and the light-table lane renders every
-  // other one at full resolution from its one silent background decode
-  // (beginLaneTile). A batch starts no roll import of its own.
+  // addFilesToQueue call per batch, no conversion here. The first arrival
+  // opens when nothing is open. Three or more at once, such as the photos the
+  // folder already held, are measured as a roll like any other import. One
+  // that comes alone gets its recipe from the light-table lane, at full
+  // resolution from its one silent background decode (beginLaneTile), and
+  // joins the roll as it grows.
   function queueHotFolderBatch(epoch) {
     hotFolderBatchTimer = null;
     const batch = hotFolderBatch;
@@ -1046,10 +1031,12 @@ export function mountCameraScanning({
     if (epoch !== hotFolderEpoch || !batch.length) return;
     hotFolderImports = hotFolderImports.then(async () => {
       if (epoch !== hotFolderEpoch) return;
-      const files = batch.map(entry => entry.file)
+      // A folder lists its files in no order: by name, so that the first photo of a roll opens.
+      const files = orderedFileIndices(batch).map(index => batch[index].file)
         .filter(file => !state.fileQueue.some(item => item.file.name === file.name && item.file.size === file.size));
       const imported = files.length ? addFilesToQueue(files, { importId: `watch:${batch[0].session}`, automaticRoll: false }) : [];
       if (!imported.length) return;
+      if (imported.length >= 3 && !liveLoupe.scan) matchHotFolderRoll(imported);
       if (liveLoupe.scan) {
         applyScanFilm(imported);
         liveLoupe.scanItems.push(...imported);
@@ -1068,43 +1055,49 @@ export function mountCameraScanning({
     }).catch(error => { console.warn('Hot folder import failed:', error); showToast(getLocalizedText('watchFolderFailed', 'Could not import the new file.')); });
   }
 
-  // A watch-folder arrival whose recipe is ready (opened, or rendered by
-  // the lane) counts toward a roll, as 1703835 counted each arrival after
-  // its render (#229 review, R1-124).
-  function noteHotFolderRecipe(item) {
-    if (!hotFolder || item.importId !== `watch:${hotFolder.session}`) return;
-    hotFolderFiles.push(item);
-    scheduleHotFolderRoll();
+  // What arrives in one watch is one roll, however slowly it comes: a camera brings a frame
+  // every few seconds, a scanner one a minute. A photo counts once it has a recipe, or is
+  // about to get it from a roll import (`batch`).
+  function hotFolderRoll(batch = []) {
+    return state.fileQueue.filter(item => hotFolder && item.importId === `watch:${hotFolder.session}`
+      && (item.settings || automaticRollPendingItems.has(item) || batch.includes(item)) && !item.savedSettings && !item.userEdited);
   }
 
-  // 2.5 s after the last recipe, the arrivals counted since the timer last
-  // fired form a roll on top of their recipes once three of them are still
-  // queued, unedited and not taken by a roll analysis. Fewer are dropped:
-  // 1703835 formed a roll only from recipes that landed within 2.5 s of
-  // each other.
+  // A watch-folder arrival's recipe is ready: the photo was opened, or the lane made it.
+  function noteHotFolderRecipe(item) {
+    if (hotFolder && item.importId === `watch:${hotFolder.session}`) scheduleHotFolderRoll();
+  }
+
+  // Every match measures the whole roll again. So it comes 2.5 s after the recipe that makes
+  // three photos, or twice as many as were matched the last time, and else once nothing has
+  // come for a while, or when the person ends the watch.
   function scheduleHotFolderRoll() {
     clearTimeout(hotFolderQuiet);
-    hotFolderQuiet = setTimeout(() => {
-      const arrived = hotFolderFiles.filter(item => state.fileQueue.includes(item) && !item.savedSettings
-        && !item.userEdited && !item.settings?.rollFrame && !automaticRollPendingItems.has(item));
-      hotFolderFiles = [];
-      if (arrived.length >= 3) scheduleAutomaticRollImport(arrived, { prepared: true });
-    }, 2500);
+    hotFolderQuiet = null;
+    const roll = hotFolderRoll(), fresh = roll.filter(item => !hotFolderMatched.has(item)).length;
+    if (roll.length < 3 || !fresh) return;
+    hotFolderQuiet = setTimeout(matchHotFolderRoll, 2 * fresh >= roll.length ? 2500 : 45_000);
+  }
+  function matchHotFolderRoll(batch) {
+    clearTimeout(hotFolderQuiet);
+    hotFolderQuiet = null;
+    const roll = hotFolderRoll(batch);
+    // Somebody wanted each of them on its own: so are those that come after.
+    if (roll.some(item => item.onItsOwn && !item.settings?.rollFrame)) return;
+    hotFolderMatched = new WeakSet(roll);
+    scheduleAutomaticRollImport(roll, { prepared: true, again: true });
   }
 
   function mountHotFolderUI() {
     if (!hasPlatformCapability('watchFolder')) return;
     const button = document.createElement('button'); button.type = 'button'; button.id = 'studioWatchFolder';
-    const existing = document.createElement('label'); existing.className = 'studio-watch-existing';
-    existing.innerHTML = '<input type="checkbox" id="studioWatchExisting"><span data-i18n="watchFolderExisting"></span>';
-    existing.querySelector('span').textContent = getLocalizedText('watchFolderExisting', 'Import existing files too');
     const change = document.createElement('button'); change.type = 'button'; change.id = 'studioWatchChange'; change.hidden = true;
     change.addEventListener('click', () => { void startHotFolder({ pick: true }); });
-    const controls = document.createElement('div'); controls.id = 'studioWatchControls'; controls.append(button, change, existing);
+    const controls = document.createElement('div'); controls.id = 'studioWatchControls'; controls.append(button, change);
     void window.__TAURI__.core.invoke('remembered_import_folder').then((path) => { hotFolderRemembered = path || null; updateHotFolderUI(); }).catch(() => {});
-    document.getElementById(state.originalImageData ? 'studioBatchActions' : 'uploadPlaceholder')?.append(controls); updateHotFolderUI();
+    (state.originalImageData ? document.getElementById('studioScanGroup') : document.querySelector('.welcome-more'))?.append(controls); updateHotFolderUI();
     button.addEventListener('click', async () => {
-      if (hotFolder) { await stopHotFolder(); return; }
+      if (hotFolder) { await endHotFolder(); return; }
       await startHotFolder();
     });
   }
@@ -1113,7 +1106,8 @@ export function mountCameraScanning({
   // are written to (openTetherStream).
   // `scan`: a camera scan asks for it, and a folder of its own in Pictures
   // serves when none was chosen before, so no picker comes first.
-  async function startHotFolder({ pick = false, scan = false } = {}) {
+  // `existing`: the photos that are in the folder already come too.
+  async function startHotFolder({ pick = false, scan = false, existing = false } = {}) {
     if (hotFolder) return;
     const button = document.getElementById('studioWatchFolder');
     if (button) button.disabled = true;
@@ -1121,7 +1115,7 @@ export function mountCameraScanning({
     try {
       const epoch = ++hotFolderEpoch;
       hotFolderUnlisten = await window.__TAURI__.event.listen('import-folder-file', ({ payload }) => receiveHotFolderArrival(payload, epoch));
-      const importExisting = Boolean(document.getElementById('studioWatchExisting')?.checked);
+      const importExisting = existing;
       // The remembered folder first; the picker when there is none, it is gone, or another one is wanted.
       if (!pick) hotFolder = await window.__TAURI__.core.invoke('watch_remembered_import_folder', { importExisting });
       if (!hotFolder && scan && !pick) hotFolder = await window.__TAURI__.core.invoke('watch_default_import_folder');
@@ -1130,8 +1124,26 @@ export function mountCameraScanning({
       if (hotFolder) hotFolderRemembered = hotFolder.path;
       if (!hotFolder && hotFolderUnlisten) { hotFolderUnlisten(); hotFolderUnlisten = null; }
       updateHotFolderUI();
+      if (hotFolder && !scan && !existing) tellHotFolder();
     } catch (error) { await stopHotFolder(); console.warn('Folder watch failed:', error); showToast(getLocalizedText('watchFolderFailed', 'Could not watch this folder.')); }
     finally { if (button) button.disabled = false; }
+  }
+
+  // Says what happens from now on. What was in the folder before is offered here, once it
+  // is known that there is something, and not as a choice to be made before.
+  function tellHotFolder() {
+    const folder = folderName(hotFolder.path), session = hotFolder.session, count = hotFolder.existing || 0;
+    if (!count) {
+      showToast(getInterpolatedText('watchFolderStarted', { folder }, `New photos in “${folder}” are added as they arrive.`));
+      return;
+    }
+    showToast(getInterpolatedText('watchFolderHolds', { folder, count: String(count) }, `New photos in “${folder}” are added as they arrive. ${count} are there already.`), 9000, {
+      action: { id: 'watch-existing', label: getLocalizedText('watchFolderTake', 'Add those too'), onClick: async () => {
+        if (hotFolder?.session !== session) return;
+        await stopHotFolder();
+        await startHotFolder({ existing: true });
+      } }
+    });
   }
 
   function pauseLoupeRecipeRefresh(paused) {

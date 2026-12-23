@@ -1,0 +1,269 @@
+/* With a photo open: a dark room. The print lies in the middle, the grey card stands at its
+   side, and the roll is below or beside it, wherever the print comes out larger. */
+
+/* ---- The bar on top ---- */
+.studio-header {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 5px 8px 5px 18px;
+  background: var(--w1);
+}
+/* One bar: what is open, the tools, the actions. */
+.studio:is(.studio-loaded, .studio-opening) .studio-header { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr); padding-left: 8px; }
+.studio:is(.studio-loaded, .studio-opening) .studio-brand { display: none; }
+.studio-now { grid-column: 1; display: none; align-items: center; gap: 4px 12px; min-width: 0; color: var(--ink-soft); font-size: var(--size-small); }
+.studio:is(.studio-loaded, .studio-opening) .studio-now { display: flex; }
+.studio-bar-tools { grid-column: 2; }
+.studio-bar-tools:empty { display: none; }
+.studio-brand { display: flex; align-items: baseline; gap: 10px; margin-right: auto; min-width: 0; white-space: nowrap; }
+.studio-mark { font-size: 17px; }
+.studio-brand > span:last-child { color: var(--ink-soft); }
+.studio-actions { grid-column: 3; justify-self: end; display: flex; align-items: center; gap: 4px; }
+.studio-actions > button { background: transparent; }
+@media (hover: hover) { .studio-actions > button:hover:not(:disabled) { background: var(--press); } }
+#studioTogglePanel { width: 40px; padding: 0; }
+.panel-fill { fill: currentColor; stroke: none; opacity: .55; }
+.studio-panel-hidden .panel-fill { opacity: 0; }
+#studioHistory { display: flex; gap: 2px; }
+#studioHistory button { width: 38px; padding: 0; background: transparent; }
+@media (hover: hover) { #studioHistory button:hover:not(:disabled) { background: var(--press); } }
+#studioHistory[inert] { opacity: .45; }
+.studio:is(.studio-loaded, .studio-opening) .studio-public-links { display: none; }
+body.studio:not(.studio-loaded) :is(#studioAdd, #studioHistory, #studioLoupe, #studioScan, #studioTogglePanel) { display: none; }
+/* While a frame is being cut there is one thing to finish: the card holds it, the bar turns the photo. */
+.studio-cropping :is(#studioAdd, #studioExport, #studioHistory, #studioMenu, #studioTogglePanel, #studioToggleLightTable, #studioFrameNotice) { visibility: hidden; }
+/* In the bar the tools that rest keep their place, so that nothing beside them moves. */
+.studio-cropping .preview-toolbar > :not(#rotateLeftBtn, #rotateRightBtn), .studio-measuring .preview-toolbar > * { visibility: hidden; }
+:is(.studio-cropping, .studio-measuring) .preview-toolbar:not(.studio-header *) > :not(#rotateLeftBtn, #rotateRightBtn), .studio-measuring .preview-toolbar:not(.studio-header *) > * { display: none !important; }
+body.studio:not(.studio-loaded, .studio-opening) .studio-header { min-height: 68px; padding-inline: var(--gutter); background: transparent; }
+body.studio:not(.studio-loaded, .studio-opening) .studio-mark { font-size: 19px; }
+/* On the table no button has a ground, so it is the word that lines up with what stands below. */
+body.studio:not(.studio-loaded, .studio-opening) #studioMenu { margin-right: calc(-1 * min(12px, var(--gutter))); }
+.studio-public-links { display: flex; align-items: center; gap: 2px; }
+.header-link-btn, .studio .github-star-btn-main { display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap); padding: 0 12px; border-radius: var(--round); background: transparent; color: inherit; text-decoration: none; white-space: nowrap; }
+@media (hover: hover) { :is(.header-link-btn, .studio .github-star-btn-main):hover { background: var(--press); } }
+.github-star-btn { display: inline-flex; align-items: center; }
+.github-star-btn-count { margin-left: -6px; padding-right: 12px; color: var(--ink-soft); text-decoration: none; font-variant-numeric: tabular-nums; }
+.header-shop-badge { color: var(--ink-soft); font-size: var(--size-small); }
+.build-badge { color: var(--ink-soft); font-size: var(--size-small); }
+.lang-selector { display: flex; margin-left: 8px; }
+.lang-btn, .lang-btn.active { padding: 0 9px; background: transparent; color: var(--ink-soft); }
+.lang-btn.active { color: var(--ink); text-decoration: underline 1.5px; text-underline-offset: 7px; }
+@media (hover: hover) { .lang-btn:hover:not(:disabled) { color: var(--ink); } }
+
+.header-export-progress { grid-column: 2; display: none; width: min(280px, 34vw); font-size: var(--size-small); }
+.header-export-progress.visible { display: grid; gap: 5px; }
+/* An export holds the photos still: its progress takes the place of the tools. */
+.studio-header:has(.header-export-progress.visible) .studio-bar-tools { display: none; }
+.header-export-progress-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.header-export-progress-label { flex: none; font-variant-numeric: tabular-nums; }
+.header-export-progress-file { flex: 1; min-width: 0; overflow: hidden; color: var(--ink-soft); text-overflow: ellipsis; white-space: nowrap; }
+.header-export-progress-cancel { min-height: 26px; padding: 0 8px; }
+/* Progress is a step wedge coming up, step by step. */
+.header-export-progress-bar { height: 6px; background: linear-gradient(var(--w3), var(--w3)) center / 100% 1px no-repeat; }
+.header-export-progress-fill { width: 0; height: 100%; background: var(--wedge) 0 0 / 280px 100% no-repeat; background-size: min(280px, 34vw) 100%; }
+
+/* ---- The menus ---- */
+#studioMenu, .export-dropdown { position: relative; }
+#studioMenu > summary { display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap); padding: 0 12px; border-radius: var(--round); white-space: nowrap; }
+@media (hover: hover) { #studioMenu > summary:hover { background: var(--press); } }
+#studioMenu[open] > summary { background: var(--press-more); }
+.studio-menu-content, .export-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 60;
+  width: min(320px, calc(100vw - 20px));
+  max-height: calc(var(--viewport-h) - var(--safe-top) - var(--safe-bottom) - 90px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 8px;
+  border-radius: var(--round-sheet);
+  background: var(--ground);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgb(0 0 0 / .4), 0 18px 46px rgb(0 0 0 / .42);
+}
+/* Closed, the menu lays nothing out: a forced layout inside a closed <details> would shape the
+   language buttons' own scripts and fetch another language's font on a cold load (#262). */
+#studioMenu:not([open]) > .studio-menu-content { display: none; }
+.studio-menu-content button, .studio-menu-content a, .menu-more > summary, .export-dropdown-item {
+  display: flex;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: var(--round);
+  background: transparent;
+  text-align: left;
+  text-decoration: none;
+  white-space: normal;
+}
+:is(.menu-more > summary, .studio-menu-content a) { align-items: center; }
+@media (hover: hover) { .studio-menu-content button:hover:not(:disabled), .studio-menu-content a:hover, .menu-more > summary:hover, .export-dropdown-item:hover:not(:disabled) { background: var(--press); } }
+/* A tool with choices of its own opens in place. */
+.menu-more > summary::after { content: ''; flex: none; width: 7px; height: 7px; margin-left: auto; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
+.menu-more[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
+.menu-more[open] { margin-block: 2px 6px; padding-bottom: 6px; border-radius: var(--round); background: var(--press); }
+.menu-more p { padding: 0 12px 6px; color: var(--ink-soft); font-size: var(--size-small); }
+.menu-more label { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 2px 12px; }
+.menu-more label output { min-width: 42px; text-align: right; }
+.menu-more input[type="range"] { flex: 1; min-width: 60px; }
+#studioRollGroup .menu-more > button { width: calc(100% - 16px); margin: 2px 8px; background: var(--press); }
+.studio-menu-content .github-star-btn { display: flex; }
+.studio-menu-content .github-star-btn a { width: auto; }
+.menu-group + .menu-group { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.menu-check { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 6px 12px; border-radius: var(--round); }
+.menu-check small { display: block; color: var(--ink-soft); font-size: var(--size-small); }
+/* A group with nothing to offer here takes no line either. */
+.menu-group:not(:has(> :not([hidden], :empty, [style*="none"]))) { display: none; }
+@media (hover: hover) { .menu-check:hover { background: var(--press); } }
+.studio-menu-content button[aria-pressed="true"] { background: transparent; color: var(--ink); }
+#studioMenuLinks { display: grid; }
+#studioMenuLinks:empty { display: none; }
+#studioLanguages .lang-selector { margin: 0; padding: 0 3px; }
+#studioLanguages .lang-btn { width: auto; }
+/* The key's name is not in the text: its glyph is the system's, whatever type the page has. */
+.shortcut { margin-left: auto; color: var(--ink-soft); font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
+.shortcut::before { content: attr(data-key); }
+@media (pointer: coarse) { :is(.shortcut, .with-keys) { display: none; } }
+:is(#learnedDefaultsLine, #displayCacheLine)[hidden] { display: none; }
+:is(#learnedDefaultsLine, #displayCacheLine) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 12px; color: var(--ink-soft); font-size: var(--size-small); }
+:is(#resetLearnedDefaults, #clearDisplayCache) { width: auto !important; min-height: 28px !important; padding: 2px 8px !important; background: var(--press) !important; }
+#displayCacheLimit { min-height: 28px; padding-block: 2px; }
+
+/* ---- Main areas ---- (studioLayout.js decides which)
+   Around a notch and a home indicator, what can be pressed keeps to the safe area and the grounds
+   run on to the edge of the glass: whatever stands there is wider or taller by that much, and
+   holds its content back. Everywhere else the insets are 0. */
+body.studio { padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left); }
+.app-main { display: grid; flex: 1; grid-template: 'print' minmax(0, 1fr) / minmax(0, 1fr); min-height: 0; margin: 0 calc(-1 * var(--safe-right)) calc(-1 * var(--safe-bottom)) calc(-1 * var(--safe-left)); overflow: hidden; }
+body.studio:is(.studio-loaded, .studio-opening) { background: var(--w1); }
+.studio:is(.studio-loaded, .studio-opening) .app-main { --card: calc(var(--card-w, 328px) + var(--safe-right)); grid-template: 'print card' minmax(0, 1fr) / minmax(0, 1fr) var(--card); background: var(--w2); }
+.studio:is(.studio-loaded, .studio-opening)[data-roll="below"] .app-main { grid-template: 'print card' minmax(0, 1fr) 'roll card' calc(var(--roll-size) + var(--safe-bottom)) / minmax(0, 1fr) var(--card); }
+.studio:is(.studio-loaded, .studio-opening)[data-roll="beside"] .app-main { grid-template: 'roll print card' minmax(0, 1fr) / calc(var(--roll-size) + var(--safe-left)) minmax(0, 1fr) var(--card); }
+/* Under the print stands the edge of the glass, or the roll. */
+body.studio { --print-foot: var(--safe-bottom); }
+.studio:is(.studio-loaded, .studio-opening):is([data-roll="below"], [data-roll="stacked"]) { --print-foot: 0px; }
+.studio:is(.studio-loaded, .studio-opening) .preview-section { margin-bottom: var(--print-foot); }
+.studio:is(.studio-loaded, .studio-opening):not([data-roll="beside"]) .preview-section { margin-left: var(--safe-left); }
+.studio-opening:not(.studio-loaded) #uploadPlaceholder { display: none !important; }
+
+/* ---- The print ---- */
+.preview-section { position: relative; grid-area: print; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); min-width: 0; min-height: 0; }
+#studioToggleLightTable { flex: none; padding: 0 12px 0 9px; background: transparent; color: var(--ink); font-size: var(--size); }
+@media (hover: hover) { #studioToggleLightTable:hover:not(:disabled) { background: var(--press); } }
+#studioToggleLightTable[aria-pressed="true"] { background: var(--press-more); }
+/* The name of the photo, or what it waits for in its place: once that takes long enough to be read. */
+.studio-title { display: grid; flex: 0 1 auto; min-width: 0; }
+#studioToggleLightTable[hidden] + .studio-title { margin-left: 10px; }
+.studio-title > span { grid-area: 1 / 1; min-width: 0; overflow: hidden; color: var(--ink); font-size: var(--size); text-overflow: ellipsis; white-space: nowrap; }
+.studio-title:has([data-state="failed"]) #studioFilename { opacity: 0; }
+.studio-title:has([data-state="busy"], [data-state="switching"]) #studioFilename { animation: give-way .01s .4s forwards; }
+#studioStatus:is([data-state="busy"], [data-state="switching"]) { animation: give-way .01s .4s reverse both; }
+@keyframes give-way { to { opacity: 0; } }
+/* The print itself says that it is ready, and what to press on it; a reader still hears both. */
+#studioStatus:is([data-state="ready"], [data-state="sampling"]) { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+#studioFrameNotice, #studioBorderPreviewOff { min-height: 28px; padding: 0 10px; font-size: var(--size-small); white-space: nowrap; }
+#studioFrameNotice { overflow: hidden; background: transparent; text-overflow: ellipsis; text-decoration: underline var(--line); text-underline-offset: 4px; }
+#studioFrameNotice:disabled { opacity: 1; text-decoration: none; }
+.canvas-container { grid-area: 2 / 1; position: relative; display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; margin: 8px; overflow: hidden; }
+body.studio:not(.studio-loaded, .studio-opening) .preview-section { display: flex; }
+body.studio:not(.studio-loaded, .studio-opening) .canvas-container { flex: 1; margin: 0; }
+body.studio:not(.studio-loaded, .studio-opening) #canvasTransformWrapper { display: none; }
+#canvas, #glCanvas, #cropCanvas { max-width: 100%; max-height: 100%; object-fit: contain; }
+.canvas-transform-wrapper { position: relative; display: flex; align-items: center; justify-content: center; transform-origin: 0 0; will-change: transform; }
+/* The margin a print has, in the 10 px the viewer keeps free around the photo. */
+/* The paper lies under the picture too: no seam where the two meet. */
+.studio-loaded .canvas-container:not(.crop-mode) .canvas-transform-wrapper { background: var(--paper); box-shadow: 0 0 0 10px var(--paper), 0 0 1px 10px #000; }
+.before-after-canvas { position: absolute; inset: 0; z-index: 10; width: 100%; height: 100%; transform-origin: 0 0; pointer-events: none; }
+.display-overlay { position: absolute; inset: 0; z-index: 5; display: none; width: 100%; height: 100%; pointer-events: none; }
+#glDetailCanvas { position: absolute; inset: 0; display: none; width: 100%; height: 100%; transform-origin: 0 0; pointer-events: none; }
+.brush-feedback { position: absolute; inset: 0; z-index: 20; display: none; width: 100%; height: 100%; pointer-events: none; }
+/* As large as what the brush covers, on any picture. */
+.brush-ring { position: absolute; top: 0; left: 0; z-index: 21; border: 1px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px rgb(0 0 0 / .7), inset 0 0 0 1px rgb(0 0 0 / .35); pointer-events: none; will-change: transform; }
+.brush-ring[hidden] { display: none; }
+.studio-loaded .canvas-container { touch-action: none; }
+.canvas-container.zoom-pan-active { cursor: grab; }
+.canvas-container:is(.crop-mode, .straighten-line-mode, .brush-tool-active) { cursor: crosshair; }
+/* The AI brush cannot paint after its model failed to load; the status line says why. */
+.studio:has(#aiBrushSection[data-model-error]):has(#studioTab-repair[aria-selected="true"]) #canvasContainer { cursor: not-allowed; }
+/* The hand comes before any tool. */
+#canvasContainer.canvas-container.hand-out { cursor: grab !important; }
+#canvasContainer.canvas-container.zoom-panning { cursor: grabbing !important; }
+
+.zoom-indicator { position: absolute; right: 12px; bottom: 12px; z-index: 50; display: none; padding: 4px 10px; border-radius: var(--round); background: rgb(0 0 0 / .72); color: var(--w9); font-variant-numeric: tabular-nums; pointer-events: none; }
+.stage-hint { position: absolute; top: 16px; left: 50%; z-index: 60; display: flex; align-items: center; gap: 4px; width: max-content; max-width: calc(100% - 32px); padding-left: 14px; border-radius: var(--round); background: rgb(0 0 0 / .8); color: var(--w9); transform: translateX(-50%); pointer-events: none; }
+.stage-hint[hidden] { display: none; }
+.stage-hint button { flex: none; background: transparent; color: inherit; text-decoration: underline rgb(255 255 255 / .4); text-underline-offset: 4px; pointer-events: auto; }
+.zoom-controls { position: absolute; bottom: 12px; left: 12px; z-index: 50; display: flex; gap: 4px; }
+/* With a mouse they come up under it; the wheel and the keys zoom as well. */
+@media (hover: hover) {
+  .zoom-controls { opacity: 0; transition: opacity var(--quick); }
+  .canvas-container:hover .zoom-controls, .zoom-controls:focus-within { opacity: 1; }
+}
+/* Two fingers zoom by themselves: one button stays, for actual pixels and back. */
+@media (hover: none) { :is(#zoomInBtn, #zoomOutBtn) { display: none; } }
+:is(.crop-mode, .studio-cropping) .zoom-controls { display: none !important; }
+.zoom-ctrl-btn { width: 34px; padding: 0; background: rgb(0 0 0 / .62); color: var(--w9); font-size: 17px; }
+@media (hover: hover) { .zoom-ctrl-btn:hover:not(:disabled) { background: #000; } }
+
+/* ---- Framing ---- */
+.crop-overlay { position: absolute; z-index: 100; display: none; border: 1px solid #fff; box-shadow: 0 0 0 9999px rgb(0 0 0 / .58), 0 0 0 1px rgb(0 0 0 / .5); pointer-events: none; }
+.crop-grid {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, transparent 33.3%, rgb(255 255 255 / .5) 0 calc(33.3% + 1px), transparent 0 66.6%, rgb(255 255 255 / .5) 0 calc(66.6% + 1px), transparent 0),
+    linear-gradient(transparent 33.3%, rgb(255 255 255 / .5) 0 calc(33.3% + 1px), transparent 0 66.6%, rgb(255 255 255 / .5) 0 calc(66.6% + 1px), transparent 0);
+}
+.crop-handle { position: absolute; width: 12px; height: 12px; border: 1px solid #000; background: #fff; }
+.crop-handle-nw { top: -6px; left: -6px; }
+.crop-handle-n { top: -6px; left: calc(50% - 6px); }
+.crop-handle-ne { top: -6px; right: -6px; }
+.crop-handle-e { top: calc(50% - 6px); right: -6px; }
+.crop-handle-se { right: -6px; bottom: -6px; }
+.crop-handle-s { bottom: -6px; left: calc(50% - 6px); }
+.crop-handle-sw { bottom: -6px; left: -6px; }
+.crop-handle-w { top: calc(50% - 6px); left: -6px; }
+.straighten-guide-line { position: absolute; z-index: 125; display: none; min-width: 1px; height: 2px; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / .7); transform-origin: 0 50%; pointer-events: none; }
+.straighten-guide-line::before, .straighten-guide-line::after { content: ''; position: absolute; top: 50%; width: 8px; height: 8px; border: 1px solid #000; border-radius: 50%; background: #fff; transform: translateY(-50%); }
+.straighten-guide-line::before { left: -4px; }
+.straighten-guide-line::after { right: -4px; }
+.loupe { position: absolute; z-index: 250; display: none; padding: 7px; border-radius: 50%; background: #0c0c0c; box-shadow: 0 0 0 1px var(--w4), 0 12px 30px rgb(0 0 0 / .6); pointer-events: none; }
+#loupeCanvas { border-radius: 50%; image-rendering: pixelated; }
+.loupe-info { position: absolute; top: calc(100% + 8px); left: 50%; padding: 4px 10px; border-radius: var(--round); background: rgb(0 0 0 / .8); color: var(--w9); font-size: var(--size-small); font-variant-numeric: tabular-nums; white-space: nowrap; transform: translateX(-50%); }
+
+/* ---- The tools, in the bar or under the print ---- */
+.preview-toolbar { grid-area: 3 / 1; display: flex; align-items: center; justify-content: center; gap: 2px; }
+.preview-section > .preview-toolbar { min-height: 46px; padding: 0 12px 8px; }
+.toolbar-btn { white-space: nowrap; }
+.preview-toolbar .toolbar-btn { padding-inline: 12px; background: transparent; }
+@media (hover: hover) { .preview-toolbar .toolbar-btn:hover:not(:disabled) { background: var(--press); } }
+.preview-toolbar .toolbar-btn:is(.active, .primary, [aria-pressed="true"]) { background: var(--fill); }
+.toolbar-separator { width: 1px; height: 18px; margin: 0 8px; background: var(--line); }
+.toolbar-separator:first-child, .toolbar-separator + .toolbar-separator { display: none; }
+
+/* ---- Another photo is opening ----
+   A local, opaque surface keeps outgoing pixels from being taken for the new photo's. */
+#studioPhotoSwitchFeedback { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; padding: 24px; background: var(--w2); cursor: progress; }
+.studio-photo-switch-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; image-rendering: auto; pointer-events: none; }
+.studio-photo-switch-card { position: relative; min-width: 0; max-width: 36rem; text-align: center; }
+#studioPhotoSwitchMessage { display: block; font-size: var(--size-lead); overflow-wrap: anywhere; }
+#studioPhotoSwitchHint { margin-top: 8px; color: var(--ink-soft); }
+.studio-photo-switch-provisional:empty { display: none; }
+.studio-photo-switch-indicator { display: block; width: 176px; height: 12px; margin: 0 auto 18px; background: var(--wedge); animation: develop 1.8s linear infinite; }
+#studioPhotoSwitchFeedback[data-provisional] { place-items: end start; padding: 12px; }
+#studioPhotoSwitchFeedback[data-provisional] .studio-photo-switch-card { display: flex; align-items: center; gap: 10px; max-width: calc(100% - 8px); padding: 6px 12px; border-radius: var(--round); background: rgb(0 0 0 / .76); text-align: left; }
+#studioPhotoSwitchFeedback[data-provisional] .studio-photo-switch-indicator { flex: none; width: 66px; height: 6px; margin: 0; }
+#studioPhotoSwitchFeedback[data-provisional] :is(#studioPhotoSwitchMessage, .studio-photo-switch-provisional) { display: inline; font-size: var(--size-small); }
+#studioPhotoSwitchFeedback[data-provisional] #studioPhotoSwitchHint { display: none; }
+@keyframes develop {
+  0% { clip-path: inset(0 100% 0 0); }
+  70%, 88% { clip-path: inset(0); opacity: 1; }
+  100% { clip-path: inset(0); opacity: 0; }
+}

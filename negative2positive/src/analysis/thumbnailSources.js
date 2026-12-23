@@ -1,5 +1,5 @@
 // Retained tile sources (#247): per queue item, the geometry-applied working
-// image (long side at most 288 px) a canonical light-table tile was converted
+// image (long side at most 384 px) a canonical light-table tile was converted
 // from, a small 16-bit analysis reference of the frame's image area and the
 // geometry both belong to. A recipe change that keeps the geometry (Sync
 // colours, Apply to selected without crop, the dust toggle, an AI-repair
@@ -11,10 +11,10 @@
 // samples and, when some pixels are transparent (a rotation's corners, a
 // reference sample outside the frame), a one-bit opacity mask, since its
 // alpha is only ever 0 or 65535; an 8-bit plane is copied as it is. A 3:2
-// frame with a reference takes about 0.43 MB, so 151 frames fit in 65 MB.
+// frame with a reference takes about 0.69 MB, so 145 frames fit.
 
 export const TILE_ANALYSIS_REFERENCE_PIXELS = 16384;
-export const TILE_SOURCE_MAX_ENTRY_BYTES = 600_000;
+export const TILE_SOURCE_MAX_ENTRY_BYTES = 1_000_000;
 export const TILE_SOURCE_MAX_BYTES = 100_000_000;
 
 function exactPlane16(image) {

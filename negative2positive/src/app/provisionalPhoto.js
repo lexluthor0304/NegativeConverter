@@ -186,7 +186,7 @@ export function createExactGeometry({ size, fullSize }) {
 // `test` keys changed in the window; the whole group is then kept.
 export const WINDOW_EDIT_GROUPS = Object.freeze([
   { keys: ['cropRegion', 'rotationAngle', 'mirrored', 'autoFrameMeta'], test: ['cropRegion', 'rotationAngle', 'mirrored'] },
-  { keys: ['filmType', 'positiveMode', 'filmTypeSource', 'filmTypeConfidence', 'filmTypeReason'], test: ['filmType', 'positiveMode', 'filmTypeSource'] },
+  { keys: ['filmType', 'positiveMode', 'filmTypeSource', 'filmTypeConfidence', 'filmTypeReason', 'filmTypeEvidence'], test: ['filmType', 'positiveMode', 'filmTypeSource'] },
   { keys: ['curvePoints', 'curves'], test: ['curvePoints'] }
 ]);
 // White balance is re-estimated by every conversion while the automatic
@@ -205,8 +205,8 @@ const EXPIRED_STRENGTHS = Object.freeze([
 ]);
 // What Apply Crop and Confirm image area write into autoFrameMeta (#245):
 // the analysis area. The rest of it describes the auto-frame detection.
-export const ANALYSIS_META_KEYS = Object.freeze(['imageArea', 'analysisArea', 'analysisNeedsReview', 'frameIncomplete', 'method', 'importAuto']);
-const ANALYSIS_META_FLAGS = new Set(['analysisNeedsReview', 'frameIncomplete', 'importAuto']);
+export const ANALYSIS_META_KEYS = Object.freeze(['imageArea', 'analysisArea', 'analysisNeedsReview', 'frameIncomplete', 'surround', 'method', 'importAuto']);
+const ANALYSIS_META_FLAGS = new Set(['analysisNeedsReview', 'frameIncomplete', 'surround', 'importAuto']);
 
 export function sameSettingValue(a, b) {
   if (a === b) return true;

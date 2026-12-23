@@ -103,6 +103,21 @@ export function mapToOverlay(mapping, point) {
   return { x: mapping.offsetX + point.x * mapping.sx, y: mapping.offsetY + point.y * mapping.sy };
 }
 
+// A stroke that is over: its trail on a canvas of `width` x `height` that shows
+// the whole frame it was painted on.
+export function drawStrokeTrail(context, { points, radius, frameWidth, frameHeight }, color, width, height) {
+  const sx = width / frameWidth, sy = height / frameHeight, [first, ...rest] = points;
+  context.lineCap = context.lineJoin = 'round';
+  context.lineWidth = Math.max(1, 2 * radius * Math.min(sx, sy));
+  context.strokeStyle = color;
+  context.beginPath();
+  context.moveTo(first.x * sx, first.y * sy);
+  // A round-capped zero-length line is the dab of a tap.
+  if (!rest.length) context.lineTo(first.x * sx + 0.01, first.y * sy);
+  for (const point of rest) context.lineTo(point.x * sx, point.y * sy);
+  context.stroke();
+}
+
 /**
  * The overlay controller. `canvas` is #brushFeedback, `measure()` returns
  * { width, height, dpr, box } for the container (CSS size, device pixel ratio

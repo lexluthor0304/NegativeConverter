@@ -52,6 +52,10 @@ export function sanitizeStrokePoint(point) {
   return { x: Number(clamp(x, -0.5, 1.5).toFixed(5)), y: Number(clamp(y, -0.5, 1.5).toFixed(5)), p: Number.isFinite(pressure) ? Number(clamp(pressure, 0.05, 1).toFixed(3)) : 1 };
 }
 
+// A brush's width as a share of the shorter side of the scan: at least a
+// thousandth, which is a few pixels.
+export const clampStrokeSize = (size) => Number(clamp(size, 0.001, 1).toFixed(4));
+
 // The uncached sanitiser, also used for repair strokes (repairBrush.js).
 export function sanitizeLocalExposureStrokes(input) {
   if (!input || typeof input !== 'object' || !Array.isArray(input.strokes)) return null;
@@ -69,7 +73,7 @@ export function sanitizeLocalExposureStrokes(input) {
     if (!points.length) continue;
     strokes.push({
       stops: Number(clamp(stops, -3, 3).toFixed(3)),
-      size: Number(clamp(size, 0.005, 1).toFixed(4)),
+      size: clampStrokeSize(size),
       feather: Number(clamp(Number(stroke.feather) || 0.5, 0, 1).toFixed(3)),
       points
     });

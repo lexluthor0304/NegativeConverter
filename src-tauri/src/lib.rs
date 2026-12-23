@@ -24,6 +24,7 @@ mod import_folder;
 mod memory_info;
 mod mobile_recovery;
 mod native_raw;
+mod screen_tone;
 // Tethered capture: a camera on USB (docs/tethered-capture.md).
 mod tether;
 #[cfg(any(target_os = "macos", target_os = "ios", test))]
@@ -569,12 +570,39 @@ fn p0_append(app: &tauri::AppHandle, line: &str) {
 #[cfg(not(all(mobile, debug_assertions)))]
 fn p0_append(_app: &tauri::AppHandle, _line: &str) {}
 
+/// The save panel for a file of this name. The panel keeps the extension when
+/// another name is typed: a path that is changed after the choice is not the
+/// one the App Store's sandbox lets the app write.
+#[cfg(desktop)]
+fn save_dialog(suggested_name: &str) -> rfd::FileDialog {
+    let dialog = rfd::FileDialog::new().set_file_name(suggested_name);
+    match save_extensions(suggested_name) {
+        Some((label, extensions)) => dialog.add_filter(label, &extensions),
+        None => dialog,
+    }
+}
+
+/// How a save panel names the type of a file, and the extensions it accepts for it.
+#[cfg(any(desktop, test))]
+fn save_extensions(name: &str) -> Option<(String, Vec<String>)> {
+    let extension = Path::new(name).extension()?.to_str()?.trim();
+    if extension.is_empty() {
+        return None;
+    }
+    let mut extensions = vec![extension.to_string()];
+    match extension.to_ascii_lowercase().as_str() {
+        "jpg" => extensions.push("jpeg".to_string()),
+        "tif" => extensions.push("tiff".to_string()),
+        "tiff" => extensions.push("tif".to_string()),
+        _ => {}
+    }
+    Some((extension.to_uppercase(), extensions))
+}
+
 #[cfg(desktop)]
 #[tauri::command]
 fn pick_export_file_path(grants: State<'_, ExportGrants>, suggested_name: String) -> Option<String> {
-    let path = rfd::FileDialog::new()
-        .set_file_name(&suggested_name)
-        .save_file()?;
+    let path = save_dialog(&suggested_name).save_file()?;
     let normalized = normalize_export_path(path, &suggested_name);
     grants.grant_file(&normalized);
     Some(normalized.to_string_lossy().to_string())
@@ -639,9 +667,7 @@ async fn pick_save_path_on_main_thread(
 ) -> Result<Option<PathBuf>, String> {
     let (sender, receiver) = std::sync::mpsc::channel();
     app.run_on_main_thread(move || {
-        let picked = rfd::FileDialog::new()
-            .set_file_name(&suggested_name)
-            .save_file();
+        let picked = save_dialog(&suggested_name).save_file();
         // The receiver only disappears if the command was dropped.
         let _ = sender.send(picked);
     })
@@ -1407,7 +1433,26 @@ fn open_url_with_system_browser(url: &str) -> Result<(), String> {
 
     #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios"))))]
     {
-        return spawn_and_reap(Command::new("xdg-open").arg(url));
+        let mut command = Command::new("xdg-open");
+        command.arg(url);
+        // What the AppImage sets for itself is not for the browser it opens.
+        if std::env::var_os("APPIMAGE").is_some() {
+            for key in [
+                "GIO_MODULE_DIR",
+                "GIO_EXTRA_MODULES",
+                "GIO_USE_VFS",
+                "GTK_PATH",
+                "GTK_EXE_PREFIX",
+                "GTK_DATA_PREFIX",
+                "GTK_IM_MODULE_FILE",
+                "GDK_PIXBUF_MODULE_FILE",
+                "GSETTINGS_SCHEMA_DIR",
+                "WEBKIT_DISABLE_DMABUF_RENDERER",
+            ] {
+                command.env_remove(key);
+            }
+        }
+        return spawn_and_reap(&mut command);
     }
 
     // iOS has no process to spawn; UIApplication.open needs a native bridge
@@ -1608,6 +1653,7 @@ pub fn run() {
             native_raw_release,
             get_desktop_update_capability,
             get_platform_info,
+            screen_tone::set_screen_tone,
             get_webview_compositing,
             log_webview_diagnostics,
             open_external_url
@@ -1621,7 +1667,7 @@ mod tests {
     use super::{
         build_unique_export_path, decide_dmabuf_policy, describe_update_capability,
         describe_webview_compositing, dmabuf_decision_label, looks_like_legacy_appimage_name,
-        normalize_export_path, parse_bool_flag, parse_dmabuf_override, sanitize_diagnostics_line,
+        normalize_export_path, parse_bool_flag, save_extensions, parse_dmabuf_override, sanitize_diagnostics_line,
         sanitize_export_file_name, sanitize_external_url, updater_target_override,
         write_export_bytes, existing_exports_in, AppImageVariant, DesktopUpdateCapability, DmabufDecision,
         DmabufDisableReason, DmabufKeepReason, DmabufOverride, DmabufProbeKind,
@@ -1762,6 +1808,15 @@ mod tests {
     fn normalize_export_path_adds_missing_extension_from_suggested_name() {
         let path = normalize_export_path(PathBuf::from("/tmp/converted_negatives"), "converted.zip");
         assert_eq!(path, PathBuf::from("/tmp/converted_negatives.zip"));
+    }
+
+    #[test]
+    fn a_save_panel_accepts_both_spellings_of_an_extension() {
+        assert_eq!(save_extensions("a.png"), Some(("PNG".into(), vec!["png".into()])));
+        assert_eq!(save_extensions("a.b.jpg"), Some(("JPG".into(), vec!["jpg".into(), "jpeg".into()])));
+        assert_eq!(save_extensions("a.tiff"), Some(("TIFF".into(), vec!["tiff".into(), "tif".into()])));
+        assert_eq!(save_extensions("photo"), None);
+        assert_eq!(save_extensions("photo."), None);
     }
 
     #[test]

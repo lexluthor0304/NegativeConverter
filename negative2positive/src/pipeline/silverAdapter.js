@@ -10,7 +10,7 @@ import {
 } from '../silvercore/util/image16.js';
 import { applyFilmBaseCompensationToBuffer } from './filmBaseCompensation.js';
 import { axisAccelerator } from './axisAccelerator.js';
-import { analyzeImage, finishAnalysis, analyzeGreyImage, greyChannelLevels, adjustSaturation, analysisBoundsFor } from '../silvercore/engine/ImageProcessor.js';
+import { analyzeImage, finishAnalysis, analyzeGreyImage, readGreySource, greyChannelLevels, adjustSaturation, analysisBoundsFor } from '../silvercore/engine/ImageProcessor.js';
 import { createLayerHistograms, accumulateLayerHistograms, LAYER_BASE_MARGIN } from './layerCurves.js';
 import { normalizePaperId, normalizeToningId } from '../silvercore/engine/PaperProfiles.js';
 import { applyExposureStopsToGrey, applyExposureStopsToGreyRect, applyExposureStopsToImage16Rect, hasExposureStops, exposureStopsCover, exposeRgbaRun, exposeGreyValue } from '../silvercore/util/localExposure.js';
@@ -20,14 +20,16 @@ import {
   packGreyTable,
   writeGreyOutput,
   convertGreyFromSource,
-  greyHistogramFromSource,
 } from '../silvercore/util/greyPlane.js';
 import { rasterizeExposureStopsTiled, updateExposureStopsMap, exposureMapKey, exposureStopsBytes, liveStrokeCoverageRect } from './localExposure.js';
 import { applyFlatFieldToImage16 } from './flatField.js';
 import { analysisPixelBounds } from '../silvercore/analysis/analysisRegion.js';
 import { LARGE_IMAGE_PIXELS } from '../runtime/imageMemoryBudget.js';
 import { drcEnabled, sampleDrcInput, solveDrcMap, buildDrcStage, exposeDrcReference, drcMapKey, drcMethodParams, drcPrepKey, estimateDrcEffect, drcPictureOf, drcPictureKey } from './dynamicRange.js';
-import { computeFilmBaseGains, compensatedFilmBaseLevels } from './filmBaseCompensation.js';
+import { computeFilmBaseGains, compensatedFilmBaseLevels, filmBaseCodes } from './filmBaseCompensation.js';
+import { checkedPrint, usesPrintModel } from '../silvercore/print/printAnalysis.js';
+import { PRINT_MODEL, isPrintModel, presetOnPrint, withPrintLook } from '../silvercore/print/printLooks.js';
+import { neutralFilters } from '../silvercore/print/printCurve.js';
 
 // EnhancedProfiles.js owns the list of shipped 3D-LUT profiles and their .bin URLs;
 // deriving the whitelist from it keeps the two in step. A hand-copied list here is
@@ -296,6 +298,7 @@ function normalizeAnalysisOverride(value) {
   const channels = value.map((channel) => {
     if (!channel || typeof channel !== 'object') return null;
     const response = checkedResponse(channel.densityResponse);
+    const print = checkedPrint(channel.print);
     const white = Number(channel.whitePointOrigin);
     const black = Number(channel.blackPointOrigin);
     const mean = Number(channel.meanPoint);
@@ -306,6 +309,7 @@ function normalizeAnalysisOverride(value) {
       meanPoint: Math.max(0, Math.min(1, mean)),
       settingName: String(channel.settingName || ''),
       ...(response ? { densityResponse: response } : {}),
+      ...(print ? { print } : {}),
     };
   });
   return channels.every(Boolean) ? channels : null;
@@ -362,7 +366,7 @@ function applyFilmPresetFrom(filmPresets, baseSettings, presetId) {
   if (!presetId || presetId === 'none') return baseSettings;
   const preset = filmPresets[presetId];
   if (!preset || !preset.settings) return baseSettings;
-  return mergeFilmPresetSettings(baseSettings, preset.settings);
+  return mergeFilmPresetSettings(baseSettings, isPrintModel(baseSettings.colorModel) ? presetOnPrint(preset.settings) : preset.settings);
 }
 
 // Exported for tests and introspection: resolves caller settings + film preset into the
@@ -389,7 +393,7 @@ export function trySilverCoreParams(mode, settings = {}) {
 function meteringRegion(settings, model) {
   if (settings.analysisRegion) return { ...settings.analysisRegion };
   const inset = settings.filmBase?.windowInset;
-  if (model !== 'neutral-axis' || settings.filmBase?.method !== 'auto' || settings.cropRegion ||
+  if ((model !== 'neutral-axis' && model !== PRINT_MODEL) || settings.filmBase?.method !== 'auto' || settings.cropRegion ||
       settings.borderBuffer === 0 ||
       !Number.isInteger(inset) || inset <= 0 || inset > 24) return null;
   const margin = inset / 100;
@@ -399,7 +403,9 @@ function meteringRegion(settings, model) {
 // The synchronous body of buildSilverCoreParams, with the film-preset table given.
 export function resolveSilverCoreParams(mode, settings = {}, filmPresets = null) {
   if (namesFilmPreset(settings) && !filmPresets) throw new Error('Film presets are not loaded');
-  const merged = applyFilmPresetFrom(filmPresets, settings, settings.filmPreset);
+  const preset = applyFilmPresetFrom(filmPresets, settings, settings.filmPreset);
+  const prints = mode !== 'positive' && isPrintModel(preset.colorModel);
+  const merged = prints ? withPrintLook(preset, mode) : preset;
   const colorModel = String(merged.colorModel || 'standard');
   // Standard negatives carry a blue hue correction; positive scans already
   // have positive colour, so their neutral starting model must be identity.
@@ -407,7 +413,7 @@ export function resolveSilverCoreParams(mode, settings = {}, filmPresets = null)
   // channels are mixed to one grey before anything reads them, as a B&W
   // negative's are: every later stage then sees R = G = B.
   const monochrome = mode === 'positive' && settings.positiveMonochrome === true;
-  const resolvedColorModel = mode === 'bw' || monochrome ? 'mono' : mode === 'positive' && (colorModel === 'standard' || colorModel === 'neutral-axis') ? 'none' : colorModel;
+  const resolvedColorModel = prints ? PRINT_MODEL : mode === 'bw' || monochrome ? 'mono' : mode === 'positive' && (colorModel === 'standard' || colorModel === 'neutral-axis' || isPrintModel(colorModel)) ? 'none' : colorModel;
 
   // Determine imageType from mode
   const imageType = mode === 'positive' ? 'positive' : 'negative';
@@ -415,9 +421,11 @@ export function resolveSilverCoreParams(mode, settings = {}, filmPresets = null)
   return {
     colorModel: resolvedColorModel,
     imageType,
+    ...(prints ? printParamsOf(merged, mode) : {}),
     // Optional override; null means "derive from the colour model" (Engine.buildSettings).
     toneProfile: normalizeToneProfile(merged.toneProfile) || (mode === 'positive' ? 'positive' : null),
     positiveMode: merged.positiveMode === 'edit' ? 'edit' : 'correct',
+    slide: mode === 'positive' && isPrintModel(settings.colorModel), // how a positive is read (PositiveProcessing.js)
     monochrome,
     preSaturation: Math.round(sanitizeNumber(merged.preSaturation, 100, 0, 200)),
     borderBuffer: Math.round(sanitizeNumber(merged.borderBuffer, 10, 0, 30)),
@@ -469,6 +477,16 @@ export function resolveSilverCoreParams(mode, settings = {}, filmPresets = null)
     filmWB: String(merged.filmWB || 'none'),
     bwMix: String(merged.bwMix || 'standard'),
   };
+}
+
+// What the print model reads the film with (silvercore/print): a colour negative's base and
+// the balance it carries, or a black and white one's base as the grey its scan is mixed to.
+function printParamsOf(settings, mode) {
+  const bare = bareFilmBase(settings);
+  if (mode !== 'bw') return { printBase: filmBaseCodes(printFilmBase(settings)), printBaseBare: bare, scanPrimaries: scanPrimariesOf(settings) };
+  const { r, g, b } = bwMixWeights[settings.bwMix] || bwMixWeights.standard;
+  const base = bare ? filmBaseCodes(settings.filmBase) : null;
+  return { printGrey: true, printBase: base && Math.round(base[0] * r + base[1] * g + base[2] * b) };
 }
 
 // Whether this conversion mixes its input to grey first: a B&W negative, or a
@@ -600,6 +618,7 @@ function filmBaseCompensationEqual(a, b) {
     && aBase.b16 === bBase.b16
     && aOptions.method === bOptions.method
     && aOptions.strength === bOptions.strength
+    && aOptions.primaries === bOptions.primaries
     && (aOptions.layerCurves?.id || '') === (bOptions.layerCurves?.id || '')
     && (a.flatFieldKey || '') === (b.flatFieldKey || '');
 }
@@ -632,6 +651,10 @@ function layerCurvesOf(settings, mode) {
 // into the same cached buffer as the film base compensation.
 function filmBaseCompensationFor(settings, mode) {
   const flatFieldKey = flatFieldKeyOf(settings);
+  const print = printCompensationOf(settings, mode);
+  if (print) {
+    return { ...print, flatField: flatFieldKey ? settings.flatField : null, flatFieldGeometry: flatFieldKey ? settings.flatFieldGeometry : null, flatFieldKey };
+  }
   return (mode === 'color' && settings && settings.filmBase) || flatFieldKey
     ? {
         base: mode === 'color' && settings && settings.filmBase ? settings.filmBase : null,
@@ -649,12 +672,43 @@ function filmBaseCompensationFor(settings, mode) {
     : null;
 }
 
+// The print model needs a film base whatever the recipe holds: without one, the
+// average C-41 mask of a scan exposed for its base.
+const AVERAGE_FILM_BASE = Object.freeze({ r: 210, g: 140, b: 90 });
+// A base that was guessed from the picture is no reference for densities: the
+// clearest film in view is (filmBaseDetection.js).
+function printFilmBase(settings) {
+  const base = settings.filmBase;
+  if (!filmBaseCodes(base)) return AVERAGE_FILM_BASE;
+  const clearest = bareFilmBase(settings) ? null : base.clearest;
+  if (!Array.isArray(clearest) || clearest.length !== 3) return base;
+  const [r16, g16, b16] = clearest;
+  return { r: Math.round(r16 / 257), g: Math.round(g16 / 257), b: Math.round(b16 / 257), r16, g16, b16 };
+}
+
+// Whether the recipe's base was measured on film without a picture: what the
+// detection says of its own (filmBaseDetection.js), and what a person picked.
+function bareFilmBase(settings) {
+  const base = settings.filmBase;
+  return Boolean(filmBaseCodes(base)) && (base.bare === true || base.method === 'manual' || base.method === 'picked');
+}
+
+function scanPrimariesOf(settings) {
+  return settings.filmBase?.primaries === 'camera' ? 'camera' : 'srgb';
+}
+
+function printCompensationOf(settings, mode) {
+  return mode === 'color' && isPrintModel(settings?.colorModel)
+    ? { base: printFilmBase(settings), options: { method: 'print', strength: 1, primaries: scanPrimariesOf(settings), layerCurves: null } }
+    : null;
+}
+
 // The part of the analysis state that describes the preprocessing.
 function filmBaseKeyOf(filmBaseCompensation) {
   const base = filmBaseCompensation ? filmBaseCompensation.base : null;
   const options = filmBaseCompensation ? filmBaseCompensation.options : null;
   return (base
-    ? `${base.r}|${base.g}|${base.b}|${base.r16}|${base.g16}|${base.b16}|${options.method}|${options.strength}${options.layerCurves ? `|${options.layerCurves.id}` : ''}`
+    ? `${base.r}|${base.g}|${base.b}|${base.r16}|${base.g16}|${base.b16}|${options.method}${options.primaries || ''}${options.primaries && base.bare ? '|bare' : ''}|${options.strength}${options.layerCurves ? `|${options.layerCurves.id}` : ''}`
     : '') + (filmBaseCompensation && filmBaseCompensation.flatFieldKey ? `|ff:${filmBaseCompensation.flatFieldKey}` : '');
 }
 
@@ -806,22 +860,38 @@ function _reusableOutput(slot, reuse, length, input16, reference) {
   return kept.some((data) => data && data.buffer === reuse.buffer) ? null : reuse;
 }
 
+/**
+ * The parameters the analysis of a conversion runs with. A sample (`reference`) is all picture:
+ * one, or the `settings.analysisPictures` of a strip, one under another
+ * (analysis/analysisRegion.js). The print measures each of those by itself; the other models
+ * read them all as one, up to their edges.
+ */
+export function analysisParamsFor(params, reference, settings) {
+  if (!reference) return params;
+  const pictures = settings?.analysisPictures > 1 ? settings.analysisPictures : 1;
+  return { ...params, analysisRegion: null, excludeTransparent: true, pictures, ...(pictures > 1 && !usesPrintModel(params) ? { borderBuffer: 0 } : {}) };
+}
+
 // Everything the histogram analysis depends on. analyzeImage() reads borderBuffer (the
 // analysis crop), colorModel (the black/white clip thresholds) and imageType, plus the
 // prepared pixels — which depend on the source buffer, the film-base gains, the
-// pre-tone saturation and, in B&W, the channel mix. Every other parameter only reshapes
+// pre-tone saturation and, in B&W, the channel mix; the print of a B&W negative reads its
+// film base beside them. Every other parameter only reshapes
 // the LUTs and can go through the cheap reprocess() path.
 function _analysisStateFor(params, filmBaseCompensation, sourceRef, mode, reference = null) {
   return {
     sourceId: _bufferId(sourceRef),
     referenceSize: reference ? `${reference.width}x${reference.height}` : null,
+    pictures: params.pictures || 1,
     borderBuffer: params.borderBuffer,
     analysisRegionKey: JSON.stringify(params.analysisRegion || null),
     colorModel: params.colorModel,
     imageType: params.imageType,
     positiveMode: params.positiveMode,
+    slide: params.slide,
     preSaturation: params.preSaturation,
     bwMix: monochromeConversion(mode, params) ? params.bwMix : null,
+    greyBase: params.printGrey ? params.printBase : null,
     analysisOverrideKey: params.analysisOverride ? JSON.stringify(params.analysisOverride) : '',
     positiveOverrideKey: params.positiveAnalysisOverride ? JSON.stringify(params.positiveAnalysisOverride) : '',
     filmBaseKey: filmBaseKeyOf(filmBaseCompensation),
@@ -832,13 +902,16 @@ function _analysisChanged(previous, next) {
   if (!previous) return true;
   return previous.sourceId !== next.sourceId
     || previous.referenceSize !== next.referenceSize
+    || previous.pictures !== next.pictures
     || previous.borderBuffer !== next.borderBuffer
     || previous.analysisRegionKey !== next.analysisRegionKey
     || previous.colorModel !== next.colorModel
     || previous.imageType !== next.imageType
     || previous.positiveMode !== next.positiveMode
+    || previous.slide !== next.slide
     || previous.preSaturation !== next.preSaturation
     || previous.bwMix !== next.bwMix
+    || previous.greyBase !== next.greyBase
     || previous.analysisOverrideKey !== next.analysisOverrideKey
     || previous.positiveOverrideKey !== next.positiveOverrideKey
     || previous.filmBaseKey !== next.filmBaseKey;
@@ -1075,7 +1148,7 @@ function _greyResult(width, height, write, reuse = null) {
 }
 
 // forceFullProcess B&W: no plane is kept. The source is read by one fused pass (mix →
-// pre-saturation → stops → table). Without a reference sample the histogram comes
+// pre-saturation → stops → table). Without a reference sample the analysis comes
 // first, from the same mix computed on the fly over the analysis crop: at 12 MP that
 // measured as fast as a transient grey plane (81–89 vs 76–104 ms) without its 2 B/px.
 function _transientGrey(ctx) {
@@ -1092,8 +1165,7 @@ function _transientGrey(ctx) {
   if (!reference && needsFullProcess) {
     engine.analyzeGrey(() => {
       const bounds = analysisPixelBounds(base.width, base.height, params.analysisRegion, (params.borderBuffer ?? 10) / 100);
-      const { hist, total } = greyHistogramFromSource(base.data, base.width, bounds, weights, preSatRamp, Boolean(params.excludeTransparent));
-      return greyChannelLevels(hist, total, params);
+      return greyChannelLevels(readGreySource(base.data, base.width, bounds, weights, preSatRamp, params), params);
     }, params);
   }
   const table = analysisPreview ? engine.buildCurrentGreyTable(params) : engine.buildGreyTable(params);
@@ -1155,7 +1227,7 @@ async function runSilverCore(imageData, settings, mode, options) {
   const filmBaseCompensation = region && baseCompensation ? { ...baseCompensation, region } : baseCompensation;
 
   const reference = _validReference(options?.analysisImageData);
-  const analysisParams = reference ? { ...params, analysisRegion: null, excludeTransparent: true } : params;
+  const analysisParams = analysisParamsFor(params, reference, settings);
   const analysisState = _analysisStateFor(analysisParams, filmBaseCompensation, reference ? reference.data : input16.data, mode, reference);
   const needsFullProcess = _needsFullProcess(slot, options, analysisState);
 
@@ -1285,22 +1357,26 @@ async function runSilverCore(imageData, settings, mode, options) {
 // compensation, B&W mix, pre-tone saturation, analysis crop) without building
 // curves or touching the engine cache. Roll analysis calls this per frame and
 // aggregates the channelData across the roll. `analysisOverride` in the settings
-// is ignored here on purpose: the point is to measure this frame.
+// is ignored here on purpose: the point is to measure this frame. Of a strip the
+// sample of its pictures is measured (`settings.analysisPictures`, analysisParamsFor).
 export async function analyzeSilverCoreFrame(imageData, settings = {}, mode = 'color', roll = null) {
-  const params = await buildSilverCoreParams(mode, { ...settings, analysisOverride: null });
+  const own = await buildSilverCoreParams(mode, { ...settings, analysisOverride: null });
+  const params = settings.analysisPictures > 1 ? analysisParamsFor(own, imageData, settings) : own;
   const input = cloneImage16(toImage16(imageData));
-  const options = {
+  const print = printCompensationOf(settings, mode);
+  const options = print?.options ?? {
     method: settings.filmBaseCompensation || settings.filmBaseMethod || 'density',
     strength: settings.filmBaseStrength ?? 1,
     layerCurves: layerCurvesOf(settings, mode),
   };
-  const base = mode === 'color' && settings?.filmBase ? settings.filmBase : null;
+  const base = print?.base ?? (mode === 'color' && settings?.filmBase ? settings.filmBase : null);
   _preprocessBuffer(input.data, input.width, input.height, {
     base, options, flatField: settings.flatField || null, flatFieldGeometry: settings.flatFieldGeometry || null,
   });
   // Share this preprocessed plane with the roll pass. Dye layer histograms
   // precede saturation, whereas the neutral axis must see the render input.
-  if (roll?.collectLayers) roll.layers = base ? measureLayers(input, params, settings, options) : null;
+  // The print model has taken the dyes apart already.
+  if (roll?.collectLayers) roll.layers = base && !print ? measureLayers(input, params, settings, options) : null;
   if (monochromeConversion(mode, params)) toGrayscaleInPlace(input, params.bwMix);
   if (params.preSaturation !== 100) adjustSaturation(input, params.preSaturation);
   // Roll samples belong exclusively to this call. There is no shared engine
@@ -1394,7 +1470,7 @@ export function silverCorePreparedKey(settings = {}, mode = 'color') {
 // display preview object; the worker compares its own buffers).
 export function silverCoreAnalysisKey(mode, params, settings, source, analysisImageData = null) {
   const reference = _validReference(analysisImageData);
-  const analysisParams = reference ? { ...params, analysisRegion: null, excludeTransparent: true } : params;
+  const analysisParams = analysisParamsFor(params, reference, settings);
   return JSON.stringify(_analysisStateFor(analysisParams, filmBaseCompensationFor(settings, mode),
     reference ? reference.data : source, mode, reference));
 }
@@ -1464,7 +1540,7 @@ export async function analyzeSilverCorePreview(imageData, settings = {}, mode = 
   const { slot, engine, input16 } = _previewSlot(imageData, options);
   const filmBaseCompensation = filmBaseCompensationFor(settings, mode);
   const reference = _validReference(options?.analysisImageData);
-  const analysisParams = reference ? { ...params, analysisRegion: null, excludeTransparent: true } : params;
+  const analysisParams = analysisParamsFor(params, reference, settings);
   const analysisState = _analysisStateFor(analysisParams, filmBaseCompensation, reference ? reference.data : input16.data, mode, reference);
   const needsFullProcess = _needsFullProcess(slot, options, analysisState);
   if (needsFullProcess) {
@@ -1494,6 +1570,34 @@ export async function analyzeSilverCorePreview(imageData, settings = {}, mode = 
     positiveAnalysis: engine.positiveAnalysis
       ? { gain: engine.positiveAnalysis.gain, wb: [...engine.positiveAnalysis.wb] } : null,
   };
+}
+
+/**
+ * The grey point of the print model: how the cyan, tint and temperature sliders
+ * move so that the patch around `point` (0..1 across the frame) prints grey, or
+ * null when the frame has no such model or the patch is black, white or empty.
+ */
+export async function neutralPrintFilters(imageData, settings = {}, mode = 'color', options = {}, point = null) {
+  if (!point || !printCompensationOf(settings, mode)) return null;
+  await analyzeSilverCorePreview(imageData, settings, mode, options);
+  const { slot, engine, input16 } = _previewSlot(imageData, options);
+  if (!engine.channelData?.[0]?.print) return null;
+  const plane = _pristineFor(slot, input16, filmBaseCompensationFor(settings, mode));
+  const params = await buildSilverCoreParams(mode, settings);
+  const { width, height, data } = plane;
+  const reach = Math.max(1, Math.round(Math.max(width, height) * 0.003));
+  const x = Math.floor(point.x * width), y = Math.floor(point.y * height);
+  const patch = [];
+  for (let row = Math.max(0, y - reach); row <= Math.min(height - 1, y + reach); row++) {
+    for (let column = Math.max(0, x - reach); column <= Math.min(width - 1, x + reach); column++) {
+      const p = (row * width + column) * 4;
+      if (data[p + 3] !== 0) patch.push([data[p], data[p + 1], data[p + 2]]);
+    }
+  }
+  if (!patch.length) return null;
+  const codes = [0, 1, 2].map((c) => patch.map((pixel) => pixel[c]).sort((a, b) => a - b)[patch.length >> 1]);
+  const filters = neutralFilters(engine.channelData, engine.buildSettings(params), codes);
+  return filters && { cyan: filters.cyan, tint: filters.tint, temperature: filters.temp };
 }
 
 // ---- Conversion bands (#256) ----

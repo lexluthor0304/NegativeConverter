@@ -1,11 +1,11 @@
-// Area (box) reduction of an 8-bit RGBA image, row by row, for display
+// Area (box) reduction of an 8-bit or 16-bit RGBA image, row by row, for display
 // proxies such as the crop view's (#245). Output pixel (x, y) is the average
 // of the source block of columns [floor(x * W / w), floor((x + 1) * W / w))
 // and the rows likewise, so every source pixel counts exactly once and grain
 // averages out instead of aliasing as a point sample does. The caller runs
 // `rows(y0, y1)` in slices of its choosing; the result does not depend on
 // how the rows are split. Alpha is opaque. Display only: the averages are
-// rounded to the nearest byte.
+// rounded to the nearest number of the source's depth.
 
 function blockStarts(source, target) {
   const starts = new Int32Array(target + 1);
@@ -14,7 +14,7 @@ function blockStarts(source, target) {
 }
 
 /**
- * @param {{width:number, height:number, data:ArrayLike<number>}} source 8-bit RGBA
+ * @param {{width:number, height:number, data:ArrayLike<number>}} source RGBA; 16-bit when its data is a Uint16Array
  * @param {number} width target width, at most source.width
  * @param {number} height target height, at most source.height
  */
@@ -24,7 +24,10 @@ export function createAreaResampler(source, width, height) {
   if (!(width >= 1 && height >= 1 && width <= sw && height <= sh)) {
     throw new RangeError(`area reduction ${sw}x${sh} -> ${width}x${height}`);
   }
-  const data = new Uint8ClampedArray(width * height * 4);
+  const deep = source.data instanceof Uint16Array;
+  const data = deep ? new Uint16Array(width * height * 4) : new Uint8ClampedArray(width * height * 4);
+  const opaque = deep ? 65535 : 255;
+  const half = deep ? .5 : 0; // a Uint8ClampedArray rounds by itself
   const columns = blockStarts(sw, width);
   const rowStarts = blockStarts(sh, height);
   const sums = new Float64Array(width * 3);
@@ -52,10 +55,10 @@ export function createAreaResampler(source, width, height) {
         let o = y * width * 4;
         for (let x = 0, s = 0; x < width; x++, s += 3, o += 4) {
           const n = rowCount * (columns[x + 1] - columns[x]);
-          data[o] = sums[s] / n;
-          data[o + 1] = sums[s + 1] / n;
-          data[o + 2] = sums[s + 2] / n;
-          data[o + 3] = 255;
+          data[o] = sums[s] / n + half;
+          data[o + 1] = sums[s + 1] / n + half;
+          data[o + 2] = sums[s + 2] / n + half;
+          data[o + 3] = opaque;
         }
       }
     }

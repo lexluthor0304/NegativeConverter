@@ -1,10 +1,15 @@
 import { AUTO_FRAME_FORMAT_RATIOS as DEFAULT_FORMAT_RATIOS, AUTO_FRAME_DEFAULT_120_FORMATS as DEFAULT_120_FORMATS } from './autoFrameFormats.js';
-import { detectImageWindow, projectWindowCrop } from './imageWindowDetector.js';
+import { detectImageWindow, projectWindowCrop, withoutPerforations } from './imageWindowDetector.js';
 import { houghLineCount } from './opencvLines.js';
 import { rotatedDimensions } from '../pipeline/imageGeometry.js';
 import { windowPreview, areaResizeToMaxSide, rotatePreviewImageData, planLineSearch } from './autoFramePreview.js';
 import { scanPictureArea } from './scanCells.js';
+import { pictureGoesOn, showsPerforations } from './scanSurround.js';
+import { pictureBesideBands } from './edgeBands.js';
 import { agreesWithMount, measuredWindow } from './filmWindow.js';
+import { imageAreaFromDetection } from './analysisRegion.js';
+import { picturesOnScan } from './stripPictures.js';
+import { cornersAround, frameOfPicture } from './pictureCuts.js';
 
 const DEFAULT_SCORE_WEIGHTS = {
   area: 0.18,
@@ -1495,6 +1500,7 @@ function createStageClock() {
 // more than this share of its length outside at an end; its confidence.
 const FILM_AREA_CUT = 0.04;
 const FILM_AREA_CONFIDENCE = 0.74;
+const EDGE_BANDS = 'edge-bands';
 
 export function beginFrameDetection(imageData, options = {}) {
   if (!imageData || !(globalThis.cv && globalThis.cv.Mat)) return null;
@@ -1505,7 +1511,8 @@ export function beginFrameDetection(imageData, options = {}) {
   const deterministicPreview = context.settings.deterministicPreview === true;
   const clock = createStageClock();
   const withStages = (found) => {
-    const result = found?.needsFullResolution || found?.requiresReview ? found : filmAreaFrame(found);
+    const settled = found?.needsFullResolution || found?.requiresReview || found?.pictures || found?.diagnostics?.method === EDGE_BANDS;
+    const result = settled ? found : filmAreaFrame(standsAlone(found));
     if (result) result.stageMs = clock.stages;
     return result;
   };
@@ -1529,6 +1536,20 @@ export function beginFrameDetection(imageData, options = {}) {
         return pixels;
       }
     };
+  };
+  // Film, light or the holder lies around a picture. Where the picture goes
+  // on outside a frame, the frame was a window, a poster or a table in it.
+  const standsAlone = (found) => {
+    if (!found?.cropRegion || !found.rotatedWidth) return found;
+    const { left, top, width, height } = found.cropRegion, turn = (found.angle || 0) * Math.PI / 180, cos = Math.cos(turn), sin = Math.sin(turn);
+    const across = previewData.width / imageData.width, down = previewData.height / imageData.height;
+    const corners = [[left, top], [left + width, top], [left + width, top + height], [left, top + height]].map(([x, y]) => {
+      const dx = x - found.rotatedWidth / 2, dy = y - found.rotatedHeight / 2;
+      return { x: (imageData.width / 2 + dx * cos + dy * sin) * across, y: (imageData.height / 2 - dx * sin + dy * cos) * down };
+    });
+    const goesOn = pictureGoesOn(previewData, corners);
+    clock.mark('surround');
+    return goesOn ? null : found;
   };
   // Film in a holder whose pictures fill it from end to end with no frame
   // lines of unexposed film (a camera that puts several small pictures on a
@@ -1616,6 +1637,50 @@ function recoverMountedWindow(detection) {
     ? { ...candidate, method: 'opencv-mounted-window' } : null;
 }
 
+// A picture that touches the edge of its scan has no window: what the scan shows of the
+// surround lies along its other sides (edgeBands.js). One in the picture may have been found
+// instead, with the picture going on around it. Only a negative tells the film without a
+// picture from one. Returns the window to go on with.
+function besideBands({ previewData, frameFilmType, targets, clock }, window) {
+  if ((frameFilmType !== 'color' && frameFilmType !== 'bw') || window?.pictures || window?.requiresReview) return window;
+  if (window?.points && !pictureGoesOn(previewData, window.points)) return window;
+  const found = pictureBesideBands(previewData);
+  clock.mark('bands');
+  if (!found) return window;
+  const beside = { points: found.points, angle: Math.abs(found.tilt) < .12 ? 0 : -found.tilt, detectedFormat: 'unknown', confidence: .84 + found.share * .1,
+    method: EDGE_BANDS, evidence: { share: Number(found.share.toFixed(2)), sides: found.sides }, ...(found.film ? { clearFilm: found.film } : {}) };
+  // Beside a strip of 35 mm film lies the holder, or the light it is scanned on: its picture
+  // is between the perforations. More of the film than one picture is for the other searches.
+  if (!showsPerforations(previewData, found.points)) return beside;
+  const picture = withoutPerforations(previewData, targets, beside), [a, b, c] = picture.points;
+  const sides = [Math.hypot(a.x - b.x, a.y - b.y), Math.hypot(b.x - c.x, b.y - c.y)];
+  return picture !== beside && Math.max(...sides) <= Math.min(...sides) * 1.56 ? picture : window;
+}
+
+// Of a scan with several windows, none of them surer than the others, the colours are read in
+// one: `pictureArea`, its corners in the scan, and the film without a picture beside it.
+function onePictureOf({ previewData, imageData, fullFrame }, window) {
+  const angle = Number(window.angle.toFixed(2));
+  const cropRegion = projectWindowCrop({ ...window, angle }, previewData, imageData, fullFrame(angle));
+  if (!cropRegion) return {};
+  return { pictureArea: imageAreaFromDetection({ cropRegion, angle }, imageData), ...(window.clearFilm ? { clearFilm: window.clearFilm } : {}) };
+}
+
+/**
+ * A scan of several pictures, in the place of a window: its frame holds them all, with the film
+ * between them and nothing around. Each of them is told too, for the app to read their colours
+ * and to cut them apart (`pictures`, stripPictures.js), with the film without a picture beside
+ * the middle one. Null for any other scan, which is searched for its one window then.
+ */
+export function severalPictures({ previewData, targets }) {
+  const found = picturesOnScan(previewData, targets);
+  if (!found) return null;
+  const { width, height } = previewData, { pictures, typical } = found, around = cornersAround(pictures, previewData);
+  return { points: around.map((p) => ({ x: p.x * width, y: p.y * height })), angle: frameOfPicture(around, previewData).angle,
+    detectedFormat: 'unknown', confidence: .94, method: 'several-pictures', evidence: { pictures: pictures.length },
+    pictures, ...(typical.clear ? { clearFilm: typical.clear } : {}) };
+}
+
 /**
  * The window search's verdict: a result to return (a frame that needs
  * review, or a window whose crop maps onto the full frame), or undefined
@@ -1624,9 +1689,11 @@ function recoverMountedWindow(detection) {
  */
 export function settleFromWindow(detection, window) {
   const { clock, previewData, imageData, rotatedOutput, context, withStages, fullFrame, frameOutput } = detection;
+  window = besideBands(detection, window);
   // 撮影範囲外の辺は比率で補完しない。密度テンプレートにもフォールバックせず、
   // 自動・一括処理のいずれも元画像を保持して手動確認へ回す。
   if (window?.incomplete || window?.requiresReview) return withStages({
+    ...(window.picture ? onePictureOf(detection, window.picture) : {}),
     angle: 0, cropRegion: null, confidence: 0, confidenceLevel: 'low',
     detectedFormat: 'unknown', requiresReview: true, ...frameOutput(fullFrame(0)),
     diagnostics: { method: window.ambiguous ? 'opencv-ambiguous-window' : 'opencv-incomplete-window', incomplete: Boolean(window.incomplete), lineSearch: detection.lineSearchRecord() }
@@ -1646,7 +1713,8 @@ export function settleFromWindow(detection, window) {
     const filmCropRegion = window.film ? projectWindowCrop({ points: window.film, angle }, previewData, imageData, frame) : null;
     clock.mark('rotateFull');
     if (cropRegion) return withStages({
-      angle, cropRegion, ...(filmCropRegion ? { filmCropRegion } : {}), confidence: window.confidence,
+      angle, cropRegion, ...(filmCropRegion ? { filmCropRegion } : {}), ...(window.clearFilm ? { clearFilm: window.clearFilm } : {}),
+      ...(window.pictures ? { pictures: window.pictures } : {}), confidence: window.confidence,
       confidenceLevel: inferAutoFrameConfidenceLevel(window.confidence, context.settings),
       detectedFormat: window.detectedFormat, ...frameOutput(frame),
       diagnostics: { method: window.method || 'opencv-image-window', scoreBreakdown: window.evidence, lineSearch: detection.lineSearchRecord() }
@@ -1854,7 +1922,9 @@ export function detectFrameAndRotation(imageData, options = {}) {
   const detection = beginFrameDetection(imageData, options);
   if (!detection) return null;
   const { previewData, context, clock } = detection;
-  const window = detectImageWindow(previewData, detection.targets, { lineChannels: () => detection.planLines().channels });
+  const several = severalPictures(detection);
+  clock.mark('pictures');
+  const window = several || detectImageWindow(previewData, detection.targets, { lineChannels: () => detection.planLines().channels });
   clock.mark('window');
   const settled = settleFromWindow(detection, window);
   if (settled !== undefined) return settled;

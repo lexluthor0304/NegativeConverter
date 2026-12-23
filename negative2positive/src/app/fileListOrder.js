@@ -1,4 +1,6 @@
-export const DEFAULT_FILE_LIST_SORT = 'modified-desc';
+// Cameras and scanners number their files: by name is the order on the film, for photos and
+// for the contact sheet.
+export const DEFAULT_FILE_LIST_SORT = 'name-asc';
 
 const sortModes = new Set(['modified-desc', 'modified-asc', 'name-asc', 'name-desc']);
 // A fixed locale keeps the order independent of the application's language.

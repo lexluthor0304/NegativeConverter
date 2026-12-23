@@ -70,7 +70,7 @@ export function applyStrokePatch(target, mask, patch, context) {
     target, mask, cleanSource: context.cleanSource,
     patches: [{ rect: patch.rect, before8: before.rgba8, before16: before.rgba16, after8: patch.rgba8, after16: patch.rgba16 || null }],
     maskRect: patch.maskRect, maskBefore, maskAfter: patch.maskBytes,
-    countBefore: context.countBefore, countAfter: patch.particleCount,
+    countBefore: context.countBefore, countAfter: context.countAfter ?? patch.particleCount,
     workerCountBefore: patch.countBefore ?? null, workerCountAfter: patch.particleCount,
     tagBefore: context.tagBefore, tagAfter: context.tagAfter,
     // Whether the image outside a learned-repair refresh was free of TELEA

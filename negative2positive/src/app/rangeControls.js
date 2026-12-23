@@ -1,7 +1,7 @@
 import { isMonochromeFilm } from './filmTypeOverride.js';
 import { showToast } from '../ui/toast.js';
 import { DRC_KEYS, DRC_DEFAULTS, drcEnabled, drcMethodParams, drcPictureOf } from '../pipeline/dynamicRange.js';
-import { createDrcIdleQueue, createDrcSampler, createDrcMapService, drcAutoSettings, drcHintWanted, drcHintGain } from './dynamicRangeHint.js';
+import { createDrcIdleQueue, createDrcSampler, createDrcMapService, drcAutoSettings, drcOffer } from './dynamicRangeHint.js';
 import { createDrcExposer, drcGpuParity } from '../render/dynamicRangeGpu.js';
 import { resolveConversionMode } from '../pipeline/conversionRouter.js';
 import { drcPathStats } from './conversionWorkerClient.js';
@@ -13,7 +13,7 @@ export function mountRangeControls({
   usesSilverCoreConversion, conversionSourceSize, setupSlider, pushUndo, markCurrentFileDirty,
   captureSnapshot, convertFromCurrentSource, getLocalizedText, gpuApplyUsable, buildRouterSettings,
   conversionRevision, showBeforeAfterReference, renderHistogram, beforeAfterCanvas, updatePreview,
-  applyAdjustmentsWithSettings, gpuObjectId, isWebGLActive
+  applyAdjustmentsWithSettings, gpuObjectId, isWebGLActive, onOffer = () => {}
 }) {
   // ── Dynamic range compression (pipeline/dynamicRange.js, app/dynamicRangeHint.js) ──
   // Six tone settings of the conversion (Amount 0 is off), applied by the
@@ -46,8 +46,10 @@ export function mountRangeControls({
   // preview-only photos share a null cache key.
   const drcEstimates = new WeakMap();
   const estimateFrame = () => drcSampleFrame() || state.conversionPreviewImageData;
-  // Photos the hint was offered for in this session (it is not offered twice).
-  const drcHintOffered = new WeakSet();
+  // What each photo gains (drcOffer), by its file: a photo opened again has its
+  // switch at once. Measured again when another picture is made of it.
+  const offers = new WeakMap();
+  const pictureOf = () => JSON.stringify([state.filmType, state.positiveMode, state.cropRegion]);
   const drcSampler = createDrcSampler({
     onReady: (frame) => {
       if (frame !== drcSampleFrame()) return;
@@ -75,16 +77,23 @@ export function mountRangeControls({
     const fine = document.getElementById('drcFineControls');
     if (fine) fine.disabled = !on;
     document.getElementById('drcGroup')?.setAttribute('data-drc-off', on ? 'false' : 'true');
-    document.querySelectorAll('[data-drc-reset]').forEach((button) => {
-      const key = button.dataset.drcReset;
-      button.disabled = Number(state[key]) === DRC_DEFAULTS[key];
-    });
     const compare = document.getElementById('drcCompareBtn');
     if (compare) compare.disabled = !on;
   }
 
-  function noteDrcUsed() {
-    if (drcEnabled(state) && !state.drcHintDismissed) state.drcHintDismissed = true;
+  // The switch of the Print page: what it would bring out, whether it is on, or null
+  // for a photo with nothing to bring out.
+  function hiddenDetail() {
+    const on = drcEnabled(state), gain = offers.get(state.loadedFile)?.gain || null;
+    return on || gain ? { on, gain } : null;
+  }
+
+  function showDetail() {
+    if (!drcEnabled(state)) return applyDrcAuto();
+    pushUndo('drcAmount');
+    state.drcAmount = 0;
+    markCurrentFileDirty();
+    drcSettingChanged({ commit: true, sliders: true });
   }
 
   function syncDynamicRangeUI() {
@@ -104,21 +113,11 @@ export function mountRangeControls({
       onSync: () => syncDynamicRangeGroup(),
       onInput: () => drcSettingChanged(),
       onCommit: () => {
-        noteDrcUsed();
         drcSettingChanged({ commit: true });
+        onOffer();
       }
     });
   }
-  document.querySelectorAll('[data-drc-reset]').forEach((button) => {
-    button.addEventListener('click', () => {
-      const key = button.dataset.drcReset;
-      if (!DRC_KEYS.includes(key) || Number(state[key]) === DRC_DEFAULTS[key]) return;
-      pushUndo(key);
-      state[key] = DRC_DEFAULTS[key];
-      markCurrentFileDirty();
-      drcSettingChanged({ commit: true, sliders: true });
-    });
-  });
 
   // An estimate of the open photo at Amount 0, measured with its curves.
   async function measureDrcEstimate({ fresh = false, detail = false } = {}) {
@@ -136,8 +135,8 @@ export function mountRangeControls({
     return estimate;
   }
 
-  // Auto (the panel's button and the hint's Apply): the six controls from
-  // the photo's measured range.
+  // Auto (the panel's button and the switch): the six controls from the
+  // photo's measured range.
   async function applyDrcAuto(file = state.loadedFile) {
     const estimate = await measureDrcEstimate();
     if (file !== state.loadedFile) return;
@@ -148,28 +147,28 @@ export function mountRangeControls({
     }
     pushUndo('drcAuto');
     Object.assign(state, values);
-    state.drcHintDismissed = true;
     markCurrentFileDirty();
     drcSettingChanged({ commit: true, sliders: true });
-    showToast(getLocalizedText('drcAutoDone', "Dynamic range compression set from this photo's brightness range"));
+    onOffer();
   }
   document.getElementById('drcAutoBtn')?.addEventListener('click', () => void applyDrcAuto());
 
-  // Automatic suggestions and the default preview map both need the final
-  // geometry. Explicit controls still work on the editor's current source.
+  // The offer and the default preview map both need the final geometry.
+  // Explicit controls still work on the editor's current source.
   const queueDrc = createDrcIdleQueue(state);
   function scheduleDrcBackground() {
     let warming = true;
     queueDrc((current, tries) => {
       if (document.body.dataset.studioBusy || !state.processedImageData) return false;
       if (warming) warming = !warmDrcPreview() && tries < 10 && !drcEnabled(state);
-      const file = state.loadedFile;
-      const wanted = () => current() && !state.provisional && !drcEnabled(state)
-        && !state.drcHintDismissed && !file.__ncDrcEstimated && usesSilverCoreConversion(state);
-      if (wanted()) {
+      const file = state.loadedFile, picture = pictureOf();
+      const wanted = () => current() && !state.provisional && offers.get(file)?.picture !== picture && usesSilverCoreConversion(state);
+      if (file && wanted()) {
         const frame = estimateFrame();
         void measureDrcEstimate().then(estimate => {
-          if (estimate && wanted() && estimateFrame() === frame) noteDrcEstimate(estimate);
+          if (!estimate || !wanted() || estimateFrame() !== frame) return;
+          offers.set(file, { picture, gain: drcOffer(estimate) });
+          onOffer();
         }).catch(() => {});
       }
       return !warming;
@@ -180,41 +179,12 @@ export function mountRangeControls({
   function warmDrcPreview() {
     if (drcEnabled(state)) return true;
     if (document.body.dataset.studioBusy || !gpuPreview.analysis || !gpuApplyUsable()) return false;
-    const settings = buildRouterSettings({ ...state, ...DRC_DEFAULTS, drcAmount: 50 });
+    const settings = buildRouterSettings({ ...state, autoFrameMeta: state.autoFrame.lastDiagnostics, ...DRC_DEFAULTS, drcAmount: 50 });
     const mode = resolveConversionMode(settings);
-    if (mode === 'positive' && settings.positiveEngine === 'legacy') return true;
     const params = trySilverCoreParams(mode, settings);
     // Starts the sample (and, once it is ready, the map: see the sampler's onReady).
     if (params) gpuDrcInputs(settings, mode, params, gpuPreview.analysis);
     return true;
-  }
-
-  function noteDrcEstimate(estimate) {
-    const file = state.loadedFile;
-    // Not estimated again for this photo in this session (a reopen, a
-    // stored session's hit): the hint is offered once anyway.
-    if (file) file.__ncDrcEstimated = true;
-    if (!drcHintWanted(state, estimate) || (file && drcHintOffered.has(file))) return;
-    if (file) drcHintOffered.add(file);
-    const gain = drcHintGain(estimate);
-    const message = gain === 'bright'
-      ? getLocalizedText('drcHintBright', "Detail in this photo's bright areas (sky, windows, lights) is washed out. Dynamic range compression can bring it back.")
-      : gain === 'dark'
-        ? getLocalizedText('drcHintDark', "Detail in this photo's dark areas is lost in shadow. Dynamic range compression can bring it out.")
-        : getLocalizedText('drcHintMessage', "Detail in this photo's bright and dark areas is not showing. Dynamic range compression can bring it back.");
-    const toast = showToast(message, 0, {
-      action: { id: 'drcHintApply', label: getLocalizedText('drcHintApply', 'Apply'), onClick: () => void applyDrcAuto(file) },
-      secondaryAction: {
-        id: 'drcHintDismiss',
-        label: getLocalizedText('drcHintDismiss', 'Not now'),
-        onClick: () => {
-          if (file !== state.loadedFile || state.drcHintDismissed) return;
-          state.drcHintDismissed = true;
-          markCurrentFileDirty();
-        }
-      }
-    });
-    if (toast?.element) toast.element.dataset.drcHint = 'true';
   }
 
   // "Hold to see before": the photo converted without the compression, with
@@ -270,7 +240,7 @@ export function mountRangeControls({
   // For the smoke (scripts/dynamic-range-smoke.mjs) and support.
   if (typeof window !== 'undefined') {
     window.__ncDynamicRange = {
-      settings: () => ({ ...Object.fromEntries(DRC_KEYS.map(key => [key, state[key]])), drcHintDismissed: state.drcHintDismissed }),
+      settings: () => Object.fromEntries(DRC_KEYS.map(key => [key, state[key]])),
       estimate: () => {
         const estimate = drcEstimates.get(estimateFrame());
         return estimate ? { benefit: estimate.benefit, reduction: estimate.reduction, ends: estimate.ends,
@@ -279,7 +249,7 @@ export function mountRangeControls({
       sampleReady: () => drcSampler.has(drcSampleFrame()),
       // Where compressed conversions ran (the workers' WebGL2 stage or the reference).
       paths: () => drcPathStats(),
-      // The settings the hint's estimate converts with (support, the smoke).
+      // The settings the estimate converts with (support, the smoke).
       conversionSettings: () => JSON.parse(JSON.stringify({ ...captureSnapshot('conversion').settings, ...DRC_DEFAULTS })),
       // The estimate again, with every candidate Auto weighed (support).
       measure: () => measureDrcEstimate({ fresh: true, detail: true }),
@@ -317,6 +287,6 @@ export function mountRangeControls({
   }
 
   return {
-    withDrcSample, gpuDrcInputs, scheduleDrcBackground
+    withDrcSample, gpuDrcInputs, scheduleDrcBackground, hiddenDetail, showDetail
   };
 }

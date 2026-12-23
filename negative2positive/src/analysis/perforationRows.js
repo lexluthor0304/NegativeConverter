@@ -262,6 +262,30 @@ function trimEnds(grid, along, rows, pictureFirst, pictureLast) {
   return along - right - left >= rows.pitch * FRAME / PITCH * .985 ? [left, along - right] : [0, along];
 }
 
+// The colour of the clear film between a row of perforations and the picture, on both
+// sides: [r, g, b], or null where the window shows too little of it. The strip is .7 mm
+// wide. Half of it is kept, the half beside the holes, for a camera's gate reaches into
+// the rest; of what is kept the denser places are flare and print, and are passed over.
+function clearFilmBeside(image, corners, along, across, rows, first, last) {
+  const [tl, tr, br, bl] = corners, { data, width, height } = image, values = [[], [], []];
+  const lanes = [];
+  const depth = Math.max(1, (first - rows.inner) / 2);
+  for (let j = Math.ceil(rows.inner + 1); j < rows.inner + 1 + depth; j++) lanes.push(j);
+  for (let j = Math.floor(rows.outer - 2); j > rows.outer - 2 - depth; j--) lanes.push(j);
+  for (const j of lanes) {
+    if (j < 0 || j >= across) continue;
+    const v = (j + .5) / across, left = lerp(tl, bl, v), right = lerp(tr, br, v);
+    for (let i = Math.floor(along * .04); i < along * .96; i++) {
+      const p = lerp(left, right, (i + .5) / along), x = Math.round(p.x), y = Math.round(p.y);
+      if (x < 0 || y < 0 || x >= width || y >= height) continue;
+      const o = (y * width + x) * 4;
+      for (let c = 0; c < 3; c++) values[c].push(data[o + c]);
+    }
+  }
+  if (values[0].length < 120) return null;
+  return values.map(list => { list.sort((a, b) => a - b); return list[Math.floor(list.length * .6)]; });
+}
+
 function trimAlong(image, corners) {
   const [tl, tr, br, bl] = corners;
   const length = (distance(tl, tr) + distance(bl, br)) / 2, breadth = (distance(tl, bl) + distance(tr, br)) / 2;
@@ -275,13 +299,15 @@ function trimAlong(image, corners) {
   const first = centre - half, last = centre + half;
   const [from, to] = trimEnds(grid, along, rows, Math.ceil(first), Math.floor(last));
   const at = (i, j) => lerp(lerp(tl, tr, i / along), lerp(bl, br, i / along), j / across);
-  return { points: [at(from, first), at(to, first), at(to, last), at(from, last)], pitch: rows.pitch * length / along };
+  return { points: [at(from, first), at(to, first), at(to, last), at(from, last)], pitch: rows.pitch * length / along,
+    clear: clearFilmBeside(image, corners, along, across, rows, first, last) };
 }
 
 /**
  * The picture inside a window that shows a 35 mm film with both rows of
- * perforations: `{ points, pitch }` (four corners in image pixels, the
- * perforation pitch in pixels), or null when the window holds no such rows.
+ * perforations: `{ points, pitch, clear }` (four corners in image pixels, the
+ * perforation pitch in pixels, the colour of the clear film beside the picture
+ * in the preview's levels, or null), or null when the window holds no such rows.
  * `image` is 8-bit RGBA, `points` the window's four corners in any order.
  */
 export function pictureBetweenPerforations(image, points) {

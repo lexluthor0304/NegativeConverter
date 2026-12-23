@@ -3,12 +3,13 @@ import {
   sanitizeFilmBase, sanitizeLensCorrection, sanitizeCoreEnhancedProfile, sanitizeCurvePointChannel,
   sanitizeCurveLut, buildCurveLutFromPoints
 } from './recipeValues.js';
-import { sanitizeCoreColorModel } from './colorModel.js';
+import { balancesItself, sanitizeCoreColorModel } from './colorModel.js';
 import { sanitizeSemanticMap } from '../silvercore/analysis/semanticAnchors.js';
 import { normalizeAngleDegrees } from '../pipeline/imageGeometry.js';
 import { sanitizeExpiredRescueParams, sanitizeExpiredAnalysis } from '../pipeline/expiredRescue.js';
 import { sanitizeFilmEdgeForSettings } from '../analysis/filmEdgeReader.js';
-import { sanitizeRollFrameForSettings, rollFrameExposureUnits, rollFrameLayers } from './rollAnalysis.js';
+import { sanitizeFilmEvidence } from '../analysis/filmTypeEvidence.js';
+import { sanitizeRollFrameForSettings, rollFrameExposureUnits, rollFrameFor, rollFrameLayers, rollFrameLevels } from './rollAnalysis.js';
 import { sanitizeLocalExposureForSettings } from '../pipeline/localExposure.js';
 import { sanitizeRepairStrokes } from './repairBrush.js';
 import { normalizePaperId, normalizeToningId } from '../silvercore/engine/PaperProfiles.js';
@@ -56,6 +57,7 @@ export function createSettingsValidation({
       filmTypeSource: source.filmTypeSource === 'auto' ? 'auto' : 'manual',
       filmTypeConfidence: ['high', 'medium', 'low'].includes(source.filmTypeConfidence) ? source.filmTypeConfidence : null,
       filmTypeReason: typeof source.filmTypeReason === 'string' ? source.filmTypeReason : null,
+      filmTypeEvidence: sanitizeFilmEvidence(source.filmTypeEvidence),
       filmBase: sanitizeFilmBase(source.filmBase, fallbackSettings.filmBase),
       // Per-file like the crop: never inherited from the fallback frame.
       filmEdge: sanitizeFilmEdgeForSettings(source === state ? state.filmEdge : source.filmEdge),
@@ -70,12 +72,6 @@ export function createSettingsValidation({
       coreProfileStrength: sanitizeNumeric(source.coreProfileStrength, fallbackSettings.coreProfileStrength ?? 100, 0, 200),
       corePreSaturation: sanitizeNumeric(source.corePreSaturation, fallbackSettings.corePreSaturation ?? 100, 0, 200),
       coreBorderBuffer: sanitizeNumeric(source.coreBorderBuffer, fallbackSettings.coreBorderBuffer ?? 10, 0, 30),
-      coreBorderBufferBorderValue: sanitizeNumeric(
-        source.coreBorderBufferBorderValue,
-        source.coreBorderBuffer ?? fallbackSettings.coreBorderBufferBorderValue ?? fallbackSettings.coreBorderBuffer ?? 10,
-        0,
-        30
-      ),
       coreBrightness: sanitizeNumeric(source.coreBrightness, fallbackSettings.coreBrightness ?? 0, -100, 100),
       coreExposure: sanitizeNumeric(source.coreExposure, fallbackSettings.coreExposure ?? 0, -300, 300),
       coreContrast: sanitizeNumeric(source.coreContrast, fallbackSettings.coreContrast ?? 0, -100, 100),
@@ -118,8 +114,6 @@ export function createSettingsValidation({
       drcHighlights: Math.round(sanitizeNumeric(source.drcHighlights, fallbackSettings.drcHighlights ?? 50, 0, 100)),
       drcLocalContrast: Math.round(sanitizeNumeric(source.drcLocalContrast, fallbackSettings.drcLocalContrast ?? 50, 0, 100)),
       drcSaturation: Math.round(sanitizeNumeric(source.drcSaturation, fallbackSettings.drcSaturation ?? 75, 0, 100)),
-      // The hint's dismissal is the photo's own (never the fallback frame's).
-      drcHintDismissed: Boolean(source === state ? state.drcHintDismissed : source.drcHintDismissed),
       frameMetadata: sanitizeFrameMetadata(source === state ? state.frameMetadata : (Object.hasOwn(source, 'frameMetadata') ? source.frameMetadata : fallbackSettings.frameMetadata)),
       // Roll-level like the film base: a new file inherits the roll's flat
       // field when that is a blank frame's. One measured from the roll
@@ -161,7 +155,7 @@ export function createSettingsValidation({
 
     // Recipes copied across a roll can carry the previous model's gains.
     // Keep manual and sampled values, including older unmarked gains.
-    if (safe.coreColorModel === 'neutral-axis' && filmType === 'color'
+    if (balancesItself(safe.coreColorModel) && filmType === 'color'
       && !safe.wbUserOverride && !safe.grayPointSampled && safe.wbAutoConfidence) {
       if (safe.wbAutoConfidence !== 'low') safe.wbR = safe.wbG = safe.wbB = 1;
       safe.wbAutoConfidence = null;
@@ -217,6 +211,7 @@ export function createSettingsValidation({
       includeCurvePoints: false,
       includeCurves: false
     });
+    const roll = rollFrameFor(safe), layers = rollFrameLayers(roll, safe.expiredEnabled);
 
     return {
       ...safe,
@@ -230,10 +225,10 @@ export function createSettingsValidation({
       // per-frame density offset folded into the exposure the engine sees.
       // With the colour correction on, an aged roll's layer curves and the
       // levels measured under them (layerCurves.js).
-      analysisOverride: safe.rollFrame?.locked ? (rollFrameLayers(safe.rollFrame, safe.expiredEnabled)?.channelData || safe.rollFrame.channelData) : null,
-      layerCurves: rollFrameLayers(safe.rollFrame, safe.expiredEnabled)?.curves || null,
+      analysisOverride: roll?.locked ? (layers?.channelData || rollFrameLevels(roll)) : null,
+      layerCurves: layers?.curves || null,
       brightness: safe.coreBrightness,
-      exposure: Math.max(-300, Math.min(300, safe.coreExposure + rollFrameExposureUnits(safe.rollFrame))),
+      exposure: Math.max(-300, Math.min(300, safe.coreExposure + rollFrameExposureUnits(roll))),
       contrast: safe.coreContrast,
       highlights: safe.coreHighlights,
       shadows: safe.coreShadows,

@@ -1,0 +1,12 @@
+/* The one style sheet of the Studio. Order matters: later files speak last. */
+@import './tokens.css';
+@import './base.css';
+@import './controls.css';
+@import './film.css';
+@import './light-table.css';
+@import './workspace.css';
+@import './contact-sheet.css';
+@import './panels.css';
+@import './dialogs.css';
+@import './scan.css';
+@import './compact.css';

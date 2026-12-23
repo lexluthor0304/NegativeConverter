@@ -47,7 +47,7 @@ export default defineConfig({
     // shapes their pixels changes.
     __NC_DISPLAY_PROXY_HASHES__: JSON.stringify(displayProxyBuildHashes(__dirname)),
   },
-  // Per-locale UI font subsets, cut from the Fusion Pixel faces at dev and
+  // Per-locale UI font subsets, cut from src/assets/fonts/studio/ at dev and
   // build start (scripts/build-ui-fonts.mjs, #262).
   // OpenCV as one compiled-once wasm file plus a small glue (#252 part 5),
   // for the page and for the worker bundles that import it.

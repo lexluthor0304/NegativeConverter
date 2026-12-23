@@ -21,8 +21,8 @@ import { mountRangeControls } from './rangeControls.js';
 import { createImportFilmTypes } from './importFilmTypes.js';
 import { uncertainFilmStatus } from './filmTypeStatus.js';
 import {
-  clampBetween, createInitialLensCorrectionState, sanitizeDustRemoval, sanitizePresetType,
-  inferFilmTypeFromLegacyPreset, sanitizeNumeric, sanitizeLensCorrection, sanitizeLensSelection,
+  clampBetween, createInitialLensCorrectionState, sanitizePresetType,
+  sanitizeNumeric, sanitizeLensCorrection, sanitizeLensSelection,
   createDefaultLensCorrectionSettings
 } from './recipeValues.js';
 import { createStudioState } from './studioState.js';
@@ -32,13 +32,15 @@ import { createAppDialogs } from './appDialogs.js';
 import { mountLensControls } from './lensControls.js';
 import { mountCurveEditor } from './curveEditor.js';
 import { createSamplingLoupe } from './samplingLoupe.js';
+import { mountStageTouch } from './stageTouch.js';
 import { createNeighbourFrames } from './neighbourFrames.js';
 import { mountContactSheetExport } from './contactSheetExport.js';
 import { mountRecipeControls } from './recipeControls.js';
 import { createMultiShotControls } from './multiShotControls.js';
 import { mountLearningControls } from './learningControls.js';
 import { mountDisplayCacheControls } from './displayCacheControls.js';
-import { mountExportControls } from './exportControls.js';
+import { mountExportControls, exportSummary } from './exportControls.js';
+import { listed, sentences, someOf } from './wording.js';
 import { mountFeedbackDialog } from './feedbackDialog.js';
 import { createDesktopUpdates } from './desktopUpdates.js';
 import { mountCorrectionConsole } from './correctionConsole.js';
@@ -46,16 +48,22 @@ import { createExportDestinations } from './exportDestinations.js';
 import { createExportEncoder } from './exportEncoder.js';
 import { mountFilmEdgeControls } from './filmEdgeControls.js';
 import { mountPrintControls } from './printControls.js';
+import { createSamplePrints } from './samplePrints.js';
+    import { createCropPrints } from './cropPrint.js';
+    import { cropAsItStands, holdCropBox, turnCropBox, wholeScan } from './cropTurn.js';
+    import { convertAdjustedFrame } from '../pipeline/adjustedFrame.js';
+import { mountRingAround } from './ringAround.js';
 import { mountLabMatchControls } from './labMatchControls.js';
 import { mountCameraScanning } from './cameraScanning.js';
-import { DEFAULT_COLOR_MODEL } from './colorModel.js';
+import { DEFAULT_COLOR_MODEL, balancesItself } from './colorModel.js';
+import { isPrintModel } from '../silvercore/print/printLooks.js';
 import { DEFAULT_ADJUSTMENTS } from './defaultAdjustments.js';
 import { mountScanStation } from './scanStation.js';
 import { batchMask } from './batchMask.js';
 import { measureTile, largeRepair, refreshQuality } from './conversionReview.js';
 import { rollCandidates, memberCorrection, readMatch, sameMembers } from './rollMembership.js';
-import { applyFilmTypeOverride, applyInterpretationPatch, filmInterpretationChanged, filmTypeChoiceOf, filmTypeFieldsOfChoice, isMonochromeFilm, isMonochromePositive, sanitizeFilmTypeOverride, withoutFilmTypeAnalysis, dropExpiredMeasurement } from './filmTypeOverride.js';
-import { ROLL_MONOCHROME } from './rollFilmType.js';
+import { applyInterpretationPatch, FILM_TYPE_ORIGIN, MANUAL_FILM_TYPE, filmInterpretationChanged, filmTypeChoiceOf, filmTypeFieldsOfChoice, isMonochromeFilm, isMonochromePositive, sanitizeFilmTypeOverride, withoutFilmTypeAnalysis, dropExpiredMeasurement } from './filmTypeOverride.js';
+import { ROLL_REASONS } from './rollFilmType.js';
 import { createPhotoSessionCache, backingBuffers } from './photoSessionCache.js';
 import { displayProxyKey, displayPlaneHash } from '../render/displayProxy.js';
 import { createDisplayProxySpill, createDisplayProxyPort, createDisplayProxyStore, createPortRecords, namedRecords, displayProxyFileKey, sha256Hex, DISPLAY_PROXY_STORE_DEFAULT_LIMIT_BYTES } from '../render/displayProxyStore.js';
@@ -65,6 +73,7 @@ import { exactSettingsKey } from './settingsKey.js';
 import { sanitizeSemanticMap } from '../silvercore/analysis/semanticAnchors.js';
 import { analyzeSemanticPreview } from './semanticModel.js';
 import { isLargeImage } from '../runtime/imageMemoryBudget.js';
+import { canDecodeRaw } from '../runtime/browserEngine.js';
 import { defaultInferencePreference, allowWebKitGpuInference, webKitGpuInferenceSafe, webKitGpuInferenceAllowed } from '../runtime/inferenceBackend.js';
 import { LEARNED_NUMERIC_KEYS, LEARNED_CATEGORY_KEYS } from './learnedDefaults.js';
 import { exportNameStem } from './exportFileName.js';
@@ -81,14 +90,14 @@ import { createEmbeddedPreviewPool } from '../codecs/scanDecodeClient.js';
 import { isTiffContainerRawName } from '../codecs/rawEmbeddedPreview.js';
 import { renderEmbeddedPreview, createDocumentPreviewEnv } from '../codecs/embeddedPreviewRender.js';
 import { canPublishThumbnail } from './thumbnailRank.js';
-import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isSharedPlane, allocPlane16 } from '../runtime/crossOriginIsolation.js';
+import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isSharedPlane } from '../runtime/crossOriginIsolation.js';
     import { createAiModelLoader } from './aiModelLoading.js';
     import { openCvPageGlueUrl, installPageOpenCvHook, describeOpenCvRuntime } from './opencvModule.js';
     import { i18n } from './i18n.js';
     import { interpolateText, summarizePathForUi } from './textUtils.js';
     import { deepCopySanitizedSettings } from './settingsSnapshot.js';
     import { computeZoomGeometry, clampPanValues } from './zoomGeometry.js';
-    import { showToast, readingTimeMs } from '../ui/toast.js';
+    import { showToast, dropToast } from '../ui/toast.js';
     import { normalizeAngleDegrees, applyRotationToImageData, mirrorImageDataHorizontal, applyGeometryChainToImageData, rotatedDimensions, sanitizeCropRect, planGeometry, renderGeometry, geometryCounters } from '../pipeline/imageGeometry.js';
     import { createGeometryPool, yieldToEventLoop } from '../render/geometryPool.js';
     import { analyzeFrameInWorker, createAutoFrameWorkerPool, warmUpAutoFrameWorker, runAnalysisInWorker } from './autoFrameWorkerClient.js';
@@ -98,12 +107,17 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { createThumbnailSourceCache } from '../analysis/thumbnailSources.js';
     import { createRollSampleCache } from './rollSampleCache.js';
     import { mountStudioWorkspace } from './studioWorkspace.js';
-    import { AUTO_FRAME_FORMAT_RATIOS, canAutoApplyImportFrame } from '../analysis/autoFrameFormats.js';
+    import { mountLightTable } from './lightTable.js';
+    import { AUTO_FRAME_FORMAT_RATIOS, canAutoApplyImportFrame, clearFilmSeen } from '../analysis/autoFrameFormats.js';
+    import { showsSurround } from '../analysis/scanSurround.js';
     import { DEFAULT_CROP_RATIO_CHOICE, findCropRatioPreset, parseCropRatioChoice, serializeCropRatioChoice, fitRectToRatio, preferredCropOrientation, flipOrientation } from './cropRatio.js';
-    import { imageAreaFromDetection, imageAreaFromRect, resolveAnalysisRegion, analysisPixelBounds, imageAreaFromWorkingRect, sampleAnalysisArea } from '../analysis/analysisRegion.js';
+    import { colourAreaOf, picturesSampled, sampledArea, showsPictures, uncutArea } from '../analysis/colourArea.js';
+    import { areaInWorkingFrame, imageAreaFromRect, resolveAnalysisRegion, analysisPixelBounds, imageAreaFromWorkingRect, sampleAnalysisArea } from '../analysis/analysisRegion.js';
+    import { detectionOfCut, picturesOf } from '../analysis/pictureCuts.js';
     import { buildCropDetectionInput, detectCropAreaInRegion, workingPointsToBase, isSameAnalysisFrame, cropWithinArea } from '../analysis/cropColorAnalysis.js';
     import { createAreaResampler } from './areaResample.js';
-    import { pickStudioColors, mergeStudioColors, createStudioThumbnail } from './studioSettings.js';
+    import { pickStudioColors, mergeStudioColors } from './studioSettings.js';
+    import { reducePicture, TILE_SIDE } from '../render/reducePicture.js';
     import {
       analyzeExpiredFilm, defaultExpiredRescueParams, sanitizeExpiredRescueParams, sanitizeExpiredAnalysis,
       describeExpiredAnalysis, aggregateExpiredRoll, attachExpiredRoll,
@@ -112,12 +126,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { sampleExpiredSpatialInputSliced, measureExpiredSpatialMapsFromSample, expiredAnalysisFromMaps } from '../analysis/expiredRescueOpenCv.js';
     import { createOpenCvTaskRunner, cropDetectionMessage, expiredSpatialMessage } from '../analysis/openCvAnalysisTasks.js';
     import { setScanChannels, rawColourRecord, pinRawColour, setRawColourPeers, rawColourDecodes } from '../codecs/rawColour.js';
-    import { groupAutomaticRollFrames, aggregateRollAnalysis, measureNegativeMean, sanitizeRollFrameForSettings, rollFrameLayers } from './rollAnalysis.js';
+    import { groupAutomaticRollFrames, aggregateRollAnalysis, rebalancePrints, measureNegativeMean, sanitizeRollFrameForSettings, rollFrameLayers } from './rollAnalysis.js';
     import { buildLayerCurves, describeLayerCurves } from '../pipeline/layerCurves.js';
     import { sanitizeLocalExposureForSettings, sanitizeLocalExposureStrokes, sanitizeStrokePoint, workingPointToBase, basePointToWorking, strokeBrush, MAX_STROKE_POINTS } from '../pipeline/localExposure.js';
-    import { createBrushFeedback, BRUSH_FEEDBACK_STYLES, pointerSamples, movedEnough, resampleStrokePoints, createStrokeRecorder, DENSE_STROKE_POINTS } from './brushFeedback.js';
+    import { brushStep, mountBrushRing, mountHand } from './brushPointer.js';
+    import { createBrushFeedback, BRUSH_FEEDBACK_STYLES, drawStrokeTrail, pointerSamples, movedEnough, resampleStrokePoints, createStrokeRecorder, DENSE_STROKE_POINTS } from './brushFeedback.js';
     import { buildDustTintRect, buildDustTintInBands } from '../analysis/dustTint.js';
-    import { sanitizeRepairStrokes, buildRepairMask, pointerToRepairPoint, lensSourcePoint } from './repairBrush.js';
+    import { sanitizeRepairStrokes, buildRepairMask, pointerToRepairPoint, lensSourcePoint, repairStrokeRadius, repairStrokeSize } from './repairBrush.js';
     import { capturePhotoCropDraftState, photoCropDraftMatches, restorePhotoCropDraftState } from './photoCropDraft.js';
     import { createRepairStamps, sameRepairStrokes, captureDustPass, dustPassMatches, restoreDustPass } from './repairReuse.js';
     import { buildFlatFieldMap, scoreBlankFrame, applyFlatFieldToImage16, packFlatFieldMap, unpackFlatFieldMap, FLAT_FIELD_DECLINED, declinedFlatFieldId } from '../pipeline/flatField.js';
@@ -155,7 +170,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { createGpuPreviewRenderer, webgl2PrecisionOk } from '../render/gpuPreviewRenderer.js';
     import { createFocusRecoverer, estimateFocus, focusPlan } from '../render/focusRecovery.js';
     import { createFocusStage } from './focusStage.js';
-    import { planDetailRegion, detailRegionServes, detailSlotSize, snapPanToDevicePixels, copyRegionRows, buildDetailFrameLevel,
+    import { planDetailRegion, detailRegionServes, detailSlotSize, settleDetailRegion, copyRegionRows, buildDetailFrameLevel,
       assertDetailAllocation, assertDetailRoiAllocation, detailSizeAllowed, DETAIL_MAX_NATIVE_PIXELS, DETAIL_MAX_OUTPUT_PIXELS, DETAIL_MAX_DIMENSION, DETAIL_SETTLE_MS,
       DETAIL_STEP_SETTLE_MS, planDetailBands, planDetailBandCount } from '../render/detailLayer.js';
     import { applyPreviewChain, displayStageUniforms, displayModesSupported, regionFrame } from '../render/previewTables.js';
@@ -163,14 +178,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { createBorderUnderlay, photoViewport } from '../render/borderUnderlay.js';
     import { computeAdjustmentParams } from '../pipeline/pixelAdjustments.js';
     import { createGpuPreviewScheduler } from './gpuPreviewScheduler.js';
-    import { canUseBrowserZipStreaming, ZipStoreWriter, createZipNameDeduper } from './zipStoreWriter.js';
+    import { createZipNameDeduper } from './zipStoreWriter.js';
     import {
       createAdjustmentLutScratch,
       stripLegacyToneSettingsForSilverCore,
       applyPreparedAdjustmentsToBuffer,
       applyPreparedAdjustmentsToBuffer16,
-      applyPreparedAdjustmentsToPlane16,
-      areAdjustmentsIdentity
+      applyPreparedAdjustmentsToPlane16
     } from '../pipeline/adjustmentPipeline.js';
     import { requestExportGainMap } from './exportGainMap.js';
     import { buildLinearPositive, buildLinearPositiveAsync, encodeLinearDngBlob } from '../codecs/linearDng.js';
@@ -182,7 +196,21 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       cropImageDataRegion
     } from '../runtime/imageDataOps.js';
     import { DEFAULT_SPROCKET_EDGE_MARKINGS, composeSprocketFrame, composeSprocketFrameAsync, composeSprocketFrameBackground, areSprocketFrameFontsReady, ensureSprocketFrameFonts, getSprocketFrameMetrics, getSprocketFrameLayout, normalizeSprocketEdgeMarkings } from './sprocketFrame.js';
-    import { renderFileList, setFileListRowDirty } from './fileListView.js';
+    import { renderFileList, showFramePicture, stepFileList } from './fileListView.js';
+    import { createFrameMenu } from './frameMenu.js';
+    import { createEditScope } from './editScope.js';
+    import { createCommands, CommandError } from './commands.js';
+    import { studioCommands } from './studioCommands.js';
+    import { mountShortcuts, showKeys, keyLabel } from './shortcuts.js';
+    import { createFinder, cardEntries, menuEntries } from './finder.js';
+    import { finderWords } from './finderWords.js';
+    import { installPageTools } from './pageTools.js';
+    import { describePrint, photoNumbers } from './photoReport.js';
+    import { createPhotoImport } from './photoImport.js';
+    import { createPastRolls } from './pastRolls.js';
+    import { mountDropImport } from './dropImport.js';
+    import { createUnreadableFiles, whyUnreadable } from './unreadableFiles.js';
+    import { createSharedEdits } from './sharedEdits.js';
     import { normalizeFileListSort, orderedFileIndices, selectionRangeIndices } from './fileListOrder.js';
     import { createSprocketFrameCache } from './sprocketFrameCache.js';
     import { createFullResolutionController } from './fullResolution.js';
@@ -200,9 +228,12 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { applyStrokePatch, applyDustDelta, amendDustDelta, copyImageRect, pasteImageRect, sameFramePixels } from './dustStrokeHistory.js';
     import { rebuildDustSteps, frameDigestSteps, coldDustRecordBytes, runStepsInSlices } from './dustColdState.js';
     import { createDustHistoryArchive } from './dustHistoryArchive.js';
-    import { lensProfileKey } from '../pipeline/lensMaps.js';
+    import { dustTap, wandered } from './dustTap.js';
+    import { lensProfileKey, placeInScan } from '../pipeline/lensMaps.js';
     import { createOpenCvLoader } from './opencvLoader.js';
     import { sampleFilmBase as sampleFilmBaseRobust } from '../analysis/filmBaseDetection.js';
+    import { scanFilmBase } from './scanFilmBase.js';
+    import { clearFilmBase, onClearFilm } from './clearFilmBase.js';
     import { cachedAutoDetectFilmBase, cachedDetectFilmType, primeFilmStats } from '../analysis/filmStatsCache.js';
     import { estimateAutoWhiteBalance } from '../silvercore/analysis/autoWhiteBalance.js';
     import {
@@ -213,7 +244,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       loadRawImageDataPreview,
       loadStandardImage
     } from '../codecs/imageFileLoaders.js';
-    import { IMAGE_IMPORT_ACCEPT } from '../codecs/importFormats.js';
+    import { IMAGE_IMPORT_ACCEPT, isImportable } from '../codecs/importFormats.js';
+    import { studioText } from './studioText.js';
     import { Histogram } from '../silvercore/ui/Histogram.js';
     import { detectDust, updateDustStrength, inpaintMasked } from '../silvercore/engine/DustRemoval.js';
     import { applyDustStroke } from '../silvercore/engine/DustBrush.js';
@@ -224,6 +256,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { markLiveMutableBuffer, markOwnedPlanes, planeBuffersOf, releaseOwnedPlanes, setLiveReferenceProbe } from '../runtime/planeRelease.js';
     import { registerEvictablePlane, evictPlane } from './evictablePlanes.js';
     import { resolvePlatform, applyPlatformClasses } from './platform.js';
+    import { followScreenTone } from './screenTone.js';
 
     const DEBUG_UI = new URLSearchParams(window.location.search).get('debug') === '1';
     // The shell this page runs in (#298): the web, or Tauri on a desktop or a
@@ -231,6 +264,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // the stylesheet shows; `isTauriMobile()` below decides what runs.
     const platformInfo = await resolvePlatform();
     applyPlatformClasses(platformInfo);
+    followScreenTone({ document, tell: platformInfo.shell === 'tauri' && !platformInfo.simulated
+      ? dark => { window.__TAURI__.core.invoke('set_screen_tone', { dark }).catch(() => {}); } : null });
     let desktopUsage = null;
     // AI repair on the GPU in the macOS app, where the system's WebKit allows it.
     allowWebKitGpuInference(webKitGpuInferenceSafe(platformInfo));
@@ -267,6 +302,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // 暗室 UI に一本化。古い workspace パラメーターで別画面へ分岐しない。
     let studioAutoFrameRunning = false;
     let studioWorkspace = null;
+    let ringAround = null;
     // Apply Crop's pending crop-area detection (#245; see startCropDetection).
     // Declared before any init-time code can reach pushUndo or restoreSnapshot.
     let cropDetection = null;
@@ -442,7 +478,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     const prefetchPreviewAttempts = new WeakMap();
     const prefetchRefused = new WeakSet();
     const { updateDesktopUpdateBannerText, mountDesktopUpdateMenuEntry, startDesktopUpdates } = createDesktopUpdates({
-      getLocalizedText, applyTemplate, getLanguage: () => currentLang, isTauriMobile,
+      getLocalizedText, getLanguage: () => currentLang, isTauriMobile,
       getInterpolatedText, isTauriRuntime, hasPlatformCapability, safeStorageGet, safeStorageSet
     });
 
@@ -465,6 +501,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       document.documentElement.lang = lang;
       document.querySelectorAll('.lang-btn').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.lang === lang);
+        btn.setAttribute('aria-pressed', String(btn.dataset.lang === lang));
       });
       document.querySelectorAll('[data-i18n]').forEach(el => {
         const key = el.dataset.i18n;
@@ -503,18 +540,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (privacyLink) {
         privacyLink.href = `./privacy.html?lang=${encodeURIComponent(lang)}`;
       }
-      const offlineLink = document.getElementById('offlineDownloadLink');
-      if (offlineLink) {
-        offlineLink.href = `./download.html?lang=${encodeURIComponent(lang)}`;
-        // The desktop build must not advertise its own web download.
-        if (isTauriRuntime()) offlineLink.style.display = 'none';
-      }
       updateDesktopUpdateBannerText();
       if (stateReady) {
-        updateCurrentFileLabel();
-        updateRollReferenceUI();
-        updateAutoFrameConfigUI();
-        updateAutoFrameDiagnosticsUI();
         updateAutoFrameButtons();
         updateGrayPointGuideUI();
         updateFilmEdgeUI();
@@ -534,7 +561,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         void updateDisplayCacheUI();
         updateLearningUI();
       }
+      if (studioWorkspace) showKeys({ commands, text: studioWorkspace.text, language: lang });
       studioWorkspace?.sync();
+      ringAround?.refresh();
     }
 
     // Language: an explicit ?lang= wins, then the remembered choice, then the
@@ -595,15 +624,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       isTauriRuntime, getLocalizedText, getLanguage: () => currentLang, isTauriMobile, platformInfo
     });
 
-	    function applyTemplate(template, vars = {}) {
-	      let output = String(template || '');
-	      Object.entries(vars).forEach(([key, value]) => {
-	        output = output.replaceAll(`{${key}}`, String(value));
-      });
-      return output;
-    }
-
-
     startDesktopUpdates();
 
     const { state, DEFAULT_FILM_BASE } = createStudioState({
@@ -618,7 +638,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     const { syncAllSelectsFromState, syncSliderFromState, setupSlider, setupSelect, setupCheckbox,
       syncAllSlidersFromState, syncAllCheckboxesFromState, sliderBindingMap, normalizeSliderValue } = createEditorBindings({
       schedulePreviewUpdate, state, markCurrentFileDirty, scheduleFullUpdate, captureSnapshot,
-      noteManualEdit, commitUndoSnapshot, pushUndo
+      noteManualEdit, commitUndoSnapshot, pushUndo, getLocalizedText
     });
     const { updateConsoleReadouts, nudgeConsoleChannel, resetConsoleChannels } = mountCorrectionConsole({
       state, syncSliderFromState, markCurrentFileDirty, schedulePreviewUpdate, scheduleCoreReprocess,
@@ -626,8 +646,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     });
     stateReady = true;
     const { updateGrayPointGuideUI, resetFrontierGuideImageState, updateSamplingModeUI,
-      startWhiteBalanceSampling } = mountSamplingGuide({
-      state, usesSilverCoreConversion, getLocalizedText,
+      toggleSampling, startWhiteBalanceSampling } = mountSamplingGuide({
+      state, usesSilverCoreConversion,
       getWorkspace: () => studioWorkspace, exitBeforeAfter, updateBeforeAfterButtonState,
       hideLoupe: () => hideLoupe()
     });
@@ -673,9 +693,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     let pendingImportRotation = null;
     const geometryPool = createGeometryPool();
     const { applyShotMetadata, shotMetadataFor, rememberShotMetadata, withReceivingShot } = createShotMetadata();
-    const { lensfunRuntime, applyLensCorrectionWithSettings, resolveLensCorrection, ensureLensfunClient,
+    const { lensfunRuntime, lensMissing, applyLensCorrectionWithSettings, resolveLensCorrection, ensureLensfunClient,
       lensCorrectionMaps, sanitizeLensRuntimeError, lensMapCache, applyLensMetadataPrefill,
-      formatLensLabel, setLensStatus, resolveLensStatusKeyForSource, lensCorrectionActive } = createLensProcessing({
+      formatLensLabel, setLensStatus, restLensStatus, lensCorrectionActive } = createLensProcessing({
       state, sanitizeSettings, applyShotMetadata, shotMetadataFor, geometryPool,
       interactiveGeometryBands, lensCorrectedSources, lensSignatureOf,
       updateLensCorrectionUI: () => updateLensCorrectionUI()
@@ -736,11 +756,12 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       return interpolateText(getLocalizedText(key, fallback), replacements);
     }
 
-    const { updateDesktopBatchExportUI, isDesktopBatchExportLocked, handleSaveResult,
+    const { updateDesktopBatchExportUI, isDesktopBatchExportLocked, reportSaved, reportRoll,
       setDesktopBatchExportState, desktopBatchExportState, resetDesktopBatchExportState,
       updateDesktopBatchExportControlLock } = createExportProgress({
       isTauriRuntime, getInterpolatedText, hiddenJobs, hiddenJobPausedText, updateExportButtons, state,
-      applyFolderPickerAvailability, getLocalizedText, appAlert
+      applyFolderPickerAvailability, getLocalizedText, getLanguage: () => currentLang,
+      toCheck: items => items.filter(item => reviewForItem(item).needs).length, showToCheck: () => showPhotosToCheck(), lensMissing
     });
 
     // ===========================================
@@ -750,26 +771,24 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     const redoStack = [];
     const MAX_UNDO = 30;
 
-    const { getUndoLabel } = createHistoryLabels({
-      getLocalizedText, getWorkspace: () => studioWorkspace, getLanguage: () => currentLang
-    });
+    const { getUndoLabel } = createHistoryLabels({ getLanguage: () => currentLang });
 
     // Snapshot keys for Category A (lightweight, deep-copied)
     const SNAPSHOT_SCALAR_KEYS = [
       'reviewed', 'exposure', 'contrast', 'highlights', 'shadows', 'temperature', 'tint',
       'vibrance', 'saturation', 'cyan', 'magenta', 'yellow',
       'coreFilmPreset', 'coreColorModel', 'coreEnhancedProfile', 'coreProfileStrength',
-      'corePreSaturation', 'coreBorderBuffer', 'coreBorderBufferBorderValue',
+      'corePreSaturation', 'coreBorderBuffer',
       'coreBrightness', 'coreExposure', 'coreContrast', 'coreHighlights', 'coreShadows',
       'coreWhites', 'coreBlacks', 'coreWbMode', 'coreTemperature', 'coreTint',
       'coreSaturation', 'coreGlow', 'coreFade', 'coreCurvePrecision', 'coreUseWebGL', 'focusRecovery',
       'coreCyan', 'corePaper', 'corePaperToning', 'corePaperToningStrength', 'flatFieldId',
       'wbR', 'wbG', 'wbB', 'wbAutoConfidence', 'wbUserOverride', 'wbSemanticApplied',
-      'filmType', 'positiveMode', 'positiveMonochrome', 'filmTypeSource', 'filmTypeConfidence', 'filmTypeReason', 'filmBaseSet', 'grayPointSampled', 'step2Mode', 'rotationAngle',
+      'filmType', 'positiveMode', 'positiveMonochrome', ...FILM_TYPE_ORIGIN, 'filmBaseSet', 'grayPointSampled', 'rotationAngle',
       'mirrored', 'sprocketPreviewEnabled', 'currentStep',
       ...EXPIRED_RESCUE_KEYS,
       'expiredBrightnessUserOverride', 'expiredContrastUserOverride',
-      'drcAmount', 'drcDetail', 'drcShadows', 'drcHighlights', 'drcLocalContrast', 'drcSaturation', 'drcHintDismissed',
+      'drcAmount', 'drcDetail', 'drcShadows', 'drcHighlights', 'drcLocalContrast', 'drcSaturation',
     ];
 
     // Category B: heavy image data (stored by reference)
@@ -779,41 +798,70 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       'histogramSourceImageData', 'webglSourceImageData',
     ];
 
-    function captureSnapshot(label) {
+    const ROLL_STEPS = new Set(['rollAnalysis', 'rollFilmType', 'expiredRoll']);
+
+    // Photos that are not open, as they are now: their recipes, or what waits
+    // for one, and what the roll shares. A tile goes with its rank and
+    // settings key (#235): a restored camera JPEG or analysis look is neither
+    // ready nor a converted tile.
+    function captureRollTransaction(items) {
+      return {
+        analysis: structuredClone(state.rollAnalysis),
+        colorCorrectRoll: Boolean(state.colorCorrectRoll),
+        frames: items.map(item => ({
+          id: item.id, expiredMatch: item.expiredMatch || null,
+          filmTypeOverride: item.filmTypeOverride ? { ...item.filmTypeOverride } : null,
+          settings: item.settings ? structuredClone(item.settings) : null,
+          thumbnail: item.thumbnail, thumbnailKind: item.thumbnailKind, thumbnailKey: item.thumbnailKey, status: item.status,
+          waiting: {
+            studioColors: item.studioColors ? structuredClone(item.studioColors) : null,
+            pendingEdits: item.pendingEdits ? structuredClone(item.pendingEdits) : null,
+            pendingFrameEdit: item.pendingFrameEdit, automaticSettings: item.automaticSettings
+          }
+        }))
+      };
+    }
+
+    function restoreRollTransaction(kept) {
+      state.rollAnalysis = structuredClone(kept.analysis);
+      state.colorCorrectRoll = kept.colorCorrectRoll;
+      for (const frame of kept.frames) {
+        const item = state.fileQueue.find(item => item.id === frame.id);
+        if (!item) continue;
+        Object.assign(item, { expiredMatch: frame.expiredMatch || null, settings: frame.settings ? structuredClone(frame.settings) : null,
+          thumbnail: frame.thumbnail, thumbnailKind: frame.thumbnailKind, thumbnailKey: frame.thumbnailKey, status: frame.status,
+          filmTypeOverride: frame.filmTypeOverride, isDirty: false,
+          studioColors: frame.waiting.studioColors ? structuredClone(frame.waiting.studioColors) : null });
+        for (const key of ['pendingEdits', 'pendingFrameEdit', 'automaticSettings']) {
+          if (frame.waiting[key] === undefined || frame.waiting[key] === null) delete item[key];
+          else item[key] = key === 'pendingEdits' ? structuredClone(frame.waiting[key]) : frame.waiting[key];
+        }
+      }
+    }
+
+    // The photos a history step reaches beside the open one; its Undo takes
+    // the same ones along for Redo.
+    function reachedBy(step) {
+      const ids = step?.settings?.rollTransaction?.frames.map(frame => frame.id);
+      return ids ? state.fileQueue.filter(item => ids.includes(item.id)) : null;
+    }
+
+    function captureSnapshot(label, { opposite = null } = {}) {
       // The snapshot keeps the frame on screen; its 16-bit plane attaches to
       // that same object when the commit lands.
       requestCorePreviewCommit();
       // ...and the display preview of that frame, not of the one before it.
-      const pendingSnapshot = captureSnapshotWithPendingDisplay(label);
+      const pendingSnapshot = captureSnapshotWithPendingDisplay(label, { opposite });
       if (pendingSnapshot) return pendingSnapshot;
       const settings = {};
       for (const key of SNAPSHOT_SCALAR_KEYS) {
         settings[key] = state[key];
       }
-      // A roll action changes multiple detached settings records. Capture them
-      // with the live state so Undo/Redo is atomic across the whole import.
-      // A tile goes with its rank and settings key (#235): a restored camera
-      // JPEG or analysis look is neither ready nor a converted tile.
-      if (label === 'rollAnalysis' || label === 'rollFilmType' || label === 'rollColorCorrect' || label === 'expiredRoll') {
-        settings.rollTransaction = {
-          analysis: structuredClone(state.rollAnalysis),
-          frames: state.fileQueue.map(item => ({ id: item.id, expiredMatch: item.expiredMatch || null, filmTypeOverride: item.filmTypeOverride ? { ...item.filmTypeOverride } : null, settings: item.settings ? structuredClone(item.settings) : null, thumbnail: item.thumbnail, thumbnailKind: item.thumbnailKind, thumbnailKey: item.thumbnailKey, status: item.status }))
-        };
-        // The roll's colour correction also reaches the photos without a
-        // recipe (their Studio colours, a stand-in window's edits), marks
-        // recipes for an automatic gray point and sets the roll's choice.
-        if (label === 'rollColorCorrect') {
-          settings.rollTransaction.colorCorrectRoll = Boolean(state.colorCorrectRoll);
-          settings.rollTransaction.frames.forEach((frame, index) => {
-            const item = state.fileQueue[index];
-            frame.colorCorrection = {
-              studioColors: item.studioColors ? structuredClone(item.studioColors) : null,
-              pendingEdits: item.pendingEdits ? structuredClone(item.pendingEdits) : null,
-              automaticSettings: item.automaticSettings
-            };
-          });
-        }
-      }
+      // A roll action changes multiple detached settings records, and so does an
+      // edit shared with the selection (sharedEdits.js). Kept with the live
+      // state, Undo and Redo take them all at once.
+      const reached = ROLL_STEPS.has(label) ? state.fileQueue : reachedBy(opposite);
+      if (reached) settings.rollTransaction = captureRollTransaction(reached);
       settings.semanticMap = state.semanticMap ? structuredClone(state.semanticMap) : null;
       settings.rollFrame = state.rollFrame ? structuredClone(state.rollFrame) : null;
       // Deep copy objects
@@ -942,20 +990,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       state.semanticMap = s.semanticMap ? structuredClone(s.semanticMap) : null;
       state.rollFrame = s.rollFrame ? structuredClone(s.rollFrame) : null;
       if (s.rollTransaction) {
-        state.rollAnalysis = structuredClone(s.rollTransaction.analysis);
-        for (const frame of s.rollTransaction.frames) {
-          const item = state.fileQueue.find(item => item.id === frame.id);
-          if (item) Object.assign(item, { expiredMatch: frame.expiredMatch || null, settings: frame.settings ? structuredClone(frame.settings) : null, thumbnail: frame.thumbnail, thumbnailKind: frame.thumbnailKind, thumbnailKey: frame.thumbnailKey, status: frame.status, filmTypeOverride: frame.filmTypeOverride, isDirty: false });
-          if (item && frame.colorCorrection) {
-            const kept = frame.colorCorrection;
-            item.studioColors = kept.studioColors ? structuredClone(kept.studioColors) : null;
-            if (kept.pendingEdits) item.pendingEdits = structuredClone(kept.pendingEdits);
-            else delete item.pendingEdits;
-            if (kept.automaticSettings === undefined) delete item.automaticSettings;
-            else item.automaticSettings = kept.automaticSettings;
-          }
-        }
-        if (Object.hasOwn(s.rollTransaction, 'colorCorrectRoll')) state.colorCorrectRoll = s.rollTransaction.colorCorrectRoll;
+        restoreRollTransaction(s.rollTransaction);
         invalidateSilverCoreCache();
         updateRollAnalysisUI();
         updateFileListUI();
@@ -994,7 +1029,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (s.lensCorrection) state.lensCorrection = structuredClone(s.lensCorrection);
       state.filmEdge = s.filmEdge ? structuredClone(s.filmEdge) : null;
       state.learnedDefaults = s.learnedDefaults ? structuredClone(s.learnedDefaults) : null;
-      updateLensCorrectionUI();
+      restLensStatus();
       updateFilmEdgeUI();
       state.localExposure = s.localExposure ? structuredClone(s.localExposure) : null;
       // A fresh array per restore, as before the sanitiser cache: in-flight
@@ -1034,17 +1069,20 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         if (state.expiredEnabled && !expired && (!state.expiredAnalysis || pendingRescueFrame)) {
           // A hit can be captured before its conversion has measured rescue.
           // Rebuild missing or miss-region analysis behind the owned barrier.
-          state.expiredAnalysis = null;
-          return restoreColdSnapshotPixels({ ...s, expiredAnalysis: null,
+          dropExpiredMeasurement(state);
+          return restoreColdSnapshotPixels(dropExpiredMeasurement({ ...s,
             autoFrameMeta: structuredClone(state.autoFrame.lastDiagnostics),
-            fullBaseFrameEdit: { ...s.fullBaseFrameEdit, automatic: true } });
+            fullBaseFrameEdit: { ...s.fullBaseFrameEdit, automatic: true } }));
         }
       }
 
       // Retyping can clear rescue after the crop event has already ended.
       // Even a hot entry then owes its first measurement, before any render
-      // or settings consumer can treat that converted recipe as settled.
-      if (s.currentStep >= 3 && state.expiredEnabled && !state.expiredAnalysis) {
+      // or settings consumer can treat that converted recipe as settled. An
+      // entry taken between the two steps of a measurement (an edit right
+      // after the photo converted) owes the second: the edit ended the one
+      // that was on its way.
+      if (s.currentStep >= 3 && state.expiredEnabled && !state.expiredAnalysis?.spatial) {
         expiredAnalysisKey = null;
         return restoreColdSnapshotPixels({ ...s,
           fullBaseFrameEdit: { ...s.fullBaseFrameEdit, automatic: true } });
@@ -1209,6 +1247,51 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       heldJobFrames, isCurrentLoad, memoryBudget, isAiBrushEnabled
     });
 
+    // Whom an edit is for (editScope.js), and its way to the photos beside the
+    // open one (sharedEdits.js).
+    const editScope = createEditScope({ state, current: getCurrentQueueItem, onChange: () => {
+      updateFileListUI();
+      updateExportButtons();
+      updateRecipeUI();
+    } });
+    const sharedEdits = createSharedEdits({
+      scope: editScope, current: getCurrentQueueItem,
+      read: (source = state) => deepCopySanitizedSettings(sanitizeSettings(source, { fallbackSettings: state }), {
+        autoFrameMeta: source === state ? state.autoFrame.lastDiagnostics : source.autoFrameMeta
+      }),
+      framing: () => {
+        const { cropRegion, rotationAngle, mirrored, autoFrameMeta } = extractCurrentSettings();
+        return { cropRegion, rotationAngle, mirrored, autoFrameMeta };
+      },
+      sizeOf: item => knownImageDimensions(item.file),
+      frameOf: geometryFrameSize,
+      turnCrop: (crop, from, to, degrees) => mapCropRegionAfterRotation(crop, from.width, from.height, to.width, to.height, degrees),
+      correct: setItemColorCorrection,
+      adapt: (item, patch) => {
+        // Its own focal length and aperture, unless they were typed (#278).
+        if (patch.lensCorrection) patch.lensCorrection = withReceivingShot(patch.lensCorrection, item.settings?.lensCorrection, shotMetadataFor(item.file));
+        if (Object.hasOwn(patch, 'flatFieldId')) patch.flatFieldId = flatFieldFor(item, patch.flatFieldId);
+      },
+      capture: captureRollTransaction,
+      restore: restoreRollTransaction,
+      keep: (entry, kept) => { entry.settings.rollTransaction = kept; },
+      onShared: (items, changes) => {
+        // The roll as a whole: its analysis is of one film type, and photos
+        // added later start with its colour correction.
+        if (editScope.whole && changes.filmType) {
+          automaticRollRevision++;
+          state.rollAnalysis = { equalize: Boolean(state.rollAnalysis.equalize) };
+          updateRollAnalysisUI();
+        }
+        if (editScope.whole && Object.hasOwn(changes, 'corrected')) state.colorCorrectRoll = changes.corrected;
+        if (changes.filmType) invalidateSilverCoreCache();
+        updateFileListUI();
+        // The frames that can be matched to one another are those read alike.
+        updateExpiredRescueUI();
+        scheduleProjectRecovery();
+      }
+    });
+
     function commitUndoSnapshot(snapshot) {
       const entry = trimHistorySnapshot(snapshot);
       // A new step ends the redo branch first: what the branch held must not
@@ -1218,6 +1301,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (undoStack.length > MAX_UNDO) undoStack.shift();
       pruneHistoryForMemory();
       updateUndoRedoButtons();
+      sharedEdits.begin(entry);
       return entry;
     }
 
@@ -1261,6 +1345,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         showToast(getLocalizedText('nothingToUndo', 'Nothing to undo'));
         return;
       }
+      sharedEdits.settle();
       manualEditRevision++;
       if (getCurrentQueueItem()) getCurrentQueueItem().userEdited = true;
       const snapshot = undoStack.pop();
@@ -1272,7 +1357,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       } else {
         // Carry the action's own label across so the redo toast names the
         // action rather than the literal word "undo".
-        pushHistoryEntry(redoStack, trimHistorySnapshot(captureSnapshot(snapshot.label)));
+        pushHistoryEntry(redoStack, trimHistorySnapshot(captureSnapshot(snapshot.label, { opposite: snapshot })));
         restoring = restoreSnapshot(snapshot);
       }
       // Only the redo entry holds the state just left now: the budget covers
@@ -1280,8 +1365,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // is a geometry step, so Redo stays an instant swap.
       pruneHistoryForMemory();
       const actionName = getUndoLabel(snapshot.label);
-      const tmpl = getLocalizedText('undone', 'Undone: {action}');
-      showToast(tmpl.replace('{action}', actionName));
+      showToast(getInterpolatedText('undone', { action: actionName }, 'Undone: {action}'), 0, { kind: 'history' });
       updateUndoRedoButtons();
       return restoring;
     }
@@ -1292,18 +1376,18 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         showToast(getLocalizedText('nothingToRedo', 'Nothing to redo'));
         return;
       }
+      sharedEdits.settle();
       manualEditRevision++;
       if (getCurrentQueueItem()) getCurrentQueueItem().userEdited = true;
       const snapshot = redoStack.pop();
-      pushHistoryEntry(undoStack, snapshot.dustDelta ? snapshot : trimHistorySnapshot(captureSnapshot(snapshot.label)));
+      pushHistoryEntry(undoStack, snapshot.dustDelta ? snapshot : trimHistorySnapshot(captureSnapshot(snapshot.label, { opposite: snapshot })));
       if (undoStack.length > MAX_UNDO) undoStack.shift();
       pruneHistoryForMemory();
       let restoring = null;
       if (snapshot.dustDelta) restoreDustDelta(snapshot.dustDelta, 'redo');
       else restoring = restoreSnapshot(snapshot);
       const actionName = getUndoLabel(snapshot.label);
-      const tmpl = getLocalizedText('redone', 'Redone: {action}');
-      showToast(tmpl.replace('{action}', actionName));
+      showToast(getInterpolatedText('redone', { action: actionName }, 'Redone: {action}'), 0, { kind: 'history' });
       updateUndoRedoButtons();
       return restoring;
     }
@@ -1490,6 +1574,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // The display overlay's dust tint, pooled at the overlay's size
     // (dustTint.js): { mask, tag, width, height, image, building }.
     const dustTint = { mask: null, tag: null, width: 0, height: 0, image: null, building: null };
+    // What the AI brush painted and no repair has reached yet (waitingBrushMarks).
+    let aiBrushMarks = null;
     // Live dodge and burn (see its section).
     const LIVE_DODGE_ENABLED = new URLSearchParams(window.location.search).get('liveDodge') !== '0';
     // Exact rectangles over a full-resolution display (#254 follow-up);
@@ -1535,12 +1621,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // ===========================================
     // Workflow Management
     // ===========================================
-    const debugUI = {
-      fileListSetCalls: 0,
-      lastFileListVisible: null,
-      lastFileListReason: ''
-    };
-
     function ensureDebugWidget() {
       if (!DEBUG_UI) return null;
       let el = document.getElementById('debugWidget');
@@ -1557,72 +1637,19 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const el = ensureDebugWidget();
       if (!el) return;
 
-      const fileListEl = document.getElementById('fileListSection');
-      const fileListDisplay = fileListEl
-        ? (fileListEl.style.display || getComputedStyle(fileListEl).display)
-        : 'n/a';
-      const fileListRect = fileListEl ? fileListEl.getBoundingClientRect() : null;
-      const fileListH = fileListRect ? Math.round(fileListRect.height) : 0;
-
       el.textContent =
         `BUILD ${BUILD_ID}\n` +
         `step=${state.currentStep} queue=${state.fileQueue.length} idx=${state.currentFileIndex}\n` +
-        `batchSessionActive=${state.batchSessionActive} batchMode=${state.batchMode}\n` +
-        `fileList display=${fileListDisplay} h=${fileListH}\n` +
-        `fileList last=${debugUI.lastFileListVisible} reason=${debugUI.lastFileListReason}\n` +
-        `fileList setCalls=${debugUI.fileListSetCalls}\n` +
+        `picking=${state.picking} selected=${state.fileQueue.filter(item => item.selected).length}\n` +
         `${renderEnvironmentLine()}\n` +
         `tier=${previewTier} last ${formatPreviewSessionLine(previewTierController.lastSummary)}`;
     }
 
-    function setFileListVisible(visible, reason) {
-      const fileListEl = document.getElementById('fileListSection');
-      if (!fileListEl) return;
-
-      // Once a batch session is active, keep the list visible unless the session is explicitly cleared.
-      if (!visible && state.batchSessionActive) {
-        visible = true;
-        reason = `${reason || 'unknown'} (blocked)`;
-      }
-
-      const nextDisplay = visible ? 'block' : 'none';
-      if (fileListEl.style.display !== nextDisplay) {
-        fileListEl.style.display = nextDisplay;
-      }
-
-      if (DEBUG_UI) {
-        debugUI.fileListSetCalls++;
-        debugUI.lastFileListVisible = visible;
-        debugUI.lastFileListReason = reason || '';
-        updateDebugWidget();
-      }
-    }
-
-    function updateBatchStep3GuideVisibility() {
-    }
-
-    function syncBatchUIState(options = {}) {
-      if (state.fileQueue.length > 1) state.batchSessionActive = true;
-
-      state.batchMode = state.batchSessionActive;
-      showBatchUI(state.batchSessionActive, options.reason || 'syncBatchUIState');
-
-      // Studio's sync owns the display of saveSettingsBtn/applyToSelectedBtn.
-      updateCurrentFileLabel();
-      updateRollReferenceUI();
+    // The roll changed: what is shown of it and what can be done with it.
+    function syncBatchUIState() {
       updateAutoFrameButtons();
       updateDebugWidget();
       studioWorkspace?.sync();
-    }
-
-    function revealBatchFileList(reason = 'revealBatchFileList') {
-      if (!state.batchSessionActive) return;
-
-      const controlsPanel = document.getElementById('controlsPanel');
-      if (!controlsPanel) return;
-
-      setFileListVisible(true, reason);
-      controlsPanel.scrollTop = 0;
     }
 
     function getCurrentQueueItem() {
@@ -1636,24 +1663,12 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       return state.fileQueue.find(item => item.id === id) || null;
     }
 
-    function hasRollReference() {
-      return Boolean(state.rollReference.enabled && state.rollReference.settingsSnapshot);
-    }
-
-    function resetRollReferenceState() {
-      state.rollReference.enabled = false;
-      state.rollReference.sourceFileId = null;
-      state.rollReference.settingsSnapshot = null;
-      state.rollReference.applyLock = false;
-      state.rollReference.applyCrop = false;
+    // A new batch is a new roll: its analysis and flat fields, and its choice
+    // of the automatic colour correction.
+    function resetRollState() {
+      state.picking = false;
       resetRollAnalysisState();
       resetFlatFieldState();
-    }
-
-    // A new batch is a new roll: its reference, analysis and flat fields,
-    // and the roll's choice of the automatic colour correction.
-    function resetRollState() {
-      resetRollReferenceState();
       state.colorCorrectRoll = false;
     }
 
@@ -1663,94 +1678,14 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (stateReady) updateRollAnalysisUI();
     }
 
-    function updateCurrentFileLabel() {
-      const label = document.getElementById('currentFileLabel');
-      if (!label) return;
-
-      const item = getCurrentQueueItem();
-      if (!item || !item.file) {
-        label.style.display = 'none';
-        label.textContent = '';
-        return;
-      }
-
-      const prefix = i18n[currentLang].currentFile || 'Current File';
-      const unsavedText = item.isDirty ? ` • ${i18n[currentLang].unsaved || 'Unsaved'}` : '';
-      label.textContent = `${prefix}: ${item.file.name}${unsavedText}`;
-      label.style.display = 'inline-flex';
-    }
-
-    function updateRollReferenceUI() {
-      const statusEl = document.getElementById('rollReferenceStatus');
-      const setBtn = document.getElementById('setRollReferenceBtn');
-      const applyBtn = document.getElementById('applyRollReferenceBtn');
-      const clearBtn = document.getElementById('clearRollReferenceBtn');
-      const useBtn = document.getElementById('useReferenceBtn');
-      const lockInput = document.getElementById('lockRollReference');
-      const cropInput = document.getElementById('applyCropWithReference');
-      const controlsEl = document.getElementById('rollReferenceControls');
-      if (!statusEl || !setBtn || !applyBtn || !clearBtn || !lockInput || !cropInput || !controlsEl) return;
-
-      const showControls = requiresFilmBase();
-      controlsEl.style.display = showControls ? 'flex' : 'none';
-      if (!showControls) return;
-
-      const hasReference = hasRollReference();
-      const sourceItem = getQueueItemById(state.rollReference.sourceFileId);
-      const sourceName = sourceItem ? sourceItem.file.name : 'n/a';
-
-      statusEl.textContent = hasReference
-        ? (i18n[currentLang].rollReferenceActive || 'Reference source: {file}').replace('{file}', sourceName)
-        : (i18n[currentLang].rollReferenceNone || 'No roll reference set.');
-
-      setBtn.disabled = !(state.currentStep >= 3 && state.processedImageData);
-      applyBtn.disabled = !hasReference;
-      clearBtn.disabled = !hasReference;
-      if (useBtn) useBtn.disabled = !hasReference;
-      lockInput.checked = Boolean(state.rollReference.applyLock);
-      cropInput.checked = Boolean(state.rollReference.applyCrop);
-      lockInput.disabled = !hasReference;
-      cropInput.disabled = !hasReference;
-    }
-
     function updateWorkflowUI() {
-      const steps = ['step1', 'step2', 'step3'];
-      const badge = document.getElementById('statusBadge');
-
-      steps.forEach((stepId, idx) => {
-        const stepEl = document.getElementById(stepId);
-        if (!stepEl) return;
-        stepEl.classList.remove('active', 'completed');
-        if (idx + 1 < state.currentStep) {
-          stepEl.classList.add('completed');
-        } else if (idx + 1 === state.currentStep) {
-          stepEl.classList.add('active');
-        }
-      });
-
-
-      // Update badge
-      badge.className = 'status-badge step' + state.currentStep;
-      badge.setAttribute('data-i18n', 'step' + state.currentStep);
-      badge.textContent = i18n[currentLang]['step' + state.currentStep];
+      // 1: opened, 2: its film base is known, 3: converted.
+      document.body.dataset.step = String(state.currentStep);
 
       // Show/hide sections based on step
-      document.getElementById('autoFrameSettingsSection').style.display =
-        state.currentStep === 1 ? 'block' : 'none';
-      // 変換ペインから処理設定へいつでも戻れる。
       document.getElementById('filmSettingsSection').style.display =
         state.currentStep >= 2 ? 'block' : 'none';
       updateStep3SectionVisibility();
-
-      // Show convert button after cropping is done
-      document.getElementById('convertSeparator').style.display =
-        state.currentStep === 1 ? 'inline-block' : 'none';
-      document.getElementById('convertBtn').style.display =
-        state.currentStep === 1 ? 'inline-flex' : 'none';
-      document.getElementById('convertPositiveBtn').style.display =
-        state.currentStep === 1 ? 'inline-flex' : 'none';
-      document.getElementById('applyConvertBtn').style.display =
-        state.currentStep === 2 ? 'flex' : 'none';
 
       syncBatchUIState({ reason: 'updateWorkflowUI' });
       updateAutoFrameButtons();
@@ -1764,24 +1699,22 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const inStep3 = state.currentStep >= 3;
       const showCore = inStep3 && usesSilverCoreConversion(state);
       const dustSection = document.getElementById('dustRemovalSection');
-      if (dustSection) dustSection.style.display = inStep3 ? 'block' : 'none';
-      document.getElementById('aiBrushSection').style.display = inStep3 ? 'block' : 'none';
+      if (dustSection) dustSection.style.display = inStep3 ? '' : 'none';
+      document.getElementById('aiBrushSection').style.display = inStep3 ? '' : 'none';
 
       // CMYD キーパッドも通常の調色ペインで使う。
       const consoleSection = document.getElementById('consoleSection');
-      if (consoleSection) consoleSection.style.display = showCore ? 'block' : 'none';
-      const quickFix = document.getElementById('whiteBalanceSection');
-      if (quickFix) quickFix.style.display = showCore ? 'block' : 'none';
+      if (consoleSection) consoleSection.style.display = showCore ? '' : 'none';
 
-      ['toneSection', 'colorSection', 'cmySection', 'advancedSection'].forEach((id) => {
+      ['toneSection', 'drcGroup', 'colorSection', 'cmySection', 'advancedSection'].forEach((id) => {
         const el = document.getElementById(id);
         if (!el) return;
-        el.style.display = showCore ? 'block' : 'none';
+        el.style.display = showCore ? '' : 'none';
       });
 
       const additional = document.getElementById('additionalSection');
       if (additional) {
-        additional.style.display = inStep3 ? 'block' : 'none';
+        additional.style.display = inStep3 ? '' : 'none';
       }
 
       updateConsoleReadouts();
@@ -1791,9 +1724,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     function goToStep(step) {
       state.currentStep = step;
       if (step === 3 && displayViewportPending) scheduleDisplayPreviewResize();
-      if (step === 2 && requiresFilmBase()) {
-        setStep2Mode(suggestStep2Mode());
-      }
       updateWorkflowUI();
       updateCanvasVisibility();
     }
@@ -2251,6 +2181,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       return {
         ...conversion,
         analysisRegion: resolveAnalysisRegion({ ...settings, autoFrameMeta: meta }, source),
+        analysisPictures: picturesSampled(meta),
         // Dodge and burn strokes are stored on the unrotated base; the adapter
         // rasterises them for the working frame it converts. Sent without
         // strokes too: the first live stroke (#254 C) paints over a frame that
@@ -2296,8 +2227,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     const autoWbFromRecords = new WeakSet();
     function getColorAnalysisSample(settings = state, source = baseSizeSource()) {
       if (!source) return null;
-      const meta = settings === state ? state.autoFrame.lastDiagnostics : settings.autoFrameMeta;
-      const area = meta?.imageArea || meta?.analysisArea;
+      const area = sampledArea(settings === state ? state.autoFrame.lastDiagnostics : settings.autoFrameMeta);
       if (!area) return null;
       const key = JSON.stringify(area);
       // A base descriptor (#249) carries the samples of the areas its
@@ -2408,6 +2338,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         || width !== canvasContainerSize.width || height !== canvasContainerSize.height;
       canvasContainerSize.width = width;
       canvasContainerSize.height = height;
+      // Where it is, to the fraction: the photo is settled on whole pixels from there.
+      const box = canvasContainer.getBoundingClientRect();
+      Object.assign(canvasContainerSize, { left: box.left, top: box.top, innerWidth: box.width, innerHeight: box.height });
       // Without an observer nothing would keep the cache current.
       canvasContainerSize.valid = canvasContainerSize.observed;
       return changed;
@@ -2629,12 +2562,12 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
 
     // Capture the visible planes now and complete their references when the
     // pending job lands. Restoring before then restarts the asynchronous build.
-    function captureSnapshotWithPendingDisplay(label) {
+    function captureSnapshotWithPendingDisplay(label, options) {
       const job = displayPreviewRebuild;
       if (!job) return null;
       displayPreviewRebuild = null;
       let snapshot;
-      try { snapshot = captureSnapshot(label); }
+      try { snapshot = captureSnapshot(label, options); }
       finally { displayPreviewRebuild = job; }
       if (!snapshot.refs.cold) {
         snapshot.refs.displayPreviewPending = true;
@@ -3005,7 +2938,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     const { renderCurve, updateCurveFromPoints, curveCanvas, curveLayout, invalidateCurveBounds } = mountCurveEditor({
       state, uiDebugCounters, pushUndo, markCurrentFileDirty, scheduleFullUpdate,
       beginPreviewTierSession, captureSnapshot, touchPreviewTierSession, schedulePreviewUpdate,
-      endPreviewTierSession, commitUndoSnapshot, updateUndoRedoButtons,
+      endPreviewTierSession, commitUndoSnapshot,
       invalidateCurveTexture: () => { if (webglState.gl) webglState.curveDirty = true; }
     });
 
@@ -3600,7 +3533,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // A Tier B session (#249) draws regions from its level; native ones
       // rebuild its source first (detailFromSource).
       if (!usesSilverCoreConversion(state) || !conversionSourceSize() || !state.displayLevelImageData) return false;
-      if (state.filmType === 'positive' && state.positiveEngine === 'legacy') return false;
       return hasSeparateConversionPreview();
     }
 
@@ -3632,6 +3564,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         baseWidth: webglState.sourceSize.w || state.webglSourceImageData?.width || 0,
         fit: canvasDisplayFit.scale, zoom: state.zoomLevel, dpr: window.devicePixelRatio || 1,
         panX: state.panX, panY: state.panY, baseX: geometry.baseX, baseY: geometry.baseY,
+        originX: container.left || 0, originY: container.top || 0,
         // The base's box (whole CSS px, #279), where the region is laid.
         boxWidth: geometry.wrapperW, boxHeight: geometry.wrapperH,
         containerWidth: container.width, containerHeight: container.height,
@@ -3894,30 +3827,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const pending = detailLayer.request;
       if (pending && detailTagCurrent(pending.tag) && detailRegionServes(pending.plan, plan)) return;
       // At rest the region's corner sits on a whole device pixel, so 100 %
-      // maps one to one without bilinear softening. The snapped pan can plan a
-      // region one source pixel further along; plan and snap again until the
-      // region stays, so the same view (a photo's saved zoom, restored on its
-      // return) plans the same region and keeps its pan.
-      if (state.zoomLevel > 1) {
-        let { panX, panY } = state;
-        const scale = detailBoxScale(view);
-        for (let pass = 0; pass < 4; pass++) {
-          const snapX = snapPanToDevicePixels(panX, view.baseX, state.zoomLevel, plan.x * scale.x, view.dpr);
-          const snapY = snapPanToDevicePixels(panY, view.baseY, state.zoomLevel, plan.y * scale.y, view.dpr);
-          if (snapX === panX && snapY === panY) break;
-          panX = snapX;
-          panY = snapY;
-          const next = planDetailRegion({ ...view, panX, panY });
-          if (!next) break;
-          const moved = next.x !== plan.x || next.y !== plan.y;
-          plan = next;
-          if (!moved) break;
-        }
-        if (panX !== state.panX || panY !== state.panY) {
-          state.panX = panX;
-          state.panY = panY;
-          canvasTransformWrapper.style.transform = `matrix(${state.zoomLevel}, 0, 0, ${state.zoomLevel}, ${state.panX}, ${state.panY}) ${interimGeometryCss()}`.trim();
-        }
+      // maps one to one without bilinear softening.
+      const settled = settleDetailRegion(plan, view, detailBoxScale(view));
+      plan = settled.plan;
+      if (settled.panX !== state.panX || settled.panY !== state.panY) {
+        state.panX = settled.panX;
+        state.panY = settled.panY;
+        canvasTransformWrapper.style.transform = `matrix(${state.zoomLevel}, 0, 0, ${state.zoomLevel}, ${state.panX}, ${state.panY}) ${interimGeometryCss()}`.trim();
       }
       const tag = detailTag(full);
       pending?.controller.abort();
@@ -4233,8 +4149,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       onStatus: (status) => showFocusStatus(status)
     });
     const STUDIO_THUMBNAIL_SETTLE_MS = 250;
-    // Long side of the light-table lane's render before the 144 px tile.
-    const STUDIO_TILE_PREVIEW_MAX = 288;
     let studioThumbnailUpdateTimer = 0;
     let studioThumbnailUpdateFrame = 0;
 
@@ -5028,7 +4942,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         && analysis && analysis.previewId === prepared.previewId && analysis.generation === coreReprocessGeneration)) return false;
       const settings = buildRouterSettings(state);
       const mode = resolveConversionMode(settings);
-      if (mode === 'positive' && settings.positiveEngine === 'legacy') return false;
       const params = trySilverCoreParams(mode, settings);
       if (!params) return false;
       // The shader's grey mode is the B&W negative's grey table: a B&W
@@ -5065,7 +4978,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (!preview) return null;
       const settings = buildRouterSettings(state);
       const mode = resolveConversionMode(settings);
-      if (mode === 'positive' && settings.positiveEngine === 'legacy') return null;
       const params = trySilverCoreParams(mode, settings);
       if (!params || (mode === 'positive' && params.monochrome)) return null;
       const prepared = gpuPreview.prepared;
@@ -5460,6 +5372,20 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (!entry || (entry.token === coreReprocessToken && entry.generation === coreReprocessGeneration)) return;
       fullResolutionConversionAbort = null;
       entry.controller.abort();
+    }
+
+    // The open photo is about to be converted from other settings than the
+    // ones a full-resolution render may be armed or running with: that
+    // render would land over the new conversion as the exact frame, and be
+    // exported (R1-070). processNegative arms a new one. The frame on screen
+    // stays until then, with its flags: a preview must not pass for the
+    // exact frame meanwhile.
+    function supersedeExactRenders() {
+      coreReprocessToken += 1;
+      abortSupersededFullResolutionConversion();
+      const { processedImageDataIsPreview, fullResolutionPending } = state;
+      clearFullResolutionRenderState();
+      Object.assign(state, { processedImageDataIsPreview, fullResolutionPending });
     }
 
     // The AI brush paints on the full-resolution plane. A frame left without
@@ -6154,7 +6080,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           // new one: a retry here would convert the old geometry and be the
           // in-flight render that request is handed instead (Reset All
           // during a build, R1-040).
-          if (token !== coreReprocessToken && state.conversionSourceImageData === sourceRef
+          // A source installed while this render ran asked for its own and
+          // was handed this one, so it is armed here, unless its conversion
+          // is still running and will do that.
+          const replaced = state.conversionSourceImageData !== sourceRef;
+          if ((replaced ? hasSeparateConversionPreview() && !processNegativeInFlight : token !== coreReprocessToken)
             && !fullResolutionRenderTimer && !state.geometryPending) {
             scheduleFullResolutionRender('stale-retry', FULL_RESOLUTION_INTERACTIVE_DELAY_MS);
           }
@@ -6257,7 +6187,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         if (!fullResolutionIsStale(state)) return;
       }
       if (state.processedImageDataIsPreview) {
-        throw new Error('Full-resolution processing is not ready yet. Please wait for the background render to finish.');
+        throw new Error(getLocalizedText('exportNotReady', 'The photo is still being processed. Please try again in a few seconds.'));
       }
       // Only clear the flag when there really is no separate preview source, so
       // that a still-pending render is not silently declared ready.
@@ -6516,7 +6446,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
             refreshCanvasContainerSize();
             state.conversionPreviewImageData = pendingConversionTarget() || proxyTarget;
           } else {
-            correctedSourceData = await applyLensCorrectionWithSettings(sourceData, state, { updateUi: true, isCurrent: isCurrentConversion });
+            correctedSourceData = await applyLensCorrectionWithSettings(sourceData, state, { base: baseSizeSource(), updateUi: true, isCurrent: isCurrentConversion });
             if (!isCurrentConversion()) return;
             trace.mark('lensCorrection', {
               outputPixels: getImageDataPixelCount(correctedSourceData)
@@ -6611,11 +6541,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           });
           overlay.updateProgress(hasPreviewSource ? 78 : 85, lang.loadingProcessing);
           applyProcessedImageToState(processed, { previewOnly: hasPreviewSource });
-          // Once per photo and session, when the page is idle: the hint's
-          // estimate (dynamicRangeHint.js), never in the way of opening it.
+          // When the page is idle: whether the picture has hidden detail
+          // (dynamicRangeHint.js), never in the way of opening it.
           if (automatic) {
             // Conveniences: nothing about them may stop a photo from opening.
-            try { scheduleDrcBackground(); } catch { /* no hint for this photo */ }
+            try { scheduleDrcBackground(); } catch { /* no switch for this photo */ }
           }
           if (automatic) {
             maybeAnalyzeExpiredRescue(processed);
@@ -6640,7 +6570,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           // without its base builds it once crop mode has the base (#249).
           if (!state.baseDescriptor) scheduleCropViewProxy();
           syncBatchUIState({ reason: 'processNegative' });
-          revealBatchFileList('processNegative');
           updatePreview();
           updateStudioThumbnail();
           if (hasPreviewSource) {
@@ -6673,7 +6602,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           console.error('Conversion failed:', err);
           const detail = String(err?.message || err || '');
           void appAlert(
-            `${getLocalizedText('conversionFailed', 'Conversion failed.')}${detail ? `\n${detail}` : ''}`
+            `${getLocalizedText('conversionFailed', 'This photo could not be converted.')}${detail ? `\n${detail}` : ''}`
           );
         } finally {
           if (isCurrentLoad(generation) && processingGeneration === coreReprocessGeneration) overlay.hide();
@@ -6857,16 +6786,25 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       return Math.max(3, Math.round(ui * (short / fullShort)));
     }
 
-    function updateDustStatusUI(text) {
+    // What dust removal is doing on the open photo: 'working', 'filling' ({ done, total }),
+    // 'done' ({ count }), 'none', 'failed' ({ message }), or nothing.
+    const DUST_STATUS = { working: 'dustStatusProcessing', filling: 'dustAiStatusRunning', done: 'dustStatusDone', none: 'dustStatusNone', failed: 'dustFailed' };
+    function updateDustStatusUI(status = '', values = {}) {
       const el = document.getElementById('dustStatus');
-      if (el) el.textContent = text;
+      if (!el) return;
+      el.dataset.state = status;
+      el.dataset.count = status === 'done' ? String(values.count) : '';
+      el.textContent = status ? getInterpolatedText(DUST_STATUS[status], values) : '';
     }
 
     function updateDustControlsVisibility() {
       const controls = document.getElementById('dustRemovalControls');
-      if (controls) controls.style.display = state.dustRemoval.enabled ? 'block' : 'none';
+      updateAiBrushControls();
+      if (controls) controls.style.display = state.dustRemoval.enabled ? '' : 'none';
       const brushControls = document.getElementById('dustBrushControls');
-      if (brushControls) brushControls.style.display = state.dustRemoval.showMask ? 'block' : 'none';
+      if (brushControls) brushControls.style.display = state.dustRemoval.showMask ? '' : 'none';
+      const hint = document.getElementById('dustHint');
+      if (hint) hint.hidden = Boolean(state.dustRemoval.enabled);
       // The switch and its sliders show the open photo's own values.
       const enabled = document.getElementById('dustRemovalEnabled');
       if (enabled) enabled.checked = Boolean(state.dustRemoval.enabled);
@@ -6884,32 +6822,17 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       }
     }
 
-    // One press: dust removal on (or off again) for the open photo and every
-    // other selected photo, at the open photo's sensitivity. The open photo is
-    // detected and repaired now, off the page's thread; the others when they
+    // One press: dust removal on, or off again. The open photo is detected and
+    // repaired now, off the page's thread; the others in the scope when they
     // are opened or exported, each from its own recipe.
-    function toggleDustForSelection() {
+    function toggleDust() {
       const button = document.getElementById('dustQuickBtn');
       if (!button || button.disabled || state.currentStep < 3 || !state.processedImageData || state.cropping || isDesktopBatchExportLocked()) return;
-      const enable = !state.dustRemoval.enabled;
-      const dustRemoval = { ...sanitizeDustRemoval(state.dustRemoval), enabled: enable };
-      const others = state.fileQueue.filter(item => item.selected && item.file !== state.loadedFile);
-      for (const item of others) {
-        if (item.settings) item.settings = { ...cloneSettings(item.settings), dustRemoval: { ...dustRemoval } };
-        else item.pendingEdits = { ...(item.pendingEdits || {}), dustRemoval: { ...dustRemoval } };
-        item.status = 'pending';
-      }
       const box = document.getElementById('dustRemovalEnabled');
-      box.checked = enable;
+      box.checked = !state.dustRemoval.enabled;
       box.dispatchEvent(new Event('change'));
-      updateFileListUI();
-      if (state.mobileRecoveryEnabled) scheduleProjectRecovery();
-      if (others.length) {
-        showToast(getInterpolatedText(enable ? 'dustQuickOn' : 'dustQuickOff', { count: String(others.length + 1) },
-          enable ? `Dust removal is on for ${others.length + 1} photos` : `Dust removal is off for ${others.length + 1} photos`));
-      }
     }
-    document.getElementById('dustQuickBtn')?.addEventListener('click', toggleDustForSelection);
+    document.getElementById('dustQuickBtn')?.addEventListener('click', toggleDust);
 
     function hasFrameRepairs() {
       return Boolean(state.dustRemoval.enabled || state.repairStrokes?.length);
@@ -6927,7 +6850,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         assertRepairCurrent(isCurrent);
         if (error?.name === 'AbortError') throw error;
         console.warn('Dust worker unavailable; using OpenCV fallback:', error);
-        if (!(await ensureOpenCvReady())) throw new Error('OpenCV is not available');
+        if (!(await ensureOpenCvReady())) throw new Error(getLocalizedText('repairToolsMissing', 'The repair tools could not be loaded. Please reload and try again.'));
         assertRepairCurrent(isCurrent);
         return previous ? updateDustStrength(source, previous, options.strength, options.maxParticleSize, options.polarity)
           : detectDust(source, options);
@@ -6944,7 +6867,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         // reason to repeat it here. Only a lost worker falls back.
         if (error?.name === 'AbortError' || error?.dustWorkerReported) throw error;
         console.warn('Dust worker unavailable; using TELEA fallback:', error);
-        if (!(await ensureOpenCvReady())) throw new Error('OpenCV is not available');
+        if (!(await ensureOpenCvReady())) throw new Error(getLocalizedText('repairToolsMissing', 'The repair tools could not be loaded. Please reload and try again.'));
         assertRepairCurrent(isCurrent);
         return inpaintMasked(source, mask, 3);
       }
@@ -6986,7 +6909,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         && dustDetectionRevision === revision;
 
       state.dustRemoval.processing = true;
-      updateDustStatusUI(getLocalizedText('dustStatusProcessing', 'Processing...'));
+      updateDustStatusUI('working');
 
       try {
         // Input that arrived after this run was queued supersedes it: the idle
@@ -7049,11 +6972,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           state.dustRemoval.inpaintedImageData = inpainted;
           committed = { source, token, dustEnabled, dustMask: dustEnabled ? mask : null, strokes,
             lensMapping, revision: modelRevision, dustUsedAi: dust ? dust.usedAi : null };
-          const tmpl = getLocalizedText('dustStatusDone', 'Detected {count} dust particles');
-          updateDustStatusUI(tmpl.replace('{count}', String(particleCount)));
+          showDustParticleCount();
         } else {
           state.dustRemoval.inpaintedImageData = null;
-          updateDustStatusUI(getLocalizedText('dustStatusNone', 'No dust detected'));
+          updateDustStatusUI('none');
         }
         noteDustReplaced();
         // Stamped under the revision this commit ends at, unless a brush
@@ -7073,7 +6995,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         state.dustRemoval.maskTag = null;
         state.dustRemoval.inpaintedImageData = null;
         noteDustReplaced();
-        updateDustStatusUI('Error: ' + (err.message || err));
+        updateDustStatusUI('failed', { message: err.message || err });
         // A repaired preview kept on screen for this pass shows what is not there.
         if (repairedPreviewShown && repairedPreviewShown === state.previewSourceImageData && state.processedImageData) {
           applyProcessedImageToState(state.processedImageData, { deferDisplay: true });
@@ -7119,7 +7041,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       noteDustReplaced();
       carryRestoredRepairStamp();
       if (dust.particleCount > 0 || state.repairStrokes.length) showDustParticleCount();
-      else updateDustStatusUI(getLocalizedText('dustStatusNone', 'No dust detected'));
+      else updateDustStatusUI('none');
       cancelFullUpdate();
       applyDustResultToState();
       updatePreview();
@@ -7190,7 +7112,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       else carryRestoredRepairStamp();
       coldDustDiagnostics.kept++;
       if (dust.particleCount > 0 || state.repairStrokes.length) showDustParticleCount();
-      else updateDustStatusUI(getLocalizedText('dustStatusNone', 'No dust detected'));
+      else updateDustStatusUI('none');
       cancelFullUpdate();
       applyDustResultToState();
       updatePreview();
@@ -7226,6 +7148,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (!hasFrameRepairs()) return;
       const nextImage = state.dustRemoval.inpaintedImageData || state.dustRemoval.cleanSource;
       if (!nextImage) return;
+      if (aiBrushMarks) aiBrushMarks.repaired = true;
       // A whole-frame result: its display preview follows in row bands (#248).
       applyProcessedImageToState(nextImage, { previewOnly: state.processedImageDataIsPreview, deferDisplay: true });
     }
@@ -7257,17 +7180,18 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       state.dustRemoval.particleCount = 0;
       state.dustRemoval._state = null;
       state.dustRemoval.cleanSource = null;
-      updateDustStatusUI(getLocalizedText('dustStatusIdle', 'Ready'));
+      updateDustStatusUI();
     }
 
     // ===========================================
     // Display overlay (#253 C, #254 B)
     // ===========================================
-    // The dust-mask tint and the saved dodge-and-burn strokes are drawn on their
-    // own transparent canvas in the transform wrapper, above whichever canvas
-    // shows the photo (#glCanvas and the detail layer, or #canvas), never into
-    // the photo's context, so a shown mask or the dodge tool no longer takes the
-    // display off the GPU. The backing is the display photo's size (at most the
+    // The dust-mask tint, the saved dodge-and-burn strokes and the AI brush's
+    // strokes that wait for their repair are drawn on their own transparent
+    // canvas in the transform wrapper, above whichever canvas shows the photo
+    // (#glCanvas and the detail layer, or #canvas), never into the photo's
+    // context, so a shown mask or the dodge tool no longer takes the display
+    // off the GPU. The backing is the display photo's size (at most the
     // display-preview cap), never the image's. Its box is always the photo
     // canvas's box (#279): with the film border the backing is the framed
     // display size, as the canvas's is, and the tint and the strokes are drawn
@@ -7303,6 +7227,17 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
 
     function dodgeStrokesWanted() {
       return Boolean(state.dodgeBurn?.active && state.dodgeBurn.showOverlay && state.localExposure?.strokes?.length);
+    }
+
+    // Strokes of the AI brush stay marked on the photo until their repair is on
+    // it. The marks, in pixels of the frame they were painted on, belong to one
+    // list of strokes on one frame: Undo, another photo or another crop replaces
+    // either, and they are gone. Both are kept by number, so that marks nobody
+    // looks at any more hold no frame in memory.
+    function waitingBrushMarks() {
+      if (aiBrushMarks?.repaired && !displayPreviewRebuild) aiBrushMarks = null;
+      return aiBrushMarks?.strokes === gpuObjectId(state.repairStrokes)
+        && aiBrushMarks.source === gpuObjectId(state.conversionSourceImageData) ? aiBrushMarks.marks : [];
     }
 
     function dustTintCurrent(size) {
@@ -7341,7 +7276,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       }
       displayOverlayState.counters.tintRects++;
       const shown = displayOverlayState.plan;
-      if (shown && shown.tint && !shown.strokes && displayOverlayState.tint === dustTint.image) {
+      if (shown && shown.tint && !shown.strokes && !shown.marks.length && displayOverlayState.tint === dustTint.image) {
         displayOverlay.getContext('2d').putImageData(dustTint.image, shown.photo.x, shown.photo.y, patch.x, patch.y, patch.width, patch.height);
         displayOverlayState.key = displayOverlayKey(shown);
       }
@@ -7386,12 +7321,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (tintWanted && !dustTintCurrent(size)) ensureDustTint(size);
       const tint = tintWanted && dustTintCurrent(size);
       const strokes = dodgeStrokesWanted();
-      if (!tint && !strokes) return null;
+      const marks = waitingBrushMarks();
+      if (!tint && !strokes && !marks.length) return null;
       const layout = state.sprocketPreviewEnabled ? getSprocketFrameLayout(size.width, size.height, getSprocketFrameComposeOptions()) : null;
       return {
         width: layout ? layout.frameWidth : size.width, height: layout ? layout.frameHeight : size.height,
         photo: { x: layout ? layout.x : 0, y: layout ? layout.y : 0, width: size.width, height: size.height },
-        tint, strokes
+        tint, strokes, marks
       };
     }
 
@@ -7402,7 +7338,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const geometry = plan.strokes ? dodgeBurnGeometry() : null;
       return [plan.width, plan.height, plan.photo.x, plan.photo.y, plan.photo.width, plan.photo.height,
         plan.tint ? `${gpuObjectId(dustTint.image)}:${dustTint.tag}` : '',
-        plan.strokes ? `${gpuObjectId(state.localExposure)}:${JSON.stringify(geometry)}` : ''].join('|');
+        plan.strokes ? `${gpuObjectId(state.localExposure)}:${JSON.stringify(geometry)}` : '',
+        plan.marks.length ? gpuObjectId(plan.marks) : ''].join('|');
     }
 
     // The tint and the strokes in the photo's rectangle of `plan`'s backing:
@@ -7412,19 +7349,28 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     function drawDisplayOverlay(context, plan) {
       const { photo } = plan;
       if (plan.tint) context.putImageData(dustTint.image, photo.x, photo.y);
-      if (!plan.strokes) return;
       // The strokes are drawn on a layer of the photo's size and copied to
       // their place, so a backing with a border shows the same pixels as one
       // without on every rasterizer: drawn through a clip and a translation,
       // a few antialiased pixels differed on Linux at some display sizes.
-      const layer = document.createElement('canvas');
-      layer.width = photo.width;
-      layer.height = photo.height;
-      renderDodgeBurnOverlay(layer.getContext('2d'), photo.width, photo.height);
-      context.drawImage(layer, photo.x, photo.y);
-      // WebKit counts a canvas's backing against the page until it is collected.
-      layer.width = 0;
-      layer.height = 0;
+      const onLayer = (draw, opacity = 1) => {
+        const layer = document.createElement('canvas');
+        layer.width = photo.width;
+        layer.height = photo.height;
+        draw(layer.getContext('2d'), photo.width, photo.height);
+        context.globalAlpha = opacity;
+        context.drawImage(layer, photo.x, photo.y);
+        context.globalAlpha = 1;
+        // WebKit counts a canvas's backing against the page until it is collected.
+        layer.width = 0;
+        layer.height = 0;
+      };
+      if (plan.strokes) onLayer(renderDodgeBurnOverlay);
+      // As they looked while they were painted.
+      const { colors, opacity } = BRUSH_FEEDBACK_STYLES.ai;
+      if (plan.marks.length) onLayer((layer, width, height) => {
+        for (const mark of plan.marks) drawStrokeTrail(layer, mark, colors.repair, width, height);
+      }, opacity);
     }
 
     function paintDisplayOverlay(plan = displayOverlayPlan()) {
@@ -7472,9 +7418,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     //
     // A stage after the repairs and before Step 3: the display preview, the
     // detail layer and exports read `focusStage.sourceOf(processed)`.
-    function updateFocusStatus(text) {
+    function updateFocusStatus(text, kind = '') {
       const el = document.getElementById('focusRecoveryStatus');
-      if (el) el.textContent = text;
+      if (!el) return;
+      el.textContent = text;
+      el.dataset.state = kind;
     }
     function syncFocusRecoveryUI() {
       const supported = focusStage.supported();
@@ -7484,17 +7432,17 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         input.disabled = !supported;
         if (document.activeElement !== input) input.value = String(state.focusRecovery || 0);
       }
-      if (!supported) updateFocusStatus(getLocalizedText('focusUnsupported', 'Focus recovery needs a GPU (WebGL2) that this device does not provide.'));
-      else if (!(state.focusRecovery > 0)) updateFocusStatus(getLocalizedText('focusOff', 'Off'));
+      if (!supported) updateFocusStatus(getLocalizedText('focusUnsupported', 'Focus recovery needs a GPU (WebGL2) that this device does not provide.'), 'unsupported');
+      else if (!(state.focusRecovery > 0)) updateFocusStatus('');
     }
     function showFocusStatus({ kind, estimate, plan, error }) {
-      if (kind === 'working') updateFocusStatus(getLocalizedText('focusWorking', 'Recovering focus...'));
+      if (kind === 'working') updateFocusStatus(getLocalizedText('focusWorking', 'Recovering focus...'), kind);
       else if (kind === 'done') updateFocusStatus(getInterpolatedText('focusDone', { blur: estimate.sigma.toFixed(1), undone: plan.sigma.toFixed(1) },
-        `Edges about ${estimate.sigma.toFixed(1)} px soft; ${plan.sigma.toFixed(1)} px of it undone.`));
+        `Edges about ${estimate.sigma.toFixed(1)} px soft; ${plan.sigma.toFixed(1)} px of it undone.`), kind);
       else if (kind === 'sharp') updateFocusStatus(getInterpolatedText('focusSharp', { blur: estimate.sigma.toFixed(1) },
-        `Already as sharp as this scan allows (edges about ${estimate.sigma.toFixed(1)} px).`));
-      else if (kind === 'no-edges') updateFocusStatus(getLocalizedText('focusNoEdges', 'No edges to read the focus from.'));
-      else if (kind === 'error') { console.error('Focus recovery failed:', error); updateFocusStatus('Error: ' + (error?.message || error)); }
+        `Already as sharp as this scan allows (edges about ${estimate.sigma.toFixed(1)} px).`), kind);
+      else if (kind === 'no-edges') updateFocusStatus(getLocalizedText('focusNoEdges', 'No edges to read the focus from.'), kind);
+      else if (kind === 'error') { console.error('Focus recovery failed:', error); updateFocusStatus(getInterpolatedText('dustFailed', { message: error?.message || error }, `Not repaired: ${error?.message || error}`), kind); }
       else syncFocusRecoveryUI();
     }
     // The display and the detail layer read the recovered frame from here on (or stop to).
@@ -7725,7 +7673,23 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       brushFeedback.sync(active, { resize });
       // A new view size or DPR moves the image under a stroke being painted.
       if (resize && brushFeedback.drawing) remapBrushStroke();
+      brushRing.draw();
       syncDisplayOverlay();
+    }
+
+    // What the brush that would paint now covers, in pixels of the page; 0 for none.
+    function brushOnScreen() {
+      if (!brushToolActive() || hand.taken) return 0;
+      if (canPaintAiBrush()) return Number(document.getElementById('aiBrushSize').value);
+      if (!dodgeToolActive()) return state.dustRemoval.brushSize;
+      const geometry = dodgeBurnGeometry(), parameters = dodgeBurnStrokeParameters(dodgeBurnBrushValues());
+      return geometry && parameters ? strokeBrush(parameters, geometry).radius * brushSurfaceRect().width / geometry.width : 0;
+    }
+
+    function sizeBrush(direction) {
+      const size = document.getElementById(canPaintAiBrush() ? 'aiBrushSize' : dodgeToolActive() ? 'dodgeBurnSize' : 'dustBrushSize');
+      size.value = String(brushStep(Number(size.value), direction));
+      size.dispatchEvent(new Event('input', { bubbles: true }));
     }
 
     // Zoom or pan moved the image under a stroke being painted.
@@ -7745,6 +7709,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     let dustBrushSurface = null;
     let dustBrushRect = null;
     let dustBrushLastSample = null;
+    // Pixels of the photo in a CSS pixel, the brush's radius in them, and where
+    // the pointer came down for as long as it is a tap.
+    let dustBrushScale = 1;
+    let dustBrushRadius = 1;
+    let dustBrushDown = null;
 
     // Pointer events (#254 A.3): a finger or a pen paints too. The pointer is
     // captured and the container's touch pan never starts.
@@ -7782,9 +7751,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
 
       dustBrushRect = brushSurfaceRect();
       dustBrushLastSample = null;
+      dustBrushDown = { clientX: e.clientX, clientY: e.clientY, pointerType: e.pointerType };
       const image = state.processedImageData;
+      // The brush keeps its size on the screen: zoomed in, it works finer.
+      dustBrushScale = dustBrushRect.width > 0 ? image.width / dustBrushRect.width : 1;
+      dustBrushRadius = Math.max(1, Math.round(state.dustRemoval.brushSize * dustBrushScale));
       brushFeedback.begin({ tool: 'dust', color: BRUSH_FEEDBACK_STYLES.dust.colors[dustBrushMode],
-        radius: state.dustRemoval.brushSize, frameWidth: image.width, frameHeight: image.height, surface: dustBrushRect });
+        radius: dustBrushRadius, frameWidth: image.width, frameHeight: image.height, surface: dustBrushRect });
       addDustBrushSamples([e]);
     }
 
@@ -7801,6 +7774,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const added = [];
       for (const sample of samples) {
         if (!movedEnough(dustBrushLastSample, sample.clientX, sample.clientY, dpr)) continue;
+        if (dustBrushDown && wandered(dustBrushDown, sample)) dustBrushDown = null;
         const point = clientToImageCoords(sample.clientX, sample.clientY, dustBrushRect);
         if (!point) continue;
         dustBrushLastSample = { clientX: sample.clientX, clientY: sample.clientY };
@@ -7859,7 +7833,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       }
       if (failure?.dustWorkerReported && !failure.staleMask) throw failure;
       console.warn('Dust worker unavailable; brushing on the page:', failure);
-      if (!(await ensureOpenCvReady())) throw new Error('OpenCV is not available');
+      if (!(await ensureOpenCvReady())) throw new Error(getLocalizedText('repairToolsMissing', 'The repair tools could not be loaded. Please reload and try again.'));
       assertRepairCurrent(isCurrent);
       return applyDustStroke({ source, mask: state.dustRemoval.mask.slice(), particleCount: null }, stroke);
     }
@@ -7938,8 +7912,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     }
 
     function showDustParticleCount() {
-      updateDustStatusUI(getLocalizedText('dustStatusDone', 'Detected {count} dust particles')
-        .replace('{count}', String(state.dustRemoval.particleCount)));
+      const count = state.dustRemoval.particleCount;
+      // Painted repairs alone leave nothing to say about dust.
+      if (count > 0) updateDustStatusUI('done', { count });
+      else updateDustStatusUI(state.dustRemoval.enabled ? 'none' : '');
     }
 
     function commitDustStroke(patch, stroke) {
@@ -7949,12 +7925,15 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // the mask's content summary describes them any more.
       repairStamps.forget(target);
       forgetDustMaskInfo(dust.mask);
+      // The detector counts a hair once however many pieces it lies in, a
+      // stroke counts pieces: what the stroke changed is added to the former.
+      const count = Math.max(0, (dust.particleCount ?? patch.countBefore) + patch.particleCount - patch.countBefore);
       const delta = applyStrokePatch(target, dust.mask, patch, {
-        cleanSource: dust.cleanSource, countBefore: dust.particleCount,
+        cleanSource: dust.cleanSource, countBefore: dust.particleCount, countAfter: count,
         tagBefore: stroke.baseTag, tagAfter: stroke.tag,
         aiCleanBefore: !dustAiRefresh.rects.length,
       });
-      dust.particleCount = patch.particleCount;
+      dust.particleCount = count;
       dust.maskTag = stroke.tag;
       dust.revision += 1;
       pushUndoDelta('dustBrushStroke', delta);
@@ -8022,9 +8001,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         dustBrushSource = null;
         return;
       }
-      const points = dustBrushPoints;
-      const mode = dustBrushMode;
-      const brushSize = state.dustRemoval.brushSize;
+      let points = dustBrushPoints;
+      let mode = dustBrushMode;
+      let brushRadius = dustBrushRadius;
+      const down = dustBrushDown;
+      const perPixel = dustBrushScale;
       const token = dustBrushToken;
       const revision = dustDetectionRevision;
       dustBrushPoints = [];
@@ -8041,11 +8022,18 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         await prepareDustPrivateBuffer();
         if (!isCurrent() || !state.dustRemoval.mask) return;
         const dust = state.dustRemoval;
+        if (down && mode !== 'direct') {
+          const tap = dustTap({ mask: dust.mask, width: source.width, height: source.height, point: points[0],
+            perPixel, down, erase: mode === 'remove', brushRadius });
+          if (!tap) return;
+          ({ mode, brushRadius } = tap);
+          points = [tap.point];
+        }
         ensureDustPrivateBuffer();
         if (dust.maskTag == null) dust.maskTag = nextDustMaskTag();
         const dustRevision = dust.revision;
         const stroke = { baseTag: dust.maskTag, tag: nextDustMaskTag(), mask: dust.mask,
-          points, brushRadius: brushSize, mode, radius: 3, tint: displayOverlaySize() };
+          points, brushRadius, mode, radius: 3, tint: displayOverlaySize() };
         const isStrokeCurrent = () => isCurrent() && dust.revision === dustRevision;
         const patch = await strokeDustOffMainThread(source, stroke, isStrokeCurrent);
         if (!isStrokeCurrent() || !patch) return;
@@ -8054,7 +8042,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       } catch (err) {
         if (!isCurrent() || err?.name === 'AbortError') return;
         console.error('Dust brush failed:', err);
-        updateDustStatusUI('Error: ' + (err.message || err));
+        updateDustStatusUI('failed', { message: err.message || err });
       } finally {
         noteBrushRepairSettled();
         releaseTurn();
@@ -8069,22 +8057,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       surface.addEventListener('pointercancel', cancelDustBrush);
       surface.addEventListener('lostpointercapture', cancelDustBrush);
     }
-
-    // Ctrl+scroll to adjust brush size
-    const dustWheelHandler = (e) => {
-      if (!state.dustRemoval.enabled || !state.dustRemoval.showMask) return;
-      if (!e.ctrlKey) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const delta = e.deltaY > 0 ? -1 : 1;
-      state.dustRemoval.brushSize = Math.max(1, Math.min(50, state.dustRemoval.brushSize + delta));
-      const slider = document.getElementById('dustBrushSize');
-      const numInput = document.getElementById('dustBrushSizeValue');
-      if (slider) slider.value = String(state.dustRemoval.brushSize);
-      if (numInput) numInput.value = String(state.dustRemoval.brushSize);
-    };
-    canvas.addEventListener('wheel', dustWheelHandler, { passive: false });
-    glCanvas.addEventListener('wheel', dustWheelHandler, { passive: false });
 
     // ===========================================
     // Canvas Display
@@ -8162,6 +8134,14 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       cropCanvas.style.height = cssH;
       canvasTransformWrapper.style.width = cssW;
       canvasTransformWrapper.style.height = cssH;
+      // On whole device pixels: centred between two of them, the photo is a little soft and a
+      // line of the ground shows along its edge.
+      const settle = (start, room, size) => {
+        const at = (start || 0) + (room - parseFloat(size)) / 2;
+        return `${Math.round((Math.round(at * dpr) / dpr - at) * 1000) / 1000}px`;
+      };
+      canvasTransformWrapper.style.left = settle(container.left, container.innerWidth || container.width, cssW);
+      canvasTransformWrapper.style.top = settle(container.top, container.innerHeight || container.height, cssH);
       // The GL drawing buffer follows the texture (resizeWebGLCanvas), so a
       // fit never resizes, and never clears, it.
       if (state.zoomLevel > 1) {
@@ -8225,7 +8205,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         wrapperH: parseFloat(canvasTransformWrapper.style.height) || canvasTransformWrapper.offsetHeight || 0,
         containerW: container.width,
         containerH: container.height,
-        zoom
+        zoom,
+        // What adjustCanvasDisplay moved it by, onto whole device pixels.
+        shiftX: parseFloat(canvasTransformWrapper.style.left) || 0,
+        shiftY: parseFloat(canvasTransformWrapper.style.top) || 0
       });
     }
 
@@ -8317,6 +8300,15 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     function canPan() {
       return state.zoomLevel > 1 && !state.cropping && !state.samplingMode
         && !canPaintAiBrush() && !(state.dustRemoval.enabled && state.dustRemoval.showMask);
+    }
+
+    /** Gives up the stroke being painted, if there is one: nothing is stored, the photo was never drawn over. */
+    function dropBrushStroke() {
+      if (!dustDrawing && !dodgeBurnDrawing && !aiBrushDrawing) return false;
+      if (dustDrawing) cancelDustBrush();
+      if (dodgeBurnDrawing) cancelDodgeBurnStroke();
+      if (aiBrushDrawing) finishAiBrush({ pointerId: aiBrushDrawing.pointerId }, true);
+      return true;
     }
 
     function displayNegative(imageData) {
@@ -9675,7 +9667,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         const meta = snapshot?.settings?.autoFrameMeta;
         const key = analysisAreaOf(meta);
         if (!key || samples.has(key)) continue;
-        samples.set(key, cached?.key === key ? cached.sample : sampleAnalysisArea(base, meta.imageArea || meta.analysisArea));
+        samples.set(key, cached?.key === key ? cached.sample : sampleAnalysisArea(base, sampledArea(meta)));
       }
       return samples;
     }
@@ -9697,7 +9689,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     }
 
     function analysisAreaOf(meta) {
-      const area = meta?.imageArea || meta?.analysisArea;
+      const area = sampledArea(meta);
       return area ? JSON.stringify(area) : null;
     }
 
@@ -10142,14 +10134,14 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // failed is not tried again by fills (lensRemapFailed): its frames are
     // planned as skipped, so a roll frame's planes stay in its worker.
     const lensRemapFailures = new Map();
-    async function lensRemapFor(lensCorrection, width, height) {
+    async function lensRemapFor(lensCorrection, width, height, place) {
       const signature = lensSignatureOf(lensCorrection);
       if (lensRemapFailed(signature)) return null;
       let failure = 'runtime';
       try {
         const runtime = await ensureLensfunClient();
         failure = 'maps';
-        return { maps: lensCorrectionMaps(runtime, lensCorrection, width, height, { remember: false }), modes: lensCorrection.modes };
+        return { maps: lensCorrectionMaps(runtime, lensCorrection, width, height, { remember: false, place }), modes: lensCorrection.modes };
       } catch (error) {
         lensRemapFailures.set(signature, failure);
         console.warn('Lens correction failed; display proxies of frames with this lens are not filled:', sanitizeLensRuntimeError(error));
@@ -10197,7 +10189,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (!plan) return skip();
       let level;
       if (lensCorrection) {
-        const lens = plan.has16 ? await lensRemapFor(lensCorrection, plan.outWidth, plan.outHeight) : null;
+        const lens = plan.has16 ? await lensRemapFor(lensCorrection, plan.outWidth, plan.outHeight, placeInScan(base, { rotationAngle: key.angle, cropRegion: key.crop })) : null;
         if (!isCurrent() || !state.fileQueue.includes(item)) return false;
         if (!lens) return skip();
         level = await geometryPool.renderLensDisplayLevel(base, plan, lens, { k, isCurrent });
@@ -10486,7 +10478,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         if (!planes || !isCurrentLoad(generation)) return false;
         if (state.sourcePending !== pending) return Boolean(state.conversionSourceImageData);
         const corrected = await applyLensCorrectionWithSettings(planes, state, {
-          updateUi: false, isCurrent: () => isCurrentLoad(generation) && state.sourcePending === pending && workingPlanes() === planes
+          base, updateUi: false, isCurrent: () => isCurrentLoad(generation) && state.sourcePending === pending && workingPlanes() === planes
         });
         if (!corrected || !isCurrentLoad(generation) || state.sourcePending !== pending || workingPlanes() !== planes) {
           return Boolean(state.conversionSourceImageData);
@@ -10818,24 +10810,17 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       return generation === loadGeneration;
     }
 
-    // Replacing the placeholder's innerHTML deleted the Select File / Select
+    // Replacing the placeholder's innerHTML deleted the Choose photos / Choose
     // Folder labels and both hidden file inputs, and nothing ever put them
     // back: after a load, "New Image" showed a placeholder reading only
     // "Processing…" with no way to pick a file. Write into a dedicated status
     // line instead and leave the controls in the DOM.
-    function setUploadPlaceholderStatus(text, { error = false } = {}) {
-      const placeholder = document.getElementById('uploadPlaceholder');
-      if (!placeholder) return;
-      let status = document.getElementById('uploadStatus');
-      if (!status) {
-        status = document.createElement('p');
-        status.id = 'uploadStatus';
-        status.setAttribute('role', 'status');
-        placeholder.appendChild(status);
-      }
+    // Why nothing opened, on the first screen, where the photos would be chosen again.
+    function setUploadError(text) {
+      const status = document.getElementById('uploadStatus');
+      if (!status) return;
       status.textContent = text || '';
-      status.style.color = error ? 'var(--danger)' : '';
-      status.style.display = text ? '' : 'none';
+      status.hidden = !text;
     }
 
     // `adoption`: a switch's lease on a lane's decode of this file, taken
@@ -10880,7 +10865,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // entries can never be reused; they just hold Float32Array grids.
       lensMapCache.clear();
 
-      setUploadPlaceholderStatus(i18n[currentLang].processing);
+      setUploadError('');
       const fileName = file.name.toLowerCase();
       const isRawLikeFile = isRawLikeFileName(fileName);
       // Every RAW import opens through the same viewer-local veil
@@ -11011,9 +10996,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           if (signal?.aborted || !isCurrentLoad(generation)) return { status: 'stale' };
           await reserveDecode({ kind: 'scan' });
           imageData = await loadPngImageData(arrayBuffer, { signal, sourceBlob: file, sharedPlanes: sharedPlanesAvailable() });
+          rememberImageDimensions(file, imageData);
         } else {
           await reserveDecode({ kind: 'scan' });
           imageData = await loadStandardImage(file);
+          rememberImageDimensions(file, imageData);
         }
 
         if (!isCurrentLoad(generation)) {
@@ -11086,7 +11073,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           if (openingItem && state.photoSwitchTarget === openingItem) state.photoSwitchPhase = 'preparing';
           goToStep(1);
           clearUndoHistory();
-          updateAutoFrameDiagnosticsUI();
           syncBatchUIState({ reason: 'loadFile' });
           updateAutoFrameButtons();
           updateSamplingModeUI();
@@ -11109,30 +11095,12 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         // may already own it.
         if (!isCurrentLoad(generation)) return { status: 'stale' };
         overlay.hide();
-        const text = String(err?.message || err || '');
-        const isRawSupportIssue = isRawLikeFile && /module worker|worker|webassembly|wasm/i.test(text);
-        // The loaders tag their failures; map each to its own explanation so a
-        // too-large scan or a HEIC from a phone camera roll does not read as a
-        // generic "Error loading file".
-        const messageByCode = {
-          RAW_DECODE_TIMEOUT: ['rawDecodeTimeout', 'This RAW file took too long to decode. Try converting to DNG or TIFF first.'],
-          RAW_DECODE_GARBLED: ['rawDecodeGarbled', 'Could not decode this RAW file. Try Lossless Compressed mode or convert to DNG.'],
-          TIFF_UNSUPPORTED_PHOTOMETRIC: ['rawDecodeGarbled', 'Could not decode this RAW file. Try Lossless Compressed mode or convert to DNG.'],
-          IMAGE_TOO_LARGE: ['imageTooLarge', 'This scan is too large for this browser to render. Downscale it or use the desktop app.'],
-          HEIC_DECODE_FAILED: ['heicDecodeFailed', 'Could not decode this HEIC/HEIF photo. Please try another copy.'],
-          DEVICE_MEMORY_LIMIT: ['deviceMemoryLimit', 'This device does not have enough memory for this file. Try a smaller scan or the desktop app.'],
-          IMAGE_DECODE_FAILED: ['loadError', 'Error loading file']
-        };
-        const mapped = messageByCode[err?.code];
-        const message = mapped
-          ? getLocalizedText(mapped[0], mapped[1])
-          : isRawSupportIssue
-            ? getLocalizedText('rawUnsupported', 'RAW decode is not supported in this Safari version. Update Safari or convert to TIFF/JPEG first.')
-            : getLocalizedText('loadError', 'Error loading file');
-        setUploadPlaceholderStatus(message, { error: true });
-        // The placeholder is hidden once an image is on screen, so a failure
-        // while switching files would otherwise be completely invisible.
-        showToast(message);
+        const message = getLocalizedText(...whyUnreadable(err, { rawRefused: isRawLikeFile && !canDecodeRaw() }));
+        // With a photo on screen, or others to open, a passing word is enough. A quiet load is a
+        // photo the person pressed.
+        const item = state.fileQueue.find(entry => entry.file === file);
+        if (item && (state.fileQueue.length > 1 || state.originalImageData)) unreadableFiles.add(item, message, { asked: quiet });
+        else setUploadError(getInterpolatedText('fileFailed', { name: file.name, message }, `${file.name}: ${message}`));
         return { status: 'error', message };
       } finally {
         // Only the current import may remove its own opening feedback.
@@ -11252,7 +11220,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         const defaults = mergeStudioColors(createDefaultSettings(image, item, start.inputs), item?.studioColors || {});
         const safe = sanitizeSettings(defaults, { fallbackSettings: { ...snapshot, filmBase: { ...DEFAULT_FILM_BASE } } });
         snapshot = { ...snapshot };
-        for (const key of ['filmType', 'positiveMode', 'positiveMonochrome', 'filmTypeSource', 'filmTypeConfidence', 'filmTypeReason']) snapshot[key] = safe[key];
+        for (const key of ['filmType', 'positiveMode', 'positiveMonochrome', ...FILM_TYPE_ORIGIN]) snapshot[key] = safe[key];
         snapshot.filmBase = { ...safe.filmBase };
       }
       let settings = snapshot;
@@ -11462,9 +11430,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       state.conversionPreviewImageData = null;
       state.displayLevelImageData = null;
       state.autoWbSample = null;
-      const step2Mode = state.step2Mode;
       restoreSettings(merged, { refreshDisplay: false, holdBusy: false });
-      state.step2Mode = step2Mode;
       // A crop applied in the window: its crop-area detection, as Apply starts
       // it, on the installed base and the diagnostics just installed.
       if (detectCrop && state.cropRegion) {
@@ -11491,7 +11457,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // decode (R1-017, R1-074), so the pass measures them as edited.
     function settledMeasurementSettings(settled, edits) {
       if (!settled || !state.expiredEnabled || state.expiredAnalysis) return null;
-      const own = new Set(['cropRegion', 'rotationAngle', 'mirrored', 'autoFrameMeta', 'filmType', 'positiveMode', 'positiveMonochrome', 'filmTypeSource', 'filmTypeConfidence', 'filmTypeReason',
+      const own = new Set(['cropRegion', 'rotationAngle', 'mirrored', 'autoFrameMeta', 'filmType', 'positiveMode', 'positiveMonochrome', ...FILM_TYPE_ORIGIN,
         'filmBase', 'semanticMap', 'rollFrame']);
       const keys = Object.keys(edits || {}).filter(key => !own.has(key) && !key.startsWith('expired') && Object.hasOwn(settled, key));
       if (!keys.length || filmInterpretationChanged(state, settled)) return null;
@@ -11650,7 +11616,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     }
 
     function showImageUI() {
-      setUploadPlaceholderStatus('');
+      setUploadError('');
       document.getElementById('uploadPlaceholder').style.display = 'none';
       document.getElementById('previewToolbar').style.display = 'flex';
       document.getElementById('histogramContainer').style.display = 'block';
@@ -11665,8 +11631,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // could report it.
       refreshCanvasContainerSize();
       refitMainCanvasBox();
-      updateAutoFrameConfigUI();
-      updateAutoFrameDiagnosticsUI();
       updateLensCorrectionUI();
       updateBeforeAfterButtonState();
       updateSprocketControlsUI();
@@ -11679,87 +11643,12 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       return sanitizePresetType(settings?.filmType || state.filmType || 'color') === 'color';
     }
 
-    function suggestStep2Mode() {
-      if (!requiresFilmBase()) return 'border';
-      if (state.cropRegion) return 'noBorder';
-
-      const sourceData = state.croppedImageData || state.originalImageData;
-      if (!sourceData) return 'border';
-      // A session restored without its planes (#249) keeps its mode; only
-      // frames with a crop (no pixel read above) restore that way.
-      if (sourceData.released) return state.step2Mode === 'noBorder' ? 'noBorder' : 'border';
-      noteGeometryPixelRead('suggestStep2Mode');
-      const suggestionBuffer = state.step2Mode === 'noBorder'
-        ? state.coreBorderBufferBorderValue
-        : state.coreBorderBuffer;
-      const sample = autoDetectFilmBase(sourceData, suggestionBuffer);
-      const orangeBias = (sample.r - sample.b) + ((sample.r - sample.g) * 0.5);
-      return orangeBias > 10 ? 'border' : 'noBorder';
-    }
-
-    function setStep2Mode(mode) {
-      const nextMode = mode === 'noBorder' ? 'noBorder' : 'border';
-      state.step2Mode = nextMode;
-      const borderBtn = document.getElementById('step2ModeBorderBtn');
-      const noBorderBtn = document.getElementById('step2ModeNoBorderBtn');
-      if (borderBtn) borderBtn.classList.toggle('active', state.step2Mode === 'border');
-      if (noBorderBtn) noBorderBtn.classList.toggle('active', state.step2Mode === 'noBorder');
-      syncSliderFromState('coreBorderBuffer');
-      const borderBufferSlider = document.getElementById('coreBorderBuffer');
-      const borderBufferValue = document.getElementById('coreBorderBufferValue');
-      if (borderBufferSlider) borderBufferSlider.disabled = false;
-      if (borderBufferValue) borderBufferValue.disabled = false;
-      updateFilmModeUI();
-    }
-
-    function applyRollReferenceToCurrentForStep2() {
-      if (!hasRollReference()) return false;
-      const ref = state.rollReference.settingsSnapshot;
-      if (!ref) return false;
-
-      Object.assign(state, applyInterpretationPatch(state, {
-        filmType: sanitizePresetType(ref.filmType || inferFilmTypeFromLegacyPreset(ref.filmPreset, 'color'))
-      }));
-      state.filmBase = { ...ref.filmBase };
-      state.filmBaseSet = true;
-      if (ref.lensCorrection) {
-        // The reference's lens, with this photo's own focal length and
-        // aperture unless the reference's were typed (#278).
-        const safeLens = withReceivingShot(sanitizeLensCorrection(ref.lensCorrection, state.lensCorrection),
-          state.lensCorrection, shotMetadataFor(state.loadedFile));
-        state.lensCorrection.enabled = Boolean(safeLens.enabled);
-        state.lensCorrection.selectedLens = safeLens.selectedLens ? { ...safeLens.selectedLens } : null;
-        state.lensCorrection.params = { ...safeLens.params };
-        state.lensCorrection.modes = { ...safeLens.modes };
-        state.lensCorrection.lastError = safeLens.lastError || '';
-        if (state.lensCorrection.selectedLens) {
-          state.lensCorrection.search.lensModel = state.lensCorrection.selectedLens.model || state.lensCorrection.search.lensModel;
-          state.lensCorrection.search.lensMaker = state.lensCorrection.selectedLens.maker || state.lensCorrection.search.lensMaker;
-        }
-      }
-
-      updateSlidersFromState();
-      updateLensCorrectionUI();
-      updateFilmBasePreview();
-      markCurrentFileDirty();
-      return true;
-    }
-
     function updateFilmModeUI() {
-      const filmBaseControls = document.getElementById('filmBaseControls');
-      const positiveFilmInfo = document.getElementById('positiveFilmInfo');
-      const modeToggle = document.getElementById('step2ModeToggle');
       const step2CoreColorModelControl = document.getElementById('coreColorModelStep2Control');
-      const sampleBaseBtn = document.getElementById('sampleBaseBtn');
-      const autoDetectBtn = document.getElementById('autoDetectBtn');
-      const useReferenceBtn = document.getElementById('useReferenceBtn');
       const showFilmBase = requiresFilmBase();
       const showStep2CoreModel = usesSilverCoreConversion(state);
       updateStep3SectionVisibility();
 
-      modeToggle.style.display = showFilmBase ? 'flex' : 'none';
-      filmBaseControls.style.display = showFilmBase ? 'block' : 'none';
-      positiveFilmInfo.style.display = showFilmBase ? 'none' : 'block';
       const positiveControls = document.getElementById('positiveModeControl');
       if (positiveControls) {
         positiveControls.hidden = state.filmType !== 'positive';
@@ -11770,14 +11659,14 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         const automatic = state.filmTypeSource === 'auto' && state.filmTypeConfidence;
         const key = !automatic ? 'filmTypeManual' : state.filmTypeConfidence === 'low'
           ? uncertainFilmStatus(state)
-          : state.filmTypeReason === ROLL_MONOCHROME.reason ? 'filmTypeRollMonochrome'
+          : ROLL_REASONS.has(state.filmTypeReason) ? 'filmTypeRoll'
           : state.filmTypeConfidence === 'high' ? 'filmTypeDetected' : 'filmTypeSuggested';
         detectionStatus.dataset.i18n = key;
         detectionStatus.textContent = i18n[currentLang][key];
         detectionStatus.dataset.confidence = automatic ? state.filmTypeConfidence : 'manual';
       }
       if (step2CoreColorModelControl) {
-        step2CoreColorModelControl.style.display = showStep2CoreModel ? 'block' : 'none';
+        step2CoreColorModelControl.style.display = showStep2CoreModel ? '' : 'none';
       }
 
       if (!showFilmBase) {
@@ -11786,23 +11675,12 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           updateSamplingModeUI();
         }
         document.getElementById('filmBasePreview').style.display = 'none';
-        updateRollReferenceUI();
         updateLensCorrectionUI();
         updateBeforeAfterButtonState();
         return;
       }
 
-      if (state.samplingMode === 'filmBase' && state.step2Mode === 'noBorder') {
-        state.samplingMode = null;
-        updateSamplingModeUI();
-      }
-
-      sampleBaseBtn.style.display = state.step2Mode === 'border' ? 'inline-flex' : 'none';
-      autoDetectBtn.style.display = 'inline-flex';
-      useReferenceBtn.style.display = state.step2Mode === 'noBorder' ? 'inline-flex' : 'none';
-
       updateFilmBasePreview();
-      updateRollReferenceUI();
       updateLensCorrectionUI();
       updateBeforeAfterButtonState();
     }
@@ -11819,12 +11697,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
 
       if (state.filmBaseSet) {
         preview.style.display = 'flex';
-        colorBox.style.backgroundColor = `rgb(${state.filmBase.r}, ${state.filmBase.g}, ${state.filmBase.b})`;
-        const confidence = Number(state.filmBase.confidence);
-        const confidenceText = Number.isFinite(confidence) ? ` C: ${Math.round(confidence * 100)}%` : '';
-        const selected = Number(state.filmBase.selected);
-        const selectedText = Number.isFinite(selected) && selected > 0 ? ` N: ${selected}` : '';
-        values.textContent = `R: ${state.filmBase.r} G: ${state.filmBase.g} B: ${state.filmBase.b}${confidenceText}${selectedText}`;
+        const { r, g, b } = state.filmBase;
+        colorBox.style.backgroundColor = `rgb(${r}, ${g}, ${b})`;
+        values.textContent = `${getLocalizedText('filmBaseNow', 'Mask')} ${r} / ${g} / ${b}`;
       } else {
         preview.style.display = 'none';
       }
@@ -11838,67 +11713,59 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     }
 
     document.getElementById('sampleBaseBtn').addEventListener('click', () => whenPlanesReadable(() => {
-      if (!requiresFilmBase()) return;
-      if (state.step2Mode !== 'border') return;
-      exitBeforeAfter();
-      state.samplingMode = 'filmBase';
-      updateSamplingModeUI();
-      updateBeforeAfterButtonState();
+      if (requiresFilmBase()) toggleSampling('filmBase');
     }));
 
-    document.getElementById('autoDetectBtn').addEventListener('click', () => whenPlanesReadable(() => {
-      if (!requiresFilmBase()) return;
+    // The colour of the film without a picture, where the open scan shows any: beside the
+    // picture in its holder, or along the film's edge. As the import measures it.
+    async function clearFilmOfScan() {
+      if (!isPrintModel(state.coreColorModel)) return null;
+      const { detection } = await runImportDetections(state.loadedBaseImageData || state.originalImageData, { silent: true, frameFilmType: 'color' });
+      const result = detection?.result;
+      return clearFilmSeen(result, state.autoFrame) || (state.filmEdge?.found && state.filmEdge.filmBase) || null;
+    }
+
+    async function measureFilmBaseAgain() {
       const sourceData = state.croppedImageData || state.originalImageData;
-      if (!sourceData) return;
+      if (!requiresFilmBase() || !sourceData) return;
+      const generation = loadGeneration, revision = manualEditRevision;
+      const clear = await clearFilmOfScan();
+      if (!isCurrentLoad(generation) || manualEditRevision !== revision || !requiresFilmBase()) return;
       noteGeometryPixelRead('autoDetectBase');
+      const fromPicture = scanFilmBase(autoDetectFilmBase(sourceData, state.coreBorderBuffer), state.loadedFile);
       pushUndo('autoDetectBase');
-      state.filmBase = autoDetectFilmBase(sourceData, state.coreBorderBuffer);
+      state.filmBase = clear ? clearFilmBase(clear, fromPicture) : fromPicture;
       state.filmBaseSet = true;
       updateFilmBasePreview();
+      updateFilmEdgeUI();
       markCurrentFileDirty();
       scheduleSilverSourceRefresh({ immediate: true });
-    }));
+    }
+
+    document.getElementById('autoDetectBtn').addEventListener('click', () => whenPlanesReadable(() => { void measureFilmBaseAgain(); }));
 
     // The area the mask removal is measured on, beside the mask's own
     // controls: the image area of the Composition tab (Confirm image area).
     document.getElementById('maskAreaBtn').addEventListener('click', () => beginCropMode({ analysisOnly: true }));
 
-    document.getElementById('useReferenceBtn').addEventListener('click', () => {
-      if (!hasRollReference()) {
-        void appAlert(i18n[currentLang].rollReferenceMissing || 'No roll reference is set.');
-        return;
-      }
-      if (applyRollReferenceToCurrentForStep2()) {
-        scheduleSilverSourceRefresh({ immediate: true });
-        void appAlert(i18n[currentLang].rollReferenceAppliedCurrent || 'Roll reference applied to current image.');
-      }
-    });
-
-    document.getElementById('applyConvertBtn').addEventListener('click', () => {
+    // Converts the open photo again with the film settings as they stand.
+    function convertAgain() {
       if (requiresFilmBase() && !state.filmBaseSet) {
-        const usedReference = state.step2Mode === 'noBorder' ? applyRollReferenceToCurrentForStep2() : false;
-        if (!usedReference) {
-          // Auto detect if not set
-          const sourceData = state.croppedImageData || state.originalImageData;
-          noteGeometryPixelRead('applyConvert');
-          state.filmBase = autoDetectFilmBase(sourceData, state.coreBorderBuffer);
-          state.filmBaseSet = true;
-          updateFilmBasePreview();
-          markCurrentFileDirty();
-          if (state.step2Mode === 'border') {
-            void appAlert(getLocalizedText('guideAutoDetectFallback', 'Mask was not sampled manually, so auto-detect was applied.'));
-          } else if (!hasRollReference()) {
-            void appAlert(getLocalizedText('guideReferenceSuggestion', 'If auto-detect is unstable, set one frame as roll reference first.'));
-          }
-        }
+        const sourceData = state.croppedImageData || state.originalImageData;
+        noteGeometryPixelRead('applyConvert');
+        state.filmBase = scanFilmBase(autoDetectFilmBase(sourceData, state.coreBorderBuffer), state.loadedFile);
+        state.filmBaseSet = true;
+        updateFilmBasePreview();
+        markCurrentFileDirty();
       }
       void processNegative();
-    });
+    }
 
     const { updateLensCorrectionUI } = mountLensControls({
-      sanitizeNumeric, state, getLocalizedText, applyTemplate, formatLensLabel, sanitizeLensSelection,
+      sanitizeNumeric, state, getLocalizedText, formatLensLabel, sanitizeLensSelection,
       lensfunRuntime, clampBetween, applyShotMetadata, shotMetadataFor, setLensStatus,
-      markCurrentFileDirty, ensureLensfunClient, resolveLensStatusKeyForSource, sanitizeLensRuntimeError
+      markCurrentFileDirty, ensureLensfunClient, sanitizeLensRuntimeError,
+      pushUndo, convertAgain
     });
 
     // ===========================================
@@ -11970,15 +11837,17 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // Canvas Click Handler (Sampling)
     // ===========================================
     function handleSamplingClick(e) {
-      if (state.cropping) return;
-      if (!state.samplingMode) return;
+      sampleAt(e.currentTarget, e.clientX, e.clientY);
+    }
 
-      const target = e.currentTarget;
+    function sampleAt(target, clientX, clientY) {
+      if (state.cropping || !state.samplingMode) return;
+
       const rect = target.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
 
-      const relX = (e.clientX - rect.left) / rect.width;
-      const relY = (e.clientY - rect.top) / rect.height;
+      const relX = (clientX - rect.left) / rect.width;
+      const relY = (clientY - rect.top) / rect.height;
       if (relX < 0 || relX > 1 || relY < 0 || relY > 1) return;
 
       if (state.samplingMode === 'filmBase') {
@@ -11991,7 +11860,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         const x = Math.floor(relX * sourceData.width);
         const y = Math.floor(relY * sourceData.height);
 
-        state.filmBase = sampleFilmBase(sourceData, x, y, 10);
+        state.filmBase = scanFilmBase(sampleFilmBase(sourceData, x, y, 10), state.loadedFile);
         state.filmBaseSet = true;
         state.samplingMode = null;
         updateSamplingModeUI();
@@ -12008,9 +11877,54 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       }
     }
 
+    // Whether the photo is printed from its negative (silvercore/print), and whether its
+    // colour is then balanced by the enlarger's filters, not by gains on the finished positive.
+    function isPrinted(settings) {
+      return usesSilverCoreConversion(settings) && settings.filmType !== 'positive' && isPrintModel(settings.coreColorModel);
+    }
+    const printsWithFilters = settings => isPrinted(settings) && settings.filmType !== 'bw';
+
+    // The gray-point click on a colour negative: the filters that print the
+    // spot grey, so the correction holds from the shadows to the highlights.
+    async function printGrayPoint(x, y) {
+      const preview = state.conversionPreviewImageData || state.conversionSourceImageData;
+      if (!preview) return;
+      const generation = loadGeneration, file = state.loadedFile, revision = manualEditRevision;
+      state.samplingMode = null;
+      updateSamplingModeUI();
+      let filters = null;
+      try {
+        filters = await convertPreviewFrameInWorker.neutral({
+          ...previewRequestImage(preview),
+          settings: buildRouterSettings(state),
+          options: { preview: preview !== state.conversionSourceImageData, analysisImageData: getColorAnalysisSample(state) }
+        }, { x, y });
+      } catch (err) {
+        console.warn('Gray point failed:', err?.message || err);
+      }
+      if (!isCurrentLoad(generation) || state.loadedFile !== file || manualEditRevision !== revision) return;
+      if (!filters) {
+        showToast(getLocalizedText('grayPointNoColour', 'This spot is black or white. Pick something gray.'));
+        return;
+      }
+      pushUndo('whiteBalance');
+      const moved = (value, delta) => Math.max(-100, Math.min(100, Math.round((value || 0) + delta)));
+      state.coreCyan = moved(state.coreCyan, filters.cyan);
+      state.coreTint = moved(state.coreTint, filters.tint);
+      state.coreTemperature = moved(state.coreTemperature, filters.temperature);
+      Object.assign(state, { wbR: 1, wbG: 1, wbB: 1, grayPointSampled: true, wbAutoConfidence: null, wbSemanticApplied: false });
+      ['coreCyan', 'coreTint', 'coreTemperature'].forEach(syncSliderFromState);
+      updateWBSliders();
+      updateEnlargerUI();
+      markCurrentFileDirty();
+      updateBeforeAfterButtonState();
+      scheduleSilverSourceRefresh({ immediate: true });
+    }
+
     // The gray-point click at (relX, relY) of the frame on screen.
     function sampleGrayPoint(relX, relY) {
       if (!state.processedImageData) return;
+      if (printsWithFilters(state)) return void printGrayPoint(relX, relY);
 
       pushUndo('whiteBalance');
       const x = Math.floor(relX * state.processedImageData.width);
@@ -12054,80 +11968,66 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       });
     }
 
-    document.querySelectorAll('.step2-mode-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        setStep2Mode(btn.dataset.mode);
+    // `choice`: 'color' | 'bw' | 'positive' | 'bwPositive'.
+    function chooseFilmType(choice) {
+      pushUndo('filmType');
+      Object.assign(state, withoutFilmTypeAnalysis(state, { ...state, ...filmTypeFieldsOfChoice(choice), ...MANUAL_FILM_TYPE }));
+      // Pressing the type this photo already has still tells the others.
+      sharedEdits.include({ filmType: sanitizeFilmTypeOverride(state) });
+      updateWBSliders();
+      setFilmTypeButtons(state.filmType);
+      // The paper list is per film kind: offer this type's papers now. The
+      // stored paper stays; a conversion ignores one of another kind.
+      populatePaperOptions();
+      updateFilmModeUI();
+
+      markCurrentFileDirty();
+      // Capture the old conversion token before queuing the new mode.
+      remeasureExpiredAfterRetype();
+      if (usesSilverCoreConversion(state)) scheduleSilverSourceRefresh({ commit: true });
+      else schedulePreviewUpdate();
+    }
+
+    // A roll is one kind of film: what a person says of one photo is offered for the others.
+    function sayFilmType(choice) {
+      chooseFilmType(choice);
+      if (editScope.active) return;
+      const item = getCurrentQueueItem();
+      const others = state.fileQueue.filter(other => other !== item && !other.leftOut && (!other.settings || filmTypeChoiceOf(other.settings) !== choice));
+      if (!others.length) return;
+      const type = getLocalizedText({ color: 'colorFilm', bw: 'bwFilm', positive: 'positiveFilm', bwPositive: 'bwPositiveFilm' }[choice], choice);
+      const count = String(others.length);
+      showToast(getInterpolatedText('filmTypeOfPhoto', { type: currentLang === 'en' ? type.replace(/^[A-Z](?=[a-z])/, letter => letter.toLowerCase()) : type }, `Converted as ${type}`), 8000, {
+        kind: 'filmType',
+        action: {
+          id: 'filmTypeOfOthers', label: getInterpolatedText('filmTypeOfOthers', { count }, `Change the other ${count} too`),
+          onClick: () => {
+            if (item !== getCurrentQueueItem() || state.cropping || editScope.active || isDesktopBatchExportLocked()) return;
+            editScope.all();
+            chooseFilmType(choice);
+            sharedEdits.share();
+            editScope.clear();
+          }
+        }
       });
-    });
+    }
 
     document.querySelectorAll('.film-type-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        pushUndo('filmType');
-        Object.assign(state, withoutFilmTypeAnalysis(state, { ...state, ...filmTypeFieldsOfChoice(btn.dataset.type),
-          filmTypeSource: 'manual', filmTypeConfidence: null, filmTypeReason: null }));
-        updateWBSliders();
-        setFilmTypeButtons(state.filmType);
-        // The paper list is per film kind: offer this type's papers now. The
-        // stored paper stays; a conversion ignores one of another kind.
-        populatePaperOptions();
-        let modeUpdated = false;
-        if (requiresFilmBase()) {
-          setStep2Mode(suggestStep2Mode());
-          modeUpdated = true;
-        }
-        if (!modeUpdated) {
-          updateFilmModeUI();
-        }
-
-        markCurrentFileDirty();
-        // Capture the old conversion token before queuing the new mode.
-        remeasureExpiredAfterRetype();
-        if (usesSilverCoreConversion(state)) {
-          scheduleSilverSourceRefresh({ commit: true });
-        } else {
-          schedulePreviewUpdate();
-        }
-      });
+      btn.addEventListener('click', () => sayFilmType(btn.dataset.type));
     });
 
-    // The open photo's film type for every photo of the roll. Its recipe is
-    // persisted and read back: a two-stage import's once its full decode is
-    // installed (#255), with the type shown when the button was pressed.
-    async function applyFilmTypeToRoll() {
-      const blocked = () => state.currentStep < 3 || !state.originalImageData || document.body.dataset.studioBusy
-        || state.cropping || isDesktopBatchExportLocked() || !state.fileQueue.length;
-      if (blocked()) return;
-      const choice = sanitizeFilmTypeOverride(state);
-      // This photo's settings are persisted and restored below: a pending
-      // crop-area hit first, or the restore would end it unapplied (R1-073).
-      if (hasPendingCropDetection()) {
-        const generation = loadGeneration;
-        await settlePendingCropDetection();
-        if (!isCurrentLoad(generation) || blocked()) return;
-      }
-      if (!currentPhotoExact()) {
-        const current = getCurrentQueueItem();
-        if (!await ensureFullDecodeWithNotice('film-type-roll') || getCurrentQueueItem() !== current || blocked()) return;
-      }
-      persistCurrentFileSettings({ silent: true, force: true });
-      pushUndo('rollFilmType');
-      automaticRollRevision++;
-      for (const item of state.fileQueue) {
-        item.filmTypeOverride = { ...choice };
-        if (item.settings) item.settings = applyFilmTypeOverride(item.settings, choice);
-        item.thumbnailKey = null; item.thumbnailAttempted = false;
-        item.status = 'pending'; item.isDirty = false;
-      }
-      state.rollAnalysis = { equalize: Boolean(state.rollAnalysis.equalize) };
-      // In Step 3 the reprocess below paints the positive: no negative first.
-      restoreSettings(getCurrentQueueItem().settings, { refreshDisplay: state.currentStep < 3 });
-      invalidateSilverCoreCache();
-      updateFileListUI(); updateRollAnalysisUI();
-      scheduleSilverSourceRefresh({ immediate: true });
-      scheduleProjectRecovery();
-      showToast(getInterpolatedText('filmTypeAppliedRoll', { count: String(state.fileQueue.length) }, `Film type applied to ${state.fileQueue.length} photos`));
+    // A guess about the film is told with its way out on the same line.
+    function showFilmTypeGuess(settings) {
+      const item = getCurrentQueueItem(), negative = settings.filmType !== 'positive';
+      const other = { color: 'positive', bw: 'bwPositive', positive: settings.positiveMonochrome ? 'bw' : 'color' }[settings.filmType];
+      showToast(getLocalizedText(uncertainFilmStatus(settings), 'Please check the film type.'), 8000, {
+        action: {
+          id: 'filmType',
+          label: negative ? getLocalizedText('filmTypeIsPositive', 'It is a positive') : getLocalizedText('filmTypeIsNegative', 'It is a negative'),
+          onClick: () => { if (item === getCurrentQueueItem() && state.originalImageData && !state.cropping) sayFilmType(other); }
+        }
+      });
     }
-    document.getElementById('applyFilmTypeToRollBtn').addEventListener('click', () => { void applyFilmTypeToRoll(); });
 
     document.getElementById('importFilmTypeAuto').addEventListener('change', event => {
       state.importFilmTypeAuto = event.target.checked;
@@ -12185,19 +12085,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       };
     }
 
-    function cacheBorderBufferValueForBorderMode(value) {
-      if (!requiresFilmBase()) return;
-      if (state.step2Mode === 'noBorder') return;
-      state.coreBorderBufferBorderValue = sanitizeNumeric(value, state.coreBorderBufferBorderValue ?? 10, 0, 30);
-    }
-
     const coreBorderBufferHandlers = {
-      onInput: (value) => {
-        cacheBorderBufferValueForBorderMode(value);
-        scheduleSilverSourceRefresh();
-      },
-      onCommit: (value) => {
-        cacheBorderBufferValueForBorderMode(value);
+      onInput: () => scheduleSilverSourceRefresh(),
+      onCommit: () => {
         scheduleSilverSourceRefresh({ immediate: true });
         gpuPreviewScheduler.settleNow();
       }
@@ -12205,14 +12095,14 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
 
     function handleCoreColorModelChange() {
       state.frontierGuideStep2ChoiceTouched = true;
-      if (state.coreColorModel === 'neutral-axis' && state.filmType === 'color'
+      if (balancesItself(state.coreColorModel) && state.filmType === 'color'
         && !state.wbUserOverride && !state.grayPointSampled) dropAutomaticGrayPoint();
       scheduleSilverSourceRefresh({ commit: true });
     }
 
     const selectFilmPreset = createFilmPresetSelection({
       frameGeneration: () => loadGeneration, editRevision: () => manualEditRevision,
-      restoreSelection: syncAllSelectsFromState,
+      restoreSelection: syncAllSelectsFromState, prints: () => isPrinted(state),
       onFailure: () => showToast(getLocalizedText('filmPresetLoadFailed', 'Could not load the film preset. Please try again.'))
     });
 
@@ -12243,12 +12133,25 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     setupSlider('coreTemperature', 'coreTemperature', coreReprocessHandlersFor('coreTemperature'));
     setupSlider('coreTint', 'coreTint', coreReprocessHandlersFor('coreTint'));
     setupSlider('coreCyan', 'coreCyan', coreReprocessHandlersFor('coreCyan'));
+    const samplePrints = createSamplePrints({
+      state, baseSizeSource, buildRouterSettings, applyAdjustmentsToBuffer, usesSilverCoreConversion, getColorAnalysisSample
+    });
     const { updateEnlargerUI, updatePaperUI, populateTestStripAxes, populatePaperOptions,
       setEnlargerInput } = mountPrintControls({
       state, safeStorageSet, getEffectiveFilmType, syncSliderFromState, markCurrentFileDirty,
       scheduleCoreReprocess, captureSnapshot, commitUndoSnapshot, settleCoreInput, pushUndo,
-      safeStorageGet, getLocalizedText, usesSilverCoreConversion, baseSizeSource, buildRouterSettings,
-      applyAdjustmentsToBuffer, getInterpolatedText
+      safeStorageGet, getLocalizedText, getInterpolatedText, prints: samplePrints
+    });
+    ringAround = mountRingAround({
+      state, prints: samplePrints,
+      language: () => currentLang,
+      monochrome: () => isMonochromeFilm(state),
+      choose: adjustPrint,
+      signature: () => {
+        const { flatField, flatFieldGeometry, ...settings } = buildRouterSettings(state);
+        return `${rasterIdentity(state.displayLevelImageData || state.conversionSourceImageData)}:`
+          + exactSettingsKey([buildAdjustmentSettings(state), settings], 1);
+      }
     });
     populatePaperOptions();
     setupSelect('corePaper', 'corePaper', {
@@ -12315,60 +12218,29 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     setupSlider('magenta', 'magenta');
     setupSlider('yellow', 'yellow');
 
-    // Initialize step2 mode only after slider bindings exist.
-    // setStep2Mode() syncs coreBorderBuffer via syncSliderFromState().
-    setStep2Mode(suggestStep2Mode());
-
-    // ===========================================
-    // Section Toggle
-    // ===========================================
-    document.querySelectorAll('.section-header').forEach(header => {
-      header.addEventListener('click', () => {
-        const toggle = header.querySelector('.section-toggle');
-        const section = header.dataset.section;
-        if (!section) return;
-
-        const content = document.getElementById(section + 'SectionContent') ||
-                       document.getElementById(section + 'Section');
-        if (content && toggle) {
-          toggle.classList.toggle('collapsed');
-          content.classList.toggle('collapsed');
-        }
-      });
-    });
+    updateFilmModeUI();
 
     // ===========================================
     // Rotation
     // ===========================================
 
     const { detectionHelpersEnabled, runImportDetections, inferConfidenceLevel, detectFrameAndRotation,
-      formatAutoFrameDetail, autoFrameAnalyzerOptions } = createFrameDetection({
+      autoFrameAnalyzerOptions } = createFrameDetection({
       state, safeStorageGet, geometryDiagnostics, sanitizeCropRegionForImage,
       getWorkspace: () => studioWorkspace, ensureOpenCvReady, getLanguage: () => currentLang
     });
 
-    function autoFrameEffectiveAngle(angle) {
-      const base = normalizeAngleDegrees(angle || 0);
-      return state.autoFrame.rotate180Default ? normalizeAngleDegrees(base + 180) : base;
+    // How a scan stands when it comes in.
+    function importStanding(autoFrame) {
+      return { rotationAngle: autoFrame.rotate180Default ? 180 : 0 };
     }
 
-    // 180° keeps the canvas size, so a crop region computed on the detector's
-    // rotated frame maps onto the flipped frame by mirroring both corners.
-    function rotate180CropRegion(cropRegion, frameWidth, frameHeight) {
-      if (!cropRegion) return null;
-      return {
-        left: Math.max(0, frameWidth - cropRegion.left - cropRegion.width),
-        top: Math.max(0, frameHeight - cropRegion.top - cropRegion.height),
-        width: cropRegion.width,
-        height: cropRegion.height
-      };
-    }
-
-    // The detector's pre-rotated frame is only valid when no 180° flip is
-    // added. The Auto Frame button has always installed it as is.
-    function offerAutoFrameRotation(result, effectiveAngle, base) {
-      pendingImportRotation = !state.autoFrame.rotate180Default && result?.rotatedImageData && base
-        ? { base, angle: effectiveGeometryAngle(effectiveAngle), image: result.rotatedImageData, anySource: true }
+    // The detector's pre-rotated frame serves a photo that stands as it was
+    // scanned. The Auto Frame button has always installed it as is.
+    function offerAutoFrameRotation(result, base) {
+      const angle = effectiveGeometryAngle(result?.angle);
+      pendingImportRotation = result?.rotatedImageData && base && angle === effectiveGeometryAngle(state.rotationAngle)
+        ? { base, angle, image: result.rotatedImageData, anySource: true }
         : null;
     }
 
@@ -12381,19 +12253,15 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const base = baseImageData || state.originalImageData;
       if (!result || result.requiresReview || !result.cropRegion || !base) return false;
 
-      const effectiveAngle = autoFrameEffectiveAngle(result.angle);
-      state.rotationAngle = effectiveAngle;
-      state.mirrored = false; // the detector ran on the unmirrored base
+      // The detector saw the scan as it came: a photo turned or mirrored by hand stays so.
+      const { cropRegion, ...standing } = cropAsItStands(result, base, state);
+      Object.assign(state, standing);
       updateMirrorButtonState();
-      offerAutoFrameRotation(result, effectiveAngle, base);
-      const frame = geometryFrameSize(base, effectiveAngle);
-      const cropRegion = state.autoFrame.rotate180Default
-        ? rotate180CropRegion(result.cropRegion, frame.width, frame.height)
-        : result.cropRegion;
+      offerAutoFrameRotation(result, base);
       const ready = applyGeometryFromBase({ cropRegion, refreshDisplay: true });
       state.autoFrame.lastDiagnostics = {
         ...state.autoFrame.lastDiagnostics,
-        ...(canAutoApplyImportFrame(result, state.autoFrame) ? { imageArea: imageAreaFromDetection(result, base), analysisNeedsReview: false } : {}),
+        ...(canAutoApplyImportFrame(result, state.autoFrame) ? { ...colourAreaOf(result, base), analysisNeedsReview: false } : {}),
         confidence: result.confidence,
         detectedFormat: result.detectedFormat || 'unknown',
         method: result.diagnostics && result.diagnostics.method ? result.diagnostics.method : 'unknown',
@@ -12403,33 +12271,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         lowConfidenceApplied: (result.confidenceLevel || inferConfidenceLevel(result.confidence || 0)) === 'low'
       };
       delete state.autoFrame.lastDiagnostics.filmEdges;
-      updateAutoFrameDiagnosticsUI();
-      // The border-mode suggestion reads the new planes.
-      await afterGeometry(ready, () => setStep2Mode(suggestStep2Mode()));
-      return true;
-    }
-
-    async function applyAutoFrameRotationOnly(result, baseImageData) {
-      const base = baseImageData || state.originalImageData;
-      if (!result || !base) return false;
-      const effectiveAngle = autoFrameEffectiveAngle(result.angle);
-      state.rotationAngle = effectiveAngle;
-      state.mirrored = false; // the detector ran on the unmirrored base
-      updateMirrorButtonState();
-      offerAutoFrameRotation(result, effectiveAngle, base);
-      const ready = applyGeometryFromBase({ cropRegion: null, refreshDisplay: true });
-      state.autoFrame.lastDiagnostics = {
-        ...state.autoFrame.lastDiagnostics,
-        confidence: result.confidence,
-        detectedFormat: result.detectedFormat || 'unknown',
-        method: result.diagnostics && result.diagnostics.method ? result.diagnostics.method : 'unknown',
-        confidenceLevel: result.confidenceLevel || inferConfidenceLevel(result.confidence || 0),
-        rotateOnly: true,
-        appliedMode: 'rotateOnly',
-        lowConfidenceApplied: false
-      };
-      updateAutoFrameDiagnosticsUI();
-      await afterGeometry(ready, () => setStep2Mode(suggestStep2Mode()));
+      await ready;
       return true;
     }
 
@@ -13235,7 +13077,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       showInterimGeometryDisplay({ rotate: normalizedAngle });
       markCurrentFileDirty();
       return afterGeometry(ready, async isCurrent => {
-        setStep2Mode(suggestStep2Mode());
         if (state.currentStep >= 3) {
           await convertAfterGeometryEdit(isCurrent);
         } else {
@@ -13314,10 +13155,18 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       applyMirror();
     });
 
+    // The picture's edges were not found, or not clearly: the way on is to crop by hand.
+    function offerManualCrop(key = 'autoFrameNoReliableBorder', fallback = 'The edges of the picture could not be found. Crop it by hand.') {
+      showToast(getLocalizedText(key, fallback), 6000, {
+        kind: 'history', action: { id: 'crop', label: getLocalizedText('crop', 'Crop'), onClick: () => document.getElementById('cropBtn').click() }
+      });
+    }
+
+    // Both say whether they cropped anything.
     async function applyAutoFrameToCurrent({ frameFilmType = null } = {}) {
-      if (state.currentStep !== 1) return;
+      if (state.currentStep !== 1) return false;
       const source = state.loadedBaseImageData || state.originalImageData;
-      if (!source) return;
+      if (!source) return false;
 
       const button = document.getElementById('autoFrameBtn');
       const previousText = button ? button.textContent : '';
@@ -13328,75 +13177,20 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
 
       try {
         const settings = extractCurrentSettings();
-        const result = await detectFrameAndRotation(source, {
+        const result = detectionOfCut(getCurrentQueueItem()?.scanCell, source) ?? await detectFrameAndRotation(source, {
           frameFilmType: frameFilmType ?? autoFrameDetectionFilmType(source, getCurrentQueueItem(), settings)
         });
-        if (state.currentStep !== 1 || (state.loadedBaseImageData || state.originalImageData) !== source) return;
-        if (!result) {
-          void appAlert(i18n[currentLang].autoFrameNoReliableBorder || 'No reliable frame border detected. Please crop manually.');
-          return;
+        if (state.currentStep !== 1 || (state.loadedBaseImageData || state.originalImageData) !== source) return false;
+        if (!result || result.requiresReview || !result.cropRegion) {
+          if (showsSurround(source)) offerManualCrop();
+          else showToast(getLocalizedText('autoFrameNothing', 'This photo has no border: there is nothing to crop off.'), 4000, { kind: 'history' });
+          return false;
         }
 
-        if (result.requiresReview) {
-          void appAlert(studioWorkspace.text(result.diagnostics?.incomplete ? 'frameIncomplete' : 'frameReview'));
-          return;
-        }
-
-        const detail = formatAutoFrameDetail(result);
-        const lowBehavior = state.autoFrame.lowConfidenceBehavior || 'suggest';
-        let applied = false;
-
-        if (result.confidenceLevel === 'low') {
-          if (lowBehavior === 'rotateOnly') {
-            if (Math.abs(result.angle) > 0.05 || state.autoFrame.rotate180Default) {
-              applied = await applyAutoFrameRotationOnly(result, source);
-              if (applied) {
-                const template = i18n[currentLang].autoFrameRotateOnlyApplied
-                  || 'Low confidence: applied rotation only ({angle}°).';
-                void appAlert(template.replace('{angle}', String(result.angle)));
-              }
-            } else {
-              void appAlert(i18n[currentLang].autoFrameNoReliableBorder || 'No reliable frame border detected. Please crop manually.');
-            }
-          } else if (lowBehavior === 'ignore') {
-            void appAlert(i18n[currentLang].autoFrameNoReliableBorder || 'No reliable frame border detected. Please crop manually.');
-          } else {
-            applied = await applyAutoFrameResult(result, source);
-            if (applied) {
-              const template = i18n[currentLang].autoFrameLowConfidenceApplied
-                || 'Low confidence: crop applied. Please verify the result (confidence {confidence}).';
-              const confidenceText = Number.isFinite(result.confidence) ? result.confidence.toFixed(2) : '0.00';
-              void appAlert(template.replace('{confidence}', confidenceText));
-            }
-          }
-        } else if (result.confidenceLevel === 'high' && state.autoFrame.autoApplyHighConfidence) {
-          applied = await applyAutoFrameResult(result, source);
-        } else {
-          const title = i18n[currentLang].autoFramePreviewTitle || 'Reliable frame detected. Apply auto rotation and crop?';
-          const confirmed = await appConfirm(`${title}\n${detail}`);
-          // Unlike window.confirm, this dialog does not freeze the page: a
-          // background full-resolution decode can land while it is open and
-          // replace the base the detection ran against.
-          if (confirmed && (state.loadedBaseImageData || state.originalImageData) === source) {
-            applied = await applyAutoFrameResult(result, source);
-          }
-        }
-
-        if (applied) {
-          markCurrentFileDirty();
-        } else {
-          state.autoFrame.lastDiagnostics = {
-            ...state.autoFrame.lastDiagnostics,
-            confidence: result.confidence,
-            detectedFormat: result.detectedFormat || 'unknown',
-            method: result.diagnostics && result.diagnostics.method ? result.diagnostics.method : 'unknown',
-            confidenceLevel: result.confidenceLevel || inferConfidenceLevel(result.confidence || 0),
-            rotateOnly: false,
-            appliedMode: 'none',
-            lowConfidenceApplied: false
-          };
-          updateAutoFrameDiagnosticsUI();
-        }
+        if (!await applyAutoFrameResult(result, source)) return false;
+        markCurrentFileDirty();
+        if (result.confidenceLevel === 'low') offerManualCrop('autoFrameLowConfidenceApplied', 'Cropped, but the edges were hard to see. Please check.');
+        return true;
       } finally {
         if (button) {
           button.textContent = previousText || (i18n[currentLang].autoFrame || 'Auto Frame');
@@ -13408,27 +13202,21 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // Automatic roll grouping changes the rendering type, not this frame's
     // detection verdict. Saved recipes and explicit choices keep their type.
     function autoFrameDetectionFilmType(image, item, settings) {
-      if (settings.filmTypeReason !== ROLL_MONOCHROME.reason || settings.filmTypeSource !== 'auto'
+      if (!ROLL_REASONS.has(settings.filmTypeReason) || settings.filmTypeSource !== 'auto'
         || !item || importFilmTypeLocked(item)) return settings.filmType;
-      return importFilmTypeRoll(item)?.verdicts.get(item)?.filmType || createDefaultSettings(image, item).filmType;
+      const own = importFilmTypeRoll(item)?.verdicts.get(item);
+      return own ? filmTypeFieldsOfChoice(own.choice).filmType : createDefaultSettings(image, item).filmType;
     }
 
     async function applyAutoFrameToSelected({ currentFrameFilmType = null } = {}) {
-      if (state.currentStep !== 1) return;
+      if (state.currentStep !== 1) return false;
       const selectedItems = state.fileQueue.filter(item => item.selected);
-      if (selectedItems.length < 1) return;
-
-      const button = document.getElementById('autoFrameSelectedBtn');
-      const previousText = button ? button.textContent : '';
-      if (button) {
-        button.disabled = true;
-        button.textContent = i18n[currentLang].autoFrameAnalyzing || 'Analyzing frame borders...';
-      }
+      if (selectedItems.length < 1) return false;
 
       let successCount = 0;
       let lowAppliedCount = 0;
-      let rotateOnlyCount = 0;
       let failCount = 0;
+      let plainCount = 0;
       showBatchProgress(true);
 
       try {
@@ -13445,7 +13233,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
             // (#251).
             const decoded = await decode();
             const defaults = item.settings || createDefaultSettings(decoded, item);
-            const analysed = await runImportDetections(decoded, {
+            const known = detectionOfCut(item.scanCell, decoded);
+            const analysed = known ? { image: decoded, detection: { result: known } } : await runImportDetections(decoded, {
               owned: true, reload: decode,
               frameFilmType: currentFrameFilmType && item === getCurrentQueueItem()
                 ? currentFrameFilmType : autoFrameDetectionFilmType(decoded, item, defaults)
@@ -13454,58 +13243,28 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
             if (!imageData) throw analysed.detection?.error || new Error('The frame could not be decoded again');
             if (analysed.detection?.error) console.warn('Auto frame detection failed:', item.file.name, analysed.detection.error);
             const result = analysed.detection?.result;
-            if (!result || result.requiresReview) {
-              failCount++;
+            if (!result || result.requiresReview || !result.cropRegion) {
+              if (showsSurround(imageData)) failCount++; else plainCount++;
               continue;
             }
 
-            const existing = item.settings ? cloneSettings(item.settings) : withPendingEdits(item, settleImportFilmType(item, createDefaultSettings(imageData, item)));
-            const lowBehavior = state.autoFrame.lowConfidenceBehavior || 'suggest';
-            const effectiveAngle = autoFrameEffectiveAngle(result.angle);
-            const frame = { width: result.rotatedWidth, height: result.rotatedHeight };
-            const effectiveCropRegion = !result.cropRegion
-              ? null
-              : (state.autoFrame.rotate180Default
-                ? rotate180CropRegion(result.cropRegion, frame.width, frame.height)
-                : { ...result.cropRegion });
-            let appliedMode = 'none';
-            // detectFrameAndRotation ran on the unmirrored decode, so the crop
-            // it produced is in unmirrored coordinates — matching what
-            // applyAutoFrameResult does for the single-file path.
-            existing.mirrored = false;
-            if (result.confidenceLevel === 'low') {
-              if (lowBehavior === 'rotateOnly' && (Math.abs(result.angle) > 0.05 || state.autoFrame.rotate180Default)) {
-                existing.rotationAngle = effectiveAngle;
-                existing.cropRegion = null;
-                rotateOnlyCount++;
-                appliedMode = 'rotateOnly';
-              } else if (lowBehavior === 'suggest') {
-                existing.rotationAngle = effectiveAngle;
-                existing.cropRegion = effectiveCropRegion;
-                successCount++;
-                lowAppliedCount++;
-                appliedMode = 'crop';
-              } else {
-                failCount++;
-                continue;
-              }
-            } else {
-              existing.rotationAngle = effectiveAngle;
-              existing.cropRegion = effectiveCropRegion;
-              successCount++;
-              appliedMode = 'crop';
-            }
+            const existing = item.settings ? cloneSettings(item.settings) : withPendingEdits(item,
+              onClearFilm(settleImportFilmType(item, createDefaultSettings(imageData, item)), clearFilmSeen(result, state.autoFrame)));
+            // Found on the scan as it came, for a photo that may have been turned since.
+            Object.assign(existing, cropAsItStands(result, imageData, { ...importStanding(state.autoFrame), ...(item.settings || item.pendingEdits) }));
+            successCount++;
+            if (result.confidenceLevel === 'low') lowAppliedCount++;
 
             existing.autoFrameMeta = {
               ...existing.autoFrameMeta,
-              ...(canAutoApplyImportFrame(result, state.autoFrame) ? { imageArea: imageAreaFromDetection(result, imageData), analysisNeedsReview: false } : {}),
+              ...(canAutoApplyImportFrame(result, state.autoFrame) ? { ...colourAreaOf(result, imageData), analysisNeedsReview: false } : {}),
               confidence: result.confidence,
               confidenceLevel: result.confidenceLevel || inferConfidenceLevel(result.confidence || 0),
               detectedFormat: result.detectedFormat || 'unknown',
               method: result.diagnostics && result.diagnostics.method ? result.diagnostics.method : 'unknown',
-              rotateOnly: appliedMode === 'rotateOnly',
-              appliedMode,
-              lowConfidenceApplied: result.confidenceLevel === 'low' && appliedMode === 'crop',
+              rotateOnly: false,
+              appliedMode: 'crop',
+              lowConfidenceApplied: result.confidenceLevel === 'low',
               detectedAt: Date.now()
             };
             item.settings = existing;
@@ -13519,10 +13278,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         }
       } finally {
         showBatchProgress(false);
-        if (button) {
-          button.textContent = previousText || (i18n[currentLang].autoFrameSelected || 'Auto Frame Selected');
-          updateAutoFrameButtons();
-        }
       }
 
       const currentItem = getCurrentQueueItem();
@@ -13531,14 +13286,14 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       }
 
       updateFileListUI();
-      const template = i18n[currentLang].autoFrameBatchDoneExtended
-        || i18n[currentLang].autoFrameBatchDone
-        || 'Auto frame finished: {success} succeeded, {failed} failed.';
-      void appAlert(template
-        .replace('{success}', String(successCount))
-        .replace('{lowApplied}', String(lowAppliedCount))
-        .replace('{rotated}', String(rotateOnlyCount))
-        .replace('{failed}', String(failCount)));
+      // What came of it, in one sentence each: cropped, cropped but unclear, not found.
+      const said = [[successCount, 'autoFrameDone', '{count} photos cropped.'],
+        [lowAppliedCount, 'autoFrameDoneUnclear', 'The edges of {count} were hard to see. Please check.'],
+        [failCount, 'autoFrameDoneMissed', 'The picture was not found in {count}.'],
+        [plainCount, 'autoFrameDoneNothing', '{count} have no border to crop off.']]
+        .filter(([count]) => count).map(([count, key, text]) => getInterpolatedText(key, { count }, text));
+      showToast(sentences(said, currentLang), 6000, { kind: 'history' });
+      return successCount > 0;
     }
 
     async function runStudioAutoFrame(selected) {
@@ -13565,10 +13320,15 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         // marks the open photo edited; that mark must not change its gate.
         const source = state.loadedBaseImageData || state.originalImageData;
         const frameFilmType = autoFrameDetectionFilmType(source, getCurrentQueueItem(), extractCurrentSettings());
-        pushUndo('autoFrame');
+        const edit = pushUndo('autoFrame');
+        if (selected) edit.settings.rollTransaction = captureRollTransaction(editScope.others());
         // 旧 Step 1 の取景処理を内部で使い、完了後は同じ写真の調色へ戻す。
         goToStep(1);
-        await (selected ? applyAutoFrameToSelected({ currentFrameFilmType: frameFilmType }) : applyAutoFrameToCurrent({ frameFilmType }));
+        const cropped = await (selected ? applyAutoFrameToSelected({ currentFrameFilmType: frameFilmType }) : applyAutoFrameToCurrent({ frameFilmType }));
+        if (!cropped && undoStack.at(-1) === edit) {
+          undoStack.pop(); // nothing was found to crop off, so there is nothing to undo
+          updateUndoRedoButtons();
+        }
         if (isCurrentLoad(generation) && state.originalImageData) await processNegative();
       } finally {
         studioAutoFrameRunning = false;
@@ -13581,11 +13341,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     }
 
     document.getElementById('autoFrameBtn').addEventListener('click', () => {
-      void runStudioAutoFrame(false);
-    });
-
-    document.getElementById('autoFrameSelectedBtn').addEventListener('click', () => {
-      void runStudioAutoFrame(true);
+      void runStudioAutoFrame(editScope.active);
     });
 
     // ===========================================
@@ -13622,78 +13378,14 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (isEditableTarget(event.target)) return;
       if (state.cropping || state.samplingMode) return;
       const key = event.key.toLowerCase();
-      const channelByKey = { c: 'cyan', m: 'magenta', y: 'yellow', d: 'density' };
+      // A black and white print has a density, and no filters.
+      const channelByKey = isMonochromeFilm(state) ? { d: 'density' } : { c: 'cyan', m: 'magenta', y: 'yellow', d: 'density' };
       if (channelByKey[key]) {
         event.preventDefault();
         nudgeConsoleChannel(channelByKey[key], event.shiftKey ? -1 : 1);
       } else if (key === 'n' && !event.shiftKey) {
         event.preventDefault();
         resetConsoleChannels();
-      }
-    });
-
-    document.addEventListener('keydown', (event) => {
-      if (event.code !== 'Space' || event.repeat) return;
-      if (isEditableTarget(event.target)) return;
-      if (event.target === beforeAfterBtn) return;
-      if (!canActivateBeforeAfter()) return;
-      event.preventDefault();
-      toggleBeforeAfter('shortcut');
-    });
-
-    // Keyboard zoom shortcuts
-    document.addEventListener('keydown', (event) => {
-      if (document.body.dataset.photoSwitching === 'true') return;
-      if (isEditableTarget(event.target)) return;
-      // Cmd/Ctrl +, - and 0 are the browser's own page zoom. Claiming them
-      // leaves the user with no keyboard way to resize the page.
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-      if (state.cropping || state.samplingMode) return;
-      if (!state.originalImageData) return;
-      const key = event.key;
-      if (key === '+' || key === '=') {
-        event.preventDefault();
-        const containerRect = canvasContainer.getBoundingClientRect();
-        const cx = containerRect.left + containerRect.width / 2;
-        const cy = containerRect.top + containerRect.height / 2;
-        zoomAtPoint(state.zoomLevel * ZOOM_BUTTON_FACTOR, cx, cy, { step: true });
-      } else if (key === '-') {
-        event.preventDefault();
-        const containerRect = canvasContainer.getBoundingClientRect();
-        const cx = containerRect.left + containerRect.width / 2;
-        const cy = containerRect.top + containerRect.height / 2;
-        zoomAtPoint(state.zoomLevel / ZOOM_BUTTON_FACTOR, cx, cy, { step: true });
-      } else if (key === '0') {
-        event.preventDefault();
-        resetUserZoom();
-      } else if (key === '1') {
-        event.preventDefault();
-        toggleActualPixels();
-      }
-    });
-
-    // Undo/Redo keyboard shortcuts
-    document.addEventListener('keydown', (event) => {
-      if (isEditableTarget(event.target)) return;
-      // The history is locked during a photo's detection tail, whose final
-      // settings would replace whatever an undo restored: the keys still
-      // belong to the app, but do nothing.
-      const locked = Boolean(document.body.dataset.studioDetecting);
-
-      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key === 'z') {
-        event.preventDefault();
-        if (!locked) performUndo();
-        return;
-      }
-      if ((event.ctrlKey || event.metaKey) && event.shiftKey && (event.key === 'z' || event.key === 'Z')) {
-        event.preventDefault();
-        if (!locked) performRedo();
-        return;
-      }
-      if ((event.ctrlKey || event.metaKey) && event.key === 'y') {
-        event.preventDefault();
-        if (!locked) performRedo();
-        return;
       }
     });
 
@@ -13723,7 +13415,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (state.cropping) {
         event.preventDefault();
         document.getElementById('cancelCropBtn').click();
-        showToast(getLocalizedText('cancelledCrop', 'Crop cancelled'));
         return;
       }
       if (state.samplingMode) {
@@ -13731,19 +13422,19 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         state.samplingMode = null;
         updateSamplingModeUI();
         updateBeforeAfterButtonState();
-        showToast(getLocalizedText('cancelledSampling', 'Exited sampling mode'));
         return;
       }
       // A stroke being painted by any brush (#254): nothing is stored and the
       // stroke leaves the feedback overlay; the photo was never drawn over.
-      if (dustDrawing || dodgeBurnDrawing || aiBrushDrawing) {
+      if (dropBrushStroke()) {
         event.preventDefault();
-        if (dustDrawing) cancelDustBrush();
-        if (dodgeBurnDrawing) cancelDodgeBurnStroke();
-        if (aiBrushDrawing) finishAiBrush({ pointerId: aiBrushDrawing.pointerId }, true);
-        showToast(getLocalizedText('cancelledBrush', 'Brush cancelled'));
         return;
       }
+      // Then what the roll is doing: the selection, the sheet, the print alone.
+      if (event.defaultPrevented || document.querySelector('dialog[open], .frame-menu:not([hidden])')) return;
+      if (editScope.active) editScope.clear();
+      else if (document.body.classList.contains('studio-lighttable')) studioWorkspace.showRoll(false);
+      else if (document.body.classList.contains('studio-panel-hidden')) studioWorkspace.showControls(true);
     });
 
     // Zoom control buttons
@@ -13773,9 +13464,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     const applyCropBtn = document.getElementById('applyCropBtn');
     const cancelCropBtn = document.getElementById('cancelCropBtn');
     const straightenGuideLine = document.getElementById('straightenGuideLine');
-    const cropModeHint = document.getElementById('cropModeHint');
-    const cropModeHintTitle = document.getElementById('cropModeHintTitle');
-    const cropModeHintBody = document.getElementById('cropModeHintBody');
+    const cropAngleSlider = document.getElementById('cropAngle');
+    const cropAngleValue = document.getElementById('cropAngleValue');
     const CROP_HIT_TARGET_PX = 14;
     const CROP_EDGE_TARGET_PX = 10;
     const CROP_MIN_DISPLAY_PX = 28;
@@ -13783,7 +13473,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     const STRAIGHTEN_LINE_MIN_DISPLAY_PX = 32;
     let activeCropPointerId = null;
     let cropPreviewRenderFrame = null;
-    let cropHintTimer = null;
 
     // Aspect-ratio lock. The choice is remembered across photos so a roll is
     // cropped to one format. The box orientation follows the frame; the
@@ -13837,8 +13526,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
 
     function updateCropRatioUi() {
       const visible = state.cropping && Boolean(state.cropDraft) && !state.cropDraft.analysisOnly;
-      cropRatioField.style.display = visible ? 'inline-flex' : 'none';
-      cropRatioFlipBtn.style.display = visible ? 'inline-flex' : 'none';
+      cropRatioField.hidden = !visible;
       if (!visible) return;
       cropRatioSelect.value = cropRatioChoice.id;
       const lock = getCropRatioLock();
@@ -13865,38 +13553,41 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       beginCropMode();
     });
 
-    // On screen as long as its text takes to read (#313: a fixed 4.2 s was too
-    // short for the 30-word instructions), and gone when crop mode ends.
-    function showCropModeHint({
-      title = getLocalizedText('cropHintTitle', 'Crop and straighten'),
-      body = getLocalizedText(
-        'cropHintBody',
-        'Drag inside the box to move it, or drag edges/corners to resize. Hold Command/Ctrl and draw a line to straighten. Lock a film ratio (135, 120, 4×5…) in the toolbar.'
-      )
-    } = {}) {
-      if (!cropModeHint || !cropModeHintTitle || !cropModeHintBody) return;
-      cropModeHintTitle.textContent = title;
-      cropModeHintBody.textContent = body;
-
-      if (cropHintTimer) clearTimeout(cropHintTimer);
-      cropModeHint.style.display = 'flex';
-      requestAnimationFrame(() => cropModeHint.classList.add('visible'));
-      cropHintTimer = setTimeout(() => hideCropModeHint(), readingTimeMs(`${title} ${body}`));
+    // The straightening as one angle: what the frame has already and what the
+    // draft adds. A line drawn along the horizon moves the slider too.
+    function updateCropAngleUi() {
+      const draft = state.cropDraft;
+      if (!draft) return;
+      const angle = clampCropValue(draft.straightened + draft.straightenAngle, -45, 45);
+      if (document.activeElement !== cropAngleValue) cropAngleValue.value = String(Math.round(angle * 10) / 10);
+      cropAngleSlider.value = String(clampCropValue(angle, Number(cropAngleSlider.min), Number(cropAngleSlider.max)));
     }
 
-    function hideCropModeHint() {
-      if (!cropModeHint) return;
-      if (cropHintTimer) {
-        clearTimeout(cropHintTimer);
-        cropHintTimer = null;
-      }
-      cropModeHint.classList.remove('visible');
-      cropModeHint.addEventListener('transitionend', () => {
-        if (!cropModeHint.classList.contains('visible')) {
-          cropModeHint.style.display = 'none';
-        }
-      }, { once: true });
+    function setCropAngle(value) {
+      const draft = state.cropDraft;
+      if (!draft || !Number.isFinite(value)) return;
+      draft.straightenAngle = clampCropValue(value - draft.straightened, -45, 45);
+      draft.straightenLineAngles = [];
+      scheduleCropDraftPreview({ preserveRect: true });
     }
+
+    cropAngleSlider.addEventListener('input', () => setCropAngle(cropAngleSlider.valueAsNumber));
+    cropAngleSlider.addEventListener('dblclick', () => setCropAngle(0));
+    cropAngleValue.addEventListener('input', () => setCropAngle(cropAngleValue.valueAsNumber));
+
+    // The box around the whole scan again.
+    document.getElementById('cropWholeBtn').addEventListener('click', () => {
+      const draft = state.cropDraft;
+      if (!draft?.rotatedSize) return;
+      const frame = draft.frameSize;
+      draft.held = holdCropBox({ rect: { left: 0, top: 0, ...frame }, frame, turned: frame, angle: 0 });
+      draft.rect = cropBoxAt(draft, getCropDraftTotalAngle());
+      fitCropDraftToRatio();
+      draft.boxRect = { ...draft.rect };
+      updateCropOverlayFromDraft();
+    });
+    // A crop is on its way: its print is made ahead of the click.
+    for (const type of ['pointerenter', 'focus']) cropBtn.addEventListener(type, () => { if (!cropBtn.disabled) void prepareCropPrint(); });
 
     function getCropDisplayScale() {
       // Pre-transform CSS size of the canvas (unaffected by zoom). The draft
@@ -13988,8 +13679,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // ===========================================
     // The crop view (#245)
     // ===========================================
-    // Crop mode shows the negative, turned by the draft angle, on a canvas of
-    // its own: `cropCanvas`, a 2D context without willReadFrequently (the
+    // Crop mode shows the whole scan, turned by the draft angle, on a canvas of
+    // its own: as the print once the photo is converted (cropPrint.js), before
+    // that as the negative. The canvas is `cropCanvas`, a 2D context without willReadFrequently (the
     // main one has it, which keeps it on the CPU in Chrome), so the draw is
     // one GPU drawImage. The canvas is sized for the display (canvas area x
     // DPR, 4 MP cap) and its CSS box is fitted like the develop view's
@@ -14002,8 +13694,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // into the working frame by canvas transforms (base -> rotation -> mirror,
     // then the draft angle). Until it is built, today's point sample of the
     // working frame stands in and is swapped out when the proxy lands. An
-    // angle change redraws with a new transform: no pixel is rotated in JS
-    // and the histogram is drawn once, on entry.
+    // angle change redraws with a new transform: no pixel is rotated in JS.
+    // The histogram stays the print's; a photo without one gets its negative's
+    // drawn once, on entry.
     const CROP_VIEW_SLICE_MS = 8;
     const cropViewProxies = new WeakMap();
     let cropViewBuild = null;
@@ -14101,7 +13794,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         // Crop mode opened on the stand-in: swap the proxy in.
         const draft = state.cropDraft;
         if (state.cropping && draft && draft.view.space === 'frame' && draft.view.standIn) {
-          const view = cropViewFor(draft.sourceImageData);
+          const view = cropViewFor(draft.sourceImageData, { print: !draft.analysisOnly });
           if (view && view.image === source.image && !view.standIn) {
             draft.view = view;
             drawCropView();
@@ -14138,6 +13831,35 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
 
     // At idle once a photo has settled, so crop mode usually opens on the
     // proxy.
+    const cropPrints = createCropPrints({
+      state, source: () => cropViewSource(), buildRouterSettings, buildAdjustmentSettings,
+      analysisSample: () => getColorAnalysisSample(state),
+      surfaceOf: imageSurface, keyOf: exactSettingsKey, pause: yieldTaskForJob,
+      convert: async request => {
+        try {
+          return await convertFrameInWorker(request);
+        } catch (error) {
+          console.warn('The crop print is made on the main thread:', error?.message || error);
+          const print = await convertAdjustedFrame({ ...request, lutScratch: adjustmentLutScratch });
+          return print && new ImageData(print.data, print.width, print.height);
+        }
+      }
+    });
+
+    // The print of the whole scan, for a crop that is about to be made or is
+    // being made on the negative.
+    function prepareCropPrint() {
+      const generation = loadGeneration;
+      return cropPrints.prepare().then(print => {
+        const draft = state.cropDraft;
+        if (!print || !isCurrentLoad(generation) || !state.cropping || !draft || draft.view.print) return;
+        const view = cropViewFor(draft.sourceImageData, { print: !draft.analysisOnly });
+        if (!view?.print) return;
+        draft.view = view;
+        drawCropView();
+      }).catch(error => console.warn('Crop print failed:', error));
+    }
+
     function scheduleCropViewProxy() {
       if (cropViewIdle) return;
       const run = () => { cropViewIdle = null; if (!state.cropping) ensureCropViewProxy(); };
@@ -14146,13 +13868,14 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         : { timer: setTimeout(run, 1500) };
     }
 
-    // The picture crop mode draws for `frame`: the proxy when it is ready, or
-    // the point sample of the frame, which stands in until it is.
-    function cropViewFor(frame) {
+    // The picture crop mode draws for `frame`: the print or the proxy when it
+    // is ready, or the point sample of the frame, which stands in until it is.
+    function cropViewFor(frame, { print = true } = {}) {
       const source = cropViewSource(frame);
-      const proxy = source && readyCropViewProxy(source.image);
+      const printed = print && source?.space === 'base' ? cropPrints.current(source.image) : null;
+      const proxy = printed ? { surface: printed } : source && readyCropViewProxy(source.image);
       if (proxy) {
-        return { surface: proxy.surface, image: source.image, space: source.space, width: source.image.width, height: source.image.height, rotationAngle: source.rotationAngle, mirrored: source.mirrored };
+        return { surface: proxy.surface, print: Boolean(printed), image: source.image, space: source.space, width: source.image.width, height: source.image.height, rotationAngle: source.rotationAngle, mirrored: source.mirrored };
       }
       // A sample of the whole frame; beside a crop the frame is not kept, so
       // the sample is built from the base (#244).
@@ -14226,7 +13949,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         },
         draftView: () => {
           const draft = state.cropDraft;
-          return draft ? { standIn: Boolean(draft.view?.standIn), space: draft.view?.space || null, size: { ...draft.rotatedSize }, frame: { ...draft.draftFrame } } : null;
+          return draft ? { standIn: Boolean(draft.view?.standIn), print: Boolean(draft.view?.print), space: draft.view?.space || null, size: { ...draft.rotatedSize }, frame: { ...draft.draftFrame } } : null;
         },
         ...(DEBUG_UI ? {
           setDraftRect: rect => {
@@ -14259,12 +13982,12 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       };
     }
 
-    function createCropDraft(sourceImageData) {
+    function createCropDraft(sourceImageData, analysisOnly = false) {
       if (!sourceImageData) return null;
       const frameSize = { width: sourceImageData.width, height: sourceImageData.height };
       const rotatedSize = cropCanvasSize(frameSize);
       const initialSourceRect = getDefaultCropRect(sourceImageData);
-      const view = cropViewFor(sourceImageData);
+      const view = cropViewFor(sourceImageData, { print: !analysisOnly });
       if (!view || !initialSourceRect) return null;
 
       const previewRect = scaleCropRect(
@@ -14284,6 +14007,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         ratioOrientation: cropRatioChoice.orientation,
         rotationBase: 0,
         straightenAngle: 0,
+        boxAngle: 0,
+        // How far the frame is straightened already, as it is seen.
+        straightened: decomposeCropDraftAngle((state.mirrored ? -1 : 1) * effectiveGeometryAngle(state.rotationAngle)).straightenAngle,
         straightenLineAngles: []
       };
     }
@@ -14344,14 +14070,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     }
 
     function setCropActionUi(active) {
-      cropBtn.style.display = active ? 'none' : 'inline-flex';
-      applyCropBtn.style.display = active ? 'inline-flex' : 'none';
-      cancelCropBtn.style.display = active ? 'inline-flex' : 'none';
       updateCropRatioUi();
       cropOverlay.style.display = active ? 'block' : 'none';
       canvasContainer.classList.toggle('crop-mode', active);
       canvasContainer.classList.toggle('straighten-line-mode', false);
-      canvasContainer.style.touchAction = active ? 'none' : '';
       // No brush paints in crop mode: the overlay and the brush layer hide.
       syncBrushTools();
       canvasContainer.style.cursor = active ? 'crosshair' : '';
@@ -14359,10 +14081,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
 
       const mirrorBtn = document.getElementById('mirrorBtn');
       const autoFrameBtn = document.getElementById('autoFrameBtn');
-      const autoFrameSelectedBtn = document.getElementById('autoFrameSelectedBtn');
       if (mirrorBtn) mirrorBtn.disabled = active;
       if (autoFrameBtn) autoFrameBtn.disabled = active;
-      if (autoFrameSelectedBtn) autoFrameSelectedBtn.disabled = active;
       ['zoomInBtn', 'zoomOutBtn', 'zoomResetBtn'].forEach(id => {
         document.getElementById(id).disabled = active;
       });
@@ -14413,7 +14133,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       state.cropStart = null;
       activeCropPointerId = null;
       cropRatioChoice = parseCropRatioChoice(safeStorageGet(CROP_RATIO_STORAGE_KEY));
-      state.cropDraft = createCropDraft(sourceImageData);
+      state.cropDraft = createCropDraft(sourceImageData, analysisOnly || Boolean(resume?.analysisOnly));
       if (!state.cropDraft) {
         state.cropping = false;
         return;
@@ -14421,6 +14141,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       state.cropDraft.analysisOnly = analysisOnly;
       if (resume) {
         restorePhotoCropDraftState(state.cropDraft, resume, extractCurrentSettings());
+        state.cropDraft.boxAngle = getCropDraftTotalAngle();
         cropRatioChoice = { ...resume.ratioChoice };
         analysisOnly = state.cropDraft.analysisOnly;
       } else if (analysisOnly) {
@@ -14430,7 +14151,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // The live draft now owns this work. Apply/Cancel can discard it; only
       // navigation stores it again, with the latest rectangle and angle.
       photoCropDrafts.delete(getCurrentQueueItem());
-      applyCropBtn.textContent = analysisOnly ? studioWorkspace.text('confirmAnalysis') : i18n[currentLang].applyCrop;
+      applyCropBtn.textContent = analysisOnly ? studioWorkspace.text('analysisUse') : i18n[currentLang].applyCrop;
 
       setCropActionUi(true);
       // The crop toolbar (the ratio controls) can change the container's size
@@ -14439,12 +14160,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // rectangle's fractions, so it is drawn once at its final size.
       refreshCanvasContainerSize();
       renderCropDraftPreview({ preserveRect: true, histogram: true });
-      // Opened on the stand-in: the display-resolution picture is built from
-      // the next task on, in slices, and swapped in when it lands.
+      // Opened on the stand-in or on the negative: the print, or the
+      // display-resolution negative, is made from the next task on, in
+      // slices, and swapped in when it lands.
       if (state.cropDraft.view.standIn) void yieldTaskForJob().then(ensureCropViewProxy);
-      showCropModeHint(analysisOnly
-        ? { title: studioWorkspace.text('confirmAnalysis'), body: studioWorkspace.text('analysisHint') }
-        : {});
+      if (!state.cropDraft.view.print && !analysisOnly) void yieldTaskForJob().then(prepareCropPrint);
       updateBeforeAfterButtonState();
     }
 
@@ -14462,8 +14182,29 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       cropOverlay.style.height = (draft.rect.height / scaleY) + 'px';
     }
 
+    // The box goes with the picture when it is turned (cropTurn.js). It holds
+    // on to where it was when it was last moved by hand, so that a slider
+    // drawn there and back leaves it as it was.
+    function cropBoxTurnedWith(draft, before, size, angle) {
+      const moved = !draft.held || !['left', 'top', 'width', 'height'].every(key => draft.boxRect?.[key] === draft.rect[key]);
+      if (moved) {
+        draft.held = holdCropBox({
+          rect: scaleCropRect(draft.rect, before.width / size.width, before.height / size.height),
+          frame: draft.frameSize, turned: before, angle: draft.boxAngle,
+          picture: areaInWorkingFrame(state.autoFrame.lastDiagnostics?.imageArea, state, state.loadedBaseImageData)
+        });
+      }
+      return cropBoxAt(draft, angle);
+    }
+
+    // The box the draft holds on to, as it lies at `angle`, on the crop canvas.
+    function cropBoxAt(draft, angle) {
+      const { frameSize: frame, draftFrame: turned, rotatedSize: size } = draft;
+      return scaleCropRect(turnCropBox(draft.held, { frame, turned, angle }), size.width / turned.width, size.height / turned.height);
+    }
+
     // Sizes the canvas for the draft angle, redraws and keeps the rectangle
-    // at the same fractions of the picture. No pixel work: the angle turns
+    // on the same part of the picture. No pixel work: the angle turns
     // the drawn picture on the GPU. The histogram is drawn on entry only.
     function renderCropDraftPreview(options = {}) {
       const draft = state.cropDraft;
@@ -14482,16 +14223,20 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         };
       }
 
-      draft.draftFrame = rotatedDimensions(draft.frameSize.width, draft.frameSize.height, getCropDraftTotalAngle());
+      const angle = getCropDraftTotalAngle(), before = draft.draftFrame;
+      draft.draftFrame = rotatedDimensions(draft.frameSize.width, draft.frameSize.height, angle);
       const size = cropCanvasSize(draft.draftFrame);
       draft.rotatedSize = size;
+      const turnedRect = angle !== draft.boxAngle && previousRect ? cropBoxTurnedWith(draft, before, previousSize, angle) : null;
       drawCropView();
       updateCanvasVisibility();
       adjustCanvasDisplay(size.width, size.height);
       cropCanvas.style.width = canvas.style.width;
       cropCanvas.style.height = canvas.style.height;
 
-      if (normalizedRect) {
+      if (turnedRect) {
+        draft.rect = sanitizeDraftCropRect(turnedRect, size);
+      } else if (normalizedRect) {
         draft.rect = sanitizeDraftCropRect({
           left: normalizedRect.left * size.width,
           top: normalizedRect.top * size.height,
@@ -14502,8 +14247,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         draft.rect = sanitizeDraftCropRect(draft.rect || getDefaultCropRect(size), size);
       }
       fitCropDraftToRatio();
+      if (turnedRect) draft.boxRect = { ...draft.rect };
+      draft.boxAngle = angle;
 
-      if (options.histogram) {
+      if (options.histogram && state.currentStep < 3) {
         // The negative's histogram, once: the stand-in's sample, or a small
         // point sample of the frame (none that would rotate a whole frame).
         const sample = draft.view.sample || renderFrameSample(HISTOGRAM_MAX_SAMPLES, { fullFrame: false });
@@ -14513,6 +14260,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         }
       }
       updateCropOverlayFromDraft();
+      updateCropAngleUi();
       cropViewStats.lastRenderMs = performance.now() - started;
     }
 
@@ -14556,7 +14304,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       activeCropPointerId = null;
       releaseCropCanvas();
       updateCanvasVisibility();
-      hideCropModeHint();
       setCropActionUi(false);
       updateBeforeAfterButtonState();
 
@@ -14572,13 +14319,14 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       }
     }
 
-    const { getCropMinSize, startCropDrag, shouldStartStraightenLine, updateCropDrag,
+    const { getCropMinSize, onCropKey, startCropDrag, shouldStartStraightenLine, updateCropDrag,
       updateCropHoverCursor, finishCropDrag } = createCropHandles({
       state, getCropDisplayScale, screenToWrapperLocal, clampCropValue, CROP_EDGE_TARGET_PX,
       CROP_HIT_TARGET_PX, CROP_MIN_DISPLAY_PX, getCropRatioLock, sanitizeDraftCropRect,
       straightenGuideLine, STRAIGHTEN_LINE_MIN_DISPLAY_PX, setCropDraftTotalAngle,
       getCropDraftTotalAngle, canvasContainer, updateCropOverlayFromDraft
     });
+    document.addEventListener('keydown', onCropKey);
 
     canvasContainer.addEventListener('mousedown', (e) => {
       if (state.cropping) {
@@ -14618,13 +14366,17 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     canvasContainer.addEventListener('mouseleave', () => { finishCropDrag(); finishPan(); });
 
     canvasContainer.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse') return;
+      if (e.pointerType === 'mouse') {
+        // A box or a photo that is being dragged stays in hand outside the stage.
+        if (e.button === 0 && (state.cropping || canPan()) && !e.target.closest('button')) canvasContainer.setPointerCapture(e.pointerId);
+        return;
+      }
       if (state.cropping) {
         e.preventDefault();
         activeCropPointerId = e.pointerId;
         canvasContainer.setPointerCapture(e.pointerId);
         startCropDrag(e.clientX, e.clientY, { straightenLine: shouldStartStraightenLine(e) });
-      } else if (canPan()) {
+      } else if (e.pointerType !== 'touch' && canPan()) {
         e.preventDefault();
         state.isPanning = true;
         state.panStartX = e.clientX;
@@ -14682,46 +14434,43 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     }, { passive: false });
 
     // Double-click: toggle zoom
+    function toggleZoomAt(clientX, clientY) {
+      if (state.zoomLevel > 1) resetUserZoom();
+      else zoomAtPoint(ZOOM_DOUBLE_CLICK_FACTOR, clientX, clientY, { step: true });
+    }
     canvasContainer.addEventListener('dblclick', (e) => {
       if (state.cropping || state.samplingMode || canPaintAiBrush() || state.dustRemoval.showMask) return;
-      if (state.zoomLevel > 1) {
-        resetUserZoom();
-      } else {
-        zoomAtPoint(ZOOM_DOUBLE_CLICK_FACTOR, e.clientX, e.clientY, { step: true });
-      }
+      toggleZoomAt(e.clientX, e.clientY);
     });
 
-    // Touch pinch zoom
-    let pinchStartDist = 0;
-    let pinchStartZoom = 1;
+    function panBy(dx, dy) {
+      state.panX += dx;
+      state.panY += dy;
+      clampPan();
+      applyZoomPanTransform();
+    }
 
-    canvasContainer.addEventListener('touchstart', (e) => {
-      if (state.cropping) return;
-      if (e.touches.length === 2) {
-        e.preventDefault();
-        const dx = e.touches[0].clientX - e.touches[1].clientX;
-        const dy = e.touches[0].clientY - e.touches[1].clientY;
-        pinchStartDist = Math.hypot(dx, dy);
-        pinchStartZoom = state.zoomLevel;
-      }
-    }, { passive: false });
+    const hand = mountHand({
+      stage: canvasContainer, magnified: () => state.zoomLevel > ZOOM_MIN && !state.cropping, move: panBy,
+      tapped: () => { commands.run('compare').catch(() => {}); }, changed: () => brushRing.draw()
+    });
+    const brushRing = mountBrushRing({
+      ring: document.getElementById('brushRing'), stage: canvasContainer, radius: brushOnScreen, photo: brushSurfaceRect
+    });
 
-    canvasContainer.addEventListener('touchmove', (e) => {
-      if (state.cropping) return;
-      if (e.touches.length === 2 && pinchStartDist > 0) {
-        e.preventDefault();
-        const dx = e.touches[0].clientX - e.touches[1].clientX;
-        const dy = e.touches[0].clientY - e.touches[1].clientY;
-        const dist = Math.hypot(dx, dy);
-        const centerX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
-        const centerY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
-        const newZoom = pinchStartZoom * (dist / pinchStartDist);
-        zoomAtPoint(newZoom, centerX, centerY);
-      }
-    }, { passive: false });
-
-    canvasContainer.addEventListener('touchend', () => {
-      pinchStartDist = 0;
+    mountStageTouch(canvasContainer, {
+      print: canvasTransformWrapper,
+      tool: () => (state.cropping ? 'crop' : state.samplingMode ? 'sample'
+        : canPaintAiBrush() || canPaintDodgeBurn() || (state.dustRemoval.enabled && state.dustRemoval.showMask) ? 'brush' : ''),
+      zoom: () => state.zoomLevel,
+      zoomAt: zoomAtPoint,
+      panBy,
+      toFit: resetUserZoom,
+      toggle: toggleZoomAt,
+      dropStroke: dropBrushStroke,
+      sample: (target, x, y) => { if (target === canvas || target === glCanvas) sampleAt(target, x, y); },
+      canTurn: () => state.fileQueue.length > 1 && !state.beforeAfterActive && !document.body.dataset.studioBusy,
+      turn: by => stepPhoto(by > 0 ? 'ArrowRight' : 'ArrowLeft')
     });
 
     cancelCropBtn.addEventListener('click', () => {
@@ -14909,7 +14658,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // The hit changes the measured region without changing crop dimensions.
       // Its rescue must be measured anew, preserving user strength ownership.
       if (state.expiredEnabled) {
-        state.expiredAnalysis = null;
+        dropExpiredMeasurement(state);
         expiredAnalysisKey = null;
       }
       if (detection.whiteBalanceMeasurement?.pending && !detection.whiteBalanceMeasurement.measurement) {
@@ -14921,17 +14670,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // the colour sample and auto white balance all follow the image area.
       if (state.currentStep >= 3 && cropDetectionStats.conversions > detection.conversions) {
         cropDetectionStats.reconversions++;
-        // Every render that read the miss outcome is superseded, as any new
-        // conversion supersedes them: a full-resolution render the
-        // provisional pass armed would otherwise land over this conversion
-        // as the exact frame, and be exported (R1-070). processNegative arms
-        // a new one. The provisional frame stays on screen until then, with
-        // its flags: a preview must not pass for the exact frame meanwhile.
-        coreReprocessToken += 1;
-        abortSupersededFullResolutionConversion();
-        const { processedImageDataIsPreview, fullResolutionPending } = state;
-        clearFullResolutionRenderState();
-        Object.assign(state, { processedImageDataIsPreview, fullResolutionPending });
+        supersedeExactRenders();
         await processNegative({ quiet: true });
       }
     }
@@ -14946,8 +14685,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // window's crop on the full base with it (#255).
     function appliedCropDiagnostics(meta, { selectedArea, base, previous, analysisOnly = false }) {
       const nextMeta = structuredClone(meta || {});
-      // The frame is the user's from here, whatever the import kept.
+      // The frame is the user's from here, whatever the import kept or cut.
       delete nextMeta.filmEdges;
+      if (!analysisOnly) nextMeta.appliedMode = 'manual';
       // 不確かな再検出では前回の解析範囲・WB を維持する。
       nextMeta.analysisArea ||= imageAreaFromWorkingRect(previous.cropRegion || { left: 0, top: 0, width: previous.frame.width, height: previous.frame.height }, previous, base);
       let detect = false;
@@ -14955,7 +14695,12 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         nextMeta.imageArea = selectedArea;
         nextMeta.analysisNeedsReview = false;
         nextMeta.frameIncomplete = false;
+        nextMeta.surround = false;
         nextMeta.method = 'manual-analysis-area';
+      } else if (!nextMeta.imageArea && showsPictures(nextMeta, selectedArea)) {
+        // A strip knows its pictures: those the crop shows are read (sampledArea).
+        nextMeta.analysisArea = selectedArea;
+        nextMeta.analysisNeedsReview = false;
       } else if (!isSameAnalysisFrame(nextMeta.imageArea, selectedArea)) {
         // The miss outcome until the detection says otherwise.
         nextMeta.analysisNeedsReview = true;
@@ -15041,8 +14786,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         }
         invalidateProcessedPipelineState();
         resetZoomPan();
-        // With the crop in place this reads no pixels.
-        setStep2Mode(suggestStep2Mode());
         exitCropMode({ restore: false });
         const detection = detect ? startCropDetection({ meta: nextMeta, base, frame, cropRegion, ready }) : null;
         // After the detection is pending: a filmstrip this renders does not
@@ -15076,21 +14819,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         releaseBusy();
         if (!handedOver) overlay.hide();
       }
-    });
-
-    // Convert button (skip to step 2)
-    document.getElementById('convertBtn').addEventListener('click', () => {
-      goToStep(2);
-    });
-
-    // Convert positive button (skip to step 2 with positive mode selected)
-    document.getElementById('convertPositiveBtn').addEventListener('click', () => {
-      Object.assign(state, applyInterpretationPatch(state, { filmType: 'positive',
-        filmTypeSource: 'manual', filmTypeConfidence: null, filmTypeReason: null }));
-      setFilmTypeButtons(state.filmType);
-      updateFilmModeUI();
-      markCurrentFileDirty();
-      goToStep(2);
     });
 
     // ===========================================
@@ -15220,8 +14948,12 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       }
     }
 
-    function closePhotoSession() {
+    // The photos are put away. `keep`: the roll can come back as it is now, from the notice or
+    // when its photos are opened again (pastRolls.js). A phone or tablet holds copies of the
+    // originals for that; closing them there is what deletes them.
+    function closePhotoSession({ keep = true } = {}) {
       if (isDesktopBatchExportLocked()) return;
+      const closed = keep && !mobileRecovery ? putRollAway() : null;
       ++loadGeneration;
       cancelCropDetection();
       supersedeActivation();
@@ -15242,7 +14974,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       clearDustState();
       clearUndoHistory();
       pendingProject = null;
-      void clearProjectRecovery();
+      if (mobileRecovery) void clearProjectRecovery();
       // Leave crop mode first: the draft still points at the image
       // being discarded, and Apply would restore it over the reset.
       if (state.cropping) exitCropMode({ restore: false });
@@ -15292,13 +15024,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       void stopHotFolder();
       state.fileQueue = [];
       state.currentFileIndex = 0;
-      state.batchSessionActive = false;
-      state.batchMode = false;
       state.lensCorrection = createInitialLensCorrectionState();
       resetFrontierGuideImageState();
-      resetRollReferenceState();
+      resetRollState();
       state.expiredSession = false;
-      state.colorCorrectRoll = false;
       state.expiredEnabled = false;
       state.expiredAnalysis = null;
       state.expiredBrightnessUserOverride = state.expiredContrastUserOverride = false;
@@ -15326,8 +15055,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       canvas.style.display = 'none';
       glCanvas.style.display = 'none';
       dropDetailLayer();
-      setUploadPlaceholderStatus('');
-      document.getElementById('uploadPlaceholder').style.display = 'flex';
+      setUploadError('');
+      document.getElementById('uploadPlaceholder').style.display = '';
       document.getElementById('previewToolbar').style.display = 'none';
       document.getElementById('histogramContainer').style.display = 'none';
       document.getElementById('controlsPanel').style.display = 'none';
@@ -15340,11 +15069,15 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // Drop the rendered rows and their memoized File references too, even
       // when the next picker is cancelled and no import triggers a refresh.
       updateFileListUI();
-
-      // Trigger file selection
       warmImportPipeline();
       fileInput.value = '';
-      fileInput.click();
+      studioWorkspace?.sync();
+      if (closed) {
+        showToast(getLocalizedText('rollClosed', 'The photos are closed.'), 8000, {
+          kind: 'history',
+          action: { id: 'reopenRoll', label: getLocalizedText('rollReopen', 'Open again'), onClick: () => { void reopenRoll(closed); } }
+        });
+      }
     }
 
     // ===========================================
@@ -15410,7 +15143,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       return isTauriRuntime() && platformInfo.shell === 'tauri' && platformInfo.mobile === true;
     }
 
-    const { pickDesktopSavePath, writeBlobToDesktopPath, saveBlob, createBrowserZipWritable,
+    const { pickDesktopSavePath, writeBlobToDesktopPath, saveBlob, createBrowserZipWritable, openBrowserZip,
       isBrowserSavePickerCancel, pickDesktopExportDirectory, writeBlobToDesktopDirectory } = createExportDestinations({
       appAlert, platformInfo, getLocalizedText, isTauriRuntime
     });
@@ -15704,7 +15437,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         if (token !== coreReprocessToken || source !== getDustSource() || strokes !== state.repairStrokes
           || dustEnabled !== Boolean(state.dustRemoval.enabled)
           || (dustEnabled && dustRevision !== state.dustRemoval.revision)) {
-          throw new Error('Photo changed during AI repair. Please export again.');
+          throw new Error(getLocalizedText('exportPhotoChanged', 'The photo was changed during the export. Please export again.'));
         }
         // A from-scratch result: nothing left for the brush refresh to redo.
         // It replaces the repaired image outside history; stroke entries keep
@@ -15724,7 +15457,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     async function renderCurrentImageDataForExport(exportInfo = null, { bridge = null, planeOnly = false, prepared = false, onModelLoad = null } = {}) {
       if (!prepared) await prepareCurrentImageForExport({ onModelLoad });
       const imageData = await getCurrentExportImageData({ bitDepth: exportInfo?.bitDepth || 8, bridge, planeOnly });
-      if (!imageData) throw new Error('No image available for export.');
+      if (!imageData) throw new Error(getLocalizedText('exportNoPhoto', 'There is no photo to export.'));
       if (exportInfo?.format === 'jpeg' && safeStorageGet('nc_hdr_gain_map_v1') !== 'off' && state.processedImageData?.__image16) {
         if (state.currentStep >= 3) {
           // The sprocket frame is a new ImageData without the map, so a map
@@ -15879,7 +15612,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     function notifyExportError(err) {
       console.error('Export failed:', err);
       const message = err && err.message ? err.message : String(err || 'Unknown error');
-      void appAlert(`Export failed: ${message}`);
+      void appAlert(getInterpolatedText('exportFailedWith', { message }, `The export did not finish: ${message}`));
     }
 
     async function exportSingle() {
@@ -15893,12 +15626,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const targetPath = desktop ? await pickDesktopSavePath(fileName) : null;
       if (desktop && !targetPath) return { saved: false, path: null };
       if (currentItem !== getCurrentQueueItem()) {
-        throw new Error('Photo changed while choosing a save location. Please export again.');
+        throw new Error(getLocalizedText('exportPhotoChanged', 'The photo was changed during the export. Please export again.'));
       }
       // Export freezes the result visible when the user requested it. A late
       // background colour estimate must not replace the recipe mid-encode.
       manualEditRevision++;
-      notifyReviewExport([currentItem].filter(Boolean));
       // The settings are persisted below: a pending crop-area hit first.
       await settlePendingCropDetection();
       // A Tier B session rebuilds its source (#249): the linear DNG and every
@@ -15926,7 +15658,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // A two-stage import's stand-in is never exported or persisted (#255):
       // its full decode is installed first (decoded again if it failed).
       try {
-        if (!await ensureFullDecode({ reason: 'export' })) throw new Error('Photo changed while exporting. Please export again.');
+        if (!await ensureFullDecode({ reason: 'export' })) throw new Error(getLocalizedText('exportPhotoChanged', 'The photo was changed during the export. Please export again.'));
         await settlePendingCropDetection();
       } catch (error) {
         overlay.hide();
@@ -16021,7 +15753,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         }
         overlay.updateProgress(100, lang.loadingComplete);
       } catch (err) {
-        if (cancel.signal.aborted && isAbortError(err)) return { saved: false, path: null };
+        if (cancel.signal.aborted && isAbortError(err)) return { saved: false, stopped: true, path: null };
         throw err;
       } finally {
         overlay.setCancelable(false);
@@ -16058,17 +15790,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       singleExportActive = true;
       updateExportButtons();
       try {
-        const result = await exportSingle();
-        handleSaveResult(result, {
-          cancelledKey: 'exportSaveCancelled',
-          cancelledFallback: 'Save cancelled. No file was written.',
-          // Desktop: the write has finished, so name the file it made.
-          savedFileKey: 'exportSavedFile',
-          savedFileFallback: 'Saved {name}',
-          // Browser: the file went to its download manager, out of view.
-          downloadKey: 'exportDownloadStarted',
-          downloadFallback: 'Download started: {name}'
-        });
+        reportSaved(await exportSingle(), state.loadedFile);
       } catch (err) {
         notifyExportError(err);
       } finally {
@@ -16081,7 +15803,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
 
     document.getElementById('exportZipBtn').addEventListener('click', async () => {
       try {
-        await exportBatchAsZip();
+        await (isTauriRuntime() ? exportBatchIndividually() : exportBatchAsZip());
       } catch (err) {
         notifyExportError(err);
       }
@@ -16096,7 +15818,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     });
 
     const updateExportUI = mountExportControls({
-      state, safeStorageGet, safeStorageSet, isTauriRuntime, getLocalizedText,
+      state, safeStorageGet, safeStorageSet, isTauriRuntime,
       sync() {
         updateSprocketControlsUI();
         studioWorkspace?.sync();
@@ -16155,8 +15877,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (!item) return;
       // Live edits invalidate this photo's backing recipe too, before a
       // background consumer or a deferred full-source overlay can reuse it.
-      const choice = { ...sanitizeFilmTypeOverride(state),
-        filmTypeSource: state.filmTypeSource, filmTypeConfidence: state.filmTypeConfidence, filmTypeReason: state.filmTypeReason };
+      const choice = { ...sanitizeFilmTypeOverride(state), ...Object.fromEntries(FILM_TYPE_ORIGIN.map(key => [key, state[key]])) };
       if (item.settings && filmInterpretationChanged(item.settings, state)) {
         const next = applyInterpretationPatch(item.settings, choice);
         // The live state is authoritative: on Undo/Redo these are the valid
@@ -16172,14 +15893,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         item.settings = applyInterpretationPatch(item.settings, choice);
       }
       scheduleProjectRecovery();
+      sharedEdits.changed();
       if (dirtyFileListTimer) deferDirtyFileListRender();
       if (item.isDirty) return;
       item.isDirty = true;
-      updateCurrentFileLabel();
-      if (state.batchSessionActive) {
-        setFileListRowDirty(document.getElementById('fileListItems'), item, i18n[currentLang].unsaved || 'Unsaved');
-        deferDirtyFileListRender();
-      }
+      if (state.fileQueue.length > 1) deferDirtyFileListRender();
     }
     function deferDirtyFileListRender() {
       clearTimeout(dirtyFileListTimer);
@@ -16190,7 +15908,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     }
 
     function persistCurrentFileSettings(options = {}) {
-      const { silent = false, force = false } = options;
+      const { force = false } = options;
       const item = getCurrentQueueItem();
       if (!item) return false;
       // Provisional import settings (detections still running) are never
@@ -16212,9 +15930,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       item.isDirty = false;
       updateFileListUI();
 
-      if (!silent) {
-        void appAlert(i18n[currentLang].settingsSaved || 'Settings saved for current image');
-      }
       return true;
     }
 
@@ -16234,190 +15949,26 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         && JSON.stringify(previous.autoFrameMeta?.imageArea || null) === JSON.stringify(next.autoFrameMeta?.imageArea || null);
     }
 
-    function applySettingsToItems(baseSettings, items, options = {}) {
-      const includeCrop = Boolean(options.includeCrop);
-      const copied = cloneSettings(baseSettings);
-      if (!copied) return 0;
-      // An explicit apply-to-all means the user wants one uniform look across
-      // the roll — the receiving files must keep these exact gains, so strip
-      // the auto provenance: the restore heuristic then treats them as
-      // user-owned and the per-file estimator leaves them alone.
-      copied.wbAutoConfidence = null; copied.wbSemanticApplied = false;
-      copied.grayPointSampled = true;
-      copied.expiredBrightnessUserOverride = copied.expiredContrastUserOverride = true;
-      // Measurements belong to the donor's pixels, never its colour recipe.
-      copied.semanticMap = copied.expiredAnalysis = null;
-      // A flat field measured from the roll belongs to the frames of its
-      // sitting (rollFlatField.js), like the roll share: the receiving photo
-      // keeps its own, in use or switched off. A blank frame's map is part of
-      // the copied recipe, as before.
-      const rollFlatField = (id) => Boolean(id && (declinedFlatFieldId(id) || state.flatFields[id]?.stats?.roll));
-
-      let count = 0;
-      items.forEach(item => {
-        const previous = cloneSettings(item.settings);
-        const recipient = previous ? applyInterpretationPatch(previous, {
-          filmType: copied.filmType, positiveMode: copied.positiveMode, positiveMonochrome: isMonochromePositive(copied)
-        }) : null;
-        const next = cloneSettings(copied);
-        next.repairStrokes = structuredClone(item.settings?.repairStrokes || []);
-        // Dust removal is switched per photo (the toolbar's button does it for the selection).
-        next.dustRemoval = sanitizeDustRemoval(item.settings?.dustRemoval);
-        next.focusRecovery = Number(item.settings?.focusRecovery) || 0;
-        // These describe the receiving photograph, not the copied colour recipe.
-        next.reviewed = Boolean(item.settings?.reviewed);
-        // Its focal length and aperture too, unless the copied ones were typed (#278).
-        if (next.lensCorrection) next.lensCorrection = withReceivingShot(next.lensCorrection, item.settings?.lensCorrection, shotMetadataFor(item.file));
-        next.frameMetadata = sanitizeFrameMetadata(item.settings?.frameMetadata);
-        next.filmEdge = item.settings?.filmEdge ? structuredClone(item.settings.filmEdge) : null;
-        // Keep the receiving frame's roll share only after interpretation
-        // invalidation; its old histogram and density offset may be stale.
-        next.rollFrame = recipient?.rollFrame ? structuredClone(recipient.rollFrame) : null;
-        const ownFlatField = item.settings?.flatFieldId || null;
-        if (rollFlatField(next.flatFieldId) || (!next.flatFieldId && rollFlatField(ownFlatField))) next.flatFieldId = ownFlatField;
-        if (!includeCrop) {
-          next.autoFrameMeta = item.settings?.autoFrameMeta ? structuredClone(item.settings.autoFrameMeta) : null;
-          const existingCrop = item.settings && item.settings.cropRegion ? { ...item.settings.cropRegion } : null;
-          const existingRotation = item.settings && Number.isFinite(item.settings.rotationAngle)
-            ? item.settings.rotationAngle
-            : 0;
-          next.cropRegion = existingCrop;
-          next.rotationAngle = existingRotation;
-          // Mirroring is per-frame geometry like crop and rotation, not part of
-          // the look being copied across the roll.
-          next.mirrored = Boolean(item.settings && item.settings.mirrored);
-        }
-        const sameGeometry = previous && ['cropRegion', 'rotationAngle', 'mirrored'].every(key =>
-          JSON.stringify(previous[key]) === JSON.stringify(next[key]))
-          && JSON.stringify(previous.autoFrameMeta?.imageArea || null) === JSON.stringify(next.autoFrameMeta?.imageArea || null);
-        next.semanticMap = sameGeometry && recipient.semanticMap ? structuredClone(recipient.semanticMap) : null;
-        next.expiredAnalysis = previous && recipient.expiredAnalysis && copiedFrameAnalysisMatches(previous, next)
-          ? structuredClone(recipient.expiredAnalysis) : null;
-        // A pending full-source overlay must not put the old interpretation
-        // back after this explicit copy. Keep the new recipe as its baseline.
-        if (item.pendingFrameEdit) item.pendingFrameEdit.baseline = cloneSettings(next);
-        delete item.pendingEdits;
-        item.settings = next;
-        item.isDirty = false;
-        count++;
-      });
-      return count;
-    }
-
-    async function applyCurrentSettingsToSelected() {
-      if (state.currentStep < 3 || !state.processedImageData) {
-        void appAlert(i18n[currentLang].finishProcessing || 'Please complete the workflow (step 3) before saving settings.');
-        return;
-      }
-
-      const selectedItems = state.fileQueue.filter(item => item.selected && item.file !== state.loadedFile);
-      if (selectedItems.length < 1) {
-        void appAlert(i18n[currentLang].noSelectedFiles || 'No selected images to apply settings.');
-        return;
-      }
-      // Copied from the full decode's settings, not a stand-in's (#255).
-      if (!await ensureFullDecodeWithNotice('sync')) return;
-
-      const baseSettings = extractCurrentSettings();
-      if (!await appConfirm(studioWorkspace.text('settingsConfirm'))) return;
-      applySettingsToItems(baseSettings, selectedItems, { includeCrop: false });
-
-      updateFileListUI();
-      const template = i18n[currentLang].appliedToSelected || 'Applied current settings to {count} image(s).';
-      void appAlert(template.replace('{count}', String(selectedItems.length)));
-    }
-
-    // The open photo's framing (crop, rotation, mirroring and the image area
-    // they confirm) on the other selected photos, whose colour stays. Frames of
-    // one roll share a size, so the crop is copied as it is; a photo of another
-    // size clamps it when it loads. A photo that has no recipe yet takes it as
-    // its geometry before the import's detections (`pendingEdits`), so no
-    // automatic frame replaces it.
-    async function syncCropToSelected() {
+    // The open photo's colours (or its framing) for the others in the scope: one
+    // step, taken back at once. A pending crop-area hit first, and a two-stage
+    // import's full decode (#255), whose values these are.
+    async function matchOthers(what) {
       await settlePendingCropDetection();
       if (!await ensureFullDecodeWithNotice('sync')) return;
       if (state.currentStep < 3 || state.cropping || isDesktopBatchExportLocked()) return;
-      const current = extractCurrentSettings();
-      const geometry = {
-        cropRegion: current.cropRegion ? { ...current.cropRegion } : null,
-        rotationAngle: Number.isFinite(current.rotationAngle) ? current.rotationAngle : 0,
-        mirrored: Boolean(current.mirrored),
-        autoFrameMeta: current.autoFrameMeta ? structuredClone(current.autoFrameMeta) : null
-      };
-      const targets = state.fileQueue.filter(item => item.selected && item.file !== state.loadedFile);
-      for (const item of targets) {
-        if (item.settings) {
-          const previous = item.settings;
-          const next = { ...cloneSettings(previous), ...structuredClone(geometry) };
-          const sameGeometry = ['cropRegion', 'rotationAngle', 'mirrored'].every(key =>
-            JSON.stringify(previous[key] ?? null) === JSON.stringify(next[key] ?? null))
-            && JSON.stringify(previous.autoFrameMeta?.imageArea || null) === JSON.stringify(next.autoFrameMeta?.imageArea || null);
-          // Measurements belong to the frame they were taken from.
-          if (!sameGeometry) next.semanticMap = next.expiredAnalysis = null;
-          if (item.pendingFrameEdit) item.pendingFrameEdit.baseline = cloneSettings(next);
-          item.settings = next;
-        } else {
-          item.pendingEdits = { ...(item.pendingEdits || {}), ...structuredClone(geometry) };
-          delete item.pendingFrameEdit;
-        }
-        item.isDirty = false;
-        item.status = 'pending';
+      const others = editScope.others();
+      if (!others.length) return;
+      if (what === 'colour') {
+        const { expiredEnabled, ...patch } = pickStudioColors(state);
+        pushUndo('matchColour', { manualEdit: false });
+        sharedEdits.include({ patch, corrected: Boolean(expiredEnabled) });
+      } else {
+        const { cropRegion, rotationAngle, mirrored, autoFrameMeta } = extractCurrentSettings();
+        pushUndo('matchCrop', { manualEdit: false });
+        sharedEdits.include({ patch: { cropRegion, rotationAngle, mirrored, autoFrameMeta } });
       }
-      persistCurrentFileSettings({ silent: true, force: true });
-      updateFileListUI();
-      if (state.mobileRecoveryEnabled) scheduleProjectRecovery();
-      showToast(studioWorkspace.text('cropSynced').replace('{count}', targets.length));
-    }
-
-    async function setRollReferenceFromCurrent() {
-      if (state.currentStep < 3 || !state.processedImageData) {
-        void appAlert(i18n[currentLang].finishProcessing || 'Please complete the workflow (step 3) before saving settings.');
-        return;
-      }
-      // The reference is the full decode's recipe (#255).
-      if (!await ensureFullDecodeWithNotice('roll-reference')) return;
-      const currentItem = getCurrentQueueItem();
-      state.rollReference.enabled = true;
-      state.rollReference.sourceFileId = currentItem ? currentItem.id : null;
-      state.rollReference.settingsSnapshot = extractCurrentSettings();
-      persistCurrentFileSettings({ silent: true, force: true });
-      updateRollReferenceUI();
-      void appAlert(i18n[currentLang].rollReferenceSet || 'Current image has been set as the roll reference.');
-    }
-
-    function applyRollReferenceToSelected() {
-      if (!hasRollReference()) {
-        void appAlert(i18n[currentLang].rollReferenceMissing || 'No roll reference is set.');
-        return;
-      }
-      const selectedItems = state.fileQueue.filter(item => item.selected);
-      if (selectedItems.length < 1) {
-        void appAlert(i18n[currentLang].noSelectedFiles || 'No selected images to apply settings.');
-        return;
-      }
-      const applied = applySettingsToItems(
-        state.rollReference.settingsSnapshot,
-        selectedItems,
-        { includeCrop: state.rollReference.applyCrop }
-      );
-
-      const currentItem = getCurrentQueueItem();
-      if (currentItem && currentItem.selected && currentItem.settings) {
-        restoreSettings(currentItem.settings, { refreshDisplay: state.currentStep < 3 });
-        if (state.currentStep >= 3 && state.originalImageData) {
-          void processNegative();
-        }
-      }
-
-      updateFileListUI();
-      const template = i18n[currentLang].rollReferenceApplied || 'Applied roll reference to {count} image(s).';
-      void appAlert(template.replace('{count}', String(applied)));
-    }
-
-    function clearRollReference() {
-      resetRollReferenceState();
-      updateRollReferenceUI();
-      void appAlert(i18n[currentLang].rollReferenceCleared || 'Roll reference cleared.');
+      sharedEdits.share();
+      showToast(getInterpolatedText(what === 'colour' ? 'matchedColour' : 'matchedCrop', { count: String(others.length) }, `${others.length} photos match this one`), 0, { kind: 'history' });
     }
 
     function getSettingsForExport(index, item) {
@@ -16710,22 +16261,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     });
 
 
-    function showBrowserZipStreamSummary({ zipFileName, successCount, failCount, total }) {
-      const key = failCount > 0 ? 'zipStreamingPartial' : 'zipStreamingSaved';
-      const fallback = failCount > 0
-        ? `ZIP saved: ${zipFileName}. Exported ${successCount} / ${total} files; ${failCount} failed.`
-        : `ZIP saved: ${zipFileName}. Exported ${successCount} / ${total} files.`;
-      showToast(
-        getInterpolatedText(key, {
-          file: zipFileName,
-          success: successCount,
-          failed: failCount,
-          total
-        }, fallback),
-        failCount > 0 ? 6000 : 4500
-      );
-    }
-
     // ===========================================
     // Batch export: one pipelined driver, three sinks
     // ===========================================
@@ -16868,9 +16403,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     }
 
     function batchProgressLabel(done, total) {
-      return i18n[currentLang].loadingBatchFile
-        .replace('{current}', Math.min(total, done + 1))
-        .replace('{total}', total);
+      return getInterpolatedText('loadingBatchFile', { current: Math.min(total, done + 1), total });
     }
 
     function showBatchExportOverlay(onCancel) {
@@ -16882,57 +16415,17 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       });
     }
 
-    function notifyBatchCancelled() {
-      showToast(
-        getLocalizedText('batchDownloadCancelled', 'Batch export cancelled. Files already saved were kept.'),
-        3500
-      );
-    }
-
     // `resume`: an interrupted ZIP job ({ marker, jobs, options }) written
     // again whole, with its format, options, names and positions (#241).
     async function exportBatchAsZipBrowser(selectedFiles, zipFileName, { resume = null } = {}) {
       const exportInfo = resume?.marker.exportInfo || getExportInfo();
       const options = resume?.options || captureExportJobOptions();
-      if (!canUseBrowserZipStreaming(window)) {
-        showToast(
-          getLocalizedText(
-            'zipStreamingUnsupportedFallback',
-            'This browser cannot stream ZIP saves safely, so files will download individually instead.'
-          ),
-          5000
-        );
-        await exportBatchIndividuallyBrowser({ selectedFiles, exportInfo, options });
-        return;
-      }
-
-      let streamTarget;
+      let target;
       try {
-        streamTarget = await createBrowserZipWritable(zipFileName);
+        target = await openBrowserZip(zipFileName);
       } catch (err) {
-        if (isBrowserSavePickerCancel(err)) {
-          showToast(
-            getLocalizedText(
-              'zipStreamingCancelled',
-              'ZIP save cancelled before batch processing started.'
-            ),
-            3500
-          );
-          return;
-        }
+        if (isBrowserSavePickerCancel(err)) return;
         throw err;
-      }
-
-      if (!streamTarget || !streamTarget.writable) {
-        showToast(
-          getLocalizedText(
-            'zipStreamingUnsupportedFallback',
-            'This browser cannot stream ZIP saves safely, so files will download individually instead.'
-          ),
-          5000
-        );
-        await exportBatchIndividuallyBrowser({ selectedFiles, exportInfo, options });
-        return;
       }
 
       const jobs = resume?.jobs || createBatchExportJobs(selectedFiles, exportInfo, options);
@@ -16940,10 +16433,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const lang = i18n[currentLang];
       const overlay = getLoadingOverlay();
       const cancel = new AbortController();
-      let zipWriter = null;
+      let zipWriter = target.writer;
       // A partial archive has no central directory: after a kill the marker
       // only names the job and offers to start it again.
-      const destination = streamTarget.fileName || zipFileName;
+      const destination = target.fileName || zipFileName;
       const marker = resume
         ? beginResumedJobMarker(resume.marker, { keep: [], options, destination })
         : beginExportJobMarker('export-zip', jobs, { destination, exportInfo, options });
@@ -16952,7 +16445,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       await showBatchExportOverlay(() => cancel.abort());
 
       try {
-        zipWriter = new ZipStoreWriter(streamTarget.writable);
         const result = await runBatchExport(jobs, {
           exportInfo,
           options,
@@ -16971,19 +16463,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         // What the archive's CRCs ran on (#293): the ZIP CRC worker, or this
         // thread (for the smoke run and support).
         batchPipelineDiagnostics.lastZip = { ...zipWriter.stats };
+        const archives = zipWriter.archives?.length ? zipWriter.archives : [destination];
         zipWriter = null;
         for (const { item } of jobs) if (item.status === 'done') void learnFromExport(item);
         overlay.updateProgress(100, lang.loadingComplete);
-        if (result.cancelled) {
-          notifyBatchCancelled();
-        } else {
-          showBrowserZipStreamSummary({
-            zipFileName: streamTarget.fileName || zipFileName,
-            successCount: result.successCount,
-            failCount: result.failCount,
-            total
-          });
-        }
+        reportRoll(result, { items: jobs.map(job => job.item), place: listed(archives, currentLang) });
       } catch (err) {
         if (zipWriter) {
           try {
@@ -17004,7 +16488,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // The open photo's settings are read for its file: its full decode's (#255).
       await settlePendingCropDetection();
       await ensureFullDecode({ reason: 'export-all' });
-      notifyReviewExport();
       const selectedFiles = getSelectedFiles();
       if (selectedFiles.length < 1) return;
       // One photo needs no archive: it downloads as itself.
@@ -17052,23 +16535,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       return new Promise((resolve) => requestAnimationFrame(() => resolve()));
     }
 
-    function showDesktopBatchExportSummary({ successCount, failCount, total, targetDirectory }) {
-      const folder = summarizePathForUi(targetDirectory) || targetDirectory || 'selected folder';
-      const key = failCount > 0 ? 'desktopBatchExportSummaryErrors' : 'desktopBatchExportSummary';
-      const fallback = failCount > 0
-        ? `Exported ${successCount} / ${total} files, ${failCount} failed. Target: ${folder}.`
-        : `Exported ${successCount} / ${total} files to ${folder}.`;
-      showToast(
-        getInterpolatedText(key, {
-          success: successCount,
-          total,
-          failed: failCount,
-          folder
-        }, fallback),
-        4500
-      );
-    }
-
     // The desktop batch shows no overlay (the editor stays usable), so its
     // cancel button lives in the header progress strip.
     let desktopBatchCancelController = null;
@@ -17081,16 +16547,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (selectedFiles.length < 1) return;
 
       const targetDirectory = await pickDesktopExportDirectory();
-      if (!targetDirectory) {
-        showToast(
-          getLocalizedText(
-            'desktopBatchExportFolderCancelled',
-            'Folder selection cancelled. No files were exported.'
-          ),
-          3500
-        );
-        return;
-      }
+      if (!targetDirectory) return;
 
       const exportInfo = getExportInfo();
       // The editor stays live during a desktop batch: edits made meanwhile
@@ -17153,8 +16610,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         marker.finish();
       }
 
-      if (result.cancelled) notifyBatchCancelled();
-      showDesktopBatchExportSummary({ successCount: result.successCount, failCount: result.failCount, total, targetDirectory });
+      reportRoll(result, { items: jobs.map(job => job.item), place: summarizePathForUi(targetDirectory) || targetDirectory });
     }
 
     // Browser: each frame becomes its own download as soon as it is written.
@@ -17202,31 +16658,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         marker.finish();
       }
 
-      if (result.cancelled) {
-        console.info('Batch individual export cancelled by user.');
-        notifyBatchCancelled();
-      } else {
-        showBrowserDownloadsSummary({ successCount: result.successCount, failCount: result.failCount, total, name: lastName });
-      }
-    }
-
-    // The files went to the browser's download manager, out of view.
-    function showBrowserDownloadsSummary({ successCount, failCount, total, name }) {
-      if (total === 1 && successCount === 1 && name) {
-        showToast(getInterpolatedText('exportDownloadStarted', { name }, `Download started: ${name}`), 3500);
-        return;
-      }
-      const key = failCount > 0 ? 'downloadsPartial' : 'downloadsStarted';
-      const fallback = failCount > 0
-        ? `Downloads started: ${successCount} / ${total} photos; ${failCount} failed.`
-        : `Downloads started: ${successCount} / ${total} photos.`;
-      showToast(getInterpolatedText(key, { success: successCount, failed: failCount, total }, fallback), failCount > 0 ? 6000 : 4500);
+      // The files went to the browser's download manager, out of view.
+      reportRoll(result, { items: jobs.map(job => job.item), name: lastName, place: getLocalizedText('browserDownloads', 'your browser’s downloads') });
     }
 
     async function exportBatchIndividually() {
       await settlePendingCropDetection();
       await ensureFullDecode({ reason: 'export-all' });
-      notifyReviewExport();
       if (isTauriRuntime()) {
         await exportBatchIndividuallyDesktop();
         return;
@@ -17269,12 +16707,37 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (!button) return;
       if (!count) reviewFilter = false;
       button.hidden = !count;
-      button.textContent = getInterpolatedText('reviewFilter', { count }, `Needs a look (${count})`);
+      button.textContent = getInterpolatedText('reviewFilter', { count }, `${count} to check`);
       button.setAttribute('aria-pressed', String(reviewFilter));
       if (!button.dataset.bound) {
         button.dataset.bound = 'true';
         button.addEventListener('click', () => { reviewFilter = !reviewFilter; updateFileListUI(); });
       }
+    }
+    // The pictures of a scan that shows several and is still one photo, or null. A frame that a
+    // person set has settled what the photo is.
+    function picturesTogether(item) {
+      if (!item || item.scanCell || item.leftOut) return null;
+      const meta = item === getCurrentQueueItem() ? state.autoFrame.lastDiagnostics : item.settings?.autoFrameMeta;
+      return meta?.appliedMode === 'manual' ? null : picturesOf(meta);
+    }
+    // One press for the whole roll. A roll is read in the background, and what is not read yet is
+    // offered when it is; of one or two photos nobody has opened, the pictures are looked for now.
+    function splitRoll() {
+      const unread = state.fileQueue.filter(item => !item.scanCell && !item.leftOut && !item.settings && !item.unreadable && item.status !== 'error' && item !== getCurrentQueueItem());
+      const scans = state.fileQueue.filter(item => picturesTogether(item) || (unread.length < 3 && unread.includes(item)));
+      splitScans(scans).catch(error => {
+        console.error('Splitting the scans failed:', error);
+        void appAlert(getLocalizedText('scanCellsFailed', 'The scans could not be split into pictures.'));
+      });
+    }
+    function offerSplit(items) {
+      const scans = items.map(picturesTogether).filter(Boolean), count = scans.reduce((sum, pictures) => sum + pictures.length, 0);
+      if (!scans.length) return false;
+      showToast(interpolateText(studioWorkspace.text(scans.length > 1 ? 'splitOfferRoll' : 'splitOffer'), { count, scans: scans.length }), 8000, {
+        kind: 'split', action: { id: 'split', label: studioWorkspace.text('splitPictures'), onClick: splitRoll }
+      });
+      return true;
     }
     function notifyImportReview(items) {
       // Watch-folder arrivals get their recipe from the light-table lane or
@@ -17283,11 +16746,94 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const converted = items.filter(item => item?.status === 'done'
         || (String(item?.importId || '').startsWith('watch:') && item.settings));
       const review = converted.filter(item => reviewForItem(item).needs).length;
-      if (review) showToast(getInterpolatedText('reviewImport', { count: converted.length, review }, `Converted ${converted.length} · ${review} need review`), 5000);
+      if (review) {
+        showToast(getInterpolatedText('reviewImport', { count: converted.length, review }, `${converted.length} photos converted. Please check ${review} of them.`), 6000, {
+          kind: 'review', action: { id: 'review', label: getLocalizedText('reviewShow', 'Show them'), onClick: showPhotosToCheck }
+        });
+      }
     }
-    function notifyReviewExport(items = state.fileQueue.filter(item => item.selected)) {
-      const count = items.filter(item => reviewForItem(item).needs).length;
-      if (count) showToast(getInterpolatedText('reviewExport', { count }, `${count} frame(s) flagged for review will be exported as is.`), 5000);
+    /** The whole roll, down to the photos somebody should look at. */
+    function showPhotosToCheck() {
+      reviewFilter = true;
+      updateFileListUI();
+      studioWorkspace.showRoll(true);
+    }
+    // A frame's own menu: what can be done to it without opening it.
+    const frameMenu = createFrameMenu({
+      label: item => item.file.name,
+      itemsFor: item => {
+        const locked = isDesktopBatchExportLocked() || singleExportActive;
+        const taken = editScope.active && item.selected;
+        return [
+          state.fileQueue.length > 1 && !(taken && item === getCurrentQueueItem()) && {
+            label: getLocalizedText(taken ? 'frameLeave' : 'frameTake', taken ? 'Take out of the selection' : 'Select'),
+            disabled: locked || item === getCurrentQueueItem(), run: () => editScope.toggle(item)
+          },
+          reviewForItem(item).needs && !item.unreadable && item.status !== 'error' && {
+            label: getLocalizedText('reviewMark', 'Mark as checked'), run: () => markReviewed(item)
+          },
+          state.fileQueue.length > 1 && {
+            label: getLocalizedText(item.leftOut ? 'frameInclude' : 'frameLeaveOut', item.leftOut ? 'Export it again' : 'Leave out of exports'),
+            disabled: locked, run: () => { editScope.leaveOut([item], !item.leftOut); updateExportButtons(); scheduleProjectRecovery(); }
+          },
+          { label: getLocalizedText('frameRemove', 'Remove from the list'), disabled: locked, run: () => { void removeFrame(item); } }
+        ];
+      }
+    });
+    function markReviewed(item) {
+      if (item.file === state.loadedFile) { pushUndo('reviewed'); state.reviewed = true; persistCurrentFileSettings({ force: true }); }
+      else item.settings = { ...(item.settings || {}), reviewed: true };
+      updateFileListUI();
+      scheduleProjectRecovery();
+    }
+    // Takes photos out of the list. When the one on screen is among them,
+    // `next` or a neighbour is opened first; the last photo of a list stays on
+    // screen until the next one arrives (queueHotFolderBatch).
+    async function removeQueueItems(items, next = null) {
+      if (isDesktopBatchExportLocked()) return false;
+      const going = new Set(items), onScreen = () => state.fileQueue.findIndex(item => going.has(item) && item.file === state.loadedFile);
+      const at = onScreen(), stays = item => item && !going.has(item);
+      if (at >= 0) {
+        const other = [next, ...state.fileQueue.slice(at), ...state.fileQueue.slice(0, at).reverse()].find(stays);
+        if (other) {
+          await switchToFile(state.fileQueue.indexOf(other));
+          if (onScreen() >= 0) return false;
+        }
+      }
+      const kept = state.fileQueue.filter(stays);
+      if (kept.length === state.fileQueue.length) return false;
+      state.fileQueue.splice(0, state.fileQueue.length, ...kept);
+      state.currentFileIndex = state.fileQueue.findIndex((entry) => entry.file === state.loadedFile);
+      updateFileListUI();
+      syncBatchUIState({ reason: 'removeQueueItem' });
+      updateExportButtons();
+      return true;
+    }
+    const removeQueueItem = item => removeQueueItems([item]);
+    // Out of the list, not off the disk; the note brings it back where it was.
+    async function removeFrame(item) {
+      const at = state.fileQueue.indexOf(item);
+      // As the button does it: a phone asks first, for its copy goes too.
+      if (state.fileQueue.length === 1) { document.getElementById('studioNewSession').click(); return; }
+      if (!await removeQueueItem(item)) return;
+      editScope.settle();
+      scheduleProjectRecovery();
+      showToast(getInterpolatedText('frameRemoved', { name: item.file.name }, `${item.file.name} is off the list`), 6000, {
+        action: { id: 'returnFrame', label: getLocalizedText('undo', 'Undo'), onClick: () => {
+          if (isDesktopBatchExportLocked() || state.fileQueue.includes(item)) return;
+          state.fileQueue.splice(Math.min(at, state.fileQueue.length), 0, item);
+          state.currentFileIndex = state.fileQueue.findIndex(entry => entry.file === state.loadedFile);
+          editScope.settle([item]);
+          updateFileListUI();
+          updateExportButtons();
+          scheduleProjectRecovery();
+        } }
+      });
+    }
+    // The arrow keys of the whole window: the photo beside the open one.
+    function stepPhoto(key, repeat = false) {
+      const list = document.getElementById('fileListItems');
+      return stepFileList(list, key, { repeat });
     }
     // Inside the synchronous part of a photo switch the list is only marked
     // dirty; the switch then refreshes it once (switchToFile). Nothing else
@@ -17333,34 +16879,26 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       watchRollSamples.retainKeys(state.fileQueue);
       forgetRemovedBackgroundPhotos();
       syncEmbeddedPreviewQueue();
-      const container = document.getElementById('fileListItems');
-      const countEl = document.getElementById('fileListCount');
       updateReviewFilter();
       renderFileList({
         visible: item => !reviewFilter || reviewForItem(item).needs,
-        onMarkReviewed: index => {
-          const item = state.fileQueue[index];
-          if (item.file === state.loadedFile) { pushUndo('reviewed'); state.reviewed = true; persistCurrentFileSettings({ force: true, silent: true }); }
-          else item.settings = { ...(item.settings || {}), reviewed: true };
-          updateFileListUI(); scheduleProjectRecovery();
-        },
-        container,
-        countEl,
+        container: document.getElementById('fileListItems'),
         items: state.fileQueue,
         order: getFileListOrder(),
         currentFileIndex: state.currentFileIndex,
         labels: {
-          markReviewed: getLocalizedText('reviewMark', 'Mark as reviewed'),
-          canReview: item => reviewForItem(item).needs && item.status !== 'error',
-          configured: i18n[currentLang].configured || 'configured',
-          customSettings: i18n[currentLang].customSettings || 'Custom',
-          unsaved: i18n[currentLang].unsaved || 'Unsaved',
-          statusText: (status) => i18n[currentLang][status === 'processing' ? 'processingStatus' : status] || status,
-          selectFile: (name) => (i18n[currentLang].fileListSelectFile || 'Select {name}').replace('{name}', name),
+          // The frames themselves show what is done; words are for work and trouble.
+          statusText: (status, item) => item.unreadable ? getLocalizedText('fileUnreadable', 'Unreadable')
+            : status === 'processing' ? getLocalizedText('processingStatus', 'Processing')
+              : status === 'error' ? getLocalizedText('error', 'Failed') : '',
+          selectFile: (name) => getInterpolatedText('fileListSelectFile', { name }, `Select ${name}`),
+          moreFor: (name) => getInterpolatedText('frameMenu', { name }, `More for ${name}`),
           badges: (item) => {
             const badges = [];
-            const review = reviewForItem(item);
-            if (review.needs) badges.push({ className: 'needs-review', text: '?', title: review.reasons.map(key => getLocalizedText(key, key)).join(' · ') });
+            if (item.leftOut) badges.push({ className: 'left-out', text: getLocalizedText('leftOutBadge', 'Not exported') });
+            // A file that cannot be read says so itself.
+            const review = item.leftOut || item.unreadable || item.status === 'error' ? { needs: false } : reviewForItem(item);
+            if (review.needs) badges.push({ className: 'needs-review', text: '?', title: listed(review.reasons.map(key => getLocalizedText(key, key)), currentLang) });
             // The open file's records live in state until its settings are persisted.
             const live = item.file === state.loadedFile;
             const edge = live && state.filmEdge ? state.filmEdge : item.settings?.filmEdge;
@@ -17374,41 +16912,38 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
                 });
               }
             }
-            const roll = live && state.rollFrame ? state.rollFrame : item.settings?.rollFrame;
-            if (roll?.outlier) {
-              badges.push({
-                className: 'roll-outlier',
-                text: getLocalizedText('rollOutlierBadge', '≠ roll'),
-                title: getInterpolatedText('rollOutlierBadgeTitle', { reasons: formatRollReasons(roll.reasons) }, `Differs from the roll: ${formatRollReasons(roll.reasons)}`)
-              });
-            }
             return badges;
           }
         },
-        onToggleSelected: (index, selected, { range = false } = {}) => {
-          const anchor = state.fileQueue.findIndex(item => item.id === fileSelectionAnchor);
+        picking: editScope.active,
+        // Takes a photo into the selection or out of it; a range runs from the
+        // one taken or opened last.
+        onPick: (index, { range = false } = {}) => {
+          if (isDesktopBatchExportLocked() || singleExportActive) return;
+          const item = state.fileQueue[index];
+          const from = state.fileQueue.findIndex(entry => entry.id === fileSelectionAnchor);
+          const anchor = from >= 0 ? from : state.currentFileIndex;
           if (range && anchor >= 0) {
             const visibleOrder = getFileListOrder().filter(i => !reviewFilter || reviewForItem(state.fileQueue[i]).needs);
-            for (const i of selectionRangeIndices(visibleOrder, anchor, index)) {
-              state.fileQueue[i].selected = selected;
-            }
+            editScope.extend(selectionRangeIndices(visibleOrder, anchor, index).map(i => state.fileQueue[i]));
+          } else {
+            fileSelectionAnchor = item.id;
+            editScope.toggle(item);
           }
-          fileSelectionAnchor = state.fileQueue[index].id;
-          state.fileQueue[index].selected = selected;
-          updateFileListUI();
-          updateExportButtons();
-          if (state.mobileRecoveryEnabled) scheduleProjectRecovery();
         },
         onOpenFile: (index) => {
+          fileSelectionAnchor = state.fileQueue[index].id;
           switchToFile(index);
-        }
+        },
+        onEnter: () => studioWorkspace?.showRoll(false),
+        onMenu: (index, at) => { frameMenu.open(state.fileQueue[index], at); }
       });
 
       // Rows may have been recreated or re-marked: the next Studio flush
       // reconciles the photo-switch feedback on them.
       studioWorkspace?.markRowsChanged();
       updateAutoFrameButtons();
-      syncBatchUIState({ reason: 'updateFileListUI' });
+      syncBatchUIState();
       refreshThumbnailStates();
       if (tileVisibility) observeTileVisibility();
       observeBackgroundVisibility();
@@ -17495,7 +17030,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         persistCurrentFileSettings({ silent: true, force: true });
         if (rememberPhotoSession(leavingItem)) released = leavingItem;
       }
+      sharedEdits.settle();
       state.currentFileIndex = index;
+      editScope.opened(fileItem);
       state.photoSwitchTarget = null;
       state.photoSwitchPhase = null;
       document.body.dataset.photoSwitching = 'true';
@@ -17630,8 +17167,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         if (!isCurrentLoad(generation) || state.fileQueue[index] !== fileItem) return;
         if (result?.status !== 'loaded') {
           if (result?.status === 'error') {
-            fileItem.status = 'error';
-            fileItem.error = result.message;
+            Object.assign(fileItem, { status: 'error', error: result.message });
             // Invalidation hid its native detail layer. Restore the outgoing
             // view too when its planes stayed in place.
             state.currentFileIndex = state.fileQueue.findIndex(item => item.file === state.loadedFile);
@@ -17642,6 +17178,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           }
           return;
         }
+        unreadableFiles.clear(fileItem);
         state.photoSwitchPhase = 'preparing';
         studioWorkspace?.sync();
         resetZoomPan();
@@ -17693,12 +17230,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
 
     // Save current settings to the current file's queue entry (a two-stage
     // import's once its full decode is installed, #255).
-    async function saveCurrentFileSettings() {
-      if (!await ensureFullDecodeWithNotice('save')) return;
-      persistCurrentFileSettings({ silent: false, force: true });
-      void learnFromExport(getCurrentQueueItem());
-    }
-
     function restoreAutoFrameDiagnostics(meta) {
       if (meta) {
         const restoredMode = meta.appliedMode
@@ -17716,12 +17247,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           imageArea: meta.imageArea ? structuredClone(meta.imageArea) : null,
           analysisArea: meta.analysisArea ? structuredClone(meta.analysisArea) : null,
           analysisNeedsReview: Boolean(meta.analysisNeedsReview),
-          frameIncomplete: Boolean(meta.frameIncomplete)
+          frameIncomplete: Boolean(meta.frameIncomplete),
+          surround: Boolean(meta.surround),
+          ...(picturesOf(meta) ? { pictures: picturesOf(meta) } : {})
         };
       } else {
         state.autoFrame.lastDiagnostics = null;
       }
-      updateAutoFrameDiagnosticsUI();
     }
 
     // Applies only the META_ONLY_KEYS of `settings` (what the import
@@ -17731,9 +17263,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     function applyImportMetaToState(settings) {
       const safe = sanitizeSettings(settings, { fallbackSettings: state });
       restoreAutoFrameDiagnostics(safe.autoFrameMeta);
-      state.filmTypeSource = safe.filmTypeSource;
-      state.filmTypeConfidence = safe.filmTypeConfidence;
-      state.filmTypeReason = safe.filmTypeReason;
+      for (const key of FILM_TYPE_ORIGIN) state[key] = safe[key];
       state.filmEdge = safe.filmEdge ? structuredClone(safe.filmEdge) : null;
       updateFilmEdgeUI();
       state.learnedDefaults = safe.learnedDefaults;
@@ -17783,9 +17313,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       state.filmType = sanitizePresetType(safe.filmType || 'color');
       state.positiveMode = safe.positiveMode;
       state.positiveMonochrome = isMonochromePositive(safe);
-      state.filmTypeSource = safe.filmTypeSource;
-      state.filmTypeConfidence = safe.filmTypeConfidence;
-      state.filmTypeReason = safe.filmTypeReason;
+      for (const key of FILM_TYPE_ORIGIN) state[key] = safe[key];
       state.filmBase = { ...safe.filmBase };
       state.filmBaseSet = true;
       state.filmEdge = safe.filmEdge ? structuredClone(safe.filmEdge) : null;
@@ -17818,12 +17346,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           item.settings = { ...settings, lensCorrection: { ...settings.lensCorrection, params: { ...state.lensCorrection.params } } };
         }
       }
-      state.lensCorrection.statusKey = state.lensCorrection.enabled
-        ? (state.lensCorrection.selectedLens ? 'lensStatusSelected' : 'lensStatusNeedProfile')
-        : 'lensStatusSkipped';
-      state.lensCorrection.statusVars = state.lensCorrection.selectedLens
-        ? { lens: formatLensLabel(state.lensCorrection.selectedLens) }
-        : {};
+      restLensStatus();
 
       // Restore adjustments
       state.coreFilmPreset = safe.coreFilmPreset || 'none';
@@ -17832,7 +17355,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       state.coreProfileStrength = safe.coreProfileStrength;
       state.corePreSaturation = safe.corePreSaturation;
       state.coreBorderBuffer = safe.coreBorderBuffer;
-      state.coreBorderBufferBorderValue = safe.coreBorderBufferBorderValue;
       state.coreBrightness = safe.coreBrightness;
       state.coreExposure = safe.coreExposure;
       state.coreContrast = safe.coreContrast;
@@ -17860,7 +17382,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         cancelDustBrush();
         clearDustState();
       }
-      if (!photoDust.enabled) updateDustStatusUI(getLocalizedText('dustStatusIdle', 'Ready'));
+      if (!photoDust.enabled) updateDustStatusUI();
       state.dustRemoval.enabled = Boolean(photoDust.enabled);
       state.dustRemoval.strength = photoDust.strength;
       state.dustRemoval.maxParticleSize = photoDust.maxParticleSize;
@@ -17871,7 +17393,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       state.look = safe.look ? structuredClone(safe.look) : null;
       for (const key of EXPIRED_RESCUE_KEYS) state[key] = safe[key];
       for (const key of ['drcAmount', 'drcDetail', 'drcShadows', 'drcHighlights', 'drcLocalContrast', 'drcSaturation']) state[key] = safe[key];
-      state.drcHintDismissed = safe.drcHintDismissed;
       state.expiredBrightnessUserOverride = safe.expiredBrightnessUserOverride;
       state.expiredContrastUserOverride = safe.expiredContrastUserOverride;
       state.expiredAnalysis = safe.expiredAnalysis ? structuredClone(safe.expiredAnalysis) : null;
@@ -17975,80 +17496,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       studioWorkspace?.sync();
     }
 
-    const { updateAutoFrameConfigUI, updateAutoFrameDiagnosticsUI, updateAutoFrameButtons,
-      applyAutoFrameConfigFromUI } = createDetectionControls({
-      state, getLocalizedText, getLanguage: () => currentLang, getWorkspace: () => studioWorkspace,
-      isDesktopBatchExportLocked, updateRollAnalysisUI, updateFlatFieldUI,
+    const { updateAutoFrameButtons } = createDetectionControls({
+      state, getWorkspace: () => studioWorkspace, isDesktopBatchExportLocked, updateRollAnalysisUI, updateFlatFieldUI,
       updateLabMatchUI: () => updateLabMatchUI()
     });
-
-    function showBatchUI(show, reason) {
-      setFileListVisible(show, reason || 'showBatchUI');
-      updateBatchStep3GuideVisibility();
-    }
-
-    // Select all button
-    document.getElementById('selectAllBtn').addEventListener('click', () => {
-      state.fileQueue.forEach(item => item.selected = true);
-      updateFileListUI();
-      updateExportButtons();
-      if (state.mobileRecoveryEnabled) scheduleProjectRecovery();
-    });
-
-    // Select none button
-    document.getElementById('selectNoneBtn').addEventListener('click', () => {
-      state.fileQueue.forEach(item => item.selected = false);
-      updateFileListUI();
-      updateExportButtons();
-      if (state.mobileRecoveryEnabled) scheduleProjectRecovery();
-    });
-
-    // Save settings button
-    document.getElementById('saveSettingsBtn').addEventListener('click', () => {
-      if (state.currentStep < 3) {
-        void appAlert(i18n[currentLang].finishProcessing || 'Please complete the workflow (step 3) before saving settings.');
-        return;
-      }
-      void saveCurrentFileSettings();
-    });
-
-    // Both copy the open photo's settings: a pending crop-area hit first.
-    document.getElementById('applyToSelectedBtn').addEventListener('click', async () => {
-      await settlePendingCropDetection();
-      applyCurrentSettingsToSelected();
-    });
-
-    document.getElementById('setRollReferenceBtn').addEventListener('click', async () => {
-      await settlePendingCropDetection();
-      await setRollReferenceFromCurrent();
-    });
-
-    document.getElementById('applyRollReferenceBtn').addEventListener('click', () => {
-      applyRollReferenceToSelected();
-    });
-
-    document.getElementById('clearRollReferenceBtn').addEventListener('click', () => {
-      clearRollReference();
-    });
-
-    document.getElementById('lockRollReference').addEventListener('change', (e) => {
-      state.rollReference.applyLock = Boolean(e.target.checked);
-      updateRollReferenceUI();
-    });
-
-    document.getElementById('applyCropWithReference').addEventListener('change', (e) => {
-      state.rollReference.applyCrop = Boolean(e.target.checked);
-      updateRollReferenceUI();
-    });
-
-    ['autoFrameEnabledInput', 'autoFrameAutoApplyInput', 'autoFrameRotate180Input', 'autoFrameFormatSelect',
-      'autoFrameLowConfidenceSelect', 'autoFrame120_645', 'autoFrame120_66', 'autoFrame120_67', 'autoFrame120_68', 'autoFrame120_69', 'autoFrame120_612', 'autoFrame120_617']
-      .forEach(id => {
-        const el = document.getElementById(id);
-        if (!el) return;
-        el.addEventListener('change', applyAutoFrameConfigFromUI);
-      });
-    updateAutoFrameConfigUI();
 
     function openAddFilesPicker() {
       if (isDesktopBatchExportLocked()) return;
@@ -18056,21 +17507,57 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       input.type = 'file';
       input.multiple = true;
       input.accept = IMAGE_IMPORT_ACCEPT;
-      input.onchange = (e) => {
-        if (isDesktopBatchExportLocked()) return;
-        if (e.target.files.length > 0) {
-          const hadPhoto = Boolean(state.originalImageData);
-          const files = Array.from(e.target.files);
-          const added = addFilesToQueue(files);
-          if (!state.originalImageData && state.fileQueue.length > 0) {
-            loadFile(state.fileQueue[state.currentFileIndex].file);
-          } else if (hadPhoto) {
-            announceAddedPhotos(added, files);
-          }
-        }
-      };
+      input.onchange = () => { photoImport.take(Array.from(input.files)); };
       input.click();
     }
+
+    // An empty roll, for the photos that come next.
+    function beginRoll() {
+      if (!mobileRecovery) putRollAway();
+      dropToast('history');
+      void stopHotFolder();
+      state.fileQueue = [];
+      state.currentFileIndex = 0;
+      state.cropRegion = null;
+      state.rotationAngle = 0;
+      state.mirrored = false;
+      updateMirrorButtonState();
+      state.loadedBaseImageData = null;
+      resetRollState();
+      syncBatchUIState();
+    }
+    const photoImport = createPhotoImport({
+      state, locked: isDesktopBatchExportLocked, begin: beginRoll, add: files => addFilesToQueue(files),
+      firstItem: () => state.fileQueue[getFileListOrder()[0]],
+      open: item => { void openFirst(item); },
+      openProject: file => openProjectFile(file), recall: recallRoll, pendingProject: () => Boolean(pendingProject),
+      applyProject: () => applyPendingProject(), announce: announceAddedPhotos
+    });
+
+    // Nothing is on screen yet: opens this photo, or the next one that can be opened. The ones
+    // that cannot stay in the roll with their mark.
+    async function openFirst(item) {
+      state.currentFileIndex = state.fileQueue.indexOf(item);
+      const loading = loadFile(item.file), generation = loadGeneration;
+      const result = await loading;
+      if (result?.status !== 'error' || !isCurrentLoad(generation) || state.originalImageData || !state.fileQueue.includes(item)) return;
+      Object.assign(item, { status: 'error', error: result.message });
+      updateFileListUI();
+      const next = getFileListOrder().map(index => state.fileQueue[index]).find(other => !other.unreadable && other.status !== 'error');
+      if (next) await openFirst(next);
+      else if (state.fileQueue.length > 1) setUploadError(getLocalizedText('filesFailed', 'None of these files could be opened.'));
+    }
+
+    const unreadableFiles = createUnreadableFiles({
+      queue: () => state.fileQueue, refresh: () => updateFileListUI(),
+      tell: items => {
+        const [{ file: { name }, error }] = items;
+        const message = items.length === 1 ? getInterpolatedText('fileFailed', { name, message: error }, `${name}: ${error}`)
+          : getInterpolatedText('filesUnreadable', { count: items.length, names: someOf(items.map(item => item.file.name), currentLang, 3) }, `${items.length} files could not be read`);
+        showToast(message, 9000, { kind: 'unreadable', action: { id: 'removeUnreadable', label: getLocalizedText('frameRemove', 'Remove from the list'),
+          onClick: () => { void removeQueueItems(items).then(() => { editScope.settle(); scheduleProjectRecovery(); }); } } });
+      }
+    });
 
     // Photos added to an open roll join the filmstrip while the open photo
     // stays: say so, and offer the first new one, wherever the sort put it.
@@ -18096,33 +17583,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         }
       });
     }
-
-    // Add more files button
-    document.getElementById('addMoreFilesBtn').addEventListener('click', () => {
-      openAddFilesPicker();
-    });
-
-    // Add files button in toolbar (single image + batch)
-    document.getElementById('addFilesToolbarBtn').addEventListener('click', () => {
-      openAddFilesPicker();
-    });
-
-    // Clear file list button
-    document.getElementById('clearFileListBtn').addEventListener('click', () => {
-      if (isDesktopBatchExportLocked()) return;
-      void stopHotFolder();
-      state.fileQueue = [];
-      state.rollMetadata = sanitizeRollMetadata({});
-      updateMetadataUI();
-      pendingProject = null;
-      void clearProjectRecovery();
-      state.currentFileIndex = 0;
-      state.batchSessionActive = false;
-      resetRollState();
-      updateFileListUI();
-      syncBatchUIState({ reason: 'clearFileListBtn' });
-      updateExportButtons();
-    });
 
     function createQueueItemId(file) {
       if (mobileRecovery) return mobileRecovery.itemId(file);
@@ -18168,27 +17628,15 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
             settings: null,  // null = use auto-detect, otherwise saved settings
             isDirty: false
           };
-          if (hasRollReference() && state.rollReference.applyLock) {
-            const applied = applySettingsToItems(
-              state.rollReference.settingsSnapshot,
-              [newItem],
-              { includeCrop: state.rollReference.applyCrop }
-            );
-            if (applied > 0) {
-              newItem.status = 'pending';
-            }
-          }
           state.fileQueue.push(newItem);
           imported.push(newItem);
         }
       }
 
-      if (state.fileQueue.length > 1) {
-        state.batchSessionActive = true;
-      }
-      syncBatchUIState({ reason: 'addFilesToQueue' });
+      syncBatchUIState();
       if (automaticRoll && imported.length >= 3) scheduleAutomaticRollImport(imported);
 
+      editScope.settle(imported);
       updateFileListUI();
       queueEmbeddedTiles(imported);
       updateExportButtons();
@@ -18269,9 +17717,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         if (event.key === 'Enter' || event.key === ' ') warmImportPipeline();
       });
     });
-    document.addEventListener('dragenter', (event) => {
-      if (Array.from(event.dataTransfer?.types || []).includes('Files')) warmImportPipeline();
-    });
     // The separate entry for an expired roll: the same picker, with the
     // session switched to rescue before the photos arrive.
     uploadExpiredBtn?.addEventListener('click', () => setExpiredSession(true, { fromEntry: true }));
@@ -18280,6 +17725,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     });
 
     applyFolderPickerAvailability();
+
+    // Elsewhere a button opens its file input (data-picks), so the keyboard gets there too.
+    for (const button of document.querySelectorAll('[data-picks]')) {
+      button.addEventListener('click', () => document.getElementById(button.dataset.picks)?.click());
+    }
 
     // The picked files leave their input as soon as they are read. WebKit
     // keeps a file input's paths in the page's saved form state, and the
@@ -18300,115 +17750,20 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       folderInput.value = '';
     });
 
-    fileInput.addEventListener('change', (e) => {
-      const files = takePickedFiles(e.target);
-      if (isDesktopBatchExportLocked()) return;
-      if (files.length === 0) return;
-      const projectFile = files.find((file) => isProjectFileName(file.name));
-
-      // Reset state for new batch
-      void stopHotFolder();
-      state.fileQueue = [];
-      state.currentFileIndex = 0;
-      state.cropRegion = null;
-      state.rotationAngle = 0;
-      state.mirrored = false;
-      updateMirrorButtonState();
-      state.loadedBaseImageData = null;
-      state.batchSessionActive = false;
-      resetRollState();
-      syncBatchUIState({ reason: 'fileInput_change_reset' });
-
-      addFilesToQueue(files);
-
-      // A project file among the drop restores the roll once the photos are queued.
-      if (projectFile) {
-        void openProjectFile(projectFile);
-      } else if (pendingProject) {
-        void applyPendingProject();
-      } else if (state.fileQueue.length > 0) {
-        loadFile(state.fileQueue[0].file);
-      }
-    });
-
-    folderInput.addEventListener('change', (e) => {
-      const files = takePickedFiles(e.target);
-      if (isDesktopBatchExportLocked()) return;
-      if (files.length === 0) return;
-      const projectFile = files.find((file) => isProjectFileName(file.name));
-
-      // Reset state for new batch
-      void stopHotFolder();
-      state.fileQueue = [];
-      state.currentFileIndex = 0;
-      state.cropRegion = null;
-      state.rotationAngle = 0;
-      state.mirrored = false;
-      updateMirrorButtonState();
-      state.loadedBaseImageData = null;
-      state.batchSessionActive = false;
-      resetRollState();
-      syncBatchUIState({ reason: 'folderInput_change_reset' });
-
-      addFilesToQueue(files);
-
-      // A project file among the drop restores the roll once the photos are queued.
-      if (projectFile) {
-        void openProjectFile(projectFile);
-      } else if (pendingProject) {
-        void applyPendingProject();
-      } else if (state.fileQueue.length > 0) {
-        loadFile(state.fileQueue[0].file);
-      }
-    });
-
-    // A file dropped outside the canvas would otherwise hit the browser
-    // default and navigate the tab to that image, discarding the file queue,
-    // per-file settings, roll reference and undo history without warning.
-    document.addEventListener('dragover', (e) => e.preventDefault());
-    document.addEventListener('drop', (e) => e.preventDefault());
-
-    canvasContainer.addEventListener('dragover', (e) => {
-      e.preventDefault();
-      canvasContainer.style.borderColor = 'var(--accent)';
-    });
-
-    canvasContainer.addEventListener('dragleave', () => {
-      canvasContainer.style.borderColor = '';
-    });
-
-    canvasContainer.addEventListener('drop', (e) => {
-      e.preventDefault();
-      canvasContainer.style.borderColor = '';
-      if (isDesktopBatchExportLocked()) return;
-
-      const files = Array.from(e.dataTransfer.files);
-      if (files.length === 0) return;
-      const projectFile = files.find((file) => isProjectFileName(file.name));
-
-      // Reset state for new batch
-      void stopHotFolder();
-      state.fileQueue = [];
-      state.currentFileIndex = 0;
-      state.cropRegion = null;
-      state.rotationAngle = 0;
-      state.mirrored = false;
-      updateMirrorButtonState();
-      state.loadedBaseImageData = null;
-      state.batchSessionActive = false;
-      resetRollState();
-      syncBatchUIState({ reason: 'drop_reset' });
-
-      addFilesToQueue(files);
-
-      // A project file among the drop restores the roll once the photos are queued.
-      if (projectFile) {
-        void openProjectFile(projectFile);
-      } else if (pendingProject) {
-        void applyPendingProject();
-      } else if (state.fileQueue.length > 0) {
-        loadFile(state.fileQueue[0].file);
-      }
+    const opensAsPhoto = file => isImportable(file) || isProjectFileName(file.name);
+    for (const input of [fileInput, folderInput, document.getElementById('projectInput')]) {
+      input.addEventListener('change', () => {
+        const picked = takePickedFiles(input), usable = picked.filter(opensAsPhoto);
+        if (usable.length) photoImport.take(usable);
+        else if (picked.length) showToast(studioText[currentLang].dropEmpty);
+      });
+    }
+    mountDropImport({
+      sheet: { element: document.getElementById('dropTarget'), title: document.getElementById('dropTitle'), note: document.getElementById('dropNote') },
+      joining: () => state.fileQueue.length > 0, locked: isDesktopBatchExportLocked,
+      text: (key, values) => interpolateText(studioText[currentLang][key], values),
+      opens: opensAsPhoto,
+      take: files => photoImport.take(files), notice: message => showToast(message), warm: warmImportPipeline
     });
 
     // ===========================================
@@ -18516,17 +17871,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // `refresh: false` leaves the row's state to a later refreshThumbnailStates
     // (a batch of embedded tiles publishes in one pass per frame, #235).
     function updateFileThumbnail(item, { refresh = true } = {}) {
-      const button = item.thumbnail ? fileListButtonFor(item) : null;
-      if (!button) return;
-      let image = button.querySelector('.file-list-thumbnail');
-      if (!image) {
-        image = document.createElement('img'); image.className = 'file-list-thumbnail'; image.alt = '';
-        const placeholder = button.querySelector('.file-list-placeholder');
-        if (placeholder) placeholder.replaceWith(image);
-        else button.prepend(image);
-      }
-      if (image.getAttribute('src') !== item.thumbnail) image.src = item.thumbnail;
-      if (refresh) refreshThumbnailState(button, item);
+      const button = showFramePicture(document.getElementById('fileListItems'), item);
+      if (button && refresh) refreshThumbnailState(button, item);
     }
     function refreshThumbnailRow(item) {
       const button = fileListButtonFor(item);
@@ -18584,7 +17930,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // that recipe, so it waits for the exact photo.
       return state.currentStep >= 3 && getCurrentQueueItem()?.file === state.loadedFile
         && !document.body.dataset.studioBusy && !processNegativeInFlight
-        && !isDesktopBatchExportLocked()
+        && !isDesktopBatchExportLocked() && !singleExportActive && !hasPendingCropDetection()
         && ((!state.rawDecodePending && !state.provisional) || (!exact && state.fullDecode?.status === 'failed'));
     }
     // A saved recipe processFileWithSettings renders without reading the
@@ -18622,9 +17968,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         mirrored: Boolean(settings.mirrored),
         cropRegion: settings.cropRegion || null
       };
-      const frame = reducedTileGeometry(baseSize, geometry, STUDIO_TILE_PREVIEW_MAX, { sanitizeCrop: sanitizeCropRegionForImage });
+      const frame = reducedTileGeometry(baseSize, geometry, TILE_SIDE, { sanitizeCrop: sanitizeCropRegionForImage });
       return renderPreviewFromWorkingImage(working, settings, {
-        item, baseSize, analysisImageData: reference, maxSize: STUDIO_TILE_PREVIEW_MAX,
+        item, baseSize, analysisImageData: reference, maxSize: TILE_SIDE,
         fullWorkingShortSide: Math.min(frame.width, frame.height), convert, isCurrent,
         automaticWhiteBalance: Boolean(item.automaticSettings)
       });
@@ -19249,6 +18595,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           } catch (error) {
             if (!controller.signal.aborted && error?.name !== 'AbortError') {
               for (const need of [analysis, tile, prefetch]) if (need?.valid()) need.fail(error);
+              // Half a decode says nothing about the whole one.
+              if (!job.halfSize && state.fileQueue.includes(item)) unreadableFiles.add(item, getLocalizedText(...whyUnreadable(error, { rawRefused: isRawLikeFileName(item.file.name) && !canDecodeRaw() })));
             }
             return false;
           } finally {
@@ -19338,7 +18686,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           const image = source
             ? await renderTileFromSource(item, source, { convert: request => backgroundConvert(request), isCurrent: valid })
             : await processFileWithSettings(item.file, arrivalRecipe || item.settings, {
-              previewMaxDimension: STUDIO_TILE_PREVIEW_MAX, updateItemSettings: false, sourceImageData: base,
+              previewMaxDimension: TILE_SIDE, updateItemSettings: false, sourceImageData: base,
               isCurrent: valid, convert: request => backgroundConvert(request),
               analyzers: backgroundAnalyzers(), beforeHeavyStep: step,
               onPreparedSettings: settings => { prepared = settings; },
@@ -19357,7 +18705,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           if (tileSource) thumbnailSources.put(item, tileSource);
           // A trickled watch-folder frame keeps its roll sample (#247 part 4).
           if (base) keepWatchRollSample(item, base);
-          item.thumbnail = thumbnailDataUrl(image, 144, item);
+          item.thumbnail = thumbnailDataUrl(image, item);
           item.thumbnailKind = 'processed';
           item.thumbnailKey = photoSettingsKey(item);
           item.thumbnailErrorKey = null;
@@ -19508,12 +18856,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       }, 200);
     }
 
-    function thumbnailDataUrl(source, maxSize = 144, item = null) {
-      // At scale 1 the sampler is an exact copy, so a source that already
-      // fits is encoded as it is.
-      const fits = source.width <= maxSize && source.height <= maxSize
+    function thumbnailDataUrl(source, item = null) {
+      // A picture of a tile's size is encoded as it is.
+      const fits = source.width <= TILE_SIDE && source.height <= TILE_SIDE
         && source.data instanceof Uint8ClampedArray && source.data.length === source.width * source.height * 4;
-      const thumbnail = fits ? source : createStudioThumbnail(source, maxSize);
+      const thumbnail = fits ? source : reducePicture(source);
       thumbnailCanvas ||= document.createElement('canvas');
       thumbnailCanvas.width = thumbnail.width;
       thumbnailCanvas.height = thumbnail.height;
@@ -19559,13 +18906,14 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const rendered = studioThumbnailInputs.get(item);
       if (!rendered || rendered.sourceId !== sourceId || rendered.pixelsRevision !== convertedPixelsRevision
         || rendered.signature !== signature || rendered.thumbnail !== item.thumbnail || item.thumbnailKind !== 'processed') {
-        item.thumbnail = thumbnailDataUrl(createAdjustedPhotoPreview(source, adjustments), 144, item);
+        item.thumbnail = thumbnailDataUrl(createAdjustedPhotoPreview(source, adjustments), item);
         item.thumbnailKind = 'processed';
         studioThumbnailInputs.set(item, { sourceId, pixelsRevision: convertedPixelsRevision, signature, thumbnail: item.thumbnail });
       }
       item.thumbnailKey = photoSettingsKey(item);
       item.thumbnailErrorKey = null;
       updateFileThumbnail(item);
+      ringAround?.refresh();
     }
 
     // The incoming photo of a warm switch restores the pixels its current
@@ -19575,6 +18923,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const source = currentConvertedPreviewSource();
       if (!source || !item.thumbnail) return;
       cancelStudioThumbnailUpdate();
+      ringAround?.refresh();
       studioThumbnailInputs.set(item, {
         sourceId: rasterIdentity(source), pixelsRevision: convertedPixelsRevision,
         signature: studioThumbnailSignature(buildAdjustmentSettings(state)), thumbnail: item.thumbnail
@@ -19619,6 +18968,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // render updates it in the next frame. Either replaces a pending update.
     function scheduleStudioThumbnailUpdate({ settled = false } = {}) {
       cancelStudioThumbnailUpdate();
+      ringAround?.pause();
       const generation = loadGeneration;
       const run = () => {
         studioThumbnailUpdateTimer = 0;
@@ -19686,7 +19036,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       let settings = framed;
       let toast = null;
       if (readEdge) {
-        const edge = await mergeImportFilmEdge(source, settings, read, { applyDefaults: applyEdgeDefaults, rollDate: !provisional });
+        const edge = await mergeImportFilmEdge(source, settings, read, { applyDefaults: applyEdgeDefaults, rollDate: !provisional, fresh: freshFile });
         if (edge) { settings = edge.settings; toast = edge.toast; }
       }
       // The frame's own verdict (after DX and edge text) joins the import's
@@ -19813,9 +19163,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           const provisionalSettings = withPendingEditsOf(pendingEdits, freshFile ? await provisionalLearnedSettings(snapshot, item) : snapshot);
           if (!isCurrentLoad(generation)) return;
           if (item) item.provisional = provisionalToken;
-          const step2Mode = state.step2Mode;
           restoreSettings(provisionalSettings, { refreshDisplay: false });
-          // The border-mode suggestion of Step 2 reads the new planes.
           await whenGeometrySettled();
           if (!isCurrentLoad(generation)) return;
           goToStep(2);
@@ -19858,7 +19206,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
               item.isDirty = provisionalToken.wasDirty;
               if (item.provisional === provisionalToken) delete item.provisional;
             }
-            state.step2Mode = step2Mode;
             restoreSettings(settings, { refreshDisplay: false });
             // The frame changed under the provisional view: fit it again.
             resetZoomPan();
@@ -19889,8 +19236,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         let filmTypeDeferred = false;
         if (filmEdgeToast) showToast(filmEdgeToast, 3200);
         else if (freshFile && settings.filmTypeConfidence === 'low') {
-          filmTypeDeferred = deferImportFilmTypeToast(item, settings);
-          if (!filmTypeDeferred) showToast(i18n[currentLang][uncertainFilmStatus(settings)], 6500);
+          filmTypeDeferred = deferImportFilmTypeToast(item);
+          if (!filmTypeDeferred) showFilmTypeGuess(settings);
         }
         if (settings.filmEdge?.found) updateFileListUI();
         if (freshFile) {
@@ -19899,6 +19246,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           if (!provisional) scheduleSemanticColour(item, generation);
           // A deferred film-type prompt is not repeated as a review toast.
           if (!filmTypeDeferred || reviewForItem(item).reasons.some(reason => reason !== 'reviewFilmType')) notifyImportReview([item]);
+          // A roll says it once, when all of it is read.
+          if (!automaticRollPendingItems.has(item)) offerSplit([item]);
         }
         // The provisional render may have queued the recovery copy early.
         if (item?.isDirty) scheduleProjectRecovery();
@@ -19952,9 +19301,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // test the result is dropped by below, taken before the downsample and
       // the worker. A roll that analyses this import takes over its recipe
       // while the inference would still run, so its frames skip it too.
-      if (!state.expiredEnabled && (state.filmType !== 'color' || state.coreColorModel === 'neutral-axis')) return;
+      if (!state.expiredEnabled && (state.filmType !== 'color' || balancesItself(state.coreColorModel))) return;
       if (automaticRollPendingItems.has(item)) return;
-      if (!item || item.semanticAttempted || item.savedSettings || item.userEdited || state.wbUserOverride || state.grayPointSampled || state.rollReference.applyLock || state.filmBase?.method === 'manual' || (state.filmType === 'positive' && state.positiveMode === 'edit')) return;
+      if (!item || item.semanticAttempted || item.savedSettings || item.userEdited || state.wbUserOverride || state.grayPointSampled || state.filmBase?.method === 'manual' || (state.filmType === 'positive' && state.positiveMode === 'edit')) return;
       item.semanticAttempted = true;
       const source = state.processedImageData;
       if (!source) return;
@@ -19972,7 +19321,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // user's own white balance, a saved recipe) ends the inference early;
       // passing states (crop mode, Auto Frame, a roll import) count before
       // and after it only, as they always did.
-      const wanted = () => isCurrentLoad(generation) && item === getCurrentQueueItem() && revision === manualEditRevision && !state.wbUserOverride && !state.grayPointSampled && !state.rollReference.applyLock && !item.savedSettings
+      const wanted = () => isCurrentLoad(generation) && item === getCurrentQueueItem() && revision === manualEditRevision && !state.wbUserOverride && !state.grayPointSampled && !item.savedSettings
         && interpretation === expiredInterpretation() && rescue === Boolean(state.expiredEnabled);
       const valid = () => wanted() && !state.cropping && !studioAutoFrameRunning && !automaticRollImportRunning && !state.rollFrame?.locked;
       // Whole converted preview coordinates are used for both WB and rescue.
@@ -19990,7 +19339,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
             applyExpiredAnalysisDefaults(state, analysis);
             updateExpiredRescueUI();
           } else {
-            if (state.filmType !== 'color' || state.coreColorModel === 'neutral-axis') return;
+            if (state.filmType !== 'color' || balancesItself(state.coreColorModel)) return;
             const estimate = estimateAutoWhiteBalance(preview, { anchors: map });
             if (!estimate.anchored || estimate.confidence === 'low') return;
             pushUndo('semanticColor'); state.semanticMap = map;
@@ -20024,6 +19373,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const result = detection?.result;
       if (result?.stageMs) recordPerfStages('autoFrameStages', result.stageMs, { method: result.diagnostics?.method });
       const reliable = canAutoApplyImportFrame(result, autoFrame);
+      // Cropped or not, the print is made over the clear film beside the picture.
+      if (allowCrop) settings = onClearFilm(settings, clearFilmSeen(result, autoFrame));
       const apply = reliable && autoFrame.onImport && allowCrop;
       // With the crop off the film edges stay in the photo. Of a camera scan
       // that shows 35 mm film in a holder, the film is what stays: its
@@ -20038,26 +19389,25 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         appliedMode: apply || film ? 'crop' : 'none',
         ...(film ? { filmEdges: true } : {}),
         importAuto: true,
-        frameIncomplete: Boolean(result?.diagnostics?.incomplete),
+        // What stayed around the picture though it was to be cropped off.
+        frameIncomplete: autoFrame.onImport && Boolean(result?.diagnostics?.incomplete),
+        surround: autoFrame.onImport && !apply && showsSurround(source),
         // Without a window, the bare film of a negative without an orange
         // mask (bands above and below the picture, or beside it) still
         // bounds the picture: the colour analysis reads what lies between.
-        imageArea: reliable ? imageAreaFromDetection(result, source) : imageAreaFromRect(cachedDetectFilmType(source).bareFilm?.picture)
+        ...(reliable ? colourAreaOf(result, source) : { imageArea: imageAreaFromRect(cachedDetectFilmType(source).bareFilm?.picture) })
       };
+      // Of several windows it is not sure of it reads one, not the film and the light between them.
+      if (!meta.imageArea && !meta.pictures && result?.pictureArea) meta.analysisArea = result.pictureArea;
       if (!apply && !film) return { ...settings, autoFrameMeta: meta };
-      const angle = autoFrameEffectiveAngle(result.angle);
-      // Only the rotated frame's size is needed here: the one pixel build of
-      // this geometry is restoreSettings' (#244), not a second rotation.
-      const rotated = rotatedDimensions(source.width, source.height, angle);
-      const detected = film || result.cropRegion;
-      const cropRegion = autoFrame.rotate180Default
-        ? rotate180CropRegion(detected, rotated.width, rotated.height) : detected;
-      return { ...settings, rotationAngle: angle, mirrored: false, cropRegion, autoFrameMeta: meta };
+      // Sizes only: the one pixel build of this geometry is restoreSettings'
+      // (#244), not a second rotation.
+      return { ...settings, ...cropAsItStands({ angle: result.angle, cropRegion: film || result.cropRegion }, source, importStanding(autoFrame)), autoFrameMeta: meta };
     }
 
     const { updateFilmEdgeUI, mergeImportFilmEdge } = mountFilmEdgeControls({
-      state, updateMetadataUI, getInterpolatedText, getLocalizedText, syncSprocketEdgeSettingsUI,
-      requiresFilmBase, pushUndo, setFilmTypeButtons, setStep2Mode, suggestStep2Mode, updateFilmModeUI,
+      state, updateMetadataUI, getInterpolatedText, getLocalizedText, getLanguage: () => currentLang, syncSprocketEdgeSettingsUI,
+      requiresFilmBase, pushUndo, setFilmTypeButtons, updateFilmModeUI,
       selectFilmPreset, markCurrentFileDirty, updateSlidersFromState,
       remeasureExpiredAfterRetype, usesSilverCoreConversion, scheduleSilverSourceRefresh,
       schedulePreviewUpdate, updateFilmBasePreview
@@ -20796,14 +20146,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // Roll analysis: one film base and one tone analysis for the whole roll
     // ===========================================
     function formatRollReasons(reasons) {
-      const keys = { 'base-colour': 'rollReasonBaseColour', 'base-density': 'rollReasonBaseDensity', 'no-base': 'rollReasonNoBase' };
-      const fallback = { 'base-colour': 'film base colour', 'base-density': 'film base density', 'no-base': 'no film base' };
+      const keys = { 'base-colour': 'rollReasonBaseColour', 'base-density': 'rollReasonBaseDensity', 'no-base': 'rollReasonNoBase', 'other-film': 'rollReasonOtherFilm' };
+      const fallback = { 'base-colour': 'film base colour', 'base-density': 'film base density', 'no-base': 'no film base', 'other-film': 'another film' };
       return (Array.isArray(reasons) ? reasons : []).map((r) => getLocalizedText(keys[r] || '', fallback[r] || r)).join(', ');
-    }
-
-    function formatStops(stops) {
-      const value = Number(stops) || 0;
-      return `${value > 0 ? '+' : ''}${value.toFixed(1)}`;
     }
 
     // The curve a decoded frame is encoded with, for measuring light on it
@@ -20819,7 +20164,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // roll's flat field is measured from.
     function buildRollSample(base, settings, file = null) {
       return buildRollSampleOf(base, settings, {
-        tileMax: STUDIO_TILE_PREVIEW_MAX, sanitizeCrop: sanitizeCropRegionForImage, fieldTransfer: file ? fieldTransferOf(file) : null
+        tileMax: TILE_SIDE, sanitizeCrop: sanitizeCropRegionForImage, fieldTransfer: file ? fieldTransferOf(file) : null
       });
     }
 
@@ -21050,7 +20395,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         console.warn('Expired film: OpenCV measurement failed', error);
       }
       const sample = expiredAnalysisSample(processed, settings, sourceImageData);
-      return analyzeExpiredFilm(sample.image, { ...sample.options, anchors: settings.semanticMap, placement: sample.placement });
+      return analyzeExpiredFilm(sample.image, { ...sample.options, settings, anchors: settings.semanticMap, placement: sample.placement });
     }
 
     let expiredOpenCvState = 'idle';
@@ -21178,7 +20523,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         { ...state, autoFrameMeta: state.autoFrame.lastDiagnostics },
         baseSizeSource()
       );
-      const analysis = analyzeExpiredFilm(sample.image, { ...sample.options, anchors: state.semanticMap, placement: sample.placement });
+      const analysis = analyzeExpiredFilm(sample.image, { ...sample.options, settings: state, anchors: state.semanticMap, placement: sample.placement });
       if (!analysis) {
         updateExpiredRescueUI();
         return false;
@@ -21236,71 +20581,74 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       checkbox.disabled = !ready;
       document.getElementById('expiredControls').hidden = !enabled;
       const info = enabled && state.expiredAnalysis ? describeExpiredAnalysis(state.expiredAnalysis) : null;
-      const lines = [];
+      // Each line says what it is about, and its number, for what reads the page without the words.
+      const lines = [], say = (about, text, value = '') => lines.push({ about, text, value: String(value) });
       if (!ready) {
-        lines.push(getLocalizedText('expiredNeedPhoto', 'Add and convert a photo first.'));
+        say('state', getLocalizedText('expiredNeedPhoto', 'Add and convert a photo first.'));
       } else if (!enabled) {
-        lines.push(getLocalizedText('expiredOff', 'Expired-film rescue is off for this photo.'));
+        say('state', getLocalizedText('expiredOff', 'Expired-film rescue is off for this photo.'));
       } else if (!info) {
-        lines.push(getLocalizedText('expiredNoAnalysis', 'Not analysed yet.'));
+        say('state', getLocalizedText('expiredNoAnalysis', 'Not analysed yet.'));
       } else {
         const type = sanitizePresetType(state.filmType || 'color');
-        lines.push(type === 'positive'
+        say('source', type === 'positive'
           ? getLocalizedText('expiredDiagSourcePositive', 'Source: positive scan, rescued directly')
-          : getInterpolatedText('expiredDiagSourceNegative', { type: getLocalizedText(type === 'bw' ? 'bwFilm' : 'colorFilm', type) }, 'Source: negative, converted first'));
+          : getInterpolatedText('expiredDiagSourceNegative', { type: getLocalizedText(type === 'bw' ? 'bwFilm' : 'colorFilm', type) }, 'Source: negative, converted first'), type);
         // A colour negative: what the roll's layer curves did before the
-        // conversion (layerCurves.js), or why there are none.
-        if (type === 'color') {
+        // conversion (layerCurves.js), or why there are none. The print
+        // balances the layers itself, with the whole roll (printRoll.js).
+        if (type === 'color' && !isPrintModel(state.coreColorModel)) {
           const layers = describeLayerCurves(rollFrameLayers(state.rollFrame, true)?.curves);
-          lines.push(layers
+          say('layers', layers
             ? getInterpolatedText('expiredDiagLayers', { count: String(layers.frames) }, `Film layers: balanced on the negative, measured on ${layers.frames} photos of the roll`)
             : getLocalizedText(state.rollFrame?.locked ? 'expiredDiagLayersAgree' : 'expiredDiagLayersNone',
-              state.rollFrame?.locked ? 'Film layers: the roll\'s layers still agree, nothing to balance' : 'Film layers: not measured. Analyse a roll of 6 photos or more to balance them'));
+              state.rollFrame?.locked ? 'Film layers: the roll\'s layers still agree, nothing to balance' : 'Film layers: not measured. Analyze a roll of 6 photos or more to balance them'), layers?.frames ?? '');
         }
-        lines.push(getInterpolatedText('expiredDiagFog', { fog: String(info.fogPercent), range: String(info.rangePercent) }, `Fog: black point raised ${info.fogPercent}%`));
-        lines.push(info.cast
+        say('fog', getInterpolatedText('expiredDiagFog', { fog: String(info.fogPercent), range: String(info.rangePercent) }, `Fog: black point raised ${info.fogPercent}%`), info.fogPercent);
+        say('cast', info.cast
           ? getInterpolatedText('expiredDiagCast', { hue: expiredHueName(info.cast), strength: String(info.castPercent) }, `Overall cast: ${info.cast}`)
-          : getLocalizedText('expiredDiagNoCast', 'Overall cast: none to speak of'));
-        lines.push(info.shadowCast || info.highlightCast
+          : getLocalizedText('expiredDiagNoCast', 'Overall cast: none to speak of'), info.cast ? info.castPercent : 0);
+        say('crossover', info.shadowCast || info.highlightCast
           ? getInterpolatedText('expiredDiagCrossover', { shadow: expiredHueName(info.shadowCast), highlight: expiredHueName(info.highlightCast) }, 'Crossover present')
           : getLocalizedText('expiredDiagNoCrossover', 'Crossover: none to speak of'));
-        const stops = Math.abs(info.exposureStops).toFixed(1);
-        lines.push(info.exposureStops <= -0.3
+        const stops = Math.abs(info.exposureStops || 0).toFixed(1);
+        if (!info.printed) say('exposure', info.exposureStops <= -0.3
           ? getInterpolatedText('expiredDiagUnderexposed', { stops }, `Underexposed by about ${stops} stops`)
           : info.exposureStops >= 0.3
             ? getInterpolatedText('expiredDiagOverexposed', { stops }, `Overexposed by about ${stops} stops`)
-            : getLocalizedText('expiredDiagExposureOk', 'Exposure: midtones sit where they should'));
+            : getLocalizedText('expiredDiagExposureOk', 'Exposure: midtones sit where they should'), info.exposureStops.toFixed(1));
         if (info.hasSpatial) {
-          lines.push(info.unevenFogPercent >= 2
+          say('uneven', info.unevenFogPercent >= 2
             ? getInterpolatedText('expiredDiagUneven', { amp: String(info.unevenFogPercent) }, `Uneven fog: ${info.unevenFogPercent}% across the frame, flattened`)
-            : getLocalizedText('expiredDiagEven', 'Uneven fog: none to speak of'));
+            : getLocalizedText('expiredDiagEven', 'Uneven fog: none to speak of'), info.unevenFogPercent);
         } else {
-          lines.push(getLocalizedText(expiredOpenCvState === 'failed' ? 'expiredDiagOpenCvFailed' : 'expiredDiagOpenCvLoading', expiredOpenCvState === 'failed' ? 'OpenCV unavailable: global rescue only' : 'OpenCV is loading…'));
+          say('opencv', getLocalizedText(expiredOpenCvState === 'failed' ? 'expiredDiagOpenCvFailed' : 'expiredDiagOpenCvLoading', expiredOpenCvState === 'failed' ? 'OpenCV unavailable: global rescue only' : 'OpenCV is loading…'), expiredOpenCvState);
         }
-        if (info.lowBitDepth) lines.push(getInterpolatedText('expiredDiagBits', { levels: String(info.levelsUsed) }, `Only about ${info.levelsUsed} usable levels`));
-        if (info.rollFrames) lines.push(getInterpolatedText('expiredDiagRoll', { count: String(info.rollFrames) }, `Roll: corrected together with ${info.rollFrames} frames`));
+        if (info.lowBitDepth) say('levels', getInterpolatedText('expiredDiagBits', { levels: String(info.levelsUsed) }, `Only about ${info.levelsUsed} usable levels`), info.levelsUsed);
+        if (info.rollFrames) say('roll', getInterpolatedText('expiredDiagRoll', { count: String(info.rollFrames) }, `Roll: corrected together with ${info.rollFrames} frames`), info.rollFrames);
       }
+      // A print has its range already (expiredRescue.js, ON_A_PRINT).
+      document.getElementById('expiredLevelsControl').hidden = Boolean(info?.printed);
       for (const id of ['expiredUnevenFog', 'expiredLocalContrast']) {
         const disabled = !ready || !enabled || !info?.hasSpatial;
         document.getElementById(id).disabled = disabled;
         document.getElementById(`${id}Value`).disabled = disabled;
       }
       const list = document.getElementById('expiredDiagnosis');
-      list.replaceChildren(...lines.map((text) => {
+      list.replaceChildren(...lines.map(({ about, text, value }) => {
         const item = document.createElement('li');
+        Object.assign(item.dataset, { about, value });
         item.textContent = text;
         return item;
       }));
       list.dataset.state = !ready ? 'idle' : !enabled ? 'off' : info ? 'analysed' : 'pending';
-      const hasOthers = state.fileQueue.some((item) => item.selected && item.file !== state.loadedFile);
       document.getElementById('expiredAnalyzeBtn').disabled = !ready || !enabled;
       document.getElementById('expiredResetBtn').disabled = !ready || !enabled;
       document.getElementById('expiredCompareBtn').disabled = !ready || !enabled || !state.expiredAnalysis;
-      document.getElementById('expiredApplySelectedBtn').disabled = !ready || !hasOthers;
       const rollBtn = document.getElementById('expiredRollBtn');
       if (rollBtn) {
         const matched = Boolean(enabled && state.expiredAnalysis?.roll);
-        const selected = rollCandidates(state.fileQueue, getCurrentQueueItem()).length;
+        const selected = rollCandidates(state.fileQueue, getCurrentQueueItem(), state).length;
         const strength = document.getElementById('expiredRollStrength');
         if (strength) {
           strength.disabled = !ready || !enabled;
@@ -21473,53 +20821,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       return startsColorCorrected();
     }
 
-    // Whether "whole roll" has anything to do: another photo of the roll
-    // differs from the open one. (The roll's choice alone does not show the
-    // button: a roll opened from an older project has none, and the next
-    // photo added to it would differ and bring the button.)
-    function rollColorCorrectionDiffers() {
-      if (state.fileQueue.length < 2) return false;
-      const on = Boolean(state.expiredEnabled);
-      const current = getCurrentQueueItem();
-      return state.fileQueue.some(item => itemColorCorrected(item, current) !== on);
-    }
-
-    // The open photo's choice for every photo of the roll and for the photos
-    // added to it later. One undo step for the whole roll, as the film type's
-    // (captureSnapshot's rollTransaction).
-    async function applyColorCorrectionToRoll() {
-      const blocked = () => state.currentStep < 3 || !state.processedImageData || document.body.dataset.studioBusy
-        || state.cropping || singleExportActive || isDesktopBatchExportLocked() || state.fileQueue.length < 2;
-      if (blocked()) return;
-      // This photo's settings are persisted below: a pending crop-area hit
-      // first, and a two-stage import's full decode (#255), as for the film type.
-      if (hasPendingCropDetection()) {
-        const generation = loadGeneration;
-        await settlePendingCropDetection();
-        if (!isCurrentLoad(generation) || blocked()) return;
-      }
-      if (!currentPhotoExact()) {
-        const current = getCurrentQueueItem();
-        if (!await ensureFullDecodeWithNotice('color-correct-roll') || getCurrentQueueItem() !== current || blocked()) return;
-      }
-      const on = Boolean(state.expiredEnabled);
-      const current = getCurrentQueueItem();
-      persistCurrentFileSettings({ silent: true, force: true });
-      // The open photo keeps its recipe: no edit of its own.
-      pushUndo('rollColorCorrect', { manualEdit: false });
-      state.colorCorrectRoll = on;
-      let count = 0;
-      for (const item of state.fileQueue) {
-        if (item === current) continue;
-        setItemColorCorrection(item, on);
-        count++;
-      }
-      updateFileListUI();
-      studioWorkspace?.sync();
-      scheduleProjectRecovery();
-      showToast(studioWorkspace.text(on ? 'colorCorrectRollDone' : 'colorCorrectRollCleared').replace('{count}', String(count + 1)), 3500);
-    }
-
     // The session-level entry: photos added while it is on start rescued, and
     // the Studio shows the rescue tab first.
     function setExpiredSession(on, { fromEntry = false } = {}) {
@@ -21564,7 +20865,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // The defaults hold the roll's choice of the colour correction
       // (startsColorCorrected): where Reset changes the photo's, the
       // automatic gray point goes or comes back with it, as for the switch.
-      const resetNeutralAxis = state.coreColorModel === 'neutral-axis' && state.filmType === 'color'
+      const resetNeutralAxis = balancesItself(state.coreColorModel) && state.filmType === 'color'
         && !state.wbUserOverride && !state.grayPointSampled;
       if ((state.expiredEnabled && !corrected) || resetNeutralAxis) dropAutomaticGrayPoint();
       refreshExpiredAfterColorReset();
@@ -21582,24 +20883,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (state.expiredEnabled && state.processedImageData && !hasCurrentExpiredAnalysis()) runExpiredAnalysis(state.processedImageData);
       else if (state.expiredAnalysis) applyExpiredAnalysisDefaults(state, state.expiredAnalysis, { force: true });
       updateExpiredRescueUI();
-    }
-
-    function applyExpiredToSelected() {
-      const patch = {};
-      for (const key of EXPIRED_RESCUE_KEYS) patch[key] = state[key];
-      patch.expiredBrightnessUserOverride = patch.expiredContrastUserOverride = true;
-      const targets = state.fileQueue.filter((item) => item.selected && item.file !== state.loadedFile);
-      for (const item of targets) {
-        const corrected = itemColorCorrected(item);
-        if (item.settings) item.settings = { ...item.settings, ...patch };
-        else item.studioColors = { ...(item.studioColors || {}), ...patch };
-        if (corrected !== Boolean(patch.expiredEnabled)) setItemColorCorrection(item, Boolean(patch.expiredEnabled));
-        item.isDirty = false;
-        item.status = 'pending';
-      }
-      updateFileListUI();
-      showToast(getInterpolatedText('expiredAppliedSelected', { count: String(targets.length) }, `Strengths applied to ${targets.length} photo(s)`));
-      scheduleProjectRecovery();
     }
 
     // ===========================================
@@ -21695,7 +20978,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         for (let i = 0; i < members.length; i++) {
           const item = members[i];
           const index = state.fileQueue.indexOf(item);
-          updateBatchOverlayProgress((i / members.length) * 96, lang.loadingBatchFile.replace('{current}', i + 1).replace('{total}', members.length));
+          updateBatchOverlayProgress((i / members.length) * 96, interpolateText(lang.loadingBatchFile, { current: i + 1, total: members.length }));
           const settings = getSettingsForExport(index, item);
           if (settings && (!settings.expiredEnabled || settingsInterpretation(settings) !== interpretation)) continue;
           let own = settings?.expiredAnalysis || null;
@@ -21724,7 +21007,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         updateExpiredRescueUI();
         updateFileListUI();
         scheduleProjectRecovery();
-        showToast(getInterpolatedText('expiredRollMatched', { count: String(roll.frames) }, `${roll.frames} photos now share one correction for the roll.`), 4000);
+        showToast(getInterpolatedText('expiredRollMatched', { count: String(roll.frames) }, `${roll.frames} photos now share one correction for the roll.`), 4000, { kind: 'history' });
       } finally {
         convert?.dispose();
         if (shown) {
@@ -21753,7 +21036,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       updateExpiredRescueUI();
       updateFileListUI();
       scheduleProjectRecovery();
-      if (!roll) showToast(getLocalizedText('expiredRollCleared', 'Each photo is corrected on its own again.'), 3500);
+      if (!roll) showToast(getLocalizedText('expiredRollCleared', 'Each photo is corrected on its own again.'), 3500, { kind: 'history' });
     }
 
     const rollStrength = document.getElementById('expiredRollStrength');
@@ -21788,12 +21071,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     });
     syncFocusRecoveryUI();
 
-    const { withDrcSample, gpuDrcInputs, scheduleDrcBackground } = mountRangeControls({
+    const { withDrcSample, gpuDrcInputs, scheduleDrcBackground, hiddenDetail, showDetail } = mountRangeControls({
       state, gpuPreviewScheduler, gpuPreview, scheduleCoreReprocess, syncSliderFromState,
       usesSilverCoreConversion, conversionSourceSize, setupSlider, pushUndo, markCurrentFileDirty,
       captureSnapshot, convertFromCurrentSource, getLocalizedText, gpuApplyUsable, buildRouterSettings,
       conversionRevision: () => coreReprocessToken, showBeforeAfterReference, renderHistogram,
-      beforeAfterCanvas, updatePreview, applyAdjustmentsWithSettings, gpuObjectId, isWebGLActive
+      beforeAfterCanvas, updatePreview, applyAdjustmentsWithSettings, gpuObjectId, isWebGLActive,
+      onOffer: () => studioWorkspace?.sync()
     });
 
     function analyzeExpiredAgain() {
@@ -21808,7 +21092,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (state.processedImageData) void settleMeasurementInputs(analyzeExpiredAgain);
     });
     document.getElementById('expiredResetBtn')?.addEventListener('click', resetExpiredStrengths);
-    document.getElementById('expiredApplySelectedBtn')?.addEventListener('click', applyExpiredToSelected);
     document.getElementById('expiredRollBtn')?.addEventListener('click', async () => {
       if (state.expiredAnalysis?.roll) return changeExpiredRoll(null);
       try {
@@ -21946,7 +21229,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       window.__ncAiRepair = {
         state: () => ({ status: aiRepair.status, provider: aiRepair.provider, revision: aiRepair.revision,
           released: aiRepair.released, tiles: aiRepair.tiles, queued: dustAiRefresh.rects.length,
-          strokes: state.repairStrokes.length }),
+          strokes: state.repairStrokes.length, repairing: state.dustRemoval.processing, marked: waitingBrushMarks().length }),
         release: () => releaseAiRepairSession(),
         load: (prefer) => loadAiRepairModel(DEFAULT_MODEL_URL, { prefer, refresh: false })
       };
@@ -21989,7 +21272,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         result = await countAiRepairRun(() => inpaintWithModel(source, mask, aiRepair.run, {
           shouldContinue: isCurrent, memoInsert, maskBounds: bounds || { x: 0, y: 0, width: 0, height: 0 },
           onProgress: (done, total) => {
-            document.getElementById('dustAiStatus').textContent = getInterpolatedText('dustAiStatusRunning', { done, total });
+            const status = document.getElementById('dustAiStatus');
+            status.dataset.state = 'running';
+            status.textContent = getInterpolatedText('dustAiStatusRunning', { done, total });
           }
         }));
       } catch (error) {
@@ -22020,19 +21305,17 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         && state.currentStep >= 3 && !state.cropping && !state.samplingMode);
     }
 
-    // The AI brush paints with its model ready, and with none loaded (never
-    // loaded, or released by #236 or #241): the stroke's repair pass loads it
-    // (inpaintManualBrush), and the load starts with the stroke. While a load
-    // runs, or after one failed, the stroke is refused with the reason
-    // instead of being dropped silently; the status line shows which.
+    // The AI brush paints whatever its model does: the stroke's repair pass
+    // loads one that is not there (never loaded, or released by #236 or #241)
+    // and waits for one on its way (inpaintManualBrush), and the stroke stays
+    // marked on the photo until then. After a load that failed it is refused
+    // with the reason instead of being dropped silently.
     function aiBrushTakesStroke() {
-      const status = aiRepair.status;
-      if (status === 'ready') return true;
-      ensureAiRepairPreload();
-      if (status === 'idle') return true;
-      showToast(status === 'error'
-        ? getInterpolatedText('dustAiStatusError', { message: aiRepair.error }, `Model failed: ${aiRepair.error}. Load a MI-GAN Pipeline ONNX file instead.`)
-        : getLocalizedText('aiBrushModelLoading', 'The repair model is still loading. Paint again once it is ready.'), 3000);
+      if (aiRepair.status !== 'error') {
+        ensureAiRepairPreload();
+        return true;
+      }
+      showToast(getInterpolatedText('dustAiStatusError', { message: aiRepair.error }, `Model failed: ${aiRepair.error}. Load a MI-GAN Pipeline ONNX file instead.`), 3000);
       return false;
     }
 
@@ -22040,76 +21323,83 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // canvas, and only the new segments each frame.
     let aiBrushDrawing = null;
 
-    function aiBrushRadius(drawing) {
-      const { geometry, size } = drawing;
-      const cropShort = Math.min(geometry.cropRegion?.width || geometry.rotatedWidth, geometry.cropRegion?.height || geometry.rotatedHeight);
-      return size * Math.min(geometry.baseWidth, geometry.baseHeight) * Math.min(geometry.width, geometry.height) / cropShort / 2;
-    }
-
     function finishAiBrush(event, cancelled = false) {
       const drawing = aiBrushDrawing;
       if (!drawing || event.pointerId !== drawing.pointerId) return;
       aiBrushDrawing = null;
       brushFeedback.end();
       if (drawing.surface.hasPointerCapture?.(event.pointerId)) drawing.surface.releasePointerCapture(event.pointerId);
-      if (cancelled || !canPaintAiBrush() || drawing.source !== state.conversionSourceImageData || drawing.token !== coreReprocessToken) return;
+      if (cancelled || !canPaintAiBrush() || drawing.source !== state.conversionSourceImageData) return;
       pushUndo('dustBrushStroke');
+      const { points, radius, size, geometry, lensMapping, source } = drawing;
+      const waiting = aiBrushMarks?.repaired ? [] : waitingBrushMarks();
       state.repairStrokes = sanitizeRepairStrokes([...state.repairStrokes, {
-        size: drawing.size,
-        points: drawing.points.map(point => workingPointToBase(lensSourcePoint(point, drawing.lensMapping), drawing.geometry))
+        size, points: points.map(point => workingPointToBase(lensSourcePoint(point, lensMapping), geometry))
       }]);
+      aiBrushMarks = { strokes: gpuObjectId(state.repairStrokes), source: gpuObjectId(source),
+        marks: [...waiting, { points, radius, frameWidth: geometry.width, frameHeight: geometry.height }] };
+      syncDisplayOverlay();
+      updateAiBrushControls();
       markCurrentFileDirty();
-      if (!state.dustRemoval.cleanSource) state.dustRemoval.cleanSource = state.processedImageData;
+      if (!state.dustRemoval.cleanSource && !state.processedImageDataIsPreview) state.dustRemoval.cleanSource = state.processedImageData;
       scheduleDustDetection();
     }
 
+    function startAiBrush(event) {
+      if (!canPaintAiBrush() || event.button !== 0) return;
+      if (aiBrushDrawing) {
+        finishAiBrush({ pointerId: aiBrushDrawing.pointerId }, true);
+        return;
+      }
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!aiBrushTakesStroke()) return;
+      // Strokes repair the full decode, never a two-stage stand-in (#255).
+      if (!currentPhotoExact()) { void ensureFullDecodeWithNotice('ai-brush'); return; }
+      // A stroke is kept by where it lies on the photo. It waits neither for the
+      // repair of the one before it nor for the exact frame: the pass after it
+      // starts over with every stroke, on that frame (runDustDetectionPass).
+      const source = state.conversionSourceImageData;
+      if (!source) { ensureAiBrushPlane(); return; }
+      const surface = event.currentTarget, rect = brushSurfaceRect();
+      const point = pointerToRepairPoint(event, rect, source.width, source.height);
+      if (!point) return;
+      const geometry = { ...localExposureGeometryFor(state), width: source.width, height: source.height };
+      // The slider is in pixels of the page: zoomed in, the brush works finer.
+      const size = repairStrokeSize(Number(document.getElementById('aiBrushSize').value) * source.width / rect.width, geometry);
+      const radius = repairStrokeRadius(size, geometry);
+      aiBrushDrawing = {
+        pointerId: event.pointerId, surface, rect, source, geometry, lensMapping: source.__lensMapping, points: [point], size, radius,
+        last: { clientX: event.clientX, clientY: event.clientY }
+      };
+      captureBrushPointer(surface, event.pointerId);
+      brushFeedback.begin({ tool: 'ai', color: BRUSH_FEEDBACK_STYLES.ai.colors.repair, radius,
+        frameWidth: source.width, frameHeight: source.height, surface: rect });
+      brushFeedback.add([point]);
+    }
+
+    function moveAiBrush(event) {
+      const drawing = aiBrushDrawing;
+      if (!drawing || event.pointerId !== drawing.pointerId) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const { geometry, rect } = drawing;
+      const dpr = window.devicePixelRatio || 1;
+      const added = [];
+      for (const sample of pointerSamples(event)) {
+        if (!movedEnough(drawing.last, sample.clientX, sample.clientY, dpr)) continue;
+        const point = pointerToRepairPoint(sample, rect, geometry.width, geometry.height);
+        if (!point) continue;
+        drawing.last = { clientX: sample.clientX, clientY: sample.clientY };
+        drawing.points.push(point);
+        added.push(point);
+      }
+      if (added.length) brushFeedback.add(added);
+    }
+
     for (const surface of [canvas, glCanvas]) {
-      surface.addEventListener('pointerdown', event => {
-        if (!canPaintAiBrush() || event.button !== 0) return;
-        if (aiBrushDrawing) {
-          finishAiBrush({ pointerId: aiBrushDrawing.pointerId }, true);
-          return;
-        }
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        if (!aiBrushTakesStroke()) return;
-        // Strokes repair the full decode, never a two-stage stand-in (#255).
-        if (!currentPhotoExact()) { void ensureFullDecodeWithNotice('ai-brush'); return; }
-        if (state.processedImageDataIsPreview || state.dustRemoval.processing) return;
-        const source = state.processedImageData;
-        const rect = brushSurfaceRect();
-        const point = pointerToRepairPoint(event, rect, source.width, source.height);
-        if (!point) return;
-        aiBrushDrawing = {
-          pointerId: event.pointerId, surface, rect, source: state.conversionSourceImageData, token: coreReprocessToken,
-          geometry: { ...localExposureGeometryFor(state), width: source.width, height: source.height },
-          lensMapping: state.conversionSourceImageData?.__lensMapping,
-          points: [point], size: Number(document.getElementById('aiBrushSize').value) / 100,
-          last: { clientX: event.clientX, clientY: event.clientY }
-        };
-        captureBrushPointer(surface, event.pointerId);
-        brushFeedback.begin({ tool: 'ai', color: BRUSH_FEEDBACK_STYLES.ai.colors.repair, radius: aiBrushRadius(aiBrushDrawing),
-          frameWidth: source.width, frameHeight: source.height, surface: rect });
-        brushFeedback.add([point]);
-      }, { capture: true, passive: false });
-      surface.addEventListener('pointermove', event => {
-        const drawing = aiBrushDrawing;
-        if (!drawing || event.pointerId !== drawing.pointerId) return;
-        event.preventDefault();
-        event.stopPropagation();
-        const { geometry, rect } = drawing;
-        const dpr = window.devicePixelRatio || 1;
-        const added = [];
-        for (const sample of pointerSamples(event)) {
-          if (!movedEnough(drawing.last, sample.clientX, sample.clientY, dpr)) continue;
-          const point = pointerToRepairPoint(sample, rect, geometry.width, geometry.height);
-          if (!point) continue;
-          drawing.last = { clientX: sample.clientX, clientY: sample.clientY };
-          drawing.points.push(point);
-          added.push(point);
-        }
-        if (added.length) brushFeedback.add(added);
-      }, { passive: false });
+      surface.addEventListener('pointerdown', startAiBrush, { capture: true, passive: false });
+      surface.addEventListener('pointermove', moveAiBrush, { passive: false });
       surface.addEventListener('pointerup', event => finishAiBrush(event));
       surface.addEventListener('pointercancel', event => finishAiBrush(event, true));
       surface.addEventListener('lostpointercapture', event => finishAiBrush(event, true));
@@ -22136,12 +21426,18 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       }
     });
     document.getElementById('aiBrushSize').addEventListener('input', event => {
-      document.getElementById('aiBrushSizeValue').textContent = `${event.target.value}%`;
+      document.getElementById('aiBrushSizeValue').value = event.target.value;
+    });
+    document.getElementById('aiBrushSizeValue').addEventListener('change', event => {
+      const size = document.getElementById('aiBrushSize');
+      size.value = event.target.value || size.defaultValue;
+      event.target.value = size.value;
     });
     document.getElementById('aiBrushClear').addEventListener('click', () => {
       if (!state.repairStrokes.length) return;
       pushUndo('dustBrushStroke');
       state.repairStrokes = [];
+      updateAiBrushControls();
       markCurrentFileDirty();
       const source = getDustSource();
       if (source) applyProcessedImageToState(source, { previewOnly: state.processedImageDataIsPreview, deferDisplay: true, keepPending: true });
@@ -22175,22 +21471,24 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const loadBtn = document.getElementById('dustAiLoadBtn');
       if (enabled) enabled.checked = Boolean(state.dustRemoval.ai);
       if (loadBtn) loadBtn.disabled = aiRepair.status === 'loading';
-      // A checked AI brush waits while its model loads and cannot paint after
-      // a failed load; with no model loaded it paints and loads it.
+      // A checked AI brush cannot paint after a failed load; with no model
+      // loaded yet it paints, and the stroke waits for it.
       const brushChecked = Boolean(document.getElementById('aiBrushEnabled')?.checked);
       const brushSection = document.getElementById('aiBrushSection');
-      brushSection?.toggleAttribute('data-model-pending', brushChecked && aiRepair.status === 'loading');
       brushSection?.toggleAttribute('data-model-error', brushChecked && aiRepair.status === 'error');
+      updateAiBrushControls(brushChecked);
       if (!status) return;
       const providerName = aiRepair.provider === 'webgpu' ? 'WebGPU' : 'WASM';
       let text;
       if (aiRepair.status === 'loading') {
         text = getInterpolatedText('dustAiStatusLoading', { percent: String(aiRepair.percent) }, `Loading model… ${aiRepair.percent}%`);
       } else if (aiRepair.status === 'ready') {
-        text = getInterpolatedText('dustAiStatusReady', { source: aiRepair.source, provider: providerName }, `Model ready: ${aiRepair.source} on ${providerName}`);
-        if (aiRepair.tiles) text += ' · ' + getInterpolatedText('dustAiStatusLast', { tiles: String(aiRepair.tiles), ms: String(aiRepair.ms) }, `last run ${aiRepair.tiles} tile(s) in ${aiRepair.ms} ms`);
+        text = getInterpolatedText('dustAiStatusReady', { source: aiRepair.source, provider: providerName }, `Model ready: ${aiRepair.source} on ${providerName}.`);
+        if (aiRepair.tiles) text = sentences([text, getInterpolatedText('dustAiStatusLast', { tiles: String(aiRepair.tiles), ms: String(aiRepair.ms) }, `The last run took ${aiRepair.ms} ms.`)], currentLang);
       } else if (aiRepair.status === 'error') {
         text = getInterpolatedText('dustAiStatusError', { message: aiRepair.error }, `Model failed: ${aiRepair.error}. Load a MI-GAN Pipeline ONNX file instead.`);
+        // Its drawer, where another file can be given, comes up now.
+        studioWorkspace?.sync();
       } else if (retouchTabSelected()) {
         // On the Retouch tab (a model #236 or #241 released) opening the tab
         // is not what loads it.
@@ -22198,7 +21496,18 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       } else {
         text = getLocalizedText(inpaintBackends().webgpu ? 'dustAiStatusIdleGpu' : 'dustAiStatusIdleWasm', 'No model loaded.');
       }
+      Object.assign(status.dataset, { state: aiRepair.status, tiles: aiRepair.tiles || 0, ms: aiRepair.ms || 0 });
       status.textContent = text;
+      // The brush says it where it is used, while it cannot repair yet.
+      const brushStatus = document.getElementById('aiBrushStatus');
+      if (brushStatus) brushStatus.textContent = brushChecked && ['loading', 'error'].includes(aiRepair.status) ? text : '';
+    }
+
+    function updateAiBrushControls(painting = Boolean(document.getElementById('aiBrushEnabled')?.checked)) {
+      const controls = document.getElementById('aiBrushControls');
+      if (!controls) return;
+      controls.hidden = !painting && !state.repairStrokes?.length;
+      document.getElementById('aiBrushClear').disabled = !state.repairStrokes?.length;
     }
 
     // `source` is a File (a model the user picked) or a URL (the self-hosted
@@ -22286,7 +21595,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       try {
         const { imageData, tiles, blocks } = await countAiRepairRun(() => inpaintWithModel(source, mask, aiRepair.run, {
           shouldContinue: isCurrent, memoInsert,
-          onProgress: (done, total) => updateDustStatusUI(getInterpolatedText('dustAiStatusRunning', { done: String(done), total: String(total) }, `AI repair: tile ${done} / ${total}`))
+          onProgress: (done, total) => updateDustStatusUI('filling', { done, total })
         }));
         if (report) report.blocks = blocks;
         aiRepair.tiles = tiles;
@@ -22556,7 +21865,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // `source` is the geometry-applied negative (16-bit plane when the file
     // carries one); the film base and film type come from `settings`.
     function linearDngInputs(source, settings) {
-      if (!source) throw new Error('No image available for export.');
+      if (!source) throw new Error(getLocalizedText('exportNoPhoto', 'There is no photo to export.'));
       const positive = sanitizePresetType(settings.filmType || 'color') === 'positive';
       const filmBase = requiresFilmBase(settings) && settings.filmBase ? settings.filmBase : null;
       return { positive, filmBase };
@@ -22645,9 +21954,51 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // Roll project file: save, open, recovery copy
     // ===========================================
     let pendingProject = null;
-    let recoveredProject = null;
+    let recalledRoll = null;
+    const pastRolls = createPastRolls();
     let recoveredNativeProject = null;
     let projectRecoveryTimer = null;
+
+    // The open roll goes to the ones worked on before, and into the recovery copy as it is now.
+    function putRollAway() {
+      clearTimeout(projectRecoveryTimer);
+      projectRecoveryTimer = null;
+      if (!state.fileQueue.length) return null;
+      try {
+        const project = buildCurrentProject();
+        const roll = pastRolls.keep({ project, files: state.fileQueue.map(item => item.file), activeIndex: state.currentFileIndex });
+        state.projectRecoveryAvailable = true;
+        void saveProjectRecovery(serializeRollProject(project)).catch(error => console.warn('Project recovery save failed:', error));
+        return roll;
+      } catch (error) {
+        console.warn('Project recovery failed:', error);
+        return null;
+      }
+    }
+
+    // A closed roll whose originals this page still holds.
+    async function reopenRoll(roll) {
+      if (state.fileQueue.length || isDesktopBatchExportLocked()) return;
+      beginRoll();
+      pendingProject = roll.project;
+      addFilesToQueue(roll.files, { automaticRoll: false });
+      await applyPendingProject({ exactFiles: roll.files, activeIndex: roll.activeIndex });
+    }
+
+    // Photos that were edited before are opened again: their edits come with them.
+    function recallRoll(files) {
+      if (pendingProject || mobileRecovery) return;
+      recalledRoll = pastRolls.holding(files);
+      if (recalledRoll) pendingProject = recalledRoll.project;
+    }
+
+    // ... unless they are to begin anew. The pictures cut from a scan are made again from it.
+    function openAfresh() {
+      const files = state.fileQueue.filter(item => !item.scanCell).map(item => item.file);
+      closePhotoSession({ keep: false });
+      pastRolls.forget(pastRolls.holding(files));
+      photoImport.take(files);
+    }
 
     function updateMobileRecoveryStatus(status, error = null) {
       const node = document.getElementById('mobileRecoveryStatus');
@@ -22660,7 +22011,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       }
       if (error) {
         console.warn('Native project recovery failed:', error);
-        showToast(getLocalizedText(keys.error, 'Could not save this roll on the device. Keep the app open and export the project.'), 6000);
+        showToast(getLocalizedText(keys.error, 'This roll could not be saved on the device. Keep the app open and save its edits from the menu.'), 6000);
       }
     }
 
@@ -22678,7 +22029,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     async function clearProjectRecovery() {
       clearTimeout(projectRecoveryTimer);
       projectRecoveryTimer = null;
-      recoveredProject = recoveredNativeProject = null;
+      recoveredNativeProject = null;
+      pastRolls.clear();
       state.projectRecoveryAvailable = false;
       try {
         if (mobileRecovery) await mobileRecovery.clear();
@@ -22709,6 +22061,14 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       return cloneSettings(settings);
     }
 
+    // Edits a photo got before it had a recipe (pendingEdits), read as a recipe is: only what
+    // was edited is kept, the rest is measured when the photo is developed.
+    function sanitizeProjectEdits(edits) {
+      if (!edits || typeof edits !== 'object' || Array.isArray(edits)) return undefined;
+      const kept = Object.entries(sanitizeProjectSettings(edits)).filter(([key]) => Object.hasOwn(edits, key));
+      return kept.length ? Object.fromEntries(kept) : undefined;
+    }
+
     // The roll as a project object. Without `persist` the open photo's live
     // settings are read without touching its dirty flag (the recovery copy).
     function buildCurrentProject({ persist = false } = {}) {
@@ -22725,11 +22085,14 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         settings: item === current && state.originalImageData && !persist && !item.provisional && !state.provisional ? extractCurrentSettings() : (item.settings || null),
         studioColors: item.studioColors || null,
         filmTypeOverride: sanitizeFilmTypeOverride(item.filmTypeOverride),
+        waiting: item.pendingEdits || null,
         // Only a DNG awaiting its first header check can revise a roll vote.
         ...rawColourRecord(item.file),
-        // A picture cut from a scan (splitSelectedScans): where it came from.
+        // A picture cut from a scan (multiShotControls.js cutScans): where it came from.
         ...(item.scanCell ? { scanCell: item.scanCell } : {}),
-        selected: item.selected !== false,
+        // A selection is for the moment; a photo left out of the roll stays out.
+        selected: !item.leftOut,
+        edited: Boolean(item.userEdited),
         ...savedProjectThumbnail(item, { skip: !persist && item === current })
       }));
       // The flat-field maps the recipes name, in use or switched off: the
@@ -22750,7 +22113,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         colorCorrection: Boolean(state.colorCorrectRoll),
         cellCurves: [...new Set(files.map((entry) => entry.scanCell?.develop?.curves).filter(Boolean))].map((id) => scanCellCurves.get(id)).filter(Boolean),
         rollMetadata: state.rollMetadata,
-        rollReference: state.rollReference,
         rollAnalysis: state.rollAnalysis,
         // The lens block as recipes keep it: the profile's identity, never a
         // lensfun handle (#278), nor the panel's search results.
@@ -22794,11 +22156,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const project = buildCurrentProject({ persist: true });
       const blob = new Blob([serializeRollProject(project)], { type: 'application/json' });
       const result = await saveBlob(blob, projectFileName(state.rollMetadata), 'application/json');
-      handleSaveResult(result, {
-        cancelledKey: 'exportSaveCancelled',
-        cancelledFallback: 'Save cancelled. No file was written.'
-      });
-      if (result?.saved) showToast(getInterpolatedText('projectSaved', { count: String(project.files.length) }, `Project saved (${project.files.length} photo(s))`));
+      if (result?.saved) showToast(getInterpolatedText('projectSaved', { count: String(project.files.length) }, `Saved the edits of ${project.files.length} photo(s).`));
     }
 
     // Recovery copy: a debounced snapshot in IndexedDB so a crash does not lose the roll.
@@ -22827,10 +22185,12 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     async function offerProjectRecovery() {
       try {
         const record = await loadProjectRecovery();
-        if (!record || state.fileQueue.length || (!record.native && Date.now() - (record.savedAt || 0) > 14 * 24 * 3600 * 1000)) return;
+        if (!record) return;
         const project = parseRollProject(record.text);
         if (!project.files.length) return;
-        recoveredProject = project;
+        // Its photos bring it back whenever they are opened again.
+        pastRolls.keep({ project });
+        if (state.fileQueue.length || (!record.native && Date.now() - (record.savedAt || 0) > 14 * 24 * 3600 * 1000)) return;
         recoveredNativeProject = record.native || null;
         // The empty Studio offers it in place, for as long as it stays empty.
         state.projectRecoveryAvailable = true;
@@ -22845,7 +22205,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // copy keeps the recipes, not the pixels, so the picker for the
     // originals opens at once, inside the click that asked for it.
     async function restoreRecoveredProject({ pickOriginals = false } = {}) {
-      if (!recoveredProject) return;
+      const roll = pastRolls.latest;
+      if (!roll) return;
       if (mobileRecovery && recoveredNativeProject) {
         if (state.fileQueue.length || state.mobileRecoveryRestoring) return;
         state.mobileRecoveryRestoring = true;
@@ -22870,10 +22231,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         }
         return;
       }
-      pendingProject = recoveredProject;
+      if (roll.files && !state.fileQueue.length) { void reopenRoll(roll); return; }
+      pendingProject = roll.project;
       if (state.fileQueue.length) void applyPendingProject();
       else if (pickOriginals) pickRecoveredOriginals();
-      else showToast(getLocalizedText('projectNeedsFiles', 'Project read. Add the original photos to restore it.'), 4000);
+      else showToast(getLocalizedText('projectNeedsFiles', 'The edits are read. Add the original photos to go on.'), 4000);
     }
 
     // A cancelled picker leaves no pending project for a later, unrelated
@@ -22884,7 +22246,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const onCancel = () => { if (pendingProject === project) pendingProject = null; };
       fileInput.addEventListener('cancel', onCancel, { once: true });
       fileInput.addEventListener('change', () => fileInput.removeEventListener('cancel', onCancel), { once: true });
-      showToast(getLocalizedText('projectRecoveryPick', "Pick the last roll's original photos: their edits come back with them."));
+      showToast(getLocalizedText('projectRecoveryPick', "Pick the last roll's original photos: their edits come back with them."), 0, { kind: 'history' });
       fileInput.click();
     }
 
@@ -22894,12 +22256,12 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         project = parseRollProject(await file.text());
       } catch (error) {
         const newer = error?.message === 'newer-version';
-        void appAlert(getLocalizedText(newer ? 'projectNewer' : 'projectOpenFailed', newer ? 'This project was saved by a newer version of the app.' : 'This is not a NeoAnalogLab project file.'));
+        void appAlert(getLocalizedText(newer ? 'projectNewer' : 'projectOpenFailed', newer ? 'This roll was saved by a newer version of the app. Update the app to open it.' : 'This file is not a roll saved by this app.'));
         return;
       }
       pendingProject = project;
       if (state.fileQueue.length) await applyPendingProject();
-      else showToast(getLocalizedText('projectNeedsFiles', 'Project read. Add the original photos to restore it.'), 4000);
+      else showToast(getLocalizedText('projectNeedsFiles', 'The edits are read. Add the original photos to go on.'), 4000);
     }
 
     // Matches the queued photos to the project (hash, then name and size,
@@ -22908,7 +22270,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     async function applyPendingProject({ exactFiles = null, activeIndex = 0 } = {}) {
       const project = pendingProject;
       if (!project || !state.fileQueue.length) return;
-      pendingProject = null;
+      const recalled = recalledRoll?.project === project;
+      pendingProject = recalledRoll = null;
       // The flat-field maps the project's recipes name (before the tiles: a
       // saved tile is restored for the flat field it was rendered with).
       for (const packed of Array.isArray(project.roll?.flatFields) ? project.roll.flatFields.slice(0, 64) : []) {
@@ -22934,6 +22297,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         const item = byFile.get(file);
         if (!item) continue;
         item.savedSettings = true;
+        if (entry.edited) item.userEdited = true;
         if (entry.scanCell) item.scanCell = entry.scanCell;
         item.expiredMatch = entry.expiredMatch ? readMatch(entry.expiredMatch) : null;
         if (typeof entry.importId === 'string' && entry.importId) {
@@ -22946,7 +22310,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         pinRawColour(file, entry.rawColour, entry.rawColourPending, entry.scanChannels);
         item.settings = sanitizeProjectSettings(entry.settings);
         item.studioColors = entry.studioColors && typeof entry.studioColors === 'object' ? structuredClone(entry.studioColors) : null;
-        item.selected = entry.selected !== false;
+        if (!item.settings) item.pendingEdits = sanitizeProjectEdits(entry.waiting);
+        item.leftOut = entry.selected === false;
+        item.selected = !item.leftOut;
         item.status = 'pending';
         item.error = null;
         item.isDirty = false;
@@ -22972,17 +22338,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       state.fileQueue = [...restored, ...result.extra.map((file) => byFile.get(file)).filter(Boolean)];
       state.rollMetadata = sanitizeRollMetadata(project.roll?.metadata);
       state.colorCorrectRoll = project.roll?.colorCorrection === true;
-      const reference = project.roll?.reference;
-      if (reference && typeof reference === 'object') {
-        state.rollReference = {
-          ...state.rollReference,
-          enabled: Boolean(reference.enabled),
-          sourceFileId: reference.sourceFileId || null,
-          applyLock: Boolean(reference.applyLock),
-          applyCrop: Boolean(reference.applyCrop),
-          settingsSnapshot: reference.settingsSnapshot ? sanitizeProjectSettings(reference.settingsSnapshot) : null
-        };
-      }
       const analysis = project.roll?.analysis;
       if (analysis && typeof analysis === 'object') state.rollAnalysis = { ...state.rollAnalysis, ...structuredClone(analysis) };
       if (project.lensCorrection && typeof project.lensCorrection === 'object') {
@@ -22990,18 +22345,20 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         state.lensCorrection = { ...state.lensCorrection, ...sanitizeLensCorrection(project.lensCorrection, createDefaultLensCorrectionSettings()) };
       }
       state.currentFileIndex = 0;
-      state.batchSessionActive = state.fileQueue.length > 1;
       updateFileListUI();
       updateExportButtons();
       updateMetadataUI();
-      updateRollReferenceUI();
       updateRollAnalysisUI();
       updateFlatFieldUI();
       syncBatchUIState({ reason: 'project' });
-      let message = getInterpolatedText('projectOpened', { count: String(restored.length) }, `Project opened: ${restored.length} photo(s) restored`);
-      if (result.changed.length) message += ' · ' + getInterpolatedText('projectChanged', { count: String(result.changed.length) }, `${result.changed.length} changed since it was saved`);
-      showToast(message, 4200);
-      if (result.missing.length) {
+      showToast(sentences([
+        getInterpolatedText('projectOpened', { count: String(restored.length) }, `${restored.length} photos are open, with their edits.`),
+        result.changed.length && getInterpolatedText('projectChanged', { count: String(result.changed.length) }, `${result.changed.length} originals changed after the roll was saved.`),
+      ], currentLang), recalled ? 10000 : 4200, {
+        kind: 'history',
+        ...(recalled ? { action: { id: 'openAfresh', label: getLocalizedText('rollAfresh', 'Start from the scans'), onClick: openAfresh } } : {})
+      });
+      if (result.missing.length && !recalled) {
         void appAlert(getInterpolatedText('projectMissing', { names: result.missing.map((entry) => entry.name).join(', ') }, `Missing originals: ${result.missing.map((entry) => entry.name).join(', ')}`));
       }
       // switchToFile is the path that restores a queued item's saved settings.
@@ -23274,58 +22631,32 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         : runBrowserDownloadsExport(jobs, { exportInfo, options, marker: resumed })));
     }
 
-    document.getElementById('projectInput')?.addEventListener('change', (e) => {
-      const files = takePickedFiles(e.target);
-      if (isDesktopBatchExportLocked()) return;
-      if (files.length === 0) return;
-      const projectFile = files.find((file) => isProjectFileName(file.name));
-      void stopHotFolder();
-      state.fileQueue = [];
-      state.currentFileIndex = 0;
-      state.cropRegion = null;
-      state.rotationAngle = 0;
-      state.mirrored = false;
-      updateMirrorButtonState();
-      state.loadedBaseImageData = null;
-      state.batchSessionActive = false;
-      resetRollState();
-      syncBatchUIState({ reason: 'projectInput_change_reset' });
-      addFilesToQueue(files);
-      if (projectFile) {
-        void openProjectFile(projectFile);
-      } else if (pendingProject) {
-        void applyPendingProject();
-      } else if (state.fileQueue.length > 0) {
-        loadFile(state.fileQueue[0].file);
-      }
-    });
-
     const { updateRecipeUI } = mountRecipeControls({
       state, hasPendingCropDetection, getLoadGeneration: () => loadGeneration,
       settlePendingCropDetection, isCurrentLoad, geometryFramePixels, createDefaultSettings,
-      extractCurrentSettings, appAlert, getLocalizedText, getInterpolatedText, sanitizeSettings,
-      pushUndo, setFilmTypeButtons, requiresFilmBase, setStep2Mode, suggestStep2Mode, updateFilmModeUI,
-      updateCurveFromPoints, updateSlidersFromState, renderCurve, updateEnlargerUI, updateLabMatchUI,
+      extractCurrentSettings, getLocalizedText, getInterpolatedText, getUndoLabel, sanitizeSettings,
+      pushUndo, setFilmTypeButtons, updateFilmModeUI, updateCurveFromPoints, updateSlidersFromState, renderCurve, updateEnlargerUI, updateLabMatchUI,
       updateExpiredRescueUI, markCurrentFileDirty, remeasureExpiredAfterRetype, usesSilverCoreConversion,
-      scheduleSilverSourceRefresh, schedulePreviewUpdate, updateFileListUI, scheduleProjectRecovery
+      scheduleSilverSourceRefresh, schedulePreviewUpdate,
+      othersInScope: () => editScope.others().length, shareWithOthers: changes => sharedEdits.include(changes)
     });
 
-    const { scanCellCurves, restoreScanCells, splitSelectedScans, mergeSelectedShots, agentSplit,
+    const { scanCellCurves, restoreScanCells, splitScans, mergeSelectedShots, agentSplit,
       adoptScanCell } = createMultiShotControls({
       memoryBudget, memoryLedger, getInterpolatedText, mobileRecovery, imageDataToBlob, state,
       loadFileToImageData, addFilesToQueue, lowMemoryPhotoDevice, fieldTransferOf, queueItemHash,
       isDesktopBatchExportLocked, getStudioWorkspace: () => studioWorkspace, showBatchProgress,
-      getLocalizedText, persistCurrentFileSettings, appAlert, scheduleAutomaticRollImport, switchToFile,
-      ensureOpenCvReady, coveredMemoryClaim, setScanBusy: busy => { studioAutoFrameRunning = busy; }
+      getLocalizedText, getLanguage: () => currentLang, persistCurrentFileSettings, appAlert, scheduleAutomaticRollImport, switchToFile,
+      ensureOpenCvReady, coveredMemoryClaim, setScanBusy: busy => { studioAutoFrameRunning = busy; },
+      leaveOut: (items, out) => editScope.leaveOut(items, out), runImportDetections, getCurrentQueueItem, removeQueueItems, scheduleProjectRecovery
     });
 
     const { stopHotFolder, noteHotFolderRecipe, mountHotFolderUI, openPhoneScan, openScan,
       pauseLoupeRecipeRefresh, loupeDebugCounters } = mountCameraScanning({
       hasPlatformCapability, getLocalizedText, getInterpolatedText, state, createDefaultSettings,
-      buildAdjustmentSettings, buildRouterSettings, switchToFile, isDesktopBatchExportLocked,
-      updateFileListUI, syncBatchUIState, updateExportButtons, adjustmentLutScratch, appAlert, loadFile,
-      addFilesToQueue, platformInfo, watchRollSamples, isTauriRuntime, automaticRollPendingItems,
-      scheduleAutomaticRollImport, warmImportPipeline,
+      buildAdjustmentSettings, buildRouterSettings, switchToFile, adjustmentLutScratch,
+      appAlert, loadFile, addFilesToQueue, platformInfo, watchRollSamples, isTauriRuntime, automaticRollPendingItems,
+      scheduleAutomaticRollImport, warmImportPipeline, removeQueueItem,
       readLoupeEdits: () => ({ manualEditRevision, expiredCompareHeld })
     });
 
@@ -23378,16 +22709,18 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         : rollUsers
           ? getInterpolatedText('flatFieldStatusRollOthers', { count: String(rollUsers) }, `No flat field on this photo. The roll's own is used by ${rollUsers} other photo(s).`)
           : getLocalizedText('flatFieldStatusNone', 'No flat field yet.');
+      // The same for a reader that is no person.
+      status.dataset.state = active ? (active.stats?.roll ? 'roll' : 'measured') : rollUsers ? 'others' : 'none';
+      status.dataset.falloff = active ? String(Math.round((active.stats?.cornerFalloff || 0) * 100)) : '';
+      status.dataset.count = String(active ? flatFieldUsageCount(active.id) : rollUsers);
       enabled.checked = Boolean(active && state.flatFieldId === active.id);
       enabled.disabled = !active || !state.originalImageData;
       const busy = Boolean(document.body.dataset.studioBusy);
       const useBtn = document.getElementById('flatFieldUseCurrentBtn');
       const detectBtn = document.getElementById('flatFieldDetectBtn');
-      const applyBtn = document.getElementById('flatFieldApplySelectedBtn');
       const clearBtn = document.getElementById('flatFieldClearBtn');
       if (useBtn) useBtn.disabled = !state.loadedBaseImageData && !state.originalImageData || busy;
       if (detectBtn) detectBtn.disabled = state.fileQueue.filter((item) => item.selected).length < 2 || busy;
-      if (applyBtn) applyBtn.disabled = !active || busy;
       // Clear takes every map from the roll, also from a photo that has none.
       if (clearBtn) clearBtn.disabled = !Object.keys(state.flatFields).length || busy;
       const warning = document.getElementById('flatFieldLensWarning');
@@ -23406,28 +22739,21 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // itself) and on the open file. `keepOwn`: the map is one measured from
     // the roll, which belongs to the frames of its sitting, so a file that
     // has its own (in use or switched off) gets that one and the others `id`.
-    function applyFlatFieldToItems(id, items, { sourceFile = null, defaultsImage = null, keepOwn = false } = {}) {
-      const idFor = (current) => {
-        if (!keepOwn) return id;
-        const own = state.flatFields[current] || declinedFlatFieldOf(current);
-        return own?.stats?.roll ? own.id : id;
-      };
+    function applyFlatFieldToItems(id, items, { sourceFile = null, defaultsImage = null } = {}) {
       let count = 0;
       for (const item of items) {
         if (sourceFile && item.file === sourceFile) continue;
         if (item.file === state.loadedFile) {
-          const next = idFor(state.flatFieldId);
-          if (state.flatFieldId !== next) {
-            state.flatFieldId = next;
+          if (state.flatFieldId !== id) {
+            state.flatFieldId = id;
             markCurrentFileDirty();
           }
           count++;
           continue;
         }
         if (item.settings) {
-          const next = idFor(item.settings.flatFieldId);
-          if (item.settings.flatFieldId !== next) {
-            item.settings = { ...item.settings, flatFieldId: next };
+          if (item.settings.flatFieldId !== id) {
+            item.settings = { ...item.settings, flatFieldId: id };
             item.status = 'pending';
           }
         } else {
@@ -23437,6 +22763,18 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         count++;
       }
       return count;
+    }
+
+    // The flat field `id` as another photo takes it. One measured from the roll
+    // belongs to the frames of its sitting: a photo that has its own keeps
+    // that, in use or switched off. A blank frame is not corrected with itself.
+    function flatFieldFor(item, id) {
+      const map = state.flatFields[id] || declinedFlatFieldOf(id);
+      if (map && !map.stats?.roll && map.source === item.file.name) return null;
+      const held = item.settings?.flatFieldId;
+      const own = state.flatFields[held] || declinedFlatFieldOf(held);
+      if (!map?.stats?.roll || !own?.stats?.roll) return id;
+      return state.flatFields[id] ? own.id : `${FLAT_FIELD_DECLINED}${own.id}`;
     }
 
     // Files without settings get defaults measured on the open frame; beside
@@ -23476,7 +22814,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const count = applyFlatFieldToItems(map.id, targets, { sourceFile: currentItem?.file || null, defaultsImage });
       updateFlatFieldUI();
       updateFileListUI();
-      showToast(getInterpolatedText('flatFieldApplied', { count: String(count) }, `Flat field applied to ${count} photo(s)`));
+      showToast(getInterpolatedText('flatFieldApplied', { count: String(count) }, `Flat field applied to ${count} photo(s)`), 0, { kind: 'history' });
     }
 
     async function detectBlankFrameInSelection() {
@@ -23514,7 +22852,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         }
         if (!isCurrentLoad(generation)) return;
         if (!best) {
-          void appAlert(getLocalizedText('flatFieldDetectNone', 'No blank light-source frame found among the selected photos.'));
+          showToast(getLocalizedText('flatFieldDetectNone', 'No blank light-source frame found among the selected photos.'));
           return;
         }
         const defaultsImage = await flatFieldDefaultsImage(selectedItems, best.item.file);
@@ -23523,7 +22861,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         const map = buildFlatFieldMap(best.imageData, { source: best.item.file.name });
         registerFlatField(map);
         const count = applyFlatFieldToItems(map.id, selectedItems, { sourceFile: best.item.file, defaultsImage });
-        showToast(getInterpolatedText('flatFieldDetected', { name: best.item.file.name }, `Blank frame found: ${best.item.file.name}`) + ' · ' + getInterpolatedText('flatFieldApplied', { count: String(count) }, `Flat field applied to ${count} photo(s)`), 3200);
+        showToast(sentences([
+          getInterpolatedText('flatFieldDetected', { name: best.item.file.name }, `The bare light is ${best.item.file.name}.`),
+          getInterpolatedText('flatFieldApplied', { count: String(count) }, `The light is evened out on ${count} photos.`),
+        ], currentLang), 3200, { kind: 'history' });
       } finally {
         if (best) heldJobFrames.delete(best.imageData);
         showBatchProgress(false);
@@ -23534,26 +22875,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       updateFlatFieldUI();
       updateFileListUI();
       if (state.originalImageData && state.flatFieldId) scheduleSilverSourceRefresh({ immediate: true });
-    }
-
-    async function applyFlatFieldToSelected() {
-      const id = activeFlatField()?.id;
-      if (!id || !state.flatFields[id]) return;
-      // A blank frame is not corrected with itself; a field measured from the
-      // roll has no such frame (its source names the frames it came from).
-      const fromRoll = Boolean(state.flatFields[id].stats?.roll);
-      const source = fromRoll ? null : state.flatFields[id].source;
-      const targets = state.fileQueue.filter((item) => item.selected && item.file.name !== source);
-      const generation = loadGeneration;
-      const defaultsImage = await flatFieldDefaultsImage(targets);
-      if (defaultsImage === false || !isCurrentLoad(generation) || activeFlatField()?.id !== id) return;
-      pushUndo('flatField');
-      const before = state.flatFieldId;
-      const count = applyFlatFieldToItems(id, targets, { defaultsImage, keepOwn: fromRoll });
-      updateFlatFieldUI();
-      updateFileListUI();
-      showToast(getInterpolatedText('flatFieldApplied', { count: String(count) }, `Flat field applied to ${count} photo(s)`));
-      if (state.flatFieldId !== before || state.flatFieldId === id) scheduleSilverSourceRefresh({ immediate: true });
     }
 
     function clearFlatField() {
@@ -23569,7 +22890,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       resetFlatFieldState();
       markCurrentFileDirty();
       updateFileListUI();
-      showToast(getLocalizedText('flatFieldCleared', 'Flat field cleared.'));
+      showToast(getLocalizedText('flatFieldCleared', 'Flat field cleared.'), 0, { kind: 'history' });
       if (hadCurrent) scheduleSilverSourceRefresh({ immediate: true });
     }
 
@@ -23579,7 +22900,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // A field measured from the roll is switched off by name (see FLAT_FIELD_DECLINED).
       const next = enabled ? map.id : map.stats?.roll ? `${FLAT_FIELD_DECLINED}${map.id}` : null;
       if (state.flatFieldId === next) return;
-      pushUndo('flatField');
+      pushUndo('flatFieldUse');
       state.flatFieldId = next;
       markCurrentFileDirty();
       updateFlatFieldUI();
@@ -23588,7 +22909,6 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
 
     document.getElementById('flatFieldUseCurrentBtn')?.addEventListener('click', () => { void useCurrentAsFlatField(); });
     document.getElementById('flatFieldDetectBtn')?.addEventListener('click', () => { void detectBlankFrameInSelection(); });
-    document.getElementById('flatFieldApplySelectedBtn')?.addEventListener('click', applyFlatFieldToSelected);
     document.getElementById('flatFieldClearBtn')?.addEventListener('click', clearFlatField);
     document.getElementById('flatFieldEnabled')?.addEventListener('change', (event) => setFlatFieldForCurrent(event.target.checked));
     const rollFlatFieldInput = document.getElementById('flatFieldFromRoll');
@@ -23684,8 +23004,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       },
       learning: { importUserEdited, snapLearned, learnedRecords },
       photo: {
-        persistCurrentFileSettings, conversionKey, applyImportMetaToState, restoreSettings, pushUndo,
-        scheduleProjectRecovery
+        persistCurrentFileSettings, conversionKey, applyImportMetaToState, pushUndo, scheduleProjectRecovery,
+        restoreSettings: (...args) => { supersedeExactRenders(); restoreSettings(...args); }
       },
       preview: {
         usesSilverCoreConversion, processNegative, scheduleSilverSourceRefresh, schedulePreviewUpdate,
@@ -23780,7 +23100,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       getSettingsForExport, getSprocketFrameComposeOptions, imageDataToBlob, isDesktopBatchExportLocked,
       settlePendingCropDetection, ensureFullDecode, getSelectedFiles, getExportInfo,
       getLanguage: () => currentLang, persistCurrentFileSettings, createTileConverter, saveBlob,
-      handleSaveResult, getInterpolatedText, appAlert,
+      getInterpolatedText, appAlert,
       onJobChange: delta => { activeLongJobs += delta; },
       clearProgress: () => { batchOverlayProgress = null; }
     });
@@ -23793,8 +23113,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         item.file === state.loadedFile && item.isDirty && !item.provisional && !state.provisional ? extractCurrentSettings() : null]);
     }
 
+    // `prepared` frames may have their recipes, and with `again` may have been matched before.
     // `resumeAttempt` and `safeMode` resume an interrupted analysis (#241).
-    function scheduleAutomaticRollImport(imported, { prepared = false, resumeAttempt = 0, safeMode = false } = {}) {
+    function scheduleAutomaticRollImport(imported, { prepared = false, again = false, resumeAttempt = 0, safeMode = false } = {}) {
       if (safeStorageGet(AUTO_ROLL_KEY) === 'off') return;
       const pending = imported.filter(item => !item.savedSettings && (!item.settings || prepared));
       if (pending.length < 3) return;
@@ -23821,7 +23142,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       let frameFilmType = null;
       const eligible = item => state.fileQueue.includes(item) && !item.savedSettings && !item.userEdited && !failed.has(item);
       const valid = () => requestRevision === automaticRollRevision && safeStorageGet(AUTO_ROLL_KEY) !== 'off'
-        && !state.rollReference.applyLock && pending.some(eligible);
+        && pending.some(eligible);
       // Keep lossless, byte-bounded samples across a deferred attempt. A recipe
       // change invalidates its sample without re-decoding unchanged neighbours.
       const samples = {
@@ -24030,18 +23351,18 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
               ? { ...detection, cropRegion: scaleHalfSizeCrop(detection.cropRegion, full, detection.angle || 0),
                 ...(detection.filmCropRegion ? { filmCropRegion: scaleHalfSizeCrop(detection.filmCropRegion, full, detection.angle || 0) } : {}) } : detection;
             let settings = await analyzeStudioImportFrame(frame, defaults, { silent: true, filmType, detection: { result: scaled } });
-            const edge = await mergeImportFilmEdge(frame, settings, read, { applyDefaults: state.importFilmTypeAuto });
+            const edge = await mergeImportFilmEdge(frame, settings, read, { applyDefaults: state.importFilmTypeAuto, fresh: true });
             if (!itemValid()) return null;
             if (edge) settings = edge.settings;
             settings = await learnedImportSettings(settleImportFilmType(item, settings), item);
             if (!itemValid()) return null;
             let sample;
             if (decoded.held) {
-              try { sample = (await decoded.held.sample(rollSampleSettings(settings), { tileMax: STUDIO_TILE_PREVIEW_MAX, fullSize: full })).sample; }
+              try { sample = (await decoded.held.sample(rollSampleSettings(settings), { tileMax: TILE_SIDE, fullSize: full })).sample; }
               catch (error) { return itemValid() ? workerFailed(item, error) : null; }
             } else {
               sample = buildRollSampleOf(pageImage, settings, {
-                tileMax: STUDIO_TILE_PREVIEW_MAX, sanitizeCrop: sanitizeCropRegionForImage, fullSize: full, fieldTransfer: fieldTransferOf(item.file)
+                tileMax: TILE_SIDE, sanitizeCrop: sanitizeCropRegionForImage, fullSize: full, fieldTransfer: fieldTransferOf(item.file)
               });
             }
             if (!itemValid()) return null;
@@ -24102,7 +23423,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
                         if (defaults.filmType !== worker.frameFilmType) return workerFailed(item, 'another film type');
                         if (!itemValid()) return null;
                         let settings = await analyzeStudioImportFrame(frame, defaults, { silent: true, filmType, detection: { result: worker.detection } });
-                        const edge = await mergeImportFilmEdge(frame, settings, { result: worker.edge }, { applyDefaults: state.importFilmTypeAuto });
+                        const edge = await mergeImportFilmEdge(frame, settings, { result: worker.edge }, { applyDefaults: state.importFilmTypeAuto, fresh: true });
                         if (!itemValid()) return null;
                         if (edge) settings = edge.settings;
                         settings = await learnedImportSettings(settleImportFilmType(item, settings), item);
@@ -24126,7 +23447,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
                           let built;
                           try {
                             built = await decoded.held.sample(rollSampleSettings(settings), {
-                              tileMax: STUDIO_TILE_PREVIEW_MAX, returnPlanes: Boolean(fill && !fill.skip && !fill.kept)
+                              tileMax: TILE_SIDE, returnPlanes: Boolean(fill && !fill.skip && !fill.kept)
                             });
                           } catch (error) {
                             // The worker went with the frame: measure it again.
@@ -24156,7 +23477,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
                       });
                       if (!itemValid()) return null;
                       let settings = await analyzeStudioImportFrame(image, defaults, { silent: true, filmType, detection: analysed.detection });
-                      const edge = await mergeImportFilmEdge(image, settings, analysed.read, { applyDefaults: state.importFilmTypeAuto });
+                      const edge = await mergeImportFilmEdge(image, settings, analysed.read, { applyDefaults: state.importFilmTypeAuto, fresh: true });
                       if (!itemValid()) return null;
                       if (edge) settings = edge.settings;
                       settings = await learnedImportSettings(settleImportFilmType(item, settings), item);
@@ -24211,7 +23532,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
             await finalizeImportFilmType(filmTypeRoll, valid);
             if (!valid()) return;
           }
-          const groups = groupAutomaticRollFrames(pending.filter(eligible), { referenceLocked: state.rollReference.applyLock });
+          const groups = groupAutomaticRollFrames(pending.filter(eligible), { again });
           // Groups are formed by film type. A frame retyped before its group's
           // turn (These are positives while an earlier group is analysed)
           // leaves that group to the next attempt's grouping (#229 review
@@ -24236,7 +23557,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           // Resume once it settles instead of permanently dropping the roll.
           if (pending.some(item => eligible(item) && !item.settings)) retry = true;
           if (pending.includes(getCurrentQueueItem()) && eligible(getCurrentQueueItem()) && !studioBackgroundReady()) retry = true;
-          notifyImportReview(pending); updateFileListUI(); scheduleProjectRecovery();
+          notifyImportReview(pending); offerSplit(pending); updateFileListUI(); scheduleProjectRecovery();
         } finally {
           automaticRollImportRunning = false;
           releaseFrameThumbnailWorkers();
@@ -24278,20 +23599,20 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const renderKey = photoSettingsKey({ ...item, settings: recipe });
       const baseSize = { width: sample.__baseSize.width, height: sample.__baseSize.height };
       const reference = sample.__analysisReference || null;
-      const working = sample.__tileWorking || downsampleImageDataForMaxDim(sample, STUDIO_TILE_PREVIEW_MAX);
+      const working = sample.__tileWorking || downsampleImageDataForMaxDim(sample, TILE_SIDE);
       const frame = reducedTileGeometry(baseSize, {
         rotationAngle: Number.isFinite(settings.rotationAngle) ? settings.rotationAngle : 0,
         mirrored: Boolean(settings.mirrored),
         cropRegion: settings.cropRegion || null
-      }, STUDIO_TILE_PREVIEW_MAX, { sanitizeCrop: sanitizeCropRegionForImage });
+      }, TILE_SIDE, { sanitizeCrop: sanitizeCropRegionForImage });
       const lensActive = lensCorrectionActive(settings);
       const image = await renderPreviewFromWorkingImage(working, settings, {
-        item, baseSize, analysisImageData: reference, maxSize: STUDIO_TILE_PREVIEW_MAX,
+        item, baseSize, analysisImageData: reference, maxSize: TILE_SIDE,
         fullWorkingShortSide: Math.min(frame.width, frame.height), convert, isCurrent,
         automaticWhiteBalance: Boolean(item.automaticSettings)
       });
       return {
-        thumbnail: thumbnailDataUrl(image, 144, item), renderKey, lensActive,
+        thumbnail: thumbnailDataUrl(image, item), renderKey, lensActive,
         source: lensActive ? null : { working, reference, baseSize, geometryKey: tileGeometryKey(settings, baseSize) }
       };
     }
@@ -24405,32 +23726,41 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       analyzeBtn.disabled = selectedCount < 2 || Boolean(document.body.dataset.studioBusy) || state.cropping || isDesktopBatchExportLocked();
       clearBtn.disabled = !hasRoll;
       equalizeInput.checked = Boolean(roll.equalize);
+      // The same in figures, whatever the language: 11/12, or nothing.
+      status.dataset.matched = hasRoll ? `${roll.usable}/${roll.count}` : '';
       if (rollPaused) {
         status.textContent = hiddenJobPausedText();
       } else if (!hasRoll) {
         status.textContent = getLocalizedText('rollAnalysisNone', 'Not analysed yet. Select the frames of one roll and analyse them together.');
       } else {
-        const parts = [getInterpolatedText('rollAnalysisSummary', { usable: String(roll.usable), count: String(roll.count) }, `${roll.usable}/${roll.count} frames share one film base and tone analysis`)];
-        if (roll.filmBase) parts.push(`R ${roll.filmBase.r} G ${roll.filmBase.g} B ${roll.filmBase.b}`);
-        if (roll.outlierCount > 0) parts.push(getInterpolatedText('rollAnalysisOutliers', { count: String(roll.outlierCount), names: roll.outliers.join(', ') }, `${roll.outlierCount} outlier(s): ${roll.outliers.join(', ')}`));
-        status.textContent = parts.join(' · ');
+        // Photos that came in together can be several films, each matched to itself, or as many as there are photos.
+        const several = roll.films > 1 ? 'Films' : '', all = roll.usable === roll.count ? 'All' : '';
+        const parts = [getInterpolatedText(roll.usable ? `rollAnalysisSummary${several}${all}` : 'rollAnalysisNoFilm',
+          { usable: String(roll.usable), count: String(roll.count), films: String(roll.films) }, `${roll.usable} of ${roll.count} photos share one measurement.`)];
+        if (roll.usable && roll.outlierCount > 0) {
+          const names = someOf(roll.outliers, currentLang);
+          parts.push(getInterpolatedText('rollAnalysisOutliers', { names }, `Different from the rest: ${names}.`));
+        }
+        status.textContent = sentences(parts, currentLang);
       }
       const frame = state.rollFrame;
       if (!frame) {
-        frameStatus.textContent = hasRoll ? getLocalizedText('rollAnalysisFrameNone', 'This frame: not analysed') : '';
-      } else if (frame.outlier) {
-        frameStatus.textContent = getInterpolatedText('rollAnalysisFrameOutlier', { reasons: formatRollReasons(frame.reasons) }, `This frame: outlier (${formatRollReasons(frame.reasons)})`);
+        frameStatus.textContent = hasRoll ? getLocalizedText('rollAnalysisFrameNone', 'This photo is measured on its own.') : '';
+      } else if (frame.outlier && roll.usable !== 0) {
+        frameStatus.textContent = getInterpolatedText('rollAnalysisFrameOutlier', { reasons: formatRollReasons(frame.reasons) }, `This photo differs from the roll (${formatRollReasons(frame.reasons)}).`);
       } else {
-        frameStatus.textContent = getInterpolatedText('rollAnalysisFrameLocked', { offset: formatStops(frame.offsetStops) }, `This frame: locked to the roll, ${formatStops(frame.offsetStops)} stop`);
+        frameStatus.textContent = '';
       }
     }
 
     async function runRollAnalysis({ items = null, automatic = false, samples = null } = {}) {
-      if (studioAutoFrameRunning || automaticRollAnalysisRunning || document.body.dataset.studioBusy || state.cropping || isDesktopBatchExportLocked() || !state.originalImageData) return { status: 'deferred' };
+      // A batch from the command line has no photo on screen, no history and no light table.
+      const headless = state.headlessBatch === true;
+      if (studioAutoFrameRunning || automaticRollAnalysisRunning || document.body.dataset.studioBusy || state.cropping || isDesktopBatchExportLocked() || !(state.originalImageData || headless)) return { status: 'deferred' };
       if (!automatic) automaticRollRevision++;
       const selectedItems = items || state.fileQueue.filter((item) => item.selected);
       if (selectedItems.length < (automatic ? 3 : 2)) {
-        if (!automatic) void appAlert(getLocalizedText('rollAnalysisNeedFiles', 'Select at least two frames of the same roll first.'));
+        if (!automatic) showToast(getLocalizedText('rollAnalysisNeedFiles', 'Choose at least two photos of one roll.'));
         return;
       }
       const generation = loadGeneration;
@@ -24438,7 +23768,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       let recipeKeys = null;
       let committed = false;
       const isValid = () => (automatic
-        ? requestRevision === automaticRollRevision && !state.rollReference.applyLock
+        ? requestRevision === automaticRollRevision
           && safeStorageGet(AUTO_ROLL_KEY) !== 'off'
           && (committed || selectedItems.every(item => !item.savedSettings && !item.userEdited
             && (!recipeKeys || recipeKeys.get(item) === automaticRollItemKey(item))))
@@ -24577,35 +23907,45 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           // One frame's map per task: the page stays responsive (#229).
           await yieldTaskForJob();
         }
-        // Pass 2: the roll base decides the outliers, then every inlier is analysed
-        // with that base so the shared channelData matches what the conversion sees.
+        // Pass 2: the frames that belong together, then each analysed over the base it
+        // converts with, so the shared channelData matches what the conversion sees.
         const colorRoll = measurements.some((m) => m.filmBase);
-        const first = aggregateRollAnalysis(measurements.map((m) => ({ id: m.item.id, filmBase: colorRoll ? m.filmBase : { r: 128, g: 128, b: 128, method: 'manual' }, negativeMean: m.negativeMean })));
-        for (const m of measurements) {
-          if (!isValid()) return { status: 'stale' };
-          const frame = first.frames.find((f) => f.id === m.item.id);
-          if (frame?.outlier) continue;
+        const kind = { print: measurements.every((m) => isPrintModel(m.settings.coreColorModel)) };
+        const analyse = async (m, filmBase) => {
           const settings = { ...m.settings, rollFrame: null };
-          if (colorRoll && first.filmBase && requiresFilmBase(settings)) settings.filmBase = { ...first.filmBase };
+          if (colorRoll && filmBase && requiresFilmBase(settings)) settings.filmBase = { ...filmBase };
           try {
             const sample = await sampleForMeasurement(m);
-            if (!isValid()) return { status: 'stale' };
-            const conversion = { ...buildCoreConversionSettings(settings), ...sampleFlatField(settings, sample), layerCurves: null };
+            if (!isValid()) return;
+            // Of a strip its pictures are measured, not the film between them.
+            const pictures = sample.__analysisReference ? picturesSampled(settings.autoFrameMeta) : 1;
+            const conversion = { ...buildCoreConversionSettings(settings), ...sampleFlatField(settings, sample), layerCurves: null, analysisPictures: pictures };
             const calibration = { collectLayers: colorRoll };
-            m.channelData = await analyzeSilverCoreFrame(sample, conversion, resolveConversionMode(settings), calibration);
+            m.channelData = await analyzeSilverCoreFrame(pictures > 1 ? sample.__analysisReference : sample, conversion, resolveConversionMode(settings), calibration);
             m.axis = calibration.axis;
             m.layers = calibration.layers;
             m.analysed = conversion;
           } catch (error) {
             console.error('Roll analysis could not analyse', m.item.file.name, error);
           }
+        };
+        const aggregate = () => aggregateRollAnalysis(measurements.map((m) => ({
+          id: m.item.id, filmBase: colorRoll ? m.filmBase : { r: 128, g: 128, b: 128, method: 'manual' },
+          channelData: m.channelData, axis: m.axis, negativeMean: m.negativeMean
+        })), kind);
+        // What each frame of a print reads on its own tells which of them are one film (printFilms.js).
+        if (kind.print) for (const m of measurements) {
+          await analyse(m, m.filmBase);
+          if (!isValid()) return { status: 'stale' };
         }
-        roll = aggregateRollAnalysis(measurements.map((m) => ({
-          id: m.item.id,
-          filmBase: colorRoll ? m.filmBase : { r: 128, g: 128, b: 128, method: 'manual' },
-          channelData: m.channelData, axis: m.axis,
-          negativeMean: m.negativeMean
-        })));
+        roll = aggregate();
+        for (const m of measurements) {
+          const frame = roll.frames.find((f) => f.id === m.item.id);
+          if (frame?.outlier || (kind.print && (!colorRoll || frame?.filmBase === m.filmBase))) continue;
+          await analyse(m, frame?.filmBase);
+          if (!isValid()) return { status: 'stale' };
+        }
+        roll = kind.print ? rebalancePrints(roll, new Map(measurements.map((m) => [m.item.id, m.channelData]))) : aggregate();
         if (!isValid()) return { status: 'stale' };
         // The roll's layer curves: what its dye layers no longer agree on,
         // from the inliers' densities, and the roll's levels under them. A
@@ -24629,7 +23969,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           }
           const under = aggregateRollAnalysis(measurements.map((m) => ({
             id: m.item.id, filmBase: m.filmBase, channelData: m.layerChannelData, axis: m.axis, negativeMean: m.negativeMean
-          })));
+          })), kind);
           if (under.channelData) rollLayers = { curves: layerCurves, channelData: under.channelData };
         }
         for (const m of measurements) { m.analysed = null; m.axis = null; }
@@ -24644,7 +23984,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           next.rollFrame = sanitizeRollFrameForSettings({
             rollId,
             locked: !frame.outlier && Boolean(roll.channelData),
-            channelData: frame.outlier ? null : roll.channelData,
+            channelData: frame.outlier ? null : frame.channelData || roll.channelData,
             offsetStops: frame.offsetStops,
             equalize,
             outlier: frame.outlier,
@@ -24654,18 +23994,17 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           // A rescue measured on a positive of other layer curves (or of
           // none) is not this frame's any more: it is measured again.
           if ((next.rollFrame?.layers?.curves?.id || null) !== layersBefore) dropExpiredMeasurement(next);
-          if (!frame.outlier && colorRoll && roll.filmBase && requiresFilmBase(next) && next.filmBase?.method !== 'manual') {
-            next.filmBase = { ...roll.filmBase };
+          if (!frame.outlier && colorRoll && frame.filmBase && requiresFilmBase(next) && next.filmBase?.method !== 'manual') {
+            next.filmBase = { ...frame.filmBase };
           }
-
         }
         // The light table shows the roll as it will convert: each frame's tile
         // is the lane's render of its roll recipe (#247 2b), from its sample on
         // a size-1 conversion pool. Automatic imports retain byte-bounded
         // samples until commit, so a deferred group can reuse them; an explicit
         // analysis releases each sample after its thumbnail.
-        tileConvert = createTileConverter();
-        for (const m of measurements) {
+        if (!headless) tileConvert = createTileConverter();
+        for (const m of headless ? [] : measurements) {
           if (!isValid()) return { status: 'stale' };
           if (!usesSilverCoreConversion(m.settings)) continue;
           try {
@@ -24678,7 +24017,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           // Hidden windows clamp setTimeout to 1 s or more (#241).
           await yieldTaskForJob();
         }
-        tileConvert.dispose();
+        tileConvert?.dispose();
         tileConvert = null;
         if (!isValid()) return { status: 'stale' };
         // Measurements can continue across navigation, but the atomic undo
@@ -24688,13 +24027,15 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           await new Promise(resolve => setTimeout(resolve, 250));
           if (!isValid()) return { status: 'stale' };
         }
-        pushUndo('rollAnalysis');
+        // What an import does by itself is not a step to take back, unless one before it can be.
+        if (!headless && (!automatic || undoStack.length)) pushUndo('rollAnalysis');
         state.rollAnalysis = {
           id: rollId,
           filmBase: colorRoll ? roll.filmBase : null,
           channelData: roll.channelData,
           count: roll.count,
           usable: roll.usable,
+          films: roll.films ?? 1,
           outlierCount: roll.outlierCount,
           outliers: roll.frames.filter((f) => f.outlier).map((f) => measurements.find((m) => m.item.id === f.id)?.item.file.name).filter(Boolean),
           equalize
@@ -24740,16 +24081,12 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       const updateCurrent = currentItem?.settings && measurements.some((m) => m.item === currentItem)
         && (!automatic || studioBackgroundReady()) && !parkedPhoto;
       // processNegative below paints the positive.
-      if (updateCurrent) restoreSettings(currentItem.settings, { refreshDisplay: false });
+      if (updateCurrent) { supersedeExactRenders(); restoreSettings(currentItem.settings, { refreshDisplay: false }); }
       updateRollAnalysisUI();
       updateFlatFieldUI();
       updateFileListUI();
-      if (roll) {
-        const told = getInterpolatedText('rollAnalysisToast', { usable: String(roll.usable), count: String(roll.count), outliers: String(roll.outlierCount) }, `Roll analysis: ${roll.usable} of ${roll.count} frames locked, ${roll.outlierCount} outlier(s)`);
-        showToast(flatFieldedFrames
-          ? `${told} · ${getInterpolatedText('rollFlatFieldToast', { count: String(flatFieldedFrames) }, `uneven scan light evened out on ${flatFieldedFrames} photo(s)`)}`
-          : told, flatFieldedFrames ? 4200 : 3200);
-      }
+      // An import settles its roll without a word; the photos that differ are marked in the list.
+      if (roll && !automatic) showToast(getInterpolatedText('rollAnalysisToast', { usable: String(roll.usable), count: String(roll.count) }, `${roll.usable} of ${roll.count} photos now share one colour balance.`), 0, { kind: 'history' });
       if (state.originalImageData && (!automatic || updateCurrent)) await processNegative({ quiet: automatic });
       return { status: 'committed' };
     }
@@ -24762,7 +24099,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           // Without the roll's layer curves the positive is another one.
           item.settings = item.settings.rollFrame.layers
             ? dropExpiredMeasurement({ ...item.settings, rollFrame: null }) : { ...item.settings, rollFrame: null };
-          item.status = 'pending';
+          item.status = 'pending'; item.onItsOwn = true;
         }
       }
       const relayered = Boolean(rollFrameLayers(state.rollFrame, state.expiredEnabled));
@@ -24802,6 +24139,183 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     }
     document.getElementById('rollEqualizeExposure')?.addEventListener('change', (event) => setRollEqualize(event.target.checked));
 
+    function chooseStyle(model) {
+      if (state.currentStep < 3) return;
+      pushUndo('studioStyle');
+      state.coreColorModel = model;
+      state.coreFilmPreset = 'none';
+      state.coreEnhancedProfile = 'none';
+      state.frontierGuideStep2ChoiceTouched = true;
+      markCurrentFileDirty();
+      updateSlidersFromState();
+      scheduleCoreReprocess({ full: false, commit: true });
+    }
+    // Where the defaults turn the rescue on without a current measurement, or
+    // off, Reset measures the frame on screen (refreshExpiredAfterColorReset,
+    // the automatic gray point), so it waits like any other measurement (R1-023).
+    function resetColours() {
+      if (state.currentStep < 3) return;
+      const measures = startsColorCorrected() ? !hasCurrentExpiredAnalysis() : Boolean(state.expiredEnabled);
+      if (state.processedImageData && measures) return settleMeasurementInputs(resetStudioColors);
+      return resetStudioColors();
+    }
+    function showWholeScan() {
+      if (!state.originalImageData || state.cropping || document.body.dataset.studioBusy) return;
+      const edit = pushUndo('restoreFullFrame');
+      Object.assign(state, wholeScan(state));
+      if (state.autoFrame.lastDiagnostics) state.autoFrame.lastDiagnostics = uncutArea(state.autoFrame.lastDiagnostics);
+      rebuildGeometryFromBase({ edit });
+      markCurrentFileDirty();
+      return processNegative();
+    }
+    // A crop in shares of the turned scan, as an agent gives it.
+    function cropToShares({ left, top, width, height }) {
+      const frame = geometryFrameSize(baseSizeSource(), state.rotationAngle);
+      const edit = pushUndo('crop');
+      state.cropRegion = {
+        left: Math.round(left * frame.width), top: Math.round(top * frame.height),
+        width: Math.max(1, Math.round(width * frame.width)), height: Math.max(1, Math.round(height * frame.height))
+      };
+      rebuildGeometryFromBase({ edit });
+      markCurrentFileDirty();
+      return processNegative();
+    }
+    function adjustPrint(changes, label = 'ringAround') {
+      if (state.currentStep < 3) return;
+      pushUndo(label);
+      Object.assign(state, changes);
+      markCurrentFileDirty();
+      for (const key of Object.keys(changes)) syncSliderFromState(key);
+      updateEnlargerUI();
+      scheduleCoreReprocess({ full: false, commit: true });
+    }
+    function chooseProject() {
+      const input = document.getElementById('projectInput');
+      if (input) { input.value = ''; input.click(); }
+    }
+
+    // ---- What can be done, by name: the keys, the finder, an agent on the page ----
+    const pressButton = id => document.getElementById(id)?.click();
+    const zoomBy = factor => {
+      const { left, top, width, height } = canvasContainer.getBoundingClientRect();
+      zoomAtPoint(state.zoomLevel * factor, left + width / 2, top + height / 2, { step: true });
+    };
+    const photoSettled = () => !(document.body.dataset.studioBusy || document.body.dataset.photoSwitching || document.body.dataset.studioDetecting
+      || state.provisional || coreReprocessBusy() || coreReprocessTimer || processNegativeInFlight
+      || state.dustRemoval.processing || dustDetectionTimer || pendingBrushRepairs);
+    async function whenPhotoSettled(signal, limit = 120000) {
+      for (const started = performance.now(); !photoSettled(); await new Promise(resolve => setTimeout(resolve, 40))) {
+        if (signal?.aborted) throw new CommandError('cancelled', 'Cancelled. What was begun may still finish.');
+        if (performance.now() - started > limit) throw new CommandError('slow', 'The photo is taking long. Call read_roll in a while.');
+      }
+    }
+    for (const id of ['dustBrushSize', 'aiBrushSize', 'dodgeBurnSize']) {
+      document.getElementById(id).addEventListener('input', () => brushRing.tryOut());
+      document.getElementById(`${id}Value`).addEventListener('change', () => brushRing.tryOut());
+    }
+    const commands = createCommands(studioCommands({
+      state, scope: editScope, current: getCurrentQueueItem, order: getFileListOrder,
+      exporting: () => singleExportActive || isDesktopBatchExportLocked(),
+      busy: () => Boolean(document.body.dataset.studioBusy) || state.currentStep < 3 || !state.processedImageData,
+      settled: whenPhotoSettled, settleShared: () => sharedEdits.settle(), include: changes => {
+        pushUndo('matchColour', { manualEdit: false });
+        const { corrected, ...patch } = changes;
+        sharedEdits.include({ ...(corrected === undefined ? {} : { corrected }), ...(Object.keys(patch).length ? { patch } : {}) });
+      },
+      async open(item, signal) {
+        if (item !== getCurrentQueueItem()) await switchToFile(state.fileQueue.indexOf(item));
+        await whenPhotoSettled(signal);
+      },
+      settingsOf: item => {
+        const own = item === getCurrentQueueItem() && state.originalImageData ? extractCurrentSettings() : item.settings;
+        const size = own && (item === getCurrentQueueItem() ? baseSizeSource() : knownImageDimensions(item.file));
+        return own ? { ...own, size: size ? geometryFrameSize(size, own.rotationAngle) : null,
+          dustSpots: item === getCurrentQueueItem() && state.dustRemoval.enabled ? state.dustRemoval.particleCount : null } : null;
+      },
+      review: item => reviewForItem(item).reasons,
+      measure: items => Promise.all(items.map(async item => {
+        const live = item === getCurrentQueueItem() && samplePrints.ready();
+        const print = live ? measureTile(await samplePrints.print({}, TILE_SIDE)) : item.quality;
+        return { number: photoNumbers(getFileListOrder(), state.fileQueue).get(item), name: item.file.name, ...(describePrint(print) || { waiting: 'It has no print yet. Open it, or ask again in a while.' }) };
+      })),
+      find: () => finder.show(), add: () => openAddFilesPicker(), step: key => stepPhoto(key),
+      openExport: () => { if (!exportDropdownMenu.classList.contains('show')) exportBtn.click(); exportDropdownMenu.querySelector('.export-dropdown-item:not([hidden], [style*="none"])')?.focus(); },
+      showRoll: () => studioWorkspace.showRoll(), showControls: () => studioWorkspace.showControls(),
+      match: matchOthers, canCompare: canActivateBeforeAfter, compare: () => toggleBeforeAfter('shortcut'),
+      brushOut: brushToolActive, sizeBrush, takeHand: hand.take,
+      wantsHand: () => state.zoomLevel > ZOOM_MIN && !brushFeedback.drawing && (brushToolActive() || Boolean(state.samplingMode)),
+      crop: () => pressButton('cropBtn'), applyCrop: () => pressButton('applyCropBtn'), autoFrame: () => runStudioAutoFrame(editScope.active), fullFrame: showWholeScan, cropTo: cropToShares,
+      turn: angle => (state.cropping && rotateCropDraftBy(angle) ? null : applyRotation(angle)), mirror: applyMirror,
+      pickGray: () => pressButton('sampleWBBtn'), dust: toggleDust, correctFading: toggleColorCorrection,
+      zoom: how => ({ in: () => zoomBy(ZOOM_BUTTON_FACTOR), out: () => zoomBy(1 / ZOOM_BUTTON_FACTOR), fit: resetUserZoom, pixels: toggleActualPixels })[how](),
+      adjust: changes => adjustPrint(changes), style: chooseStyle, film: chooseFilmType, reset: resetColours,
+      canUndo: () => undoStack.length > 0, canRedo: () => redoStack.length > 0, undo: performUndo, redo: performRedo,
+      markChecked: markReviewed, saveProject, openProject: chooseProject, hasCamera: () => typeof navigator.mediaDevices?.getUserMedia === 'function',
+      scanPhone: () => openPhoneScan(), expiredRoll: () => setExpiredSession(true), closePhotos: () => pressButton('studioNewSession'),
+      exportPhotos: exportNamedPhotos, split: scans => splitScans(scans), picturesTogether
+    }));
+    // Saves these photos with these options, and says what became of each. A
+    // page may not open a save dialog by itself: they come as downloads.
+    async function exportNamedPhotos(items, { format, bits, quality, film_border: border }) {
+      if (format) state.exportFormat = format;
+      if (bits && !['jpeg', 'dng'].includes(state.exportFormat)) state.exportBitDepth = bits;
+      if (quality) state.jpegQuality = quality;
+      if (border !== undefined) setExportSprocketMode(border);
+      updateExportUI();
+      const kept = editScope.active ? [getCurrentQueueItem(), ...editScope.others()] : null;
+      const selectedFiles = getFileListOrder().map(index => ({ item: state.fileQueue[index], index })).filter(({ item }) => items.includes(item));
+      persistCurrentFileSettings({ silent: true, force: true });
+      if (isTauriRuntime()) {
+        for (const item of state.fileQueue) item.selected = items.includes(item);
+        try { await exportBatchIndividually(); } finally { editScope.clear(); if (kept) editScope.extend(kept); }
+      } else await exportBatchIndividuallyBrowser({ selectedFiles });
+      const failed = items.filter(item => item.status === 'error');
+      return {
+        saved: items.filter(item => !failed.includes(item)).map(item => item.file.name), format: exportSummary(state),
+        ...(failed.length ? { failed: failed.map(item => ({ name: item.file.name, why: item.error || 'unknown' })) } : {})
+      };
+    }
+    // A control's name in English, whatever is on screen: the finder looks for it too.
+    const englishName = element => {
+      if (currentLang === 'en') return null;
+      const named = [element, ...(element.labels ? [...element.labels].flatMap(label => [label, ...label.querySelectorAll('[data-studio], [data-i18n]')]) : []),
+        document.getElementById(element.getAttribute('aria-labelledby')), element.querySelector('[data-studio], [data-i18n]')].find(node => node?.dataset?.studio || node?.dataset?.i18n);
+      return named ? studioText.en[named.dataset.studio] || i18n.en[named.dataset.i18n] || null : null;
+    };
+    const finder = createFinder({
+      text: key => studioWorkspace.text(key),
+      entries: () => [
+        ...commands.list().filter(command => command.title).map(command => ({
+          title: studioWorkspace.text(command.title), also: currentLang === 'en' ? [] : [studioText.en[command.title]],
+          words: finderWords[command.id], keys: command.keys?.length ? keyLabel(command.keys[0], { language: currentLang }) : '',
+          disabled: Boolean(commands.whyNot(command.id)), run: () => commands.run(command.id).catch(commandFailed)
+        })),
+        ...(state.originalImageData ? cardEntries(document.getElementById('controlsPanel'), {
+          reveal: element => studioWorkspace.reveal(element),
+          taken: commands.list().filter(command => command.title).map(command => studioWorkspace.text(command.title)),
+          english: englishName
+        }) : []),
+        ...(state.originalImageData ? menuEntries(exportDropdownMenu, {
+          open: () => { if (!exportDropdownMenu.classList.contains('show')) exportBtn.click(); },
+          within: studioWorkspace.text('export'), english: englishName
+        }) : []),
+        ...menuEntries(document.querySelector('.studio-menu-content'), {
+          open: () => { document.getElementById('studioMenu').open = true; }, within: studioWorkspace.text('menu'), english: englishName
+        })
+      ]
+    });
+    const commandFailed = error => { if (error?.name !== 'CommandError') { console.error(error); showToast(error?.message || String(error)); } };
+    mountShortcuts({
+      commands, failed: commandFailed,
+      // A dialog has the keys to itself, and so has a menu that is open. The loupe prints with the
+      // open photo's settings, so what was done to them can be taken back while it is up.
+      blocked: command => Boolean(document.querySelector('dialog[open], .frame-menu:not([hidden]), .feedback-popup-overlay.visible')
+        || (document.querySelector('#loupeOverlay:not([hidden])') && !['undo', 'redo'].includes(command.id))
+        // While a gray is looked for, its key gives up and the photo can be magnified and moved.
+        || (state.samplingMode && !/^(pick_gray|zoom_|hand)/.test(command.id)))
+    });
+    if (import.meta.env.MODE !== 'agent') installPageTools({ commands, version: 2 });
+
     {
       // 共通コントロールを唯一の暗室 UI に配置する。
       studioWorkspace = mountStudioWorkspace({
@@ -24815,11 +24329,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
               language: currentLang, decode: loadFileToImageData, saveBlob, createBrowserZipWritable });
           } catch (error) { showToast(error.message); }
         },
-        getText: key => getLocalizedText(key),
         getState: () => state,
         getLanguage: () => currentLang,
         isExportLocked: () => singleExportActive || isDesktopBatchExportLocked(),
         isCropAreaDetecting: cropAreaDetecting,
+        aiModelFailed: () => aiRepair.status === 'error',
         // Opening the Repair tab is the usual intent to repair: load MI-GAN
         // then, so the first stroke rarely waits for it.
         onTabSelect: key => {
@@ -24829,88 +24343,38 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
           }
           syncBrushTools();
         },
-        onResetAll: resetAllAdjustments,
+        onResetAll: () => {
+          resetAllAdjustments();
+          showToast(studioWorkspace.text('resetAllDone'), 4000, { kind: 'history', action: { id: 'undoResetAll', label: studioWorkspace.text('undo'), onClick: performUndo } });
+        },
         onRestart: restartPhotoProcessing,
         onNewSession: closePhotoSession,
         onSortFiles: setFileListSort,
-        onStyle: model => {
-          if (state.currentStep < 3) return;
-          pushUndo('studioStyle');
-          state.coreColorModel = model;
-          state.coreFilmPreset = 'none';
-          state.coreEnhancedProfile = 'none';
-          state.frontierGuideStep2ChoiceTouched = true;
-          markCurrentFileDirty();
-          updateSlidersFromState();
-          scheduleCoreReprocess({ full: false, commit: true });
-        },
-        onReset: () => {
-          if (state.currentStep < 3) return;
-          // Where the defaults turn the rescue on without a current
-          // measurement, or off, Reset measures the frame on screen
-          // (refreshExpiredAfterColorReset, the automatic gray point), so
-          // it waits like any other measurement (R1-023).
-          const measures = startsColorCorrected() ? !hasCurrentExpiredAnalysis() : Boolean(state.expiredEnabled);
-          if (state.processedImageData && measures) void settleMeasurementInputs(resetStudioColors);
-          else resetStudioColors();
-        },
-        onSync: async () => {
-          // The colours copied include white balance: a pending crop-area
-          // hit first, and a two-stage import's full decode (#255).
-          await settlePendingCropDetection();
-          if (!await ensureFullDecodeWithNotice('sync')) return;
-          if (state.currentStep < 3 || isDesktopBatchExportLocked()) return;
-          const colors = pickStudioColors(state);
-          const targets = state.fileQueue.filter(item => item.selected && item.file !== state.loadedFile);
-          targets.forEach(item => {
-            const corrected = itemColorCorrected(item);
-            if (item.settings) item.settings = mergeStudioColors(item.settings, colors);
-            else item.studioColors = structuredClone(colors);
-            // The colour correction comes with the colours: where it changes
-            // a photo's, its automatic gray point goes or comes back with it.
-            if (corrected !== Boolean(colors.expiredEnabled)) setItemColorCorrection(item, Boolean(colors.expiredEnabled));
-            item.isDirty = false;
-            item.status = 'pending';
-          });
-          persistCurrentFileSettings({ silent: true, force: true });
-          updateFileListUI();
-          showToast(studioWorkspace.text('synced').replace('{count}', targets.length));
-        },
-        onSyncCrop: () => syncCropToSelected(),
-        onRetry: () => {
-          if (!state.originalImageData) return;
-          document.getElementById('applyConvertBtn').click();
-        },
+        onStyle: chooseStyle,
+        onReset: resetColours,
+        scope: editScope,
+        onMatch: what => { void matchOthers(what); },
+        onAdd: () => openAddFilesPicker(),
+        onRetry: () => { if (state.originalImageData) convertAgain(); },
         onExpiredMode: () => setExpiredSession(!state.expiredSession),
         onColorCorrect: toggleColorCorrection,
-        onColorCorrectRoll: () => { void applyColorCorrectionToRoll(); },
-        colorCorrectRollDiffers: rollColorCorrectionDiffers,
+        hiddenDetail, onShowDetail: showDetail,
         onConfirm: message => appConfirm(message),
         onExportBorder: enabled => setExportSprocketMode(enabled),
         onAutoCrop: enabled => {
           state.autoFrame.onImport = enabled;
-          if (enabled) state.autoFrame.enabled = true;
-          updateAutoFrameConfigUI();
           studioWorkspace?.sync();
         },
-        onRestoreFrame: () => {
-          if (!state.originalImageData || state.cropping || document.body.dataset.studioBusy) return;
-          const edit = pushUndo('restoreFullFrame');
-          state.rotationAngle = 0;
-          state.mirrored = false;
-          state.cropRegion = null;
-          if (state.autoFrame.lastDiagnostics) state.autoFrame.lastDiagnostics.appliedMode = 'none';
-          rebuildGeometryFromBase({ edit });
-          markCurrentFileDirty();
-          void processNegative();
-        },
+        onRestoreFrame: showWholeScan,
         onConfirmAnalysis: () => beginCropMode({ analysisOnly: true }),
-        onSplitScans: () => {
-          splitSelectedScans().catch((error) => {
+        // The menu's: also pictures that touch each other (scanCells.js), with its own choices.
+        onSplitScans: options => {
+          splitScans(state.fileQueue.filter(item => item.selected && !item.scanCell), { ...options, grid: true }).catch((error) => {
             console.error('Splitting the scans failed:', error);
             void appAlert(getLocalizedText('scanCellsFailed', 'The scans could not be split into pictures.'));
           });
         },
+        picturesTogether, onSplitRoll: splitRoll,
         onMergeShots: (mode) => {
           mergeSelectedShots(mode).catch((error) => {
             console.error('Multi-shot merge failed:', error);
@@ -24919,10 +24383,13 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         },
         onLoupe: () => { void openPhoneScan(); },
         onScan: () => { void openScan(); },
+        onFind: () => finder.show(),
         onSaveProject: () => { void saveProject(); },
-        onOpenProject: () => { const input = document.getElementById('projectInput'); if (input) { input.value = ''; input.click(); } },
+        onOpenProject: chooseProject,
         onRestoreProject: (options) => { restoreRecoveredProject(options); }
       });
+      showKeys({ commands, text: studioWorkspace.text, language: currentLang });
+      mountLightTable(document.getElementById('lightTable'));
       // An ordinary browser, including the desktop layout preview, never
       // loads the consent panel or starts a desktop reporting session.
       if (import.meta.env.MODE !== 'agent' && platformInfo.shell === 'tauri'
@@ -24935,7 +24402,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       }
       if (import.meta.env.MODE !== 'agent') Object.defineProperty(state, 'scanStation', { value: mountScanStation({
         state, processFileWithSettings, releaseOwnedPlanes, queueItemHash, decodeReferenceImage, alignLabPair,
-        registerFlatField, openProjectFile, loadFileToImageData, saveBlob, switchToFile, toast: showToast,
+        registerFlatField, openProjectFile, loadFileToImageData, saveBlob, switchToFile, toast: showToast, confirm: appConfirm,
         settings: item => item === getCurrentQueueItem() && state.originalImageData ? extractCurrentSettings() : item.settings,
         busy: () => Boolean(state.cropping || state.provisional || document.body.dataset.studioBusy ||
           state.mobileRecoveryRestoring || singleExportActive || isDesktopBatchExportLocked()),
@@ -24983,24 +24450,19 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         const status = document.createElement('p');
         status.id = 'mobileRecoveryStatus';
         status.setAttribute('role', 'status');
-        const menu = document.querySelector('#studioMenu .studio-menu-content');
-        // The filmstrip is hidden with an empty editor. Recovery must be
-        // reachable before importing any new photo, including after a kill.
-        const restore = document.getElementById('studioRestoreProject');
-        if (restore) {
-          menu?.append(restore);
-          restore.addEventListener('click', () => { document.getElementById('studioMenu').open = false; });
-        }
-        menu?.append(status);
+        document.getElementById('studioRollGroup').append(status);
         updateMobileRecoveryStatus(mobileRecovery.status);
       }
       void checkInterruptedJobs();
       updateWorkflowUI();
       studioWorkspace.sync();
+      // The page can be used before this file has arrived: photos chosen by then are waiting.
+      for (const input of [fileInput, folderInput]) if (input.files?.length) input.dispatchEvent(new Event('change'));
       if (import.meta.env.MODE === 'agent' && location.hostname === '127.0.0.1') {
         import('./agentStudio.js').then(({ installAgent }) => installAgent({
           state, processFileWithSettings, releaseOwnedPlanes, expiredInterpretation, imageDataToBlob,
-          exportMetadataFor, queueItemHash, buildCurrentProject, agentSplit, adoptScanCell, localExposureGeometryFor
+          exportMetadataFor, queueItemHash, buildCurrentProject, agentSplit, adoptScanCell, localExposureGeometryFor,
+          createImportFilmTypeRoll, finalizeImportFilmType, buildRollSample, runRollAnalysis
         }));
       }
       // #298 P0: the device self-test (p0SelfTest.js) when the debug iOS build

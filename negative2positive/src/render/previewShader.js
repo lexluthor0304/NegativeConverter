@@ -397,6 +397,7 @@ uniform float u_lut3dInvStr;
 uniform usampler3D u_lut3d;
 uniform int u_satOn;
 uniform float u_sat;
+uniform float u_satDeep;
 uniform usampler2D u_satRamp;
 uniform int u_paperOn;
 uniform usampler2D u_paperLut;
@@ -432,11 +433,11 @@ uvec3 lookup3(usampler2D table, uvec3 v) {
 // exact grey the blend lands on an integer, where the truncation follows the sign of
 // the luma's rounding error: those pixels read the CPU's own result from a ramp
 // (the stage evaluated on the 65536 greys, Engine.saturationRamp).
-uvec3 saturate16(uvec3 c, float factor, usampler2D ramp) {
+uvec3 saturate16(uvec3 c, float factor, float deep, usampler2D ramp) {
   if (c.r == c.g && c.g == c.b) return uvec3(texelFetch(ramp, tableTexel(c.r), 0).r);
   vec3 v = vec3(c);
   float lum = ${f(LUMA_R)} * v.r + ${f(LUMA_G)} * v.g + ${f(LUMA_B)} * v.b;
-  return uvec3(clamp(lum + factor * (v - lum), 0.0, MAX16));
+  return uvec3(clamp(lum + factor * min(1.0, deep + lum / MAX16) * (v - lum), 0.0, MAX16));
 }
 
 // applyPositiveAnalysis on a pixel with alpha != 0.
@@ -619,7 +620,7 @@ void main() {
     if (stops != 0.0) grey = expose(grey, stops);
     c = texelFetch(u_toneLut, tableTexel(grey), 0).rgb;
   } else {
-    if (u_preSatOn != 0) c = saturate16(c, u_preSat, u_preSatRamp);
+    if (u_preSatOn != 0) c = saturate16(c, u_preSat, 1.0, u_preSatRamp);
     if (u_positiveOn != 0 && src.a != 0u) c = positiveStage(c);
     float protectWeight = 0.0;
     if (u_drcOn != 0) {
@@ -632,7 +633,7 @@ void main() {
     c = lookup3(u_toneLut, c);
     if (u_hslOn != 0) c = hslStage(c);
     if (u_lut3dOn != 0) c = lut3dStage(c);
-    if (u_satOn != 0) c = saturate16(c, u_sat, u_satRamp);
+    if (u_satOn != 0) c = saturate16(c, u_sat, u_satDeep, u_satRamp);
     if (protectWeight > 0.0) {
       // applyDrcProtection: chroma towards the Rec. 709 luminance.
       vec3 v = vec3(c);

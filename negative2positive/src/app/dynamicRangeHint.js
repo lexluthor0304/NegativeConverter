@@ -9,16 +9,16 @@
 // arithmetic of sampleDrcInput, so a full-resolution conversion that makes
 // the sample itself gets the same numbers.
 //
-// The hint: after a photo's automatic conversion the adapter estimates how
+// The offer: after a photo's automatic conversion the adapter estimates how
 // much of the frame the compression would bring back from near black or
-// white (estimateDrcEffect). Above DRC_HINT_THRESHOLD the editor offers it
-// once; nothing is switched on without the user.
+// white (estimateDrcEffect). Above DRC_HINT_THRESHOLD the Print page has a
+// switch for it; nothing is switched on without the user.
 
-import { createDrcSampleBuilder, drcEnabled, drcMapKey, drcPrepKey, drcPictureKey, DRC_HINT_THRESHOLD } from '../pipeline/dynamicRange.js';
+import { createDrcSampleBuilder, drcMapKey, drcPrepKey, drcPictureKey, DRC_HINT_THRESHOLD } from '../pipeline/dynamicRange.js';
 
 // Count the idle delay once, starting at the first automatic conversion.
 // A provisional RAW can change crop, white balance and film base on promotion.
-// Do not consume the photo's hint or warm a map for that temporary source.
+// Do not measure the photo or warm a map for that temporary source.
 export function createDrcIdleQueue(state, {
   now = () => performance.now(),
   setTimer = setTimeout, cancelTimer = clearTimeout,
@@ -129,23 +129,14 @@ export function createDrcSampler({
 }
 
 /**
- * Whether the hint should be offered for a photo now: its estimate says the
- * compression would bring back enough, the photo does not use it yet, and the
- * hint was not dismissed (or the feature used) on it.
+ * What a photo gains from the compression: detail in its 'bright' areas, its 'dark'
+ * ones or 'both' (the end whose fine detail Auto brings back; one end when it gains at
+ * least twice what the other does), or null where it is not worth a switch.
  */
-export function drcHintWanted(settings, estimate) {
-  if (!estimate || drcEnabled(settings) || settings?.drcHintDismissed) return false;
-  return Number(estimate.benefit) >= DRC_HINT_THRESHOLD;
-}
-
-/**
- * What the hint should say the user gains: the bright areas, the dark areas,
- * or both (the end whose fine detail Auto brings back; one end when it gains
- * at least twice what the other does).
- */
-export function drcHintGain(estimate) {
-  const dark = Math.max(0, Number(estimate?.ends?.dark?.detail) || 0);
-  const bright = Math.max(0, Number(estimate?.ends?.bright?.detail) || 0);
+export function drcOffer(estimate) {
+  if (!(Number(estimate?.benefit) >= DRC_HINT_THRESHOLD)) return null;
+  const dark = Math.max(0, Number(estimate.ends?.dark?.detail) || 0);
+  const bright = Math.max(0, Number(estimate.ends?.bright?.detail) || 0);
   if (bright >= 2 * dark) return 'bright';
   if (dark >= 2 * bright) return 'dark';
   return 'both';

@@ -1,7 +1,9 @@
 import { filmTypeChoiceOf } from './filmTypeOverride.js';
 // One observation per roll, with per-frame medians to prevent a large roll
 // or repeated exports from outweighing the photographer's other rolls.
-export const LEARNING_VERSION = 1;
+// Version 1 was learned from corrections of the models before the print model: they say what
+// was wrong with those, not how a person likes a print, and are not read any more.
+export const LEARNING_VERSION = 2;
 export const LEARNED_NUMERIC_KEYS = ['coreTemperature', 'coreTint', 'coreCyan', 'coreSaturation', 'coreBrightness', 'coreContrast', 'coreShadows', 'coreHighlights', 'temperature', 'tint', 'cyan', 'saturation', 'vibrance', 'exposure', 'contrast', 'shadows', 'highlights'];
 export const LEARNED_CATEGORY_KEYS = ['coreFilmPreset', 'corePaper', 'coreEnhancedProfile'];
 const median = list => { const sorted = [...list].sort((a, b) => a - b); const i = Math.floor(sorted.length / 2); return sorted.length % 2 ? sorted[i] : (sorted[i - 1] + sorted[i]) / 2; };

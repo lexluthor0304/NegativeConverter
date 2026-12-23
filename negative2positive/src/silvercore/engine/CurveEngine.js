@@ -11,6 +11,7 @@
 
 import { checkedResponse, responseAt } from '../analysis/densityResponse.js';
 import { toneProfiles } from './Presets.js';
+import { printKnots, tonedZones } from '../print/printCurve.js';
 
 const PIXEL_MAX = 65535;
 const LUT_SIZE = 65536;
@@ -654,6 +655,7 @@ export function generateCurves(channelData, settings) {
 
   // 1. Prepare settings
   const prepared = prepareSettings(channelData, settings);
+  if (imageType !== 'positive' && channelData[0].print) return generatePrintCurves(channelData, settings, prepared);
 
   // 2. Compute clip points
   const clip = computeClipPoints(channelData, settings);
@@ -742,6 +744,30 @@ export function generateCurves(channelData, settings) {
     g: interpolateToLUT(curvePoints[1]),
     b: interpolateToLUT(curvePoints[2]),
   };
+}
+
+/**
+ * The print model's curves (silvercore/print): exposure, filtration and grade act
+ * in stops before the paper's own curve; the local tone and split-colour sliders
+ * then shape the finished print, as they do in every other model. A black and white
+ * print has tones for colours.
+ */
+function generatePrintCurves(channelData, chosen, prepared) {
+  const settings = channelData[0].print.grey ? tonedZones(chosen) : chosen;
+  const { x, y } = printKnots(channelData, { ...settings, contrast: prepared.contrast });
+  let curve = y;
+  curve = gammaLayer(curve, prepared.brightness);
+  curve = highlightsLayer(curve, prepared.highlights);
+  curve = shadowsLayer(curve, prepared.shadows);
+  curve = blacksLayer(curve, prepared);
+  curve = whitesLayer(curve, settings, prepared);
+  if (settings.highlightCyan || settings.highlightTint || settings.highlightTemp) curve = highlightColorLayer(curve, settings);
+  if (settings.shadowCyan || settings.shadowTint || settings.shadowTemp) curve = shadowColorLayer(curve, settings);
+  if (settings.midCyan || settings.midTint || settings.midTemp) curve = midtoneColorLayer(curve, settings);
+  const luts = curve.map((values, ch) => interpolateToLUT(values.map((value, pt) => ({
+    x: x[ch][pt], y: Math.round(clamp01(value) * PIXEL_MAX),
+  }))));
+  return { r: luts[0], g: luts[1], b: luts[2] };
 }
 
 /**

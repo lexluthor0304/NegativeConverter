@@ -1,5 +1,6 @@
 import { createScanClient } from './scanJobClient.js';
 import { scanCellName, scanCellRecord } from '../analysis/scanCellPlanes.js';
+import { pinRawColour, rawColourOf, RAW_COLOUR_CAMERA } from '../codecs/rawColour.js';
 
 // Never resolve a renamed original by guessing among identical names. The
 // digest is the same first-MiB + length fingerprint used by roll projects.
@@ -19,6 +20,12 @@ export function scanSource(image) {
     : { width: image.width, height: image.height, data: Uint16Array.from(image.data, value => value * 257) };
 }
 
+/** A photo cut from a scan is in the primaries its scan was decoded in, and its film base is read in those. */
+export function keepScanColour(file, parent, hint) {
+  if (!hint.develop && rawColourOf(parent) === RAW_COLOUR_CAMERA) pinRawColour(file, RAW_COLOUR_CAMERA);
+  return file;
+}
+
 const virtual = new WeakMap();
 export function virtualPicture(parent, hint, curves) {
   const recipe = scanCellRecord(hint);
@@ -28,7 +35,7 @@ export function virtualPicture(parent, hint, curves) {
     { type: 'application/x-nc-scan-cell', lastModified: (Number(parent.lastModified) || 0) + recipe.index });
   Object.defineProperty(file, 'scanKey', { value: JSON.stringify(recipe) });
   virtual.set(file, { parent, hint: recipe, curves });
-  return file;
+  return keepScanColour(file, parent, recipe);
 }
 
 // Serialize sibling reads. One short-lived source per editor, evictable by

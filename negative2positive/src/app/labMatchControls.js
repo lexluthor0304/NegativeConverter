@@ -17,11 +17,12 @@ export function mountLabMatchControls({
 
   function updateLabMatchUI() {
     const status = document.getElementById('labMatchStatus');
-    const runBtn = document.getElementById('labMatchRunBtn');
-    const applyBtn = document.getElementById('labMatchApplySelectedBtn');
     const clearBtn = document.getElementById('labMatchClearBtn');
-    if (!status || !runBtn || !applyBtn || !clearBtn) return;
+    if (!status || !clearBtn) return;
     const look = state.look;
+    // The same for a reader that is no person.
+    Object.assign(status.dataset, { state: labMatchRunning ? 'running' : !look?.source ? '' : look.method === 'aligned-affine' ? 'aligned' : 'overall',
+      inliers: String(look?.inliers ?? ''), before: String(look?.deltaBefore ?? ''), after: String(look?.deltaAfter ?? '') });
     if (labMatchRunning) {
       status.textContent = getLocalizedText('labMatchRunning', 'Aligning and fitting…');
     } else if (look && look.source) {
@@ -32,15 +33,10 @@ export function mountLabMatchControls({
         before: look.deltaBefore === null ? '?' : String(look.deltaBefore),
         after: look.deltaAfter === null ? '?' : String(look.deltaAfter)
       }, `From ${look.source}`);
-    } else if (labMatchReferenceFile) {
-      status.textContent = getInterpolatedText('labMatchStatusPicked', { name: labMatchReferenceFile.name }, `${labMatchReferenceFile.name} chosen; press Match.`);
     } else {
-      status.textContent = getLocalizedText('labMatchStatusNone', 'No lab scan matched yet.');
+      status.textContent = '';
     }
-    const ready = state.currentStep >= 3 && Boolean(state.processedImageData) && !document.body.dataset.studioBusy;
-    runBtn.disabled = !labMatchReferenceFile || !ready || labMatchRunning;
-    applyBtn.disabled = !look || labMatchRunning;
-    clearBtn.disabled = !look || labMatchRunning;
+    clearBtn.hidden = !look || labMatchRunning;
   }
 
   async function decodeReferenceImage(file, maxSide) {
@@ -103,7 +99,7 @@ export function mountLabMatchControls({
   async function runLabMatch() {
     if (labMatchRunning || !labMatchReferenceFile) return;
     if (state.currentStep < 3 || !state.processedImageData) {
-      void appAlert(getLocalizedText('labMatchNeedPhoto', 'Convert a photo first.'));
+      showToast(getLocalizedText('labMatchNeedPhoto', 'Open a photo first.'));
       return;
     }
     labMatchRunning = true;
@@ -163,20 +159,6 @@ export function mountLabMatchControls({
     }
   }
 
-  function applyLookToSelected() {
-    if (!state.look) return;
-    const targets = state.fileQueue.filter((item) => item.selected && item.file !== state.loadedFile);
-    for (const item of targets) {
-      const look = structuredClone(state.look);
-      if (item.settings) item.settings = { ...item.settings, look };
-      else item.studioColors = { ...(item.studioColors || {}), look };
-      item.isDirty = false;
-      item.status = 'pending';
-    }
-    updateFileListUI();
-    showToast(getInterpolatedText('labMatchApplied', { count: String(targets.length) }, `Look applied to ${targets.length} photo(s)`));
-  }
-
   function clearLook() {
     if (!state.look) return;
     pushUndo('labMatch');
@@ -189,11 +171,11 @@ export function mountLabMatchControls({
   }
 
   document.getElementById('labMatchInput')?.addEventListener('change', (event) => {
-    labMatchReferenceFile = event.target.files && event.target.files[0] ? event.target.files[0] : null;
-    updateLabMatchUI();
+    labMatchReferenceFile = event.target.files?.[0] || null;
+    // The same file can be chosen again for another photo.
+    event.target.value = '';
+    void runLabMatch();
   });
-  document.getElementById('labMatchRunBtn')?.addEventListener('click', () => { void runLabMatch(); });
-  document.getElementById('labMatchApplySelectedBtn')?.addEventListener('click', applyLookToSelected);
   document.getElementById('labMatchClearBtn')?.addEventListener('click', clearLook);
 
   return {

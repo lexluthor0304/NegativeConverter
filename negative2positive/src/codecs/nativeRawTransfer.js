@@ -140,10 +140,15 @@ export function openNativePlaneReader({
   fetchImpl = globalThis.fetch,
   hasWorker = typeof Worker !== 'undefined',
 } = {}) {
-  let worker = null;
+  let worker = null, lost = null;
   if (hasWorker && workerReachesScheme !== false) {
     try {
       worker = createWorker();
+      // Its module can fail to load while the native decode runs, before anyone reads from it.
+      worker.onerror = event => {
+        try { event?.preventDefault?.(); } catch {}
+        lost = new NativePlaneError(`native plane worker could not start: ${event?.message || 'error'}`, { network: true });
+      };
     } catch (err) {
       console.warn('[RAW] native plane worker unavailable, reading on the page:', err?.message || err);
       worker = null;
@@ -156,6 +161,7 @@ export function openNativePlaneReader({
         const started = worker;
         worker = null;
         try {
+          if (lost) { try { started.terminate(); } catch {} throw lost; }
           const buffer = await readInWorker(started, urls, byteLength, { signal, shared, ahead });
           workerReachesScheme = true;
           return buffer;

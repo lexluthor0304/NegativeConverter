@@ -1,5 +1,11 @@
 import { writeDesktopBlob, pickWritableDestination } from './desktopExportWriter.js';
-import { canUseBrowserZipStreaming } from './zipStoreWriter.js';
+import { canUseBrowserZipStreaming, ZipDownloads, ZipStoreWriter } from './zipStoreWriter.js';
+
+// Safari and Firefox read a download from its URL after the click has returned.
+const DOWNLOAD_READ_MS = 40_000;
+// What an archive gathered in memory may hold before it is handed over and the next one starts.
+const ARCHIVE_BYTES = 1024 ** 3;
+const PHONE_ARCHIVE_BYTES = 256 * 1024 ** 2;
 
 export function createExportDestinations({
   appAlert, platformInfo, getLocalizedText, isTauriRuntime
@@ -9,9 +15,10 @@ export function createExportDestinations({
     link.download = fileName;
     link.href = URL.createObjectURL(blob);
     link.click();
-    URL.revokeObjectURL(link.href);
+    // Chrome has taken the download by now; its files can be large and many.
+    if (canUseBrowserZipStreaming(window)) URL.revokeObjectURL(link.href);
+    else setTimeout(() => URL.revokeObjectURL(link.href), DOWNLOAD_READ_MS);
   }
-
 
   function normalizeExportBlob(blob, mimeType = 'application/octet-stream') {
     if (!(blob instanceof Blob)) {
@@ -116,8 +123,21 @@ export function createExportDestinations({
     };
   }
 
+  /**
+   * One archive for a whole roll in a browser: a file the person chose, written as the photos are ready,
+   * or where a page cannot do that, a download. `picked` tells which. Closing the dialog throws AbortError.
+   */
+  async function openBrowserZip(zipFileName) {
+    const stream = await createBrowserZipWritable(zipFileName);
+    if (stream) return { picked: true, fileName: stream.fileName, writer: new ZipStoreWriter(stream.writable) };
+    const phone = navigator.maxTouchPoints > 1 && Math.min(screen.width, screen.height) < 700;
+    return { picked: false, fileName: zipFileName, writer: new ZipDownloads(zipFileName, {
+      limit: phone ? PHONE_ARCHIVE_BYTES : ARCHIVE_BYTES, save: downloadBlobInBrowser
+    }) };
+  }
+
   return {
-    pickDesktopSavePath, writeBlobToDesktopPath, saveBlob, createBrowserZipWritable,
+    pickDesktopSavePath, writeBlobToDesktopPath, saveBlob, createBrowserZipWritable, openBrowserZip,
     isBrowserSavePickerCancel, pickDesktopExportDirectory, writeBlobToDesktopDirectory
   };
 }

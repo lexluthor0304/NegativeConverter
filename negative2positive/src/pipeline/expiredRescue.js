@@ -1,4 +1,5 @@
 import { sanitizeSemanticMap, semanticClassAt, semanticNeutralWeight } from '../silvercore/analysis/semanticAnchors.js';
+import { isPrintModel } from '../silvercore/print/printLooks.js';
 // Expired film rescue: a separate correction stage for rolls that were shot
 // or developed long past their date. Age shows up in a positive as
 //
@@ -89,6 +90,13 @@ const MIN_SAMPLES = 400;
 // sRGB middle grey; a leveled positive whose midtones sit well below it was
 // underexposed (an aged roll has lost speed) and gets a brightness lift.
 const TARGET_MIDTONE = 0.42;
+// A photo printed from its negative (docs/print-model.md) has had its exposure, its
+// contrast and most of its balance chosen by the time it is measured here. What is left
+// to correct is color: more than this share of the offsets takes away as much of the
+// scene as of the cast, and stretching the range or lifting the midtones only moves the
+// tones off the ones the print chose (docs/expired-film-rescue.md, "On a print").
+const ON_A_PRINT = Object.freeze({ color: 0.6, levels: 0 });
+const ON_A_POSITIVE = Object.freeze({ color: 1, levels: 1 });
 // The fitted fog surface never removes more than this much of the range at
 // any point, so a failed fit (a bright wall read as fog) stays a mild error.
 const FOG_SURFACE_LIMIT = 0.15;
@@ -113,6 +121,11 @@ export const RESCUE_LUMA = Object.freeze([0.2126, 0.7152, 0.0722]);
 
 function clamp(value, min, max) {
   return value < min ? min : value > max ? max : value;
+}
+
+/** Whether `settings` print the photo from its negative (and do not take it as it is scanned). */
+export function printedFrame(settings) {
+  return Boolean(settings) && settings.filmType !== 'positive' && isPrintModel(settings.coreColorModel);
 }
 
 function finite(value, fallback) {
@@ -249,13 +262,15 @@ function sanitizePlacement(value) {
  * `options.spatial` (a stage from buildExpiredSpatialStage) flattens each
  * sample first, so the colour and tone are measured on the frame the way
  * the stage will hand it on; `options.placement` says where `image` sits
- * in the frame (normalised), for images that are already a crop of it.
+ * in the frame (normalised), for images that are already a crop of it;
+ * `options.settings` the recipe the frame was converted with.
  *
  * @param {{width:number,height:number,data:Uint8ClampedArray|Uint16Array,__image16?:object}} image
  * @param {{region?:{left:number,top:number,width:number,height:number}, borderBuffer?:number, maxSamples?:number, spatial?:object|null, placement?:object}} [options]
  * @returns {object|null} analysis, or null when there is nothing to measure
  */
 export function analyzeExpiredFilm(image, options = {}) {
+  const printed = printedFrame(options.settings);
   const plane = resolveSamplePlane(image);
   if (!plane) return null;
   const { data, scale } = plane;
@@ -407,7 +422,8 @@ export function analyzeExpiredFilm(image, options = {}) {
     leveledMedian: round4(leveledMedian),
     bands,
     lean: lean.map(round4),
-    neutralShare: round4(count ? neutralPopulation / count : 0)
+    neutralShare: round4(count ? neutralPopulation / count : 0),
+    ...(printed ? { printed } : {})
   };
 }
 
@@ -930,6 +946,7 @@ export function sanitizeExpiredAnalysis(value) {
     bands: sanitizeBands(value.bands),
     lean,
     neutralShare: clamp(finite(value.neutralShare, 0), 0, 1),
+    ...(value.printed === true ? { printed: true } : {}),
     ...(spatial ? { spatial } : {}),
     ...(roll ? { roll } : {})
   };
@@ -938,12 +955,13 @@ export function sanitizeExpiredAnalysis(value) {
 /**
  * Starting strengths for an analysis: the colour stages at their defaults,
  * brightness from how dark the leveled midtones are (an underexposed roll),
- * contrast from how much range the levels had to recover.
+ * contrast from how much range the levels had to recover. A print keeps its own tones.
  */
 export function defaultExpiredRescueParams(analysis) {
   const params = { ...EXPIRED_RESCUE_DEFAULTS, expiredEnabled: true };
   const safe = effectiveExpiredAnalysis(analysis);
   if (!safe) return params;
+  if (safe.printed) return { ...params, expiredBrightness: 0, expiredContrast: 0 };
   const median = clamp(safe.leveledMedian, 0.02, 0.98);
   // brightness b applies gamma 2^(-b/100); solve for the gamma that puts the
   // median on middle grey, then keep it inside a lift that does not flatten.
@@ -994,7 +1012,8 @@ export function buildExpiredRescueStages(settings) {
   const analysis = effectiveExpiredAnalysis(settings.expiredAnalysis);
   if (!analysis) return null;
   const params = sanitizeExpiredRescueParams(settings);
-  const levels = params.expiredLevels / 100;
+  const share = analysis.printed ? ON_A_PRINT : ON_A_POSITIVE;
+  const levels = params.expiredLevels / 100 * share.levels;
   const brightnessGamma = Math.pow(2, -params.expiredBrightness / 100);
   const contrast = params.expiredContrast / 100;
   const lo = analysis.lumLow * levels;
@@ -1007,7 +1026,7 @@ export function buildExpiredRescueStages(settings) {
     if (contrast > 0) x = softContrast(x, contrast);
     tone[v] = clamp(x * 255, 0, 255);
   }
-  const offsets = buildColourOffsets(analysis, params.expiredNeutralize / 100, params.expiredCrossover / 100);
+  const offsets = buildColourOffsets(analysis, params.expiredNeutralize / 100 * share.color, params.expiredCrossover / 100 * share.color);
   return { offsets, tone, composed: offsets ? null : { r: tone, g: tone, b: tone } };
 }
 
@@ -1079,7 +1098,7 @@ function castName(offset) {
  * Plain numbers and hue names for the diagnosis panel, of the measurement
  * the stages use (with the roll's record when the frame has one).
  * Percentages are integers; `exposureStops` is negative when the roll was
- * underexposed.
+ * underexposed, and null on a print, whose midtones are where the print put them.
  */
 export function describeExpiredAnalysis(analysis) {
   const safe = effectiveExpiredAnalysis(analysis);
@@ -1123,7 +1142,8 @@ export function describeExpiredAnalysis(analysis) {
     shadowCast: spread(shadow) >= 0.02 ? castName(shadow) : null,
     highlightCast: spread(highlight) >= 0.02 ? castName(highlight) : null,
     crossoverPercent: Math.round(crossoverStrength * 100),
-    exposureStops: Math.round(exposureStops * 10) / 10,
+    printed: safe.printed === true,
+    exposureStops: safe.printed ? null : Math.round(exposureStops * 10) / 10,
     levelsUsed,
     lowBitDepth: safe.bits === 8 && levelsUsed < 110,
     neutralSharePercent: Math.round(safe.neutralShare * 100),

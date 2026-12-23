@@ -7,8 +7,9 @@
 //   - C starts the fallback at once, speculatively: its preview stage, then
 //     the angle passes at even indices;
 //   - B runs the G and B line channel units;
-//   - A runs the contour variants and, when they find nothing, the grey and
-//     R units, then the window search's tail;
+//   - A looks whether the scan shows several pictures, which settles it;
+//     if not, it runs the contour variants and, when they find nothing, the
+//     grey and R units, then the window search's tail;
 //   - when the window settles the result (a window whose crop maps, or a
 //     frame that needs review), the helpers are cancelled and their work
 //     discarded; otherwise B takes the odd angle passes, and A merges every
@@ -20,7 +21,7 @@
 // 0.001 tie-break. Any stage a helper does not deliver (it failed, timed
 // out or is gone) is computed here with the same function, so a result
 // never depends on the helpers: they only change when it arrives.
-import { beginFrameDetection, settleFromWindow, fallbackPreviewStage, anglePassStage, finishFromFallback } from '../analysis/autoFrameAnalyzer.js';
+import { beginFrameDetection, severalPictures, settleFromWindow, fallbackPreviewStage, anglePassStage, finishFromFallback } from '../analysis/autoFrameAnalyzer.js';
 import { contourWindowCandidates, windowFromCandidates, NO_LINE_QUADS } from '../analysis/imageWindowDetector.js';
 import { duplicateLinePlanes, lineChannelUnit, lineQuadsFromUnits, LINE_SEARCH_CHANNELS } from '../analysis/imageWindowLines.js';
 
@@ -133,6 +134,15 @@ export async function detectFrameAndRotationParallel(imageData, options, helpers
   const unitsFromB = b && bChannels.length ? b.request({ type: 'units', det, channels: bChannels, order }) : null;
   unitsFromB?.catch(() => {});
 
+  const finish = (result) => {
+    for (const helper of [b, c]) helper?.post({ type: 'cancel', det });
+    if (result?.stageMs) Object.assign(result.stageMs, { helpers: true, units: unitsLog, passes: passesLog, fallbackMs });
+    return result;
+  };
+  const several = severalPictures(detection);
+  clock.mark('pictures');
+  if (several) return finish(settleFromWindow(detection, several));
+
   const cv = globalThis.cv;
   const src = cv.matFromImageData(previewData);
   let window;
@@ -171,11 +181,6 @@ export async function detectFrameAndRotationParallel(imageData, options, helpers
     src.delete();
   }
   clock.mark('window');
-  const finish = (result) => {
-    for (const helper of [b, c]) helper?.post({ type: 'cancel', det });
-    if (result?.stageMs) Object.assign(result.stageMs, { helpers: true, units: unitsLog, passes: passesLog, fallbackMs });
-    return result;
-  };
   const settled = settleFromWindow(detection, window);
   if (settled !== undefined) return finish(settled);
 

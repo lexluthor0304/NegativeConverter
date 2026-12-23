@@ -246,7 +246,7 @@ export function contactSheetHeader(roll = {}, { fallbackTitle = 'Contact sheet' 
   if (roll.process) details.push(roll.process);
   if (roll.lab) details.push(roll.lab);
   if (roll.date) details.push(roll.date);
-  return { title, detail: details.join(' · ') };
+  return { title, detail: details.join(', ') };
 }
 
 /**

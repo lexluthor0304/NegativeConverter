@@ -1,0 +1,165 @@
+/* The roll. Under the print it is one strip of film, at its side a film hung up to dry, and in
+   the print's place the contact sheet of all of it. Frame numbers run along the edge and a red
+   pencil marks the open frame. studioFrame.js sets --frame-w, --columns and --pitch.
+
+   Perforations keep their real proportions: 1.981 by 2.794 mm, 4.75 mm apart, corners of .51. */
+.studio-filmstrip {
+  --hole-top: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4.75 2.794' preserveAspectRatio='xMidYMin'%3E%3Crect x='1.3845' width='1.981' height='2.794' rx='.51' fill='%23303030'/%3E%3C/svg%3E");
+  --hole-bottom: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4.75 2.794' preserveAspectRatio='xMidYMax'%3E%3Crect x='1.3845' width='1.981' height='2.794' rx='.51' fill='%23303030'/%3E%3C/svg%3E");
+  --hole-left: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2.794 4.75' preserveAspectRatio='xMinYMid'%3E%3Crect y='1.3845' width='2.794' height='1.981' rx='.51' fill='%23303030'/%3E%3C/svg%3E");
+  --hole-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2.794 4.75' preserveAspectRatio='xMaxYMid'%3E%3Crect y='1.3845' width='2.794' height='1.981' rx='.51' fill='%23303030'/%3E%3C/svg%3E");
+  --frame-w: 96px;
+  --pitch: 13.25px;
+  --columns: 1;
+  --frame-h: calc(var(--frame-w) * 2 / 3);
+  display: none;
+  grid-area: roll;
+  position: relative;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding-left: var(--safe-left);
+  background: #000;
+  color: var(--w9);
+}
+.studio:is(.studio-loaded, .studio-opening) .studio-filmstrip { display: flex; }
+.studio[data-roll="none"]:not(.studio-lighttable) .studio-filmstrip { display: none; }
+/* At the bottom of the window a strip lies above the home indicator; a roll that scrolls runs on
+   under it and comes to rest above. Where the card stands below there is neither. */
+body.studio { --roll-foot: var(--safe-bottom); }
+.studio[data-roll="stacked"]:not(.studio-panel-hidden) { --roll-foot: 0px; }
+.studio:not(.studio-lighttable):is([data-roll="below"], [data-roll="stacked"]) .studio-filmstrip { padding-bottom: var(--roll-foot); }
+
+/* ---- What is said about the roll ---- */
+.studio-strip-header { display: flex; flex: none; align-items: center; gap: 2px 4px; min-width: 0; padding: 4px 8px 0 14px; font-size: var(--size-small); }
+.studio-strip-header button { min-height: 30px; padding: 0 9px; background: transparent; white-space: nowrap; }
+@media (hover: hover) { .studio-strip-header button:hover:not(:disabled, [aria-pressed="true"]) { background: var(--press); } }
+#studioSelection { color: var(--w7); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.studio-picking #studioSelection { color: var(--w10); }
+#studioClearSelection { text-decoration: underline var(--w5) 1px; text-underline-offset: 4px; }
+#studioReviewFilter { color: #ff8f84; }
+#studioReviewFilter[aria-pressed="true"] { background: var(--pencil); color: #fff; }
+#studioToggleStrip, .sheet-options { display: none; }
+
+/* ---- One frame ---- */
+.file-list-items { display: flex; flex: 1; min-width: 0; min-height: 0; overscroll-behavior: contain; scrollbar-width: none; counter-reset: frame; }
+.file-list-items::-webkit-scrollbar { display: none; }
+.file-list-item { position: relative; flex: none; width: var(--frame-w); counter-increment: frame; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.file-list-name { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; width: 100%; min-height: 0; padding: 0; border-radius: 0; background: transparent !important; color: inherit !important; text-align: left; }
+.file-list-thumbnail, .file-list-placeholder { width: 100%; height: var(--frame-h); }
+.file-list-thumbnail { object-fit: contain; }
+.file-list-placeholder { display: grid; place-items: center; background: #101010; color: var(--w4); font-size: var(--size-lead); font-variant-numeric: tabular-nums; }
+.file-list-filename { overflow: hidden; color: var(--w7); font-size: 12px; line-height: 17px; }
+.file-list-filename::before { content: counter(frame); flex: none; margin-right: 7px; color: var(--edge-print); font-variant-numeric: tabular-nums; }
+.file-list-item.active .file-list-filename { color: var(--w10); }
+.file-list-name:focus-visible { outline-color: var(--paper); outline-offset: 4px; }
+.file-list-name[data-photo-switch-target="true"] { cursor: progress; }
+/* The pencil ring. */
+.file-list-item.active::after {
+  content: '';
+  position: absolute;
+  inset: -7px -8px 13px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M17 5C41 1 76 2 92 9c6 20 7 57 2 80C76 97 27 99 7 92 1 72 1 27 6 10 14 5 33 4 52 4' fill='none' stroke='%23d2372c' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+
+/* The selection: whom an edit reaches. Its frames stay lit, the others go dark. */
+.file-list-select-control { position: absolute; top: 0; left: 0; z-index: 2; display: grid; place-items: center; width: 30px; height: 30px; opacity: 0; transition: opacity var(--quick); }
+.file-list-checkbox { width: 17px !important; height: 17px !important; border-color: var(--paper) !important; background: rgb(0 0 0 / .66) !important; color: #000 !important; }
+.file-list-checkbox:checked { background: var(--paper) !important; }
+.studio-picking .file-list-item.is-taken .file-list-select-control, .file-list-select-control:focus-within { opacity: 1; }
+.studio-picking .file-list-item:not(.is-taken) :is(.file-list-thumbnail, .file-list-placeholder) { opacity: .36; }
+.file-list-item.is-out :is(.file-list-thumbnail, .file-list-placeholder) { opacity: .24; }
+.file-list-item.is-out .file-list-filename { color: var(--w5); }
+.file-list-more { position: absolute; top: 0; right: 0; z-index: 2; width: 30px; min-height: 26px; padding: 0 0 7px; border-radius: 0; background: rgb(0 0 0 / .66); color: var(--w10); font-size: var(--size-lead); opacity: 0; transition: opacity var(--quick); }
+.file-list-more:focus-visible { opacity: 1; outline-color: var(--paper); outline-offset: -3px; }
+@media (hover: hover) {
+  .file-list-item:hover :is(.file-list-select-control, .file-list-more) { opacity: 1; }
+  .file-list-more:hover:not(:disabled) { background: #000; }
+}
+
+.file-list-badge, .file-list-status, .file-list-preview-state, .file-list-switch-state { position: absolute; z-index: 1; padding: 0 5px; background: rgb(0 0 0 / .78); color: var(--w9); font-size: 12px; line-height: 18px; white-space: nowrap; pointer-events: none; }
+.file-list-badge { top: calc(var(--frame-h) - 18px); left: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.file-list-badge.needs-review { background: var(--pencil); color: #fff; }
+.file-list-badge.left-out { background: transparent; }
+:is(.file-list-preview-state, .file-list-status) { top: calc(var(--frame-h) - 18px); right: 0; }
+.file-list-status.error { background: var(--pencil); color: #fff; }
+.file-list-status:empty { display: none; }
+.file-list-switch-state { inset: auto 0; top: calc(var(--frame-h) - 20px); text-align: center; line-height: 20px; }
+
+/* ---- Under the print: one strip ---- */
+.studio:not(.studio-lighttable):is([data-roll="below"], [data-roll="stacked"]) .file-list-items {
+  gap: 10px;
+  align-items: flex-start;
+  padding: 21px 14px 0 6px;
+  overflow: auto hidden;
+  background: var(--hole-top) 0 6px / var(--pitch) 100% repeat-x local, var(--hole-bottom) 0 -6px / var(--pitch) 100% repeat-x local;
+}
+/* The roll's label, at the head of the strip. */
+.studio[data-roll="below"]:not(.studio-lighttable) .studio-filmstrip { flex-direction: row; }
+.studio[data-roll="below"]:not(.studio-lighttable) .studio-strip-header { flex-direction: column; align-items: flex-start; justify-content: center; width: 104px; padding: 0 0 0 14px; }
+.studio[data-roll="below"]:not(.studio-lighttable) .studio-strip-header button { margin-left: -9px; }
+
+/* ---- Beside the print: film hung up to dry ---- */
+.studio[data-roll="beside"]:not(.studio-lighttable) .file-list-items {
+  --film: calc(var(--roll-size) / var(--columns));
+  --row: calc(var(--frame-h) + 31px);
+  display: grid;
+  grid-template-columns: repeat(var(--columns), var(--frame-w));
+  grid-auto-rows: max-content;
+  gap: 10px calc(var(--film) - var(--frame-w));
+  align-content: start;
+  padding: 8px calc((var(--film) - var(--frame-w)) / 2) calc(20px + var(--roll-foot));
+  overflow: hidden auto;
+  background:
+    linear-gradient(90deg, var(--w2) 2px, transparent 0) -1px 0 / var(--film) 100% repeat local,
+    var(--hole-left) 5px 0 / var(--film) calc(var(--row) / 7) repeat local,
+    var(--hole-right) -5px 0 / var(--film) calc(var(--row) / 7) repeat local;
+}
+.studio[data-roll="beside"]:not(.studio-lighttable) .studio-strip-header { flex-wrap: wrap; padding-block: 6px 8px; border-bottom: 1px solid var(--w2); }
+
+/* ---- In the print's place: the contact sheet ---- */
+.studio-lighttable .studio-filmstrip { z-index: 4; grid-row: print-start / print-end; grid-column: print-start / print-end; }
+.studio-lighttable[data-roll="beside"] .studio-filmstrip { grid-column: roll-start / print-end; }
+.studio-lighttable:is([data-roll="below"], [data-roll="stacked"]) .studio-filmstrip { grid-row: print-start / roll-end; }
+.studio-loaded.studio-lighttable .app-main { background: #000; }
+/* The print keeps its place underneath, so it is there again at once. */
+.studio-lighttable .preview-section { visibility: hidden; }
+.studio-lighttable .studio-strip-header { min-height: 44px; padding: 5px 14px; border-bottom: 1px solid var(--w2); }
+.studio-lighttable .sheet-options { display: flex; align-items: center; gap: 6px 18px; margin-left: auto; min-width: 0; }
+.sheet-options label { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--w7); white-space: nowrap; }
+#studioPhotoSort { min-height: 28px; padding-block: 2px; border-color: transparent; background-color: var(--press); }
+#studioFrameSize { width: 116px; min-width: 0; flex: 0 1 auto; }
+.studio-lighttable .file-list-items {
+  --row: calc(var(--frame-h) + 54px);
+  display: grid;
+  grid-template-columns: repeat(var(--columns), var(--frame-w));
+  grid-auto-rows: max-content;
+  gap: 33px 10px;
+  align-content: start;
+  justify-content: center;
+  padding: 22px 14px calc(22px + var(--roll-foot));
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+  background:
+    linear-gradient(var(--w2) 1px, transparent 0) 0 calc(var(--row) + 3px) / 100% var(--row) repeat local,
+    var(--hole-top) 0 6px / var(--pitch) var(--row) repeat local,
+    var(--hole-bottom) 0 -4px / var(--pitch) var(--row) repeat local;
+}
+.studio-lighttable .file-list-items::-webkit-scrollbar { display: block; }
+
+/* ---- The edges to drag ---- */
+.divider { position: relative; z-index: 6; display: none; touch-action: none; }
+.divider::after { content: ''; position: absolute; inset: 0; margin: auto; background: transparent; transition: background-color var(--quick); }
+.divider:focus-visible { outline: 0; }
+.divider:focus-visible::after { background: var(--paper); }
+@media (hover: hover) { .divider:hover::after { background: var(--w5); } }
+.studio-loaded:is([data-roll="below"], [data-roll="beside"], [data-roll="none"]):not(.studio-panel-hidden) #cardDivider { display: block; grid-area: card; justify-self: start; width: 11px; margin-left: -6px; cursor: ew-resize; }
+.studio-loaded[data-roll="beside"]:not(.studio-lighttable) #rollDivider { display: block; grid-area: roll; justify-self: end; width: 11px; margin-right: -6px; cursor: ew-resize; }
+.studio-loaded[data-roll="below"]:not(.studio-lighttable) #rollDivider { display: block; grid-area: roll; align-self: start; height: 11px; margin-top: -6px; cursor: ns-resize; }
+#cardDivider::after, .studio[data-roll="beside"] #rollDivider::after { width: 3px; }
+.studio[data-roll="below"] #rollDivider::after { height: 3px; }
+[data-dragging] { user-select: none; -webkit-user-select: none; }
+[data-dragging="x"] * { cursor: ew-resize !important; }
+[data-dragging="y"] * { cursor: ns-resize !important; }

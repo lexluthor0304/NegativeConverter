@@ -33,6 +33,13 @@ const LINE_STRENGTH = 4;
 const LINE_SPACING = 0.08;
 // A scan's own lines are looked for within this share of the area's length.
 const SHIFT_REACH = 0.035;
+// 35 mm film (ISO 1007): its two rows of perforations leave 25.37 mm between them, one hole
+// follows the next every 4.75 mm, and a hole is 2.79 mm across the film and 1.98 mm along it.
+// Bright spots in a picture (the windows of a house) may lie in two rows, but not so.
+const ROWS_APART = 25.37 / 4.75;
+const ROWS_SLACK = 0.12;
+const EVEN_HOLES = 0.15;
+const HOLE_SHAPE = { across: 2.794 / 4.75, along: 1.981 / 4.75, slack: 0.3 };
 
 import { sampleFieldCells } from '../pipeline/rollFlatField.js';
 import { bareLightCells, fitBareLight, bareLightLevelAt } from './bareLightField.js';
@@ -147,10 +154,15 @@ export function perforationRowsOf(plane) {
   const gaps = [];
   for (const r of [top, bottom]) for (let i = 1; i < r.members.length; i++) gaps.push(r.members[i].cx - r.members[i - 1].cx);
   const pitch = quantile(gaps, 0.5);
-  if (!(pitch > 4)) return null;
+  if (!(pitch > 4) || Math.abs((bottom.y0 - top.y1) / pitch / ROWS_APART - 1) > ROWS_SLACK) return null;
+  // A hole the holder hides leaves a gap of two.
+  if (gaps.filter(gap => Math.abs(gap / pitch - Math.round(gap / pitch)) <= EVEN_HOLES && gap > pitch / 2).length < gaps.length * 0.75) return null;
+  const holes = [...top.members, ...bottom.members];
+  const shaped = (size, share) => Math.abs(quantile(holes.map(size), 0.5) / pitch / share - 1) <= HOLE_SHAPE.slack;
+  if (!shaped(hole => hole.y1 - hole.y0 + 1, HOLE_SHAPE.across) || !shaped(hole => hole.x1 - hole.x0 + 1, HOLE_SHAPE.along)) return null;
   return {
     top: { y0: top.y0, y1: top.y1 }, bottom: { y0: bottom.y0, y1: bottom.y1 }, pitch,
-    holes: [...top.members, ...bottom.members].map(p => ({ x: p.cx, y: p.cy }))
+    holes: holes.map(p => ({ x: p.cx, y: p.cy }))
   };
 }
 

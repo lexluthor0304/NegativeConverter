@@ -1,6 +1,8 @@
 import { normalizeAngleDegrees } from '../pipeline/imageGeometry.js';
 import { resizeRectWithRatio, drawRectWithRatio } from './cropRatio.js';
 
+const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+
 export function createCropHandles({
   state, getCropDisplayScale, screenToWrapperLocal, clampCropValue, CROP_EDGE_TARGET_PX,
   CROP_HIT_TARGET_PX, CROP_MIN_DISPLAY_PX, getCropRatioLock, sanitizeDraftCropRect, straightenGuideLine,
@@ -276,6 +278,20 @@ export function createCropHandles({
     updateCropOverlayFromDraft();
   }
 
+  // The box by key: an arrow moves it by a pixel of the screen, with Shift by ten. With Alt it
+  // moves the right or the lower edge instead, within the ratio that is set.
+  function onCropKey(event) {
+    const way = ARROWS[event.key], draft = state.cropDraft;
+    if (!way || !state.cropping || state.croppingActive || !draft?.rect || !draft.rotatedSize) return;
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.target?.closest?.('input, select, textarea, [contenteditable], dialog, details[open] summary')) return;
+    event.preventDefault();
+    const { scaleX, scaleY } = getCropDisplayScale(), by = (event.shiftKey ? 10 : 1) / (state.zoomLevel || 1);
+    const dx = way[0] * by * scaleX, dy = way[1] * by * scaleY, { left, top, width, height } = draft.rect;
+    draft.rect = event.altKey ? resizeDraftRect(draft.rect, way[0] ? 'e' : 's', { x: left + width + dx, y: top + height + dy })
+      : sanitizeDraftCropRect({ left: left + dx, top: top + dy, width, height }, draft.rotatedSize);
+    updateCropOverlayFromDraft();
+  }
+
   function updateCropHoverCursor(clientX, clientY, options = {}) {
     if (!state.cropping || state.croppingActive) return;
     if (options.straightenLine) {
@@ -291,7 +307,7 @@ export function createCropHandles({
   }
 
   return {
-    getCropMinSize, startCropDrag, shouldStartStraightenLine, updateCropDrag, updateCropHoverCursor,
+    getCropMinSize, onCropKey, startCropDrag, shouldStartStraightenLine, updateCropDrag, updateCropHoverCursor,
     finishCropDrag
   };
 }

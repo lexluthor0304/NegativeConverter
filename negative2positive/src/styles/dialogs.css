@@ -1,0 +1,135 @@
+/* Sheets of paper laid over the room, notes at its foot, and waiting. */
+dialog { margin: auto; border: 0; }
+.app-dialog, .feedback-popup, .batch-progress-modal, .finder, #scanStation, #desktopUsageDialog { background: var(--ground); color: var(--ink); border-radius: var(--round-sheet); box-shadow: 0 1px 2px rgb(0 0 0 / .4), 0 24px 70px rgb(0 0 0 / .5); }
+dialog::backdrop, .app-dialog-overlay, .feedback-popup-overlay, .batch-progress-overlay { background: rgb(0 0 0 / .56); }
+
+.app-dialog-overlay { position: fixed; inset: 0; z-index: 10000; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.app-dialog { width: min(440px, 100%); max-height: 100%; overflow: auto; padding: 24px; }
+.app-dialog p { font-size: var(--size-lead); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.app-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 22px; }
+.app-dialog-actions button { min-width: 88px; }
+
+/* What the desktop app counts (app/desktopUsagePanel.js). */
+#desktopUsageDialog { position: fixed; inset: 0; z-index: 10000; width: min(480px, calc(100vw - 32px)); height: fit-content; max-height: calc(var(--viewport-h) - 32px); overflow: auto; padding: 24px; }
+#desktopUsageDialog:not([open]) { display: none; }
+#desktopUsageDialog header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+#desktopUsageDialog h2 { font-size: var(--size-title); line-height: 1.25; }
+#desktopUsageDialog p { margin-top: 12px; color: var(--ink-soft); overflow-wrap: anywhere; }
+#desktopUsageDialog :is(.usage-preview, .usage-error) { color: #8d1710; }
+#desktopUsageDialog .usage-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 22px; }
+#desktopUsageDialog #usageApply { background: var(--fill); color: var(--on-fill); }
+.usage-state { margin-left: auto; color: var(--ink-soft); font-size: var(--size-small); white-space: nowrap; }
+
+/* Float development (app/floatLab.js): a print on the left, its controls on the grey card. */
+#floatLab { width: min(1160px, 96vw); max-width: none; max-height: 94dvh; padding: 0; overflow: auto; border-radius: var(--round-sheet); background: var(--w2); color: var(--w9); box-shadow: 0 24px 70px rgb(0 0 0 / .6); }
+#floatLab :is(header, footer, .fl-row) { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+#floatLab :is(header, footer) { padding: 10px 14px 10px 18px; background: var(--w1); }
+#floatLab header { position: sticky; top: 0; z-index: 1; }
+#floatLab footer [role="status"] { margin-right: auto; }
+#floatLab header strong { font-size: var(--size-lead); }
+#floatLab .fl-main { display: grid; grid-template-columns: minmax(0, 1fr) 326px; }
+#floatLab .fl-preview { display: grid; place-items: center; min-height: 400px; padding: 24px; }
+#floatLab canvas { width: 100%; height: auto; max-height: 68dvh; object-fit: contain; }
+#floatLab .fl-controls { background: var(--ground); color: var(--ink); }
+#floatLab fieldset { display: grid; align-content: start; gap: 13px; padding: 18px; }
+#floatLab .fl-controls label { display: flex; align-items: center; gap: 8px; }
+#floatLab .fl-control { display: grid; gap: 4px; }
+#floatLab :is(select, .fl-grow) { flex: 1; width: 100%; min-width: 0; }
+#floatLab small { display: block; color: var(--ink-soft); font-size: var(--size-small); }
+#floatLab [role="status"] { font-size: var(--size-small); overflow-wrap: anywhere; }
+#floatLab #fl-save { background: var(--fill); color: var(--on-fill); }
+@media (max-width: 780px) {
+  #floatLab .fl-main { grid-template-columns: minmax(0, 1fr); }
+  #floatLab .fl-preview { min-height: 155px; padding: 14px; }
+  #floatLab canvas { max-height: 34dvh; }
+  #floatLab footer { flex-wrap: wrap; }
+  #floatLab footer [role="status"] { width: 100%; }
+  #floatLab footer button { flex: 1; }
+}
+
+.batch-progress-overlay, .feedback-popup-overlay { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; }
+.batch-progress-modal { width: min(440px, calc(100vw - 32px)); padding: 24px; }
+.batch-progress-title { font-size: var(--size-lead); }
+.batch-progress-bar { height: 16px; margin: 16px 0 10px; background: linear-gradient(var(--line), var(--line)) center / 100% 1px no-repeat; }
+.batch-progress-fill { height: 100%; background: var(--wedge) 0 0 / min(392px, calc(100vw - 80px)) 100% no-repeat; }
+.batch-progress-text { font-variant-numeric: tabular-nums; }
+.batch-progress-current { overflow: hidden; color: var(--ink-soft); font-size: var(--size-small); text-overflow: ellipsis; white-space: nowrap; }
+.batch-progress-cancel { margin-top: 16px; }
+
+.feedback-popup-overlay { z-index: 1010; display: none; }
+.feedback-popup-overlay.visible { display: flex; }
+.feedback-popup { width: min(520px, calc(100vw - 32px)); max-height: calc(var(--viewport-h) - 32px); overflow: auto; padding: 24px; }
+.feedback-popup-title { font-size: var(--size-title); line-height: 1.25; }
+.feedback-form { display: grid; gap: 14px; margin-top: 18px; }
+.feedback-message { width: 100%; min-height: 130px; resize: vertical; }
+.feedback-image-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.feedback-image-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.feedback-image-thumb { position: relative; width: 58px; height: 58px; }
+.feedback-image-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.feedback-image-remove { position: absolute; top: -8px; right: -8px; width: 24px; min-height: 24px; padding: 0; border-radius: 50%; background: #000; color: #fff; }
+/* For robots: off the screen, never shown to a person. */
+.feedback-website-field { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+.feedback-popup-note, .feedback-attach-count { color: var(--ink-soft); font-size: var(--size-small); }
+.feedback-status { min-height: 21px; font-size: var(--size-small); }
+.feedback-status-text.error { color: #8d1710; }
+.feedback-popup-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+
+/* A frame's own menu. */
+.frame-menu { position: fixed; z-index: 900; display: grid; min-width: 176px; padding: 6px; border-radius: var(--round-sheet); background: var(--ground); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / .4), 0 14px 38px rgb(0 0 0 / .42); }
+.frame-menu button { justify-content: flex-start; min-height: 36px; padding: 0 12px; background: transparent; white-space: nowrap; }
+@media (hover: hover) { .frame-menu button:hover:not(:disabled) { background: var(--press); } }
+
+/* Notes: what just happened, and the way back from it. */
+/* At the foot of the print, clear of the roll and the controls. */
+#toastContainer { position: relative; grid-area: print; z-index: 2000; align-self: end; justify-self: stretch; display: grid; justify-items: center; gap: 8px; min-width: 0; margin-bottom: var(--print-foot); padding: 0 16px 16px; pointer-events: none; }
+#toastContainer > * { opacity: 0; transform: translateY(8px); transition: opacity var(--quick), transform var(--quick); }
+#toastContainer > .toast-visible { opacity: 1; transform: none; }
+.toast-message { max-width: min(620px, 100%); padding: 11px 16px; border-radius: var(--round-sheet); background: var(--ground); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / .4), 0 12px 34px rgb(0 0 0 / .42); overflow-wrap: anywhere; pointer-events: auto; }
+.toast-message.toast-error { box-shadow: inset 4px 0 0 var(--pencil), 0 1px 2px rgb(0 0 0 / .4), 0 12px 34px rgb(0 0 0 / .42); }
+.toast-with-action { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 7px 8px 7px 16px; }
+.toast-action { min-height: 32px; background: var(--fill); color: var(--on-fill); }
+.toast-action-secondary { background: transparent; color: var(--ink); }
+
+.desktop-update-banner { position: fixed; right: 16px; bottom: calc(16px + var(--safe-bottom)); z-index: 210; display: none; flex-wrap: wrap; align-items: center; gap: 12px 18px; width: min(460px, calc(100vw - 32px)); padding: 16px 18px; border-radius: var(--round-sheet); background: var(--ground); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / .4), 0 18px 46px rgb(0 0 0 / .42); }
+.desktop-update-banner.visible { display: flex; }
+.desktop-update-left { display: flex; flex: 1 1 200px; gap: 12px; }
+.desktop-update-icon { display: none; }
+.desktop-update-body { color: var(--ink-soft); font-size: var(--size-small); }
+.desktop-update-actions { display: flex; gap: 8px; }
+
+/* ---- Waiting ---- a print coming up in the tray: the step wedge appears dark end first. */
+.loading-overlay { position: fixed; inset: 0; z-index: 1001; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; background: rgb(27 27 27 / .94); color: var(--w9); text-align: center; opacity: 0; pointer-events: none; transition: opacity .3s; }
+.loading-overlay.visible { opacity: 1; pointer-events: all; transition-delay: 150ms; }
+.loading-overlay.visible.loading-overlay-immediate { transition: none; }
+.loading-film-strip { position: relative; width: min(352px, 74vw); height: 34px; background: linear-gradient(var(--w4), var(--w4)) center / 100% 1px no-repeat; overflow: hidden; }
+.loading-film-fill { width: 0; height: 100%; background: var(--wedge) 0 0 / min(352px, 74vw) 100% no-repeat; }
+.loading-overlay.indeterminate .loading-film-fill { width: 100% !important; animation: develop 2.2s linear infinite; }
+.loading-progress-text { font-size: var(--size-lead); font-variant-numeric: tabular-nums; }
+.loading-progress-text:empty { display: none; }
+.loading-phase-text { color: var(--w7); }
+.loading-cancel-btn { margin-top: 6px; }
+/* Hidden, it neither paints nor animates; the fade-out runs first. */
+.loading-overlay:not(.visible) {
+  --loading-overlay-hide: 90ms;
+  visibility: hidden;
+  transition-property: opacity, visibility;
+  transition-duration: var(--loading-overlay-hide, .3s), 0s;
+  transition-delay: 0s, var(--loading-overlay-hide, .3s);
+}
+.loading-overlay:not(.visible) .loading-film-fill { animation-play-state: paused !important; }
+
+.debug-widget { position: fixed; right: 10px; bottom: 10px; z-index: 9999; max-width: 360px; padding: 10px 12px; border-radius: var(--round); background: rgb(0 0 0 / .86); color: var(--w9); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+/* ---- Find ---- every command by name (app/finder.js). */
+.finder { position: fixed; top: 12vh; right: 0; left: 0; z-index: 1200; width: min(560px, calc(100vw - 24px)); max-height: 66vh; margin: 0 auto; padding: 0; overflow: hidden; border: 0; }
+.finder[open] { display: flex; flex-direction: column; }
+.finder input { width: 100%; min-height: 58px; padding: 0 20px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; font-size: 19px; }
+.finder input:focus-visible { outline: none; }
+.finder ul { overflow: auto; padding: 6px; }
+.finder li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 2px 14px; padding: 9px 14px; border-radius: var(--round); cursor: pointer; }
+.finder li[aria-selected="true"] { background: var(--fill); color: var(--on-fill); }
+.finder li small { grid-column: 1; color: var(--ink-soft); font-size: var(--size-small); }
+.finder li[aria-selected="true"] small { color: inherit; }
+.finder li kbd { grid-area: 1 / 2; font: inherit; font-size: var(--size-small); }
+.finder li[aria-disabled="true"] { opacity: .45; }
+.finder p { padding: 18px 20px; color: var(--ink-soft); }

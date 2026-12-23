@@ -226,6 +226,8 @@ function makeFilmBaseResult(r, g, b, maxValue, meta = {}) {
   if (Number.isFinite(meta.confidence)) result.confidence = Number(clamp(meta.confidence, 0, 1).toFixed(3));
   if (Number.isFinite(meta.candidates)) result.candidates = Math.max(0, Math.round(meta.candidates));
   if (Number.isFinite(meta.selected)) result.selected = Math.max(0, Math.round(meta.selected));
+  // Measured on film without a picture, not concluded from one.
+  if (meta.bare) result.bare = true;
 
   return result;
 }
@@ -341,7 +343,33 @@ export function normalizeBorderBufferPct(borderBufferPct = 10) {
 }
 
 // `detection`: the frame's detectFilmType(imageData), when the caller has it.
-export function autoDetectFilmBase(imageData, borderBufferPct = 10, { detection = null } = {}) {
+export function autoDetectFilmBase(imageData, borderBufferPct = 10, options = {}) {
+  const base = detectFilmBase(imageData, borderBufferPct, options);
+  const source = getSampleSource(imageData);
+  return source && !base.bare ? { ...base, clearest: clearestFilm(source, normalizeBorderBufferPct(borderBufferPct)) } : base;
+}
+
+// Where no bare film was measured: the most light any part of the picture lets
+// through, per channel (16-bit). Not the base, but never far on its dark side,
+// so densities over it stay on the scale (silvercore/print).
+function clearestFilm(source, borderPct) {
+  const inset = Math.max(0.05, borderPct / 100);
+  const x0 = Math.floor(source.width * inset), y0 = Math.floor(source.height * inset);
+  const columns = Math.min(160, source.width - 2 * x0), rows = Math.min(160, source.height - 2 * y0);
+  const channels = [[], [], []];
+  for (let j = 0; j < rows; j++) {
+    const y = y0 + Math.floor((j + 0.5) * (source.height - 2 * y0) / rows);
+    for (let i = 0; i < columns; i++) {
+      const p = (y * source.width + x0 + Math.floor((i + 0.5) * (source.width - 2 * x0) / columns)) * 4;
+      if (source.data[p + 3] === 0) continue;
+      for (let c = 0; c < 3; c++) channels[c].push(source.data[p + c]);
+    }
+  }
+  return channels.map((values) => (values.length
+    ? clamp(Math.round(percentileUnsorted(values, values.length, 0.995) * UINT16_MAX / source.max), 1, UINT16_MAX) : UINT16_MAX));
+}
+
+function detectFilmBase(imageData, borderBufferPct, { detection = null } = {}) {
   const source = getSampleSource(imageData);
   if (!source) return sanitizeFilmBaseForSettings(null);
   // Bare film of a negative without an orange mask is its base, whatever
@@ -351,7 +379,7 @@ export function autoDetectFilmBase(imageData, borderBufferPct = 10, { detection 
   const bareFilm = verdict.bareFilm;
   if (bareFilm) {
     const { r16, g16, b16 } = bareFilm.base;
-    return makeFilmBaseResult(r16, g16, b16, UINT16_MAX, { method: 'auto', precision: source.precision, confidence: 0.9 });
+    return makeFilmBaseResult(r16, g16, b16, UINT16_MAX, { method: 'auto', precision: source.precision, confidence: 0.9, bare: true });
   }
 
   if (verdict.filmType === 'color' && verdict.reason !== 'orangeRebate') {
@@ -360,7 +388,7 @@ export function autoDetectFilmBase(imageData, borderBufferPct = 10, { detection 
       const base = makeFilmBaseResult(frame.r16, frame.g16, frame.b16, UINT16_MAX, {
         method: 'auto', precision: source.precision, confidence: 0.6, samples: frame.samples
       });
-      return { ...base, windowInset: frame.inset };
+      return { ...base, windowInset: frame.inset, bare: true };
     }
   }
   const minSide = Math.max(1, Math.min(source.width, source.height));
@@ -395,6 +423,9 @@ export function autoDetectFilmBase(imageData, borderBufferPct = 10, { detection 
   const selected = pool.slice(0, selectedCount);
 
   const estimate = combineCandidates(scored, selected, eligible.length > 0);
+  // An orange rebate runs round the picture: what the edges agree on is bare
+  // film. Every other answer from here on is a guess about the mask's colour.
+  if (verdict.reason === 'orangeRebate' && eligible.length) return { ...estimate, bare: true };
   if (!eligible.length || verdict.reason === 'orangeRebate') return estimate;
   const alternate = estimateUnframedBase(source, estimate, DEFAULT_FILM_BASE);
   if (!alternate) return estimate;
@@ -433,6 +464,12 @@ export function sanitizeFilmBaseForSettings(input, fallback = null) {
     result.windowInset = source.windowInset;
   }
   if (source.method) result.method = String(source.method).slice(0, 32);
+  if (source.bare === true) result.bare = true;
+  // Measured on a RAW decoded in the camera's own colour (codecs/rawColour.js).
+  if (source.primaries === 'camera') result.primaries = 'camera';
+  if (Array.isArray(source.clearest) && source.clearest.length === 3 && source.clearest.every((v) => v >= 1 && v <= UINT16_MAX)) {
+    result.clearest = source.clearest.map(Math.round);
+  }
 
   return result;
 }

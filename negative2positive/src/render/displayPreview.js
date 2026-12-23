@@ -6,8 +6,14 @@ export function displayPreviewSize(width, height, {
   maxPixels = 4_000_000, maxDimension = 8192
 } = {}) {
   const fit = Math.min(1, Math.max(1, viewportWidth) / width, Math.max(1, viewportHeight) / height);
-  const scale = Math.min(1, fit * Math.max(1, dpr) * Math.max(1, zoom),
-    Math.sqrt(maxPixels / (width * height)), maxDimension / width, maxDimension / height);
+  const dense = Math.max(1, dpr) * Math.max(1, zoom), limit = Math.min(1, Math.sqrt(maxPixels / (width * height)), maxDimension / width, maxDimension / height);
+  // The photo is shown in a box of whole CSS pixels (adjustCanvasDisplay). With exactly the
+  // pixels of that box each one lands on one of the screen; one more or less is a resample.
+  if (fit * dense < limit) {
+    const shown = [width, height].map(side => Math.min(side, maxDimension, Math.max(1, Math.round(Math.round(side * fit) * dense))));
+    if (shown[0] * shown[1] <= maxPixels) return { width: shown[0], height: shown[1] };
+  }
+  const scale = Math.min(limit, fit * dense);
   return { width: Math.max(1, Math.floor(width * scale)), height: Math.max(1, Math.floor(height * scale)) };
 }
 

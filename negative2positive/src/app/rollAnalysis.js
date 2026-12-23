@@ -1,3 +1,8 @@
+import { CLEAR_FILM, isMeasuredBase } from './clearFilmBase.js';
+import { checkedPrint } from '../silvercore/print/printAnalysis.js';
+import { isPrintModel } from '../silvercore/print/printLooks.js';
+import { filmReading, filmsOf } from '../silvercore/print/printFilms.js';
+import { rollPrintData } from '../silvercore/print/printRoll.js';
 import { rollAxisLevels } from '../silvercore/analysis/neutralAxis.js';
 import { checkedResponse } from '../silvercore/analysis/densityResponse.js';
 // Whole-roll analysis: a minilab looks at the entire roll before printing and
@@ -8,7 +13,9 @@ import { checkedResponse } from '../silvercore/analysis/densityResponse.js';
 // Pure functions; no DOM, no engine imports.
 import { sanitizeLayerCurves } from '../pipeline/layerCurves.js';
 
-const ROLL_REASONS = Object.freeze(['base-colour', 'base-density', 'no-base']);
+const ROLL_REASONS = Object.freeze(['base-colour', 'base-density', 'no-base', 'other-film']);
+// So many frames of one film are matched to each other; fewer are treated on their own.
+const MATCHED_FRAMES = 3;
 
 function clamp(value, min, max) {
   return value < min ? min : value > max ? max : value;
@@ -47,7 +54,7 @@ export function baseChromaticity(base) {
 
 function baseWeight(base) {
   if (!base) return 0;
-  if (base.method === 'rebate' || base.method === 'manual') return 3;
+  if (isMeasuredBase(base)) return 3;
   const confidence = Number(base.confidence);
   return 1 + (Number.isFinite(confidence) ? clamp(confidence, 0, 1) : 0.5);
 }
@@ -76,13 +83,10 @@ export function measureNegativeMean(imageData, insetFraction = 0.1) {
   return count ? sum / count : NaN;
 }
 
-// A film base sampled on the rebate or picked by the user is the film's own.
-// Any other one was read off the picture area: it is the base plus whatever
-// the picture put on it, so it is never thinner than the base, and it is
+// A film base sampled on the rebate or picked by the user (isMeasuredBase) is the
+// film's own. Any other one was read off the picture area: it is the base plus
+// whatever the picture put on it, so it is never thinner than the base, and it is
 // usually denser and of another colour.
-function isMeasuredBase(base) {
-  return Boolean(base) && (base.method === 'rebate' || base.method === 'manual');
-}
 
 const BASE_KEYS = Object.freeze(['r', 'g', 'b']);
 const BASE_KEYS_16 = Object.freeze(['r16', 'g16', 'b16']);
@@ -146,14 +150,116 @@ function thinFramesBase(list, chroma, median) {
   return shared;
 }
 
+// Whether the roll's base was measured on bare film, and otherwise the clearest
+// film any of its frames shows (filmBaseDetection.js): no frame may lie on the
+// bright side of the reference its densities are read over.
+function rollBaseEvidence(agreeing, all) {
+  const primaries = agreeing.length && agreeing.every((base) => base?.primaries === 'camera') ? { primaries: 'camera' } : {};
+  if (agreeing.filter((base) => base?.bare === true || base?.method === 'manual').length * 2 > agreeing.length) return { ...primaries, bare: true };
+  const clearest = all.map((base) => base?.clearest).filter((values) => Array.isArray(values) && values.length === 3);
+  return clearest.length ? { ...primaries, clearest: [0, 1, 2].map((c) => Math.max(...clearest.map((values) => values[c]))) } : primaries;
+}
+
+const stopsOff = (mean, rollMean) => (Number.isFinite(mean) && mean > 0 && Number.isFinite(rollMean) && rollMean > 0
+  ? Number(clamp(Math.log2(mean / rollMean), -2, 2).toFixed(3)) : 0);
+const middleMean = (means) => { const seen = means.map(Number).filter((v) => Number.isFinite(v) && v > 0); return seen.length ? percentile(seen, 0.5) : NaN; };
+
+// The base record of a roll, or of one film in it, from the frames that show it.
+function baseRecord(bases, { shared = null, evidence, confidence, samples, spread }) {
+  const w = bases.map(baseWeight);
+  const pick = (key) => (shared ? shared[key] : weightedMedian(bases.map((base) => Number(base[key])), w));
+  const r = pick('r'); const g = pick('g'); const b = pick('b');
+  const has16 = shared ? Number.isFinite(shared.r16) : bases.every((base) => Number.isFinite(Number(base.r16)));
+  const r16 = has16 ? pick('r16') : Math.round(r * 257);
+  const g16 = has16 ? pick('g16') : Math.round(g * 257);
+  const b16 = has16 ? pick('b16') : Math.round(b * 257);
+  return {
+    r: Math.round(clamp(r, 1, 255)), g: Math.round(clamp(g, 1, 255)), b: Math.round(clamp(b, 1, 255)),
+    r16: Math.round(clamp(r16, 1, 65535)), g16: Math.round(clamp(g16, 1, 65535)), b16: Math.round(clamp(b16, 1, 65535)),
+    method: 'roll',
+    ...evidence,
+    precision: has16 ? 16 : 8,
+    confidence: Number(clamp(confidence, 0, 0.98).toFixed(3)),
+    samples,
+    spread: Number(spread.toFixed(4))
+  };
+}
+
+// The films of a print roll, the one with the most frames first, each with its frames and
+// those of them whose base was read wrong. A frame that is on none is printed on its own.
+function filmsOfRoll(list) {
+  const known = list.filter((frame) => baseChromaticity(frame.filmBase));
+  const readings = known.map((frame) => filmReading(frame.channelData, isMeasuredBase(frame.filmBase)));
+  // Two frames cannot outvote each other, and a black and white film has no colour to tell it by.
+  if (list.length < MATCHED_FRAMES || !readings.some(Boolean)) return known.length ? [{ frames: known, misread: [] }] : [];
+  const read = known.filter((_, i) => readings[i]);
+  const films = filmsOf(read.map((frame) => ({ ...readings[known.indexOf(frame)], picked: frame.filmBase.method !== CLEAR_FILM })), MATCHED_FRAMES);
+  return films.map(({ frames, misread }) => ({ frames: frames.map((i) => read[i]), misread: misread.map((i) => read[i]) }));
+}
+
+// A film's base: what was measured on its frames, or the best guess of them all. It serves the
+// frames that did not show theirs, and as a guess even where it was measured: how much light
+// their scan had is not known (a RAW is decoded to the brightness of its own picture).
+function baseOfFilm(bases) {
+  const measured = bases.filter(isMeasuredBase);
+  const seen = measured.length ? measured : bases;
+  const median = Object.fromEntries(BASE_KEYS.map((key) => [key, weightedMedian(seen.map((base) => Number(base[key])))]));
+  median.luminance = (median.r + median.g + median.b) / 3;
+  const { bare, ...evidence } = rollBaseEvidence(seen, seen);
+  return baseRecord(seen, {
+    shared: measured.length ? null : thinFramesBase(seen.map((filmBase) => ({ filmBase })), seen.map(baseChromaticity), median),
+    evidence, confidence: measured.length ? 0.95 : 0.6, samples: bases.length, spread: 0
+  });
+}
+
+// A roll that is printed (silvercore/print): every frame keeps its exposure and its
+// contrast, and what the frames of one film share is how the film's layers stand to
+// each other. Frames that came in together need not be one film: each film is matched
+// to itself. A frame whose base was measured is printed over it, the others over their film's.
+function aggregatePrints(list) {
+  const films = filmsOfRoll(list);
+  const placed = new Map();
+  const bases = films.map(({ frames, misread }, film) => {
+    const own = frames.filter((frame) => isMeasuredBase(frame.filmBase) && !misread.includes(frame));
+    const filmBase = baseOfFilm((own.length ? own : frames).map((frame) => frame.filmBase));
+    const mean = middleMean(frames.map((frame) => frame.negativeMean));
+    for (const frame of frames) placed.set(frame, { film, offsetStops: stopsOff(Number(frame.negativeMean), mean), filmBase: own.includes(frame) ? frame.filmBase : filmBase });
+    return filmBase;
+  });
+  return rebalancePrints({
+    count: list.length, usable: placed.size, outlierCount: list.length - placed.size, films: films.length, filmBase: bases[0] || null,
+    frames: list.map((frame) => ({
+      id: frame.id, film: null, outlier: !placed.has(frame), baseDelta: null, offsetStops: 0, filmBase: frame.filmBase || null,
+      reasons: placed.has(frame) ? [] : [baseChromaticity(frame.filmBase) ? 'other-film' : 'no-base'], ...placed.get(frame)
+    }))
+  }, new Map(list.map((frame) => [frame.id, frame.channelData])));
+}
+
+/**
+ * A print roll (aggregateRollAnalysis) with every film balanced by what its frames read:
+ * `levels`, their channelData by id, each analysed over the base the roll gives it.
+ */
+export function rebalancePrints(roll, levels) {
+  const balanced = new Map();
+  for (let film = 0; film < roll.films; film++) {
+    const ids = roll.frames.filter((frame) => frame.film === film && levels.get(frame.id)).map((frame) => frame.id);
+    rollPrintData(ids.map((id) => levels.get(id)))?.forEach((channelData, i) => balanced.set(ids[i], channelData));
+  }
+  const frames = roll.frames.map(({ channelData, ...frame }) => (balanced.has(frame.id) ? { ...frame, channelData: balanced.get(frame.id) } : frame));
+  return { ...roll, frames, channelData: frames.find((frame) => frame.film === 0 && frame.channelData)?.channelData || null };
+}
+
 // Aggregates per-frame measurements. Each frame: { id, filmBase, channelData,
 // negativeMean }. channelData is the SilverCore analysis (3 channels with
 // whitePointOrigin / blackPointOrigin in 16-bit units and meanPoint in 0..1).
+// `options.print`: the frames are printed, see aggregatePrints. What follows is for
+// the colour models that share a roll's levels.
 export function aggregateRollAnalysis(frames, options = {}) {
   const baseTolerance = Number.isFinite(options.baseTolerance) ? options.baseTolerance : 0.03;
   const luminanceTolerance = Number.isFinite(options.luminanceTolerance) ? options.luminanceTolerance : 0.35;
   const list = Array.isArray(frames) ? frames.filter((f) => f && f.id !== undefined) : [];
   const result = { count: list.length, usable: 0, filmBase: null, channelData: null, frames: [], outlierCount: 0 };
+  if (options.print) return aggregatePrints(list);
   if (!list.length) return result;
 
   const chroma = list.map((f) => baseChromaticity(f.filmBase));
@@ -217,23 +323,12 @@ export function aggregateRollAnalysis(frames, options = {}) {
   // and adds nothing.
   const agreeing = inliers.some((e) => !e.content) ? inliers.filter((e) => !e.content) : inliers;
   if (inliers.length) {
-    const w = agreeing.map((e) => baseWeight(e.frame.filmBase));
-    const pick = (key) => (shared ? shared[key] : weightedMedian(agreeing.map((e) => Number(e.frame.filmBase[key])), w));
-    const r = pick('r'); const g = pick('g'); const b = pick('b');
-    const has16 = shared ? Number.isFinite(shared.r16) : agreeing.every((e) => Number.isFinite(Number(e.frame.filmBase.r16)));
-    const r16 = has16 ? pick('r16') : Math.round(r * 257);
-    const g16 = has16 ? pick('g16') : Math.round(g * 257);
-    const b16 = has16 ? pick('b16') : Math.round(b * 257);
     const spread = Math.max(0, ...agreeing.map((e) => e.baseDelta || 0));
-    result.filmBase = {
-      r: Math.round(clamp(r, 1, 255)), g: Math.round(clamp(g, 1, 255)), b: Math.round(clamp(b, 1, 255)),
-      r16: Math.round(clamp(r16, 1, 65535)), g16: Math.round(clamp(g16, 1, 65535)), b16: Math.round(clamp(b16, 1, 65535)),
-      method: 'roll',
-      precision: has16 ? 16 : 8,
-      confidence: Number(clamp(0.6 + 0.35 * clamp(1 - spread / baseTolerance, 0, 1), 0, 0.98).toFixed(3)),
-      samples: inliers.length,
-      spread: Number(spread.toFixed(4))
-    };
+    result.filmBase = baseRecord(agreeing.map((e) => e.frame.filmBase), {
+      shared, spread, samples: inliers.length,
+      evidence: rollBaseEvidence(agreeing.map((e) => e.frame.filmBase), inliers.map((e) => e.frame.filmBase)),
+      confidence: 0.6 + 0.35 * clamp(1 - spread / baseTolerance, 0, 1)
+    });
   }
 
   const withChannels = inliers.filter((e) => Array.isArray(e.frame.channelData) && e.frame.channelData.length === 3);
@@ -255,16 +350,12 @@ export function aggregateRollAnalysis(frames, options = {}) {
     });
   }
 
-  const means = inliers.map((e) => Number(e.frame.negativeMean)).filter((v) => Number.isFinite(v) && v > 0);
-  const rollMean = means.length ? percentile(means, 0.5) : NaN;
-  result.frames = annotated.map((e) => {
-    const mean = Number(e.frame.negativeMean);
-    // A thinner (brighter) negative is underexposed: the positive needs more exposure.
-    const offsetStops = Number.isFinite(mean) && mean > 0 && Number.isFinite(rollMean) && rollMean > 0
-      ? Number(clamp(Math.log2(mean / rollMean), -2, 2).toFixed(3))
-      : 0;
-    return { id: e.frame.id, outlier: e.outlier, reasons: e.reasons, baseDelta: e.baseDelta === null ? null : Number(e.baseDelta.toFixed(4)), offsetStops };
-  });
+  const rollMean = middleMean(inliers.map((e) => e.frame.negativeMean));
+  // A thinner (brighter) negative is underexposed: the positive needs more exposure.
+  result.frames = annotated.map((e) => ({
+    id: e.frame.id, outlier: e.outlier, reasons: e.reasons, baseDelta: e.baseDelta === null ? null : Number(e.baseDelta.toFixed(4)),
+    offsetStops: stopsOff(Number(e.frame.negativeMean), rollMean), filmBase: result.filmBase
+  }));
   return result;
 }
 
@@ -310,6 +401,7 @@ function sanitizeChannelData(input) {
   const channels = input.map((ch, i) => {
     if (!ch || typeof ch !== 'object') return null;
     const response = checkedResponse(ch.densityResponse);
+    const print = checkedPrint(ch.print);
     const white = Number(ch.whitePointOrigin); const black = Number(ch.blackPointOrigin); const mean = Number(ch.meanPoint);
     if (![white, black, mean].every(Number.isFinite)) return null;
     return {
@@ -317,6 +409,7 @@ function sanitizeChannelData(input) {
       blackPointOrigin: Math.round(clamp(black, 0, 65535)),
       meanPoint: Number(clamp(mean, 0, 1).toFixed(4)),
       ...(response ? { densityResponse: response } : {}),
+      ...(print ? { print } : {}),
       settingName: typeof ch.settingName === 'string' ? ch.settingName.slice(0, 40) : names[i]
     };
   });
@@ -363,22 +456,48 @@ export function rollFrameLayers(rollFrame, colorCorrected) {
 // (frame brighter than the roll) is brightened in the positive.
 export function rollFrameExposureUnits(rollFrame) {
   if (!rollFrame || !rollFrame.equalize || rollFrame.outlier) return 0;
+  // The print model exposes every frame by its own greys (rollFrameLevels).
+  if (rollFrame.channelData?.[0]?.print) return 0;
   return exposureUnitsForStops(rollFrame.offsetStops);
+}
+
+/**
+ * What the roll measured, for a photo that converts with the kind of model it was measured
+ * for: the levels of a print are other numbers than those of the earlier models. A photo
+ * whose look goes from one kind to the other is measured on its own.
+ */
+export function rollFrameFor({ rollFrame, coreColorModel }) {
+  return rollFrame && Boolean(rollFrame.channelData?.[0]?.print) === isPrintModel(coreColorModel) ? rollFrame : null;
+}
+
+/**
+ * The levels a locked frame converts with. In the print model a frame prints at
+ * its own exposure; with `equalize` off, all of them at the roll's, as a contact
+ * sheet shows them.
+ */
+export function rollFrameLevels(rollFrame) {
+  const levels = rollFrame?.channelData;
+  if (!levels?.[0]?.print?.rollLuma || rollFrame.equalize) return levels || null;
+  return levels.map((channel) => ({ ...channel, print: { ...channel.print, luma: channel.print.rollLuma } }));
 }
 
 // Input is restricted to one import transaction by the caller. Mixed named
 // stocks and colour/B&W must never acquire each other's base or channel data.
-export function groupAutomaticRollFrames(items, { referenceLocked = false } = {}) {
-  if (referenceLocked) return [];
+// `again`: the roll has grown. Frames that are matched already count as well,
+// and are matched once more where others have joined them.
+export function groupAutomaticRollFrames(items, { again = false } = {}) {
+  const kindOf = ({ importId, settings }) => JSON.stringify([importId || '', settings.filmType]);
+  const stockOf = ({ settings }) => String(settings.filmEdge?.filmName || '').trim().toUpperCase();
+  const frames = items.filter(({ settings: s, savedSettings, isDirty, userEdited }) => s && !savedSettings && !isDirty && !userEdited
+    && (again || !s.rollFrame) && s.filmBase?.method !== 'manual' && ['color', 'bw'].includes(s.filmType));
+  const stocks = new Map();
+  for (const item of frames) if (stockOf(item)) stocks.set(kindOf(item), (stocks.get(kindOf(item)) || new Set()).add(stockOf(item)));
   const groups = new Map();
-  for (const item of items) {
-    const s = item.settings;
-    if (!item.selected || !s || item.savedSettings || item.isDirty || item.userEdited
-      || s.rollFrame || s.filmBase?.method === 'manual' || !['color', 'bw'].includes(s.filmType)) continue;
-    const stock = String(s.filmEdge?.filmName || '').trim().toUpperCase();
-    const key = JSON.stringify([item.importId || '', s.filmType, stock]);
+  for (const item of frames) {
+    // A frame whose edge could not be read is on the film that the others name, unless they name several.
+    const key = stocks.get(kindOf(item))?.size > 1 ? kindOf(item) + stockOf(item) : kindOf(item);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(item);
   }
-  return [...groups.values()].filter(group => group.length >= 3);
+  return [...groups.values()].filter(group => group.length >= 3 && group.some(item => !item.settings.rollFrame));
 }

@@ -7,10 +7,11 @@ export function rollGroup(item) {
   return JSON.stringify([item.importId || '', stock, Boolean(item.settings?.positiveMonochrome)]);
 }
 
-export function rollCandidates(queue, current) {
+// `shown`: how the open photo stands, where its recipe in the queue is older than the screen.
+export function rollCandidates(queue, current, shown = current?.settings) {
   if (!current?.selected) return [];
-  const group = rollGroup(current);
-  return queue.filter(item => item.selected && !item.expiredMatch && rollGroup(item) === group);
+  const group = rollGroup({ importId: current.importId, settings: shown });
+  return queue.filter(item => item.selected && !item.expiredMatch && (item === current || rollGroup(item) === group));
 }
 
 export function readMatch(value) {

@@ -57,8 +57,8 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        CFBundleShortVersionString: 1.0.12
-        CFBundleVersion: "1.0.12"
+        CFBundleShortVersionString: 2.0.0
+        CFBundleVersion: "2.0.0"
     entitlements:
       path: negative-converter_iOS/negative-converter_iOS.entitlements
     scheme:

@@ -1,14 +1,11 @@
 import { showToast } from '../ui/toast.js';
 import { filtrationFromSliders, slidersFromFiltration, stopsFromExposureUnits, exposureUnitsFromStops, contrastForGradeValue, gradeValueForContrast, gradeLabelForValue, TEST_STRIP_AXES, formatAxisValue, testStripValues } from './enlarger.js';
 import { paperProfiles, paperIdsForFilmKind } from '../silvercore/engine/PaperProfiles.js';
-import { convertFrameWithRouter } from '../pipeline/conversionRouter.js';
-import { displayLevelGeometry, resampleDisplayLevel } from '../render/displayPreview.js';
 
 export function mountPrintControls({
   state, safeStorageSet, getEffectiveFilmType, syncSliderFromState, markCurrentFileDirty,
   scheduleCoreReprocess, captureSnapshot, commitUndoSnapshot, settleCoreInput, pushUndo, safeStorageGet,
-  getLocalizedText, usesSilverCoreConversion, baseSizeSource, buildRouterSettings,
-  applyAdjustmentsToBuffer, getInterpolatedText
+  getLocalizedText, getInterpolatedText, prints
 }) {
   // ===========================================
   // Enlarger paradigm: dichroic filtration, stops and paper grade as a view
@@ -155,24 +152,11 @@ export function mountPrintControls({
     if (input) input.value = String(step);
   }
 
-  // The test strip's input: the level reduced to `maxSide` with the display
-  // filter, as an Image16.
-  function testStripSample(level, maxSide) {
-    const geometry = displayLevelGeometry(level);
-    const scale = Math.min(1, maxSide / Math.max(geometry.sourceWidth, geometry.sourceHeight));
-    const target = { width: Math.max(1, Math.floor(geometry.sourceWidth * scale)), height: Math.max(1, Math.floor(geometry.sourceHeight * scale)) };
-    if (geometry.k === 1 && target.width >= level.width && target.height >= level.height) return level;
-    return resampleDisplayLevel(level, geometry, target);
-  }
-
   async function renderTestStrip() {
     const tiles = document.getElementById('testStripTiles');
     const button = document.getElementById('testStripRenderBtn');
     if (!tiles || testStrip.rendering) return;
-    // Its own reduction of the display level (#248): main holds no display
-    // negative, and the 60 MP source is never read for a 360 px strip.
-    const source = state.displayLevelImageData || state.conversionSourceImageData;
-    if (state.currentStep < 3 || !source || !usesSilverCoreConversion(state)) {
+    if (!prints.ready()) {
       tiles.replaceChildren(Object.assign(document.createElement('span'), { className: 'test-strip-empty', textContent: getLocalizedText('testStripEmpty', 'Convert a photo first.') }));
       return;
     }
@@ -182,25 +166,13 @@ export function mountPrintControls({
     const area = document.getElementById('testStripArea')?.value || 'full';
     const centre = Number(state[axis.key]) || 0;
     const values = testStripValues(axis, centre, step, count);
-    const small = testStripSample(source, 360);
-    const base = baseSizeSource();
     testStrip.rendering = true;
     testStrip.axisKey = axis.key;
     testStrip.values = values;
     if (button) button.disabled = true;
     const rendered = [];
     try {
-      for (const value of values) {
-        const variant = { ...state, [axis.key]: value };
-        const converted = await convertFrameWithRouter({
-          imageData: small,
-          settings: buildRouterSettings(variant, base),
-          options: { preview: true, scratch: true, includeAnalysisPreview: false }
-        });
-        const output = new ImageData(converted.width, converted.height);
-        applyAdjustmentsToBuffer(converted, state, output, 'preview');
-        rendered.push({ value, imageData: output });
-      }
+      for (const value of values) rendered.push({ value, imageData: await prints.print({ [axis.key]: value }, 360) });
     } catch (error) {
       console.warn('Test strip render failed:', error);
     } finally {

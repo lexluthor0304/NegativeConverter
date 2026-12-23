@@ -338,7 +338,8 @@ export function createZipCrcWorker({ workerFactory = defaultZipCrcWorkerFactory,
 export class ZipStoreWriter {
   /**
    * @param {{write: Function, close?: Function, abort?: Function}} writable
-   * @param {{now?: Date, forceZip64?: boolean, crcWorker?: boolean|object}} [options]
+   * @param {{now?: Date, forceZip64?: boolean, whole?: boolean, crcWorker?: boolean|object}} [options]
+   *   `whole`: the stream keeps the Blobs it is given, so every payload goes in as one.
    *   `crcWorker`: the CRC worker (#293) of this archive, `false` for the
    *   main-thread CRC, or an object from createZipCrcWorker (tests). By
    *   default a worker is started where `Worker` exists.
@@ -355,6 +356,7 @@ export class ZipStoreWriter {
     // Emit ZIP64 records even for a small archive. Only used by tests — real
     // archives switch automatically once a field overflows.
     this.forceZip64 = options.forceZip64 === true;
+    this.whole = options.whole === true;
     this.usedNames = new Set();
     const crcWorker = options.crcWorker;
     this.crcWorker = crcWorker && typeof crcWorker === 'object' ? crcWorker
@@ -445,7 +447,12 @@ export class ZipStoreWriter {
         this.stats.mainEntries++;
       }
     } else {
-      entry.crc32 = await this.writePayloadInChunks(blob);
+      if (this.whole) {
+        entry.crc32 = await crc32OfBlob(blob);
+        await this.writePayload(blob);
+      } else {
+        entry.crc32 = await this.writePayloadInChunks(blob);
+      }
       this.stats.mainEntries++;
     }
     await this.writeChunk(createDataDescriptor(entry));
@@ -493,5 +500,62 @@ export class ZipStoreWriter {
     if (typeof this.writable.abort === 'function') {
       await this.writable.abort();
     }
+  }
+}
+
+/**
+ * The archive for a browser that cannot write into a file as it goes: Safari, Firefox, every phone. The
+ * encoded photos stay Blobs, which the archive takes by reference, and it is handed over as one
+ * download instead of one for each photo. A roll over `limit` bytes comes as several archives, one
+ * after the other, so what the page keeps stays bounded.
+ */
+export class ZipDownloads {
+  /**
+   * @param {string} name the archive's file name
+   * @param {{limit: number, save: (archive: Blob, name: string) => any, writer?: object}} options
+   */
+  constructor(name, { limit, save, writer = {} }) {
+    Object.assign(this, { name, limit, save, options: writer });
+    this.stats = { workerEntries: 0, mainEntries: 0, workerFailures: 0 };
+    this.archives = [];
+    this.parts = [];
+    this.writer = null;
+    this.bytes = 0;
+  }
+
+  async addBlob(name, blob) {
+    if (this.bytes && this.bytes + blob.size > this.limit) await this.handOver(false);
+    if (!this.writer) {
+      this.parts = [];
+      this.writer = new ZipStoreWriter({ write: async part => { this.parts.push(part); } }, { ...this.options, whole: true });
+    }
+    const entry = await this.writer.addBlob(name, blob);
+    this.bytes += blob.size;
+    return entry;
+  }
+
+  async handOver(last) {
+    const { writer, parts } = this;
+    if (!writer) return;
+    await writer.close();
+    for (const key of Object.keys(this.stats)) this.stats[key] += writer.stats[key];
+    const dot = this.name.lastIndexOf('.');
+    const name = last && !this.archives.length ? this.name : `${this.name.slice(0, dot)}_${this.archives.length + 1}${this.name.slice(dot)}`;
+    const archive = new Blob(parts, { type: 'application/zip' });
+    this.writer = null;
+    this.parts = [];
+    this.bytes = 0;
+    this.archives.push(name);
+    await this.save(archive, name);
+  }
+
+  async close() {
+    await this.handOver(true);
+  }
+
+  async abort() {
+    await this.writer?.abort();
+    this.writer = null;
+    this.parts = [];
   }
 }

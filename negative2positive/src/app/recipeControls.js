@@ -1,15 +1,14 @@
-import { applyInterpretationPatch, isMonochromePositive } from './filmTypeOverride.js';
+import { applyInterpretationPatch, isMonochromePositive, MANUAL_FILM_TYPE, sanitizeFilmTypeOverride } from './filmTypeOverride.js';
 import { showToast } from '../ui/toast.js';
 import { encodeRecipe, decodeRecipe, recipeDiff, describeRecipeChange, RECIPE_KEYS } from './recipes.js';
 
 export function mountRecipeControls({
   state, hasPendingCropDetection, getLoadGeneration, settlePendingCropDetection, isCurrentLoad,
-  geometryFramePixels, createDefaultSettings, extractCurrentSettings, appAlert, getLocalizedText,
-  getInterpolatedText, sanitizeSettings, pushUndo, setFilmTypeButtons, requiresFilmBase, setStep2Mode,
-  suggestStep2Mode, updateFilmModeUI, updateCurveFromPoints, updateSlidersFromState, renderCurve,
+  geometryFramePixels, createDefaultSettings, extractCurrentSettings, getLocalizedText,
+  getInterpolatedText, getUndoLabel, sanitizeSettings, pushUndo, setFilmTypeButtons, updateFilmModeUI, updateCurveFromPoints, updateSlidersFromState, renderCurve,
   updateEnlargerUI, updateLabMatchUI, updateExpiredRescueUI, markCurrentFileDirty,
   remeasureExpiredAfterRetype, usesSilverCoreConversion, scheduleSilverSourceRefresh,
-  schedulePreviewUpdate, updateFileListUI, scheduleProjectRecovery
+  schedulePreviewUpdate, othersInScope = () => 0, shareWithOthers = () => {}
 }) {
   // ===========================================
   // Shareable recipes: code, QR, paste, scan
@@ -43,7 +42,7 @@ export function mountRecipeControls({
 
   async function copyRecipe() {
     if (state.currentStep < 3 || !state.processedImageData) {
-      void appAlert(getLocalizedText('recipeNeedPhoto', 'Convert a photo first.'));
+      showToast(getLocalizedText('recipeNeedPhoto', 'Open a photo first.'));
       return;
     }
     const code = await currentRecipeCode();
@@ -119,21 +118,22 @@ export function mountRecipeControls({
 
   function readRecipeFromBox() {
     const text = document.getElementById('recipeCode')?.value || '';
+    let refusal = '';
     try {
       decodedRecipe = decodeRecipe(text);
     } catch (error) {
       decodedRecipe = null;
       const key = error?.reason === 'version' ? 'recipeNewer' : error?.reason === 'corrupt' ? 'recipeCorrupt' : 'recipeInvalid';
-      showToast(getLocalizedText(key, 'That is not a recipe code.'), 3500);
+      // Not at the first letters of a code typed by hand.
+      if (text.trim().length > 6) refusal = getLocalizedText(key, 'That is not a recipe code.');
     }
-    updateRecipeUI();
+    updateRecipeUI(refusal);
   }
 
-  function updateRecipeUI() {
+  function updateRecipeUI(refusal = '') {
     const list = document.getElementById('recipeDiff');
     const status = document.getElementById('recipeStatus');
     const applyBtn = document.getElementById('recipeApplyBtn');
-    const applySelectedBtn = document.getElementById('recipeApplySelectedBtn');
     const scanBtn = document.getElementById('recipeScanBtn');
     const box = document.getElementById('recipeCode');
     if (!list || !status) return;
@@ -142,21 +142,25 @@ export function mountRecipeControls({
     const ready = state.currentStep >= 3 && Boolean(state.processedImageData);
     if (!decodedRecipe) {
       list.replaceChildren();
-      status.textContent = getLocalizedText('recipeStatusNone', 'No recipe read yet.');
-      if (applyBtn) applyBtn.disabled = true;
-      if (applySelectedBtn) applySelectedBtn.disabled = true;
+      status.textContent = refusal;
+      if (applyBtn) applyBtn.hidden = true;
       return;
     }
     const diff = recipeDiff(state, decodedRecipe.settings);
     list.replaceChildren(...diff.map((change) => {
       const li = document.createElement('li');
-      li.textContent = describeRecipeChange(change);
+      li.textContent = describeRecipeChange(change, getUndoLabel);
       return li;
     }));
-    const tags = Object.entries(decodedRecipe.tags).map(([key, value]) => `${key}: ${value}`).join(' · ');
-    status.textContent = getInterpolatedText('recipeStatusRead', { count: String(diff.length), tags: tags ? ` · ${tags}` : '' }, `Recipe read: ${diff.length} change(s)${tags ? ` · ${tags}` : ''}`);
-    if (applyBtn) applyBtn.disabled = !ready || !diff.length;
-    if (applySelectedBtn) applySelectedBtn.disabled = !state.fileQueue.some((item) => item.selected && item.file !== state.loadedFile);
+    const { note, stock, lab } = decodedRecipe.tags;
+    status.textContent = [
+      diff.length ? getInterpolatedText('recipeStatusRead', { count: String(diff.length) }, `It changes ${diff.length} settings.`)
+        : getLocalizedText('recipeStatusSame', 'This photo has these settings already.'),
+      ...[stock, lab, note].filter(Boolean),
+    ].join('\n');
+    // The photos chosen beside this one may not have them.
+    if (applyBtn) applyBtn.hidden = !diff.length && !othersInScope();
+    if (applyBtn) applyBtn.disabled = !ready;
   }
 
   // Recipe settings sanitised against the current photo, keyed by recipe key.
@@ -168,20 +172,27 @@ export function mountRecipeControls({
     return patch;
   }
 
-  function applyRecipeSettings(settings, patch) {
-    const next = applyInterpretationPatch(settings, patch);
-    if (Object.hasOwn(patch, 'filmType')) {
-      next.filmTypeSource = 'manual'; next.filmTypeConfidence = null; next.filmTypeReason = null;
-    }
-    for (const key of ['expiredBrightness', 'expiredContrast']) {
-      if (Object.hasOwn(patch, key)) next[`${key}UserOverride`] = true;
-    }
-    // Gains copied from another photo are explicit recipe values, even if
-    // its own gains were automatic. A later estimator must not replace them.
+  // What a recipe says stays: no later measurement replaces it. That holds for
+  // gains too, even if they were automatic on the photo the recipe is from.
+  function saidByRecipe(patch) {
+    const said = {};
+    for (const key of ['expiredBrightness', 'expiredContrast']) if (Object.hasOwn(patch, key)) said[`${key}UserOverride`] = true;
     if (['wbR', 'wbG', 'wbB'].some(key => Object.hasOwn(patch, key))) {
-      next.wbAutoConfidence = null; next.wbSemanticApplied = false; next.grayPointSampled = true;
+      Object.assign(said, { wbAutoConfidence: null, wbSemanticApplied: false, grayPointSampled: true });
     }
-    return next;
+    return said;
+  }
+
+  function applyRecipeSettings(settings, patch) {
+    return { ...applyInterpretationPatch(settings, patch), ...(Object.hasOwn(patch, 'filmType') ? MANUAL_FILM_TYPE : null), ...saidByRecipe(patch) };
+  }
+
+  // The photos chosen beside this one take the whole recipe, also what this one had already.
+  function recipeForOthers({ expiredEnabled, filmType, positiveMode, positiveMonochrome, ...patch }) {
+    const changes = { patch: { ...patch, ...saidByRecipe(patch) } };
+    if (expiredEnabled !== undefined) changes.corrected = Boolean(expiredEnabled);
+    if ([filmType, positiveMode, positiveMonochrome].some(value => value !== undefined)) changes.filmType = sanitizeFilmTypeOverride(state);
+    return changes;
   }
 
   function applyRecipeToCurrent() {
@@ -193,12 +204,8 @@ export function mountRecipeControls({
     const interpretationChanged = filmTypeChanged || (Object.hasOwn(patch, 'positiveMode') && patch.positiveMode !== state.positiveMode)
       || (Object.hasOwn(patch, 'positiveMonochrome') && Boolean(patch.positiveMonochrome) !== isMonochromePositive(state));
     Object.assign(state, applyRecipeSettings(state, patch));
-    if (filmTypeChanged) {
-      setFilmTypeButtons(state.filmType);
-      if (requiresFilmBase()) setStep2Mode(suggestStep2Mode());
-      else updateFilmModeUI();
-    } else if (interpretationChanged) setFilmTypeButtons(state.filmType);
-    if (Object.hasOwn(patch, 'filmType')) state.filmTypeSource = 'manual';
+    if (interpretationChanged) setFilmTypeButtons(state.filmType);
+    shareWithOthers(recipeForOthers(patch));
     updateFilmModeUI();
     if (patch.curvePoints) ['r', 'g', 'b'].forEach((ch) => updateCurveFromPoints(ch));
     state.frontierGuideStep2ChoiceTouched = true;
@@ -215,36 +222,15 @@ export function mountRecipeControls({
     updateRecipeUI();
   }
 
-  function applyRecipeToSelected() {
-    if (!decodedRecipe) return;
-    const patch = recipePatch();
-    const targets = state.fileQueue.filter((item) => item.selected && item.file !== state.loadedFile);
-    for (const item of targets) {
-      if (item.settings) item.settings = applyRecipeSettings(item.settings, structuredClone(patch));
-      else {
-        // Fresh/window-left photos still compute their own base and analysis.
-        // Keep the explicit recipe over those defaults, including film mode
-        // and WB (neither is part of the colour-sync subset).
-        item.pendingEdits = applyRecipeSettings(item.pendingEdits || {}, structuredClone(patch));
-        item.studioColors = { ...applyRecipeSettings(item.studioColors || {}, structuredClone(patch)),
-          recipe: applyRecipeSettings(item.studioColors?.recipe || {}, structuredClone(patch)) };
-      }
-      if (item.pendingFrameEdit) {
-        item.pendingFrameEdit.baseline = applyRecipeSettings(item.pendingFrameEdit.baseline, structuredClone(patch));
-        item.pendingEdits = applyRecipeSettings(item.pendingEdits || {}, structuredClone(patch));
-      }
-      if (patch.filmType || patch.positiveMode || Object.hasOwn(patch, 'positiveMonochrome')) item.filmTypeOverride = {
-        filmType: patch.filmType || item.settings?.filmType || item.filmTypeOverride?.filmType || state.filmType,
-        positiveMode: patch.positiveMode || item.settings?.positiveMode || item.filmTypeOverride?.positiveMode || state.positiveMode,
-        positiveMonochrome: Object.hasOwn(patch, 'positiveMonochrome') ? patch.positiveMonochrome === true
-          : Boolean(item.settings?.positiveMonochrome ?? item.filmTypeOverride?.positiveMonochrome ?? state.positiveMonochrome)
-      };
-      item.isDirty = false;
-      item.status = 'pending';
+  // A crop that was just applied may still be looking for its picture, and what it finds sets the
+  // balance: the recipe's own comes after it (#245).
+  async function applyWhenSettled() {
+    if (hasPendingCropDetection()) {
+      const generation = getLoadGeneration();
+      await settlePendingCropDetection();
+      if (!isCurrentLoad(generation)) return;
     }
-    updateFileListUI();
-    showToast(getInterpolatedText('recipeAppliedSelected', { count: String(targets.length) }, `Recipe applied to ${targets.length} photo(s)`));
-    scheduleProjectRecovery();
+    applyRecipeToCurrent();
   }
 
   let recipeImageReading = false;
@@ -324,10 +310,8 @@ export function mountRecipeControls({
     void importRecipeQrImage(file);
   });
   document.getElementById('recipeScanBtn')?.addEventListener('click', () => { void scanRecipeQr(); });
-  document.getElementById('recipeDecodeBtn')?.addEventListener('click', readRecipeFromBox);
-  document.getElementById('recipeApplyBtn')?.addEventListener('click', applyRecipeToCurrent);
-  document.getElementById('recipeApplySelectedBtn')?.addEventListener('click', applyRecipeToSelected);
-  document.getElementById('recipeCode')?.addEventListener('input', () => { hideRecipeQr(); decodedRecipe = null; updateRecipeUI(); });
+  document.getElementById('recipeApplyBtn')?.addEventListener('click', applyWhenSettled);
+  document.getElementById('recipeCode')?.addEventListener('input', () => { hideRecipeQr(); readRecipeFromBox(); });
 
   return {
     updateRecipeUI

@@ -39,7 +39,9 @@ pub struct Arrival { path: String, name: String, size: u64, modified: String, se
     /// Written by the tethered camera (tether/mod.rs): whole already, so the page queues it at once.
     tethered: bool }
 #[derive(Serialize)]
-pub struct WatchResult { path: String, session: String }
+pub struct WatchResult { path: String, session: String,
+    /// Photos that were in the folder already and are left where they are.
+    existing: usize }
 
 pub fn supported(path: &Path) -> bool {
     let Some(name) = path.file_name().and_then(|x| x.to_str()) else { return false; };
@@ -82,6 +84,15 @@ fn remembered(app: &tauri::AppHandle) -> Option<PathBuf> {
     let text = fs::read_to_string(remembered_file(app)?).ok()?;
     let directory = PathBuf::from(text.trim()).canonicalize().ok()?;
     (directory.is_dir() && fs::read_dir(&directory).is_ok()).then_some(directory)
+}
+/// What lies in a folder before it is watched, and how many of it are photos.
+fn already_in(directory: &Path) -> std::io::Result<(HashMap<PathBuf, (u64, String)>, usize)> {
+    let mut found = HashMap::new();
+    for entry in fs::read_dir(directory)?.flatten() {
+        if let Some(fp) = fingerprint(&entry.path()) { found.insert(entry.path(), fp); }
+    }
+    let photos = found.keys().filter(|path| supported(path)).count();
+    Ok((found, photos))
 }
 /// Its path, for the button that offers to watch it again.
 #[tauri::command]
@@ -127,14 +138,9 @@ fn start_watch(app: tauri::AppHandle, state: State<'_, ImportWatch>, directory: 
     let (send, recv) = std::sync::mpsc::channel();
     let mut watcher: RecommendedWatcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| { let _ = send.send(event); }).map_err(|e| e.to_string())?;
     watcher.watch(&directory, RecursiveMode::NonRecursive).map_err(|e| e.to_string())?;
-    let mut emitted = HashMap::new();
-    if !import_existing {
-        for entry in fs::read_dir(&directory).map_err(|e| e.to_string())?.flatten() {
-            if let Some(fp) = fingerprint(&entry.path()) { emitted.insert(entry.path(), fp); }
-        }
-    }
+    let (mut emitted, existing) = if import_existing { (HashMap::new(), 0) } else { already_in(&directory).map_err(|e| e.to_string())? };
     *state.active.lock().map_err(|e| e.to_string())? = Some(Active { directory: directory.clone(), stop: stop.clone(), session: session.clone() });
-    let result = WatchResult { path: directory.to_string_lossy().into(), session: session.clone() };
+    let result = WatchResult { path: directory.to_string_lossy().into(), session: session.clone(), existing };
     std::thread::spawn(move || {
         let _watcher = watcher;
         let mut pending: HashMap<PathBuf, ((u64, String), Instant)> = HashMap::new();
@@ -224,6 +230,15 @@ mod tests {
         fs::write(&path, [2]).unwrap(); assert!(read_scoped_chunk(&root, &path, 0, fp.0, &fp.1).is_err());
         #[cfg(unix)] { let link = root.join("link.jpg"); std::os::unix::fs::symlink(&path, &link).unwrap(); let fp = fingerprint(&path).unwrap(); assert!(read_scoped_chunk(&root, &link, 0, fp.0, &fp.1).is_err()); }
         fs::remove_dir_all(root).unwrap();
+    }
+    #[test] fn counts_the_photos_a_folder_holds_before_it_is_watched() {
+        let directory = std::env::temp_dir().join(format!("nc-watch-count-{}", std::process::id()));
+        fs::create_dir_all(directory.join("inner.jpg")).unwrap();
+        for (name, bytes) in [("a.dng", "1"), ("b.JPG", "1"), ("notes.txt", "1"), (".hidden.jpg", "1"), ("empty.jpg", "")] { fs::write(directory.join(name), bytes).unwrap(); }
+        let (found, photos) = already_in(&directory).unwrap();
+        fs::remove_dir_all(&directory).unwrap();
+        assert_eq!(photos, 2);
+        assert_eq!(found.len(), 4);
     }
     #[test] fn scope_is_direct_child_only() {
         let dir = std::env::temp_dir().join(format!("nc-import-test-{}", std::process::id())); fs::create_dir_all(dir.join("nested")).unwrap();

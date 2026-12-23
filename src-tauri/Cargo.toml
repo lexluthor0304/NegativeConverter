@@ -1,6 +1,6 @@
 [package]
 name = "negative-converter"
-version = "1.0.12"
+version = "2.0.0"
 description = "Film negative to positive converter"
 authors = ["neoanaloglab"]
 edition = "2021"
@@ -87,6 +87,10 @@ objc2 = "0.6"
 block2 = "0.6"
 objc2-foundation = { version = "0.3", features = ["NSData", "NSError", "NSString", "NSArray", "NSObject", "NSThread", "NSFileManager", "NSURL"] }
 objc2-image-capture-core = { version = "0.3", features = ["ICDeviceBrowser", "ICDevice", "ICCameraDevice", "ICCameraItem", "ICCameraFile", "ImageCaptureConstants", "block2"] }
+
+# The tone of the status bar (src/screen_tone.rs), at the version tauri brings.
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2 = "0.6"
 
 # WebKitGTK's memory-pressure settings before the first webview (#282): run()
 # sets wry's process-wide default through the wry instance Tauri builds the

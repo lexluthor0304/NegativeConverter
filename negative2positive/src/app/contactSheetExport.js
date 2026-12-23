@@ -7,6 +7,7 @@ import { downsampleImageDataForMaxDim } from '../runtime/imageDataOps.js';
 import { DEFAULT_SPROCKET_EDGE_MARKINGS, composeSprocketFrameAsync, composeFilmStripAsync, ensureSprocketFrameFonts } from './sprocketFrame.js';
 import { EDGE_STYLE_AUTO, EDGE_STYLE_CUSTOM } from '../analysis/edgeMarkingStyles.js';
 import { getLoadingOverlay } from '../ui/LoadingOverlay.js';
+import { interpolateText } from './textUtils.js';
 import { markOwnedPlanes, releaseOwnedPlanes } from '../runtime/planeRelease.js';
 
 export function mountContactSheetExport({
@@ -14,7 +15,7 @@ export function mountContactSheetExport({
   createFrameClaim, processFileWithSettings, getLocalizedText, updateBatchOverlayProgress,
   getSettingsForExport, getSprocketFrameComposeOptions, imageDataToBlob, isDesktopBatchExportLocked,
   settlePendingCropDetection, ensureFullDecode, getSelectedFiles, getExportInfo, getLanguage,
-  persistCurrentFileSettings, createTileConverter, saveBlob, handleSaveResult, getInterpolatedText,
+  persistCurrentFileSettings, createTileConverter, saveBlob, getInterpolatedText,
   appAlert, onJobChange, clearProgress
 }) {
   // ===========================================
@@ -97,7 +98,7 @@ export function mountContactSheetExport({
           let options = null;
           for (const i of box.indices) {
             const { item, index } = selected[i];
-            updateBatchOverlayProgress((done / selected.length) * 80, lang.loadingBatchFile.replace('{current}', done + 1).replace('{total}', selected.length));
+            updateBatchOverlayProgress((done / selected.length) * 80, interpolateText(lang.loadingBatchFile, { current: done + 1, total: selected.length }));
             const settingsForFile = getSettingsForExport(index, item);
             const own = getSprocketFrameComposeOptions(settingsForFile, i);
             // The strip's film: its first photo's style, text and code;
@@ -161,7 +162,7 @@ export function mountContactSheetExport({
       } else {
         for (let i = 0; i < selected.length; i++) {
           const { item, index } = selected[i];
-          updateBatchOverlayProgress((i / selected.length) * 80, lang.loadingBatchFile.replace('{current}', i + 1).replace('{total}', selected.length));
+          updateBatchOverlayProgress((i / selected.length) * 80, interpolateText(lang.loadingBatchFile, { current: i + 1, total: selected.length }));
           const settingsForFile = getSettingsForExport(index, item);
           const label = frameNumberFor(settingsForFile?.frameMetadata, i);
           const sprocketOptions = sprockets ? getSprocketFrameComposeOptions(settingsForFile, i) : null;
@@ -202,15 +203,12 @@ export function mountContactSheetExport({
       overlay.hide();
       for (const thumb of thumbs) thumb.image?.close?.();
     }
+    let saved = 0;
     for (const page of pages) {
-      const result = await saveBlob(page.blob, page.name, exportInfo.mimeType);
-      handleSaveResult(result, {
-        cancelledKey: 'exportSaveCancelled',
-        cancelledFallback: 'Save cancelled. No file was written.'
-      });
-      if (!result?.saved) break;
+      if (!(await saveBlob(page.blob, page.name, exportInfo.mimeType))?.saved) break;
+      saved++;
     }
-    if (pages.length) showToast(getInterpolatedText('contactSheetDone', { pages: String(pages.length) }, `Contact sheet exported (${pages.length} page(s))`));
+    if (saved) showToast(getInterpolatedText('contactSheetDone', { pages: saved }, 'The contact sheet is exported: {pages} {page|pages}.'), 0, { kind: 'export' });
   }
 
   document.getElementById('exportContactSheetBtn')?.addEventListener('click', async () => {

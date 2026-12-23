@@ -1,0 +1,88 @@
+/* The interface is drawn with what a darkroom has: film on a light table, one print in the
+   dark, a grey card beside it, a contact sheet below, and a red pencil to mark frames.
+   Every colour, size and duration comes from here. */
+:root {
+  /* A step wedge: eleven equal steps of lightness, L* 0 to 100. */
+  --w0: #000;
+  --w1: #1b1b1b;
+  --w2: #303030;
+  --w3: #474747;
+  --w4: #5e5e5e;
+  --w5: #777;
+  --w6: #919191;
+  --w7: #ababab;
+  --w8: #c6c6c6;
+  --w9: #e2e2e2;
+  --w10: #fff;
+  --wedge: linear-gradient(90deg, #000 0 9.09%, #1b1b1b 0 18.18%, #303030 0 27.27%, #474747 0 36.36%, #5e5e5e 0 45.45%, #777 0 54.55%, #919191 0 63.64%, #ababab 0 72.73%, #c6c6c6 0 81.82%, #e2e2e2 0 90.91%, #fff 0);
+  --paper: #f1f1ef;       /* the white margin of a print */
+  --pencil: #d2372c;      /* the pencil on the contact sheet: the current frame, or one to look at */
+  --edge-print: #d79a3b;  /* numbers along the film */
+
+  --size-small: 13px;
+  --size: 14px;
+  --size-lead: 17px;
+  --size-title: 24px;
+
+  --round: 4px;
+  --round-sheet: 6px;
+  --tap: 34px;            /* the height of a control; 44px under a finger */
+  --quick: 120ms;
+  --move: 220ms;
+  --ease: cubic-bezier(.2, 0, 0, 1);
+
+  --viewport-h: 100vh;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+@supports (height: 100dvh) { :root { --viewport-h: 100dvh; } }
+@media (pointer: coarse) { :root { --tap: 44px; } }
+
+/* What a surface is made of. A control reads these, so it needs no second style when it moves
+   from the dark to the grey card. A layer that is dark wherever it opens says so itself: the
+   first screen under it is a lit table. */
+body, .in-the-dark {
+  --ground: var(--w2);
+  --ink: var(--w9);
+  --ink-soft: var(--w7);
+  --line: rgb(255 255 255 / .17);
+  --well: rgb(0 0 0 / .28);
+  --press: rgb(255 255 255 / .1);
+  --press-more: rgb(255 255 255 / .18);
+  --fill: var(--paper);
+  --on-fill: #000;
+  color-scheme: dark;
+}
+/* The grey card: controls, menus and dialogs. */
+.controls-panel, .studio-menu-content, .export-dropdown-menu, .frame-menu, .desktop-update-banner,
+.app-dialog, .feedback-popup, .batch-progress-modal, .finder, .toast-message, #scanStation, #desktopUsageDialog, #floatLab .fl-controls {
+  --ground: var(--w8);
+  --ink: #000;
+  --ink-soft: #3a3a3a;
+  --line: rgb(0 0 0 / .24);
+  --well: rgb(255 255 255 / .42);
+  --press: rgb(0 0 0 / .09);
+  --press-more: rgb(0 0 0 / .17);
+  --fill: #000;
+  --on-fill: #fff;
+  color-scheme: light;
+}
+.studio-menu-content, .export-dropdown-menu, .frame-menu, .app-dialog, .feedback-popup, .batch-progress-modal, .finder,
+.toast-message, #scanStation, #desktopUsageDialog, .desktop-update-banner { --ground: var(--w9); }
+/* The light table: nothing is open yet. */
+body.studio:not(.studio-loaded, .studio-opening) {
+  --ground: #f7f8f8;
+  --ink: #000;
+  --ink-soft: #3a3a3a;
+  --line: rgb(0 0 0 / .2);
+  --well: #fff;
+  --press: rgb(0 0 0 / .06);
+  --press-more: rgb(0 0 0 / .12);
+  --fill: #000;
+  --on-fill: #fff;
+  color-scheme: light;
+  /* From the safe area to the words; the corners of a phone on its side leave room enough. */
+  --gutter: max(8px, clamp(20px, 3.4vw, 56px) - var(--safe-left));
+}

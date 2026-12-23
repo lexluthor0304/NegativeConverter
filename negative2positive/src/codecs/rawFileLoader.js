@@ -71,6 +71,7 @@ function normalizeMetadataKey(key) {
   return String(key || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
+// The first plain value under one of these names; an object of that name (LibRaw's `lens`) is looked into.
 function findMetadataValue(metadata, candidateKeys) {
   if (!metadata || typeof metadata !== 'object') return null;
   const target = new Set(candidateKeys.map(normalizeMetadataKey));
@@ -86,10 +87,8 @@ function findMetadataValue(metadata, candidateKeys) {
 
     for (const [rawKey, rawValue] of Object.entries(node)) {
       const normalizedKey = normalizeMetadataKey(rawKey);
-      if (target.has(normalizedKey) && rawValue !== null && rawValue !== undefined && rawValue !== '') {
-        return rawValue;
-      }
       if (rawValue && typeof rawValue === 'object') queue.push(rawValue);
+      else if (target.has(normalizedKey) && String(rawValue ?? '').trim()) return rawValue;
     }
   }
   return null;

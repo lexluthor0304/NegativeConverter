@@ -1,3 +1,5 @@
+import { sampledArea } from '../analysis/colourArea.js';
+
 // The first photo converts before its frame and film-edge detections end
 // (#236). These fields only describe those detections: no conversion, export
 // or post-conversion analysis reads them (importDetection.test.mjs checks the
@@ -5,7 +7,7 @@
 // that differ from the final ones only here convert identically.
 export const META_ONLY_KEYS = Object.freeze([
   'autoFrameMeta', 'filmEdge', 'frameMetadata', 'filmTypeSource',
-  'filmTypeConfidence', 'filmTypeReason', 'learnedDefaults'
+  'filmTypeConfidence', 'filmTypeReason', 'filmTypeEvidence', 'learnedDefaults'
 ]);
 
 export function omitKeys(object, keys) {
@@ -22,7 +24,7 @@ export function importConversionKey({ router, adjustment, meta = null }) {
   return JSON.stringify([
     omitKeys(router, [...META_ONLY_KEYS, 'flatField']),
     omitKeys(adjustment, META_ONLY_KEYS),
-    meta?.imageArea || meta?.analysisArea || null,
+    sampledArea(meta),
     Boolean(meta?.analysisNeedsReview)
   ]);
 }

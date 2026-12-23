@@ -1,5 +1,6 @@
 import { analysisPixelBounds } from '../analysis/analysisRegion.js';
 import { estimateAutoWhiteBalance } from '../analysis/autoWhiteBalance.js';
+import { readSlide } from '../print/slideTones.js';
 
 export function identityPositiveChannels() {
   return ['Red', 'Green', 'Blue'].map(channel => ({
@@ -46,8 +47,11 @@ export function collectPositiveSamples(image, grid, peaks, sample, rowOffset = 0
 
 // The positive gain and white balance from the collected points. A monochrome
 // positive (params.monochrome: its channels were mixed to grey) has no colour
-// to balance.
+// to balance. Photos on the print model are read by slideTones.js (params.slide), which
+// leaves alone what looks finished; the rest of this function is the reading of the models
+// before it, which photos edited with them keep.
 export function finishPositiveAnalysis(peaks, sample, params = {}) {
+  if (params?.slide) return readSlide(sample, params);
   if (peaks.length < 64) return { gain: 1, wb: [1, 1, 1] };
   peaks.sort((a, b) => a - b);
   const p95 = peaks[Math.floor((peaks.length - 1) * .95)];

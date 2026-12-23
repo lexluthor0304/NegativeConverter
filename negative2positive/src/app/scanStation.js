@@ -1,5 +1,6 @@
 import { i18n } from './i18n.js';
 import { label } from './stationLabels.js';
+import { interpolateText } from './textUtils.js';
 import { measureScan, assessScans, readProfile } from './scanWorkflow.js';
 import { catalogue, calibrateLight, learnProfile, exportCube } from './stationProfiles.js';
 import { serializeRollProject } from './rollProject.js';
@@ -13,42 +14,40 @@ const el = (tag, text, cls) => {
 };
 const json = (value) => JSON.stringify(value, (_, v) => (ArrayBuffer.isView(v) ? Array.from(v) : v), 2);
 const baseName = (name) => name.replace(/[^\p{L}\p{N} _-]/gu, '_').slice(0, 80) || 'profile';
-const text = (key) =>
-  i18n[document.documentElement.lang]?.[key] && key.startsWith('review')
-    ? i18n[document.documentElement.lang][key]
-    : label(document.documentElement.lang, key);
+const text = (key, values) => {
+  const lang = document.documentElement.lang;
+  return interpolateText((key.startsWith('review') && i18n[lang]?.[key]) || label(lang, key), values);
+};
+
+// What a thing is about, and what there is to say about it.
+const saying = (about, what) => about + (document.documentElement.lang.startsWith('en') ? ': ' : '：') + what;
 
 export function mountScanStation(api) {
   const { state } = api;
   const selected = () => state.fileQueue.filter((item) => item.selected);
-  const trigger = el('button', null, 'station-open');
+  // Opened from the menu. While scans are checked as they arrive, a line above the controls
+  // says how the roll stands and opens it too.
+  const trigger = el('button');
   trigger.type = 'button';
   trigger.id = 'stationOpen';
-  $('studioMenu').querySelector('.studio-menu-content').prepend(trigger);
-  const launcher = trigger.cloneNode();
-  launcher.id = 'stationLauncher';
-  $('studioWelcome').after(launcher);
+  $('studioScanGroup').append(trigger);
   const rail = trigger.cloneNode();
   rail.id = 'stationRail';
   $('studioPane-edit').prepend(rail);
-  const demo = $('studioWelcome').querySelector('.studio-negative-icon');
-  demo.removeAttribute('aria-hidden');
-  const compare = el('input');
-  Object.assign(compare, { type: 'range', min: 0, max: 100, value: 42, id: 'stationCompare' });
-  demo.replaceChildren(el('span'), el('i'), compare);
-  compare.addEventListener('input', () => demo.style.setProperty('--split', compare.value + '%'));
   const dialog = el('dialog');
   dialog.id = 'scanStation';
   dialog.setAttribute('aria-labelledby', 'stationTitle');
   document.body.append(dialog);
   const head = el('header'),
     title = el('h2'),
-    mode = el('select'),
+    watch = el('label', null, 'station-watch'),
+    watching = el('input'),
     nav = el('nav'),
     body = el('section'),
     status = el('footer');
   title.id = 'stationTitle';
-  mode.id = 'stationMode';
+  watching.id = 'stationWatch';
+  watching.type = 'checkbox';
   status.setAttribute('role', 'status');
   function button(key, action, cls) {
     const node = el('button', text(key), cls);
@@ -65,21 +64,22 @@ export function mountScanStation(api) {
     undo = null,
     cancel = false;
   const liveSamples = new Map();
-  let currentMode = 'pro';
+  // Checks each scan as it arrives, and keeps the line above the controls up to date.
+  let watchful = false;
   try {
-    currentMode = localStorage.getItem('nc-mode') || 'pro';
+    watchful = localStorage.getItem('nc-mode') === 'live';
   } catch {}
-  function changeMode(value) {
-    currentMode = ['auto', 'live'].includes(value) ? value : 'pro';
-    document.body.dataset.stationMode = currentMode;
-    if (currentMode !== 'live') liveSamples.clear();
-    mode.value = currentMode;
-    if (currentMode === 'auto') $('studioTab-edit').click();
+  function watchScans(on) {
+    watchful = on;
+    document.body.dataset.stationMode = on ? 'live' : '';
+    rail.hidden = !on;
+    if (!on) liveSamples.clear();
+    watching.checked = on;
   }
-  mode.onchange = () => {
-    changeMode(mode.value);
+  watching.onchange = () => {
+    watchScans(watching.checked);
     try {
-      localStorage.setItem('nc-mode', currentMode);
+      localStorage.setItem('nc-mode', watchful ? 'live' : '');
     } catch {}
   };
   const close = el('button');
@@ -93,7 +93,8 @@ export function mountScanStation(api) {
       cancel = true;
     }
   };
-  head.append(title, mode, close);
+  watch.append(watching, el('span'));
+  head.append(title, watch, close);
   dialog.append(head, nav, body, status);
   dialog.addEventListener('keydown', (event) => event.stopPropagation());
   for (const key of ['roll', 'rig', 'lab', 'archive'])
@@ -104,20 +105,13 @@ export function mountScanStation(api) {
       })
     );
   const translate = () => {
-    for (const node of [trigger, launcher, rail, title]) node.textContent = text('title');
+    for (const node of [trigger, rail, title]) node.textContent = text('title');
     close.textContent = text('close');
-    compare.setAttribute(
-      'aria-label',
-      { zh: '拖动对比底片和正片', ja: 'ネガとポジを比較' }[document.documentElement.lang] ||
-        'Compare negative and print'
-    );
-    mode.setAttribute('aria-label', text('mode'));
-    mode.replaceChildren(...['auto', 'pro', 'live'].map((key) => new Option(text(key), key)));
-    mode.value = currentMode;
+    watch.lastChild.textContent = text('watch');
     nav.querySelectorAll('button').forEach((btn) => (btn.textContent = text(btn.dataset.station)));
   };
   translate();
-  changeMode(currentMode);
+  watchScans(watchful);
   new MutationObserver(translate).observe(document.documentElement, {
     attributes: true,
     attributeFilter: ['lang']
@@ -139,18 +133,18 @@ export function mountScanStation(api) {
     cancel = false;
     body.inert = true;
     nav.inert = true;
-    mode.disabled = true;
+    watching.disabled = true;
     close.textContent = text('cancel');
     notify('');
     try {
       await action();
     } catch (e) {
-      notify(e.name === 'AbortError' ? '' : text('failed') + ' · ' + text(e.message));
+      notify(e.name === 'AbortError' ? '' : saying(text('failed'), text(e.message)));
     } finally {
       working = false;
       body.inert = false;
       nav.inert = false;
-      mode.disabled = false;
+      watching.disabled = false;
       close.textContent = text('close');
     }
   }
@@ -163,7 +157,7 @@ export function mountScanStation(api) {
     saved = [];
     body.replaceChildren();
   };
-  for (const btn of [trigger, launcher, rail])
+  for (const btn of [trigger, rail])
     btn.onclick = () => {
       $('studioMenu').open = false;
       if (btn === rail) tab = 'roll';
@@ -181,7 +175,7 @@ export function mountScanStation(api) {
   function rollSummary() {
     const items = entries();
     const flagged = items.filter((item) => reports.get(item).warnings.length);
-    return items.length + ' ' + text('photos') + '   /   ' + text('issues') + ' ' + flagged.length;
+    return text('photos', { count: items.length }) + (flagged.length ? '   /   ' + text('issues', { count: flagged.length }) : '');
   }
   async function inspect(items, live = false) {
     const samples = [],
@@ -197,7 +191,7 @@ export function mountScanStation(api) {
       }
     }
     if (cancel && !live) return;
-    if (live && currentMode !== 'live') return;
+    if (live && !watchful) return;
     if (live) {
       for (const sample of samples) liveSamples.set(sample.item, sample);
       for (const key of liveSamples.keys()) if (!state.fileQueue.includes(key)) liveSamples.delete(key);
@@ -207,7 +201,7 @@ export function mountScanStation(api) {
     for (const [item, report] of [...next, ...errors]) reports.set(item, report);
     const last = reports.get(items.at(-1));
     if (live && last)
-      api.toast(items.at(-1).file.name + ' · ' + (last.warnings.map(text).join(' / ') || text('ok')));
+      api.toast(saying(items.at(-1).file.name, last.warnings.map(text).join(' / ') || text('ok')));
     rail.textContent = text('title') + '   /   ' + rollSummary();
     if (dialog.open && tab === 'roll') {
       draw();
@@ -245,7 +239,7 @@ export function mountScanStation(api) {
     api.apply(changes);
     undo = changes.map(({ item, before, patch }) => ({ item, before, patch }));
     draw();
-    notify(text('applied') + ' · ' + changes.length);
+    notify(text('applied', { count: changes.length }));
   }
   function revert() {
     if (api.busy()) throw Error('busy');
@@ -305,7 +299,8 @@ export function mountScanStation(api) {
       draw();
     });
     filter.setAttribute('aria-pressed', String(only));
-    summary.append(el('strong', rollSummary()), filter);
+    summary.append(el('strong', rollSummary()));
+    if (only || items.some((item) => reports.get(item).warnings.length)) summary.append(filter);
     body.append(summary);
     for (const item of items) {
       const report = reports.get(item);
@@ -359,7 +354,7 @@ export function mountScanStation(api) {
         const values = ['coreExposure', 'coreTemperature', 'coreTint'].map((k) => report.patch[k] || 0);
         const info = el('div');
         info.append(
-          el('strong', report.width + ' × ' + report.height + '   ·   ' + report.depth + ' bit'),
+          el('strong', `${report.width} × ${report.height}, ${report.depth} bit`),
           el('small', text('clipping') + '   ' + maximum(report.highlights) + ' / ' + maximum(report.shadows)),
           el('small', text('suggested') + '   ' + values.join(' / '))
         );
@@ -397,11 +392,23 @@ export function mountScanStation(api) {
     form.append(name);
     if (area !== 'lab') form.append(extra);
     if (area !== 'archive') {
-      const input = el('label', text(area === 'rig' ? 'light' : 'references'));
-      input.append(files);
-      form.append(input);
+      // The picker's own button speaks the browser's language, not the page's.
+      const picking = el('div', null, 'station-files'),
+        choose = el('button', text(area === 'rig' ? 'light' : 'references')),
+        chosen = el('span');
+      choose.type = 'button';
+      choose.onclick = () => files.click();
+      files.hidden = true;
+      files.onchange = () => {
+        const names = [...files.files].map((file) => file.name);
+        chosen.textContent = names.length > 3 ? text('photos', { count: names.length }) : names.join(', ');
+      };
+      picking.append(choose, chosen, files);
+      const row = el('div', null, 'station-actions');
+      row.append(picking);
+      form.append(row);
     }
-    form.append(
+    (form.querySelector('.station-actions') ?? form).append(
       button(
         'save',
         async () => {
@@ -450,7 +457,7 @@ export function mountScanStation(api) {
     search.setAttribute('aria-label', text('search'));
     search.placeholder = text('search');
     search.className = 'station-search';
-    body.append(search);
+    if (saved.length) body.append(search);
     const list = el('div');
     body.append(list);
     function filter() {
@@ -466,9 +473,11 @@ export function mountScanStation(api) {
           info = el('div', record.name);
         const profile = record.profile;
         const details = [record.date.slice(0, 10), record.note];
-        if (record.project) details.push(record.project.files.length + ' ' + text('photos'));
+        if (record.project) details.push(text('photos', { count: record.project.files.length }));
         if (profile?.validation)
-          details.push('MAE ' + profile.validation.deltaBefore + ' → ' + profile.validation.deltaAfter);
+          details.push(
+            text('distance', { before: profile.validation.deltaBefore.toFixed(1), after: profile.validation.deltaAfter.toFixed(1) })
+          );
         if (profile?.reference)
           details.push(
             profile.reference.width + ' × ' + profile.reference.height,
@@ -496,18 +505,18 @@ export function mountScanStation(api) {
             })
           );
         } else {
-          row.append(
-            button('apply', () => {
-              ensure();
-              const { look, map } = readProfile(profile);
-              if (map) api.registerFlatField(map);
-              return apply(
-                selected()
-                  .filter((item) => !map || (!item.scanCell && item.file.name !== map.source))
-                  .map((item) => [item, map ? { flatFieldId: map.id } : { look }])
-              );
-            })
-          );
+          const use = button('apply', () => {
+            ensure();
+            const { look, map } = readProfile(profile);
+            if (map) api.registerFlatField(map);
+            return apply(
+              selected()
+                .filter((item) => !map || (!item.scanCell && item.file.name !== map.source))
+                .map((item) => [item, map ? { flatFieldId: map.id } : { look }])
+            );
+          });
+          use.textContent = text('apply', { count: selected().length });
+          if (selected().length) row.append(use);
           if (profile.look)
             row.append(
               button('.cube', () =>
@@ -528,7 +537,7 @@ export function mountScanStation(api) {
         );
         row.append(
           button('remove', async () => {
-            if (!window.confirm(text('confirm'))) return;
+            if (!await api.confirm(text('confirm'))) return;
             await catalogue('delete', record);
             await reload();
           })
@@ -544,7 +553,7 @@ export function mountScanStation(api) {
   let queue = Promise.resolve();
   return {
     arrive(items) {
-      if (currentMode !== 'live') return;
+      if (!watchful) return;
       queue = queue.then(() => inspect(items, true)).catch((e) => api.toast(e.message));
     },
     reset() {

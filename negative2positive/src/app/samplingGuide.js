@@ -1,95 +1,32 @@
 import { isMonochromeFilm } from './filmTypeOverride.js';
 
 export function mountSamplingGuide({
-  state, usesSilverCoreConversion, getLocalizedText,
-  getWorkspace, exitBeforeAfter, updateBeforeAfterButtonState, hideLoupe
+  state, usesSilverCoreConversion, getWorkspace, exitBeforeAfter, updateBeforeAfterButtonState, hideLoupe
 }) {
-  function isGrayPointGuideAvailable() {
-    return state.currentStep >= 3
-      && usesSilverCoreConversion(state)
-      && !isMonochromeFilm(state);
+  // Picking a grey only means something for a colour photo the engine balances.
+  function updateGrayPointGuideUI() {
+    const show = state.currentStep >= 3 && usesSilverCoreConversion(state) && !isMonochromeFilm(state);
+    const button = document.getElementById('sampleWBBtn');
+    if (!button) return;
+    button.style.display = show ? '' : 'none';
+    showPressed(button, 'whiteBalance');
   }
 
-  function updateGrayPointGuideUI() {
-
-    const show = isGrayPointGuideAvailable();
-    const isActive = state.samplingMode === 'whiteBalance';
-    const headerBtn = document.getElementById('headerGrayPointBtn');
-    const sampleBtn = document.getElementById('sampleWBBtn');
-    const guideSection = document.getElementById('grayPointGuideSection');
-    const guideCard = document.getElementById('grayPointGuideCard');
-    const guideTitle = document.getElementById('grayPointGuideTitle');
-    const guideBody = document.getElementById('grayPointGuideBody');
-    const guideHint = document.getElementById('grayPointGuideHint');
-
-    if (headerBtn) {
-      headerBtn.style.display = show ? 'inline-flex' : 'none';
-      headerBtn.disabled = !state.processedImageData;
-      headerBtn.classList.toggle('active', isActive);
-      headerBtn.classList.toggle('done', !isActive && Boolean(state.grayPointSampled));
-      const labelKey = isActive
-        ? 'grayPointHeaderSampling'
-        : (state.grayPointSampled ? 'grayPointHeaderResample' : 'sampleWB');
-      headerBtn.textContent = getLocalizedText(labelKey, getLocalizedText('sampleWB', 'Sample Gray Point'));
-    }
-
-    if (sampleBtn) {
-      sampleBtn.style.display = show ? 'inline-flex' : 'none';
-      sampleBtn.classList.toggle('active', isActive);
-    }
-
-    if (guideSection) {
-      guideSection.style.display = show ? 'block' : 'none';
-    }
-    if (!show) return;
-
-    // Three resting states: auto WB applied (calm, info tone), manual sample
-    // done, or the default nudge toward clicking a gray point. The active
-    // sampling state overrides all of them.
-    const autoApplied = !state.grayPointSampled && ['high', 'medium'].includes(state.wbAutoConfidence);
-    if (guideCard) {
-      guideCard.classList.toggle('is-active', isActive);
-      guideCard.classList.toggle('is-auto', !isActive && autoApplied);
-    }
-    const stateKey = (suffix, fallbackKey) => {
-      if (isActive) return `grayPointGuideActive${suffix}`;
-      if (autoApplied) return `grayPointGuideAuto${suffix}`;
-      return fallbackKey;
-    };
-    if (guideTitle) {
-      guideTitle.textContent = getLocalizedText(
-        stateKey('Title', 'grayPointGuideTitle'),
-        'Find a neutral gray point'
-      );
-    }
-    if (guideBody) {
-      guideBody.textContent = getLocalizedText(
-        stateKey('Body', 'grayPointGuideBody'),
-        'Sample a neutral gray area to refine white balance.'
-      );
-    }
-    if (guideHint) {
-      guideHint.textContent = getLocalizedText(
-        stateKey('Hint', 'grayPointGuideHint'),
-        'Click the image directly after starting gray-point sampling.'
-      );
-    }
+  function showPressed(button, mode) {
+    if (!button) return;
+    const on = state.samplingMode === mode;
+    button.classList.toggle('active', on);
+    button.setAttribute('aria-pressed', String(on));
   }
 
   function updateSamplingModeUI() {
-    const sampleBaseBtn = document.getElementById('sampleBaseBtn');
-    if (sampleBaseBtn) {
-      sampleBaseBtn.classList.toggle('active', state.samplingMode === 'filmBase');
-    }
-
+    showPressed(document.getElementById('sampleBaseBtn'), 'filmBase');
     const cursor = state.samplingMode ? 'crosshair' : '';
-    const canvasEl = document.getElementById('canvas');
-    const glCanvasEl = document.getElementById('glCanvas');
-    if (canvasEl) canvasEl.style.cursor = cursor;
-    if (glCanvasEl) glCanvasEl.style.cursor = cursor;
-    if (!state.samplingMode) {
-      hideLoupe();
+    for (const id of ['canvas', 'glCanvas']) {
+      const canvas = document.getElementById(id);
+      if (canvas) canvas.style.cursor = cursor;
     }
+    if (!state.samplingMode) hideLoupe();
     updateGrayPointGuideUI();
     getWorkspace()?.sync();
   }
@@ -99,18 +36,19 @@ export function mountSamplingGuide({
     state.frontierGuideStep2ChoiceTouched = false;
   }
 
-  function startWhiteBalanceSampling() {
-    if (!state.processedImageData) return;
+  // Pressed again, the button gives up: a phone has no Esc.
+  function toggleSampling(mode) {
     exitBeforeAfter();
-    state.samplingMode = 'whiteBalance';
+    state.samplingMode = state.samplingMode === mode ? null : mode;
     updateSamplingModeUI();
     updateBeforeAfterButtonState();
   }
 
-  document.getElementById('headerGrayPointBtn')?.addEventListener('click', startWhiteBalanceSampling);
+  function startWhiteBalanceSampling() {
+    if (state.processedImageData) toggleSampling('whiteBalance');
+  }
 
-  return {
-    updateGrayPointGuideUI, resetFrontierGuideImageState, updateSamplingModeUI,
-    startWhiteBalanceSampling
-  };
+  document.getElementById('stageHintCancel')?.addEventListener('click', () => { if (state.samplingMode) toggleSampling(state.samplingMode); });
+
+  return { updateGrayPointGuideUI, resetFrontierGuideImageState, updateSamplingModeUI, toggleSampling, startWhiteBalanceSampling };
 }

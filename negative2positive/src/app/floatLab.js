@@ -2,14 +2,13 @@ import { samplePlane, matchFloatRoll } from '../analysis/floatNegative.js';
 import { filmModels, validateFilmModel } from '../silvercore/color/filmDensity.js';
 import { ZipStoreWriter } from './zipStoreWriter.js';
 import { floatLabText } from './floatLabText.js';
-import '../styles/floatLab.css';
 
 function markup(t) {
   const slider = (id, min, max, value, step) =>
     '<div class="fl-control"><div class="fl-row"><label for="fl-' + id + '">' + t[id] +
     '</label><output id="fl-' + id + '-value"></output></div><input type="range" id="fl-' +
     id + '" min="' + min + '" max="' + max + '" value="' + value + '" step="' + step + '"></div>';
-  return `<header><strong id="fl-title">${t.title} · Float32</strong><button id="fl-close">${t.close} ×</button></header>
+  return `<header><strong id="fl-title">${t.title}</strong><button id="fl-close" type="button">${t.close}</button></header>
     <div class="fl-main">
       <div class="fl-preview"><canvas width="1" height="1"></canvas></div>
       <fieldset class="fl-controls">
@@ -20,7 +19,7 @@ function markup(t) {
           <option value="balanced">${t.balanced}</option><option value="linear">${t.linear}</option>
           <option value="soft">${t.soft}</option><option value="custom" hidden>${t.custom}</option>
         </select></label>
-        <div class="fl-row"><button id="fl-load" class="fl-grow">${t.load} · JSON</button>
+        <div class="fl-row"><button id="fl-load" class="fl-grow">${t.load}</button>
           <input type="file" accept=".json" id="fl-json" hidden><button id="fl-template">${t.template}</button></div>
         <small>${t.info}</small>
         ${slider('strength',0,100,100,1)}
@@ -31,7 +30,7 @@ function markup(t) {
         <label><input type="checkbox" id="fl-roll">${t.roll}</label>
         <small>${t.rollHelp}</small>
         <label>${t.space}<select id="fl-space">
-          <option value="display-p3">Display P3 · TIFF 16</option><option value="srgb">sRGB · TIFF 16</option>
+          <option value="display-p3">Display P3</option><option value="srgb">sRGB</option>
         </select></label>
       </fieldset>
     </div>
@@ -99,7 +98,7 @@ export function openFloatLab({ current, selected, language, decode, saveBlob, cr
   async function read(index) {
     const image = await decode(files[index], { signal, sharedPlanes: false });
     signal.throwIfAborted();
-    if (!image.__image16) throw new Error(files[index].name + ' · ' + t.depth);
+    if (!image.__image16) throw new Error(files[index].name + (language === 'en' ? ': ' : '：') + t.depth);
     return image.__image16;
   }
   async function meter(plane, index, opts) {
@@ -129,7 +128,7 @@ export function openFloatLab({ current, selected, language, decode, saveBlob, cr
       for (const i of roll ? files.keys() : [index]) {
         if (request !== version) return;
         if (readings.has(i)) continue;
-        status.textContent = t.reading + ' · ' + (i+1) + '/' + files.length;
+        status.textContent = `${t.reading} ${i + 1} / ${files.length}`;
         const result = await meter(await read(i),i,opts);
         if (request !== version) return;
         readings.set(i, result.plan);
@@ -143,7 +142,7 @@ export function openFloatLab({ current, selected, language, decode, saveBlob, cr
       canvas.height = image.height;
       canvas.getContext('2d').putImageData(new ImageData(image.data, image.width, image.height), 0, 0);
       canvas.hidden = false;
-      status.textContent = 'sRGB · ' + (plan.shared ? t.shared + ' ' + plan.ev.toFixed(2) + ' EV' : t.single);
+      status.textContent = plan.shared ? `${t.shared} ${plan.ev.toFixed(2)} EV` : t.single;
       ready = true;
     } catch (err) {
       status.textContent = err.message || t.bad;
@@ -181,7 +180,7 @@ export function openFloatLab({ current, selected, language, decode, saveBlob, cr
       if (all) writer = new ZipStoreWriter(stream?.writable || { write(chunk) { parts.push(chunk); } });
       for (const [step, i] of jobs.entries()) {
         signal.throwIfAborted();
-        status.textContent = t.saving + ' · ' + (step+1) + '/' + jobs.length;
+        status.textContent = `${t.saving} ${step + 1} / ${jobs.length}`;
         const source = await read(i);
         if (all && !stream && (memory += source.data.byteLength) > 512 * 1024 * 1024) throw new Error(t.limit);
         const plan = el('roll').checked ? plans[i] : matchFloatRoll([readings.get(i)

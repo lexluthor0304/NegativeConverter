@@ -1,0 +1,63 @@
+/* Type, the page and the few rules every surface shares. */
+@import '../assets/fonts/ui/ui-fonts.css';
+
+:root {
+  --type: 'Studio Latin', 'Studio SC', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+:root:lang(zh) { --type: 'Studio Latin CJK', 'Studio SC', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif; }
+:root:lang(zh-Hant) { --type: 'Studio Latin CJK', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans CJK TC', sans-serif; }
+:root:lang(ja) { --type: 'Studio Latin CJK', 'Studio JP', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', 'Noto Sans CJK JP', sans-serif; }
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overflow: hidden; }
+html { font-synthesis: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: var(--viewport-h);
+  background: var(--ground);
+  color: var(--ink);
+  font: 400 var(--size)/1.5 var(--type);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+@supports (-webkit-touch-callout: none) {
+  html { height: -webkit-fill-available; }
+  body { min-height: -webkit-fill-available; }
+}
+h1, h2, h3, h4, strong, b, th, summary, legend { font-weight: 400; }
+ul, ol { list-style: none; }
+img, svg, canvas { display: block; }
+a { color: inherit; text-underline-offset: 3px; text-decoration-thickness: 1px; text-decoration-color: var(--line); }
+a:hover { text-decoration-color: currentColor; }
+::selection { background: var(--ink); color: var(--ground); }
+output, .tabular { font-variant-numeric: tabular-nums; }
+* { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+
+/* One focus mark on every surface: a ring in the ink of that surface. */
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+.studio [hidden], [hidden] { display: none !important; }
+.sr-only, .hidden-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A file's name (textUtils.js splitName): where there is little room its beginning gives way. */
+.file-name { display: flex; white-space: pre; }
+.file-name > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.file-name > :last-child { flex: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
