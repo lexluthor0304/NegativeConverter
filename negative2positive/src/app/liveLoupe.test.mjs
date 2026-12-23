@@ -304,7 +304,7 @@ console.log('liveLoupe: display-frame pacing at the camera rate when video-frame
   h.elements.loupeStatus.textContent = 'Starting camera…';
   h.context.startLoupeFrames();
   await h.present(1);
-  assert.match(h.elements.loupeStatus.textContent, /^Live · 1280×720 · recipe: automatic$/);
+  assert.match(h.elements.loupeStatus.textContent, /^Live, 1280×720, recipe: automatic$/);
   assert.equal(h.grabs.length, 0);
   h.timers[0].callback();
   assert.equal(h.peek().loupeDebugCounters.pacing, 'video-frame');

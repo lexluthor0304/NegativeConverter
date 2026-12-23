@@ -46,8 +46,13 @@ const assertPicture = (result, label, { ends = true } = {}) => {
   near(result.pitch, 95, 1.5, `${label}: pitch`);
 };
 
-// The picture between the rows, with the gap at both ends trimmed.
-assertPicture(pictureBetweenPerforations(strip(), window), 'clear strip');
+// The picture between the rows, with the gap at both ends trimmed. The film's colour is read
+// beside the holes, not in them, where the light shines through.
+{
+  const found = pictureBetweenPerforations(strip(), window);
+  assertPicture(found, 'clear strip');
+  for (const level of found.clear) near(level, 215, 2, 'the clear film beside the holes');
+}
 
 // The corners in another order and winding, as a contour gives them.
 assertPicture(pictureBetweenPerforations(strip(), [window[2], window[1], window[0], window[3]]), 'corner order');
@@ -129,6 +134,7 @@ const targets = Object.entries(AUTO_FRAME_FORMAT_RATIOS).map(([key, ratio]) => (
   assert.ok(result?.points, 'the strip gives a window');
   assert.equal(result.detectedFormat, '135');
   near(result.evidence.perforationPitch, 95, 1.5, 'the pitch is recorded');
+  for (const level of result.clearFilm) near(level, 215, 2, 'the window brings the colour of the clear film');
   const crop = projectWindowCrop(result, image, image, image);
   near(crop.top, PICTURE.top, 6, 'crop top'); near(crop.top + crop.height, PICTURE.bottom, 6, 'crop bottom');
   near(crop.left, PICTURE.left, 6, 'crop left'); near(crop.left + crop.width, PICTURE.right, 6, 'crop right');
@@ -141,6 +147,7 @@ const targets = Object.entries(AUTO_FRAME_FORMAT_RATIOS).map(([key, ratio]) => (
     formatRatios: AUTO_FRAME_FORMAT_RATIOS, rotateImageData: (source) => source
   });
   assert.equal(detected.detectedFormat, '135');
+  assert.deepEqual(detected.clearFilm, result.clearFilm, 'and so does the whole detection');
   near(detected.cropRegion.top, PICTURE.top, 6, 'detected picture top'); near(detected.cropRegion.height, PICTURE.bottom - PICTURE.top, 10, 'detected picture height');
   near(detected.filmCropRegion.top, FILM.top, 6, 'detected film top'); near(detected.filmCropRegion.height, FILM.bottom - FILM.top, 10, 'detected film height');
   near(detected.filmCropRegion.left, FILM.left, 6, 'detected film left'); near(detected.filmCropRegion.width, FILM.right - FILM.left, 10, 'detected film width');
@@ -154,6 +161,7 @@ const targets = Object.entries(AUTO_FRAME_FORMAT_RATIOS).map(([key, ratio]) => (
   const crop = projectWindowCrop(result, image, image, image);
   near(crop.top, FILM.top, 6, 'unchanged top'); near(crop.height, FILM.bottom - FILM.top, 10, 'unchanged height');
   assert.equal(result.film, undefined, 'a window without perforations has no film around it');
+  assert.equal(result.clearFilm, undefined, 'nor any clear film to measure');
   const detected = detectFrameAndRotation(new ImageData(image.data, image.width, image.height), {
     formatRatios: AUTO_FRAME_FORMAT_RATIOS, rotateImageData: (source) => source
   });

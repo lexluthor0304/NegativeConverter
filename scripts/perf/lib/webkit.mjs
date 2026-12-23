@@ -28,6 +28,7 @@ import {
   rafGapSummary, eventTimingP95, settledAt
 } from './metrics.mjs';
 import { summarizeRepetitions, median, round } from './stats.mjs';
+import { SHOW_RARE_TOOLS } from './session.mjs';
 import { compareRuns, collectRunSummaries, renderCompareMarkdown } from './compare.mjs';
 import { readSwapUsage, readPowerConditions, evaluateRunGuards, memoryCeilingBytes, freeDiskBytes } from './guards.mjs';
 import { registerProcess } from './resources.mjs';
@@ -342,8 +343,9 @@ async function safariDrain(wd, events) {
 async function safariBoot(wd, origin) {
   for (let i = 0; i < 3; i++) {
     await wd.navigate(`${origin}/?lang=en&perf=1`);
-    await safariPoll(wd, `return !!document.getElementById('studioImportAutoCrop') && document.body.classList.contains('studio') && !!globalThis.__ncPerf;`, { timeoutMs: 120_000 });
+    await safariPoll(wd, `return !!(document.getElementById('studioNow') ? globalThis.negativeConverter : document.getElementById('studioImportAutoCrop')) && document.body.classList.contains('studio') && !!globalThis.__ncPerf;`, { timeoutMs: 120_000 });
   }
+  await wd.execute(`return ${SHOW_RARE_TOOLS};`);
   await sleep(1500);
 }
 
@@ -485,7 +487,7 @@ export async function safariScenario(id, { wd, origin, fixture, roll, record, no
     const plan = [{ to: 1, cls: 'coldUnanalysed' }, { to: 0, cls: 'warm1Back' }, { wait: true }, { to: 2, cls: 'coldAnalysed' }, { to: 0, cls: 'warm1Back' }];
     const samples = {};
     for (const step of plan) {
-      if (step.wait) { await safariPoll(wd, `return document.querySelectorAll('.file-list-settings-badge').length >= ${roll.length};`, { timeoutMs: 3_600_000, pollMs: 500 }); continue; }
+      if (step.wait) { await safariPoll(wd, `return document.querySelectorAll('.file-list-settings-badge, .file-list-item[data-recipe]').length >= ${roll.length};`, { timeoutMs: 3_600_000, pollMs: 500 }); continue; }
       const order = await wd.execute(`return [...document.querySelectorAll('.file-list-name')].map(button => Number(button.dataset.index));`);
       const position = order.indexOf(step.to);
       const from = order[position > 0 ? position - 1 : position + 1];

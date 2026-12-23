@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import fontverter from 'fontverter';
 import { buildUiFonts, readCmap, renameFamily, uiFontsPlugin } from '../../../scripts/build-ui-fonts.mjs';
-import { UI_FACES, parseFontFaces } from '../../../scripts/ui-font-glyphs.mjs';
+import { CJK_PUNCTUATION, LATIN_FACE, UI_FACES, inRanges, parseFontFaces } from '../../../scripts/ui-font-glyphs.mjs';
 
 // Runs the real build-time subsetter (#262) into a scratch directory and reads
 // its output back: the sfnt it writes is valid, renamed, and covers exactly the
@@ -42,24 +42,29 @@ try {
   assert.equal(first.changed, true);
   const css = readFileSync(join(outputDir, 'ui-fonts.css'), 'utf8');
   const declared = parseFontFaces(css);
-  assert.deepEqual(declared.map(face => face.family), UI_FACES.map(face => face.family));
+  assert.deepEqual(declared.map(face => face.family), [LATIN_FACE.family, LATIN_FACE.cjkFamily, ...UI_FACES.map(face => face.family)]);
+  // One Latin file under two names: whole, and without what the CJK faces draw in a full square.
+  const [latin, beside] = declared;
+  assert.equal(latin.src, beside.src);
+  assert.ok(CJK_PUNCTUATION.every(code => !inRanges(beside.unicodeRange, code)));
+  for (const code of [0xb7, 0x2014, 0x2019, 0x201c, 0x2026]) assert.ok(inRanges(latin.unicodeRange, code), code.toString(16));
   for (const face of UI_FACES) {
     const file = first.faces.find(entry => entry.id === face.id).file;
     const woff2 = readFileSync(join(outputDir, file));
     assert.equal(woff2.subarray(0, 4).toString(), 'wOF2', file);
-    assert.ok(woff2.length < 40 * 1024, `${file}: ${woff2.length} bytes`);
+    assert.ok(woff2.length < 180 * 1024, `${file}: ${woff2.length} bytes`);
     const sfnt = new Uint8Array(await fontverter.convert(woff2, 'sfnt'));
     // The declared unicode-range is exactly the subset's cmap.
     const range = declared.find(entry => entry.family === face.family).unicodeRange;
     const cmap = [...readCmap(sfnt)].sort((a, b) => a - b);
     assert.deepEqual(range.flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, k) => a + k)), cmap, face.family);
     assert.match(css, new RegExp(`src: url\\('\\./${file}'\\) format\\('woff2'\\)`));
-    // Renamed like subset-studio-font.py: the page and CDP can tell the subset from the full face.
+    // A cut face does not go by its source's name.
     const named = names(sfnt);
     assert.equal(named[1], face.family);
     assert.equal(named[4], face.family);
     assert.equal(named[6], face.postScriptName);
-    assert.ok(tables(sfnt).has('GPOS') && tables(sfnt).has('CFF '), 'layout and outlines kept');
+    assert.ok(tables(sfnt).has('glyf') || tables(sfnt).has('CFF '), 'outlines kept');
   }
   // The rewritten sfnt carries valid table checksums and head.checkSumAdjustment.
   const source = new Uint8Array(await fontverter.convert(readFileSync(join(outputDir, first.faces[0].file)), 'sfnt'));

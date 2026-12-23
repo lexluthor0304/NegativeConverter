@@ -128,7 +128,7 @@ export async function runExportCancelSmoke({ evaluate, waitFor, fail }) {
     await waitFor('cancelled write releases controls', `!document.getElementById('exportSingleBtn').disabled`, 120_000);
     const cancelledWrite = await evaluate(overlayState);
     if (!cancelledWrite.calls.includes('abort_export_write') || cancelledWrite.calls.includes('finish_export_write') || cancelledWrite.visible
-      || !cancelledWrite.toast.some((t) => /cancelled/i.test(t))) {
+      || !cancelledWrite.toast.some((t) => /canceled/i.test(t))) {
       fail('Cancel while saving must abort the native write: ' + JSON.stringify(cancelledWrite));
     }
     console.log('ok: desktop export keeps the overlay through the write, toasts the file, and Cancel aborts the write');

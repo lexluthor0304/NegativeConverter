@@ -75,13 +75,13 @@ assert.equal(releaseManifestUrl('https://staging.example//'), 'https://staging.e
 assert.equal(normalizeBaseUrl('  https://staging.example/ '), 'https://staging.example');
 assert.equal(normalizeBaseUrl(null), '');
 
-// download.html takes its bases from this module and reads no override itself.
-const page = readFileSync(new URL('../../download.html', import.meta.url), 'utf8');
-assert.match(page, /<script type="module">\s*import \{[^}]*\breleaseManifestBases\b[^}]*\} from '\.\/src\/app\/downloadCandidates\.js';/,
-  'download.html: its page script must be a module importing releaseManifestBases from ./src/app/downloadCandidates.js');
-assert.match(page, /releaseManifestBases\(window\.location\.href\)/, 'download.html: bases must come from releaseManifestBases(window.location.href)');
-assert.match(page, /releaseManifestUrl\(base\)/, 'download.html: manifest URLs must come from releaseManifestUrl(base)');
-assert.doesNotMatch(page, /['"`]r2(?:_base|Base)['"`]/, 'download.html reads ?r2_base= itself');
-assert.doesNotMatch(page, /negative-converter\/release\/latest\.json/, 'download.html builds a manifest URL itself');
+// The download page takes its bases from this module and reads no override itself.
+assert.match(readFileSync(new URL('../../download.html', import.meta.url), 'utf8'), /<script type="module" src="\.\/src\/app\/downloadPage\.js"><\/script>/, 'download.html runs downloadPage.js');
+const page = readFileSync(new URL('./downloadPage.js', import.meta.url), 'utf8');
+assert.match(page, /import \{[^}]*\breleaseManifestBases\b[^}]*\} from '\.\/downloadCandidates\.js';/, 'downloadPage.js takes its bases from downloadCandidates.js');
+assert.match(page, /releaseManifestBases\(window\.location\.href\)/, 'downloadPage.js: bases must come from releaseManifestBases(window.location.href)');
+assert.match(page, /releaseManifestUrl\(base\)/, 'downloadPage.js: manifest URLs must come from releaseManifestUrl(base)');
+assert.doesNotMatch(page, /['"`]r2(?:_base|Base)['"`]/, 'downloadPage.js reads ?r2_base= itself');
+assert.doesNotMatch(page, /negative-converter\/release\/latest\.json/, 'downloadPage.js builds a manifest URL itself');
 
 console.log('download candidates: the release bucket only on the site; ?r2_base= on loopback and preview hosts, http(s) only; download.html wired');

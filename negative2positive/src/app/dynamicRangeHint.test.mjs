@@ -3,16 +3,16 @@ import { studioSource } from './controllerTestSource.mjs';
 // run with: node negative2positive/src/app/dynamicRangeHint.test.mjs
 //
 // The settings travel where a tone setting travels (recipe code, Sync color,
-// the settings snapshot that history, projects and batch jobs copy), the
-// hint appears when the estimate says so and stays away once dismissed or
-// used, and the page's sliced sample equals the adapter's own.
+// the settings snapshot that history, projects and batch jobs copy), a photo
+// is offered it when the estimate says so, and the page's sliced sample
+// equals the adapter's own.
 
 import assert from 'node:assert/strict';
 
 const { encodeRecipe, decodeRecipe, RECIPE_KEYS } = await import('./recipes.js');
 const { pickStudioColors, STUDIO_COLOR_KEYS } = await import('./studioSettings.js');
 const { deepCopySanitizedSettings } = await import('./settingsSnapshot.js');
-const { createDrcIdleQueue, createDrcSampler, drcHintWanted, drcAutoSettings, drcPlaneOf, drcHintGain } = await import('./dynamicRangeHint.js');
+const { createDrcIdleQueue, createDrcSampler, drcOffer, drcAutoSettings, drcPlaneOf } = await import('./dynamicRangeHint.js');
 const drc = await import('../pipeline/dynamicRange.js');
 
 // Timers can fire before a full-resolution swap, after a change of photo,
@@ -77,13 +77,10 @@ const drc = await import('../pipeline/dynamicRange.js');
 const DRC = { drcAmount: 45, drcDetail: 30, drcShadows: 70, drcHighlights: 55, drcLocalContrast: 20, drcSaturation: 80 };
 
 {
-  // Recipe code: the six controls round-trip; the hint's dismissal is the
-  // photo's own and is not part of a recipe.
+  // Recipe code: the six controls round-trip.
   for (const key of drc.DRC_KEYS) assert.ok(RECIPE_KEYS.includes(key), `recipe carries ${key}`);
-  assert.ok(!RECIPE_KEYS.includes('drcHintDismissed'));
-  const decoded = decodeRecipe(encodeRecipe({ filmType: 'color', ...DRC, drcHintDismissed: true }));
+  const decoded = decodeRecipe(encodeRecipe({ filmType: 'color', ...DRC }));
   for (const [key, value] of Object.entries(DRC)) assert.equal(decoded.settings[key], value, key);
-  assert.equal(decoded.settings.drcHintDismissed, undefined);
   // The schema only appends: the expired keys keep their packed indices.
   assert.ok(RECIPE_KEYS.indexOf('drcAmount') > RECIPE_KEYS.indexOf('expiredLocalContrast'));
 }
@@ -91,27 +88,23 @@ const DRC = { drcAmount: 45, drcDetail: 30, drcShadows: 70, drcHighlights: 55, d
 {
   // Sync color copies them (a tone setting, unlike focus recovery).
   for (const key of drc.DRC_KEYS) assert.ok(STUDIO_COLOR_KEYS.includes(key), `Sync color carries ${key}`);
-  assert.ok(!STUDIO_COLOR_KEYS.includes('drcHintDismissed'));
   assert.ok(!STUDIO_COLOR_KEYS.includes('focusRecovery'));
-  const picked = pickStudioColors({ ...DRC, drcHintDismissed: true, focusRecovery: 40 });
+  const picked = pickStudioColors({ ...DRC, focusRecovery: 40 });
   for (const [key, value] of Object.entries(DRC)) assert.equal(picked[key], value);
-  assert.equal(picked.drcHintDismissed, undefined);
 }
 
 {
-  // The snapshot (history, projects, batch jobs) keeps all seven; an older
-  // settings object reads as off.
+  // The snapshot (history, projects, batch jobs) keeps them; an older settings
+  // object reads as off.
   const minimal = {
     filmBase: {}, lensCorrection: { params: {}, modes: {} }, dustRemoval: {}, repairStrokes: [],
     curvePoints: { r: [], g: [], b: [] }, curves: { r: [], g: [], b: [] }
   };
-  const copy = deepCopySanitizedSettings({ ...minimal, ...DRC, drcHintDismissed: true });
+  const copy = deepCopySanitizedSettings({ ...minimal, ...DRC });
   for (const [key, value] of Object.entries(DRC)) assert.equal(copy[key], value);
-  assert.equal(copy.drcHintDismissed, true);
   const old = deepCopySanitizedSettings(minimal);
   assert.equal(old.drcAmount, 0);
   assert.equal(old.drcDetail, 50);
-  assert.equal(old.drcHintDismissed, false);
 }
 
 {
@@ -119,32 +112,27 @@ const DRC = { drcAmount: 45, drcDetail: 30, drcShadows: 70, drcHighlights: 55, d
   // resets its state, so Undo, saved projects and Reset all carry them.
   const main = studioSource('settingsValidation');
   const snapshotKeys = main.slice(main.indexOf('const SNAPSHOT_SCALAR_KEYS = ['), main.indexOf('];', main.indexOf('const SNAPSHOT_SCALAR_KEYS = [')));
-  for (const key of [...drc.DRC_KEYS, 'drcHintDismissed']) {
+  for (const key of drc.DRC_KEYS) {
     assert.ok(snapshotKeys.includes(`'${key}'`), `undo snapshots ${key}`);
-    assert.ok(main.includes(`${key}: Math.round(sanitizeNumeric(source.${key}`) || key === 'drcHintDismissed', `sanitizeSettings reads ${key}`);
+    assert.ok(main.includes(`${key}: Math.round(sanitizeNumeric(source.${key}`), `sanitizeSettings reads ${key}`);
   }
-  assert.ok(main.includes('drcHintDismissed: Boolean(source === state ? state.drcHintDismissed : source.drcHintDismissed)'));
   // The GPU preview draws it once the photo's map for these settings is solved.
   assert.ok(/Number\(settings\.drcAmount\) > 0 && !gpuDrcInputs\(settings, mode, params, analysis\)\) return false;/.test(main));
   assert.ok(main.includes('return { mode, params, plan, engine, width: prepared.width, height: prepared.height, drc };'));
 }
 
 {
-  // The hint: offered when Auto would bring back enough (its measured
-  // benefit), never when the photo already uses it or it was dismissed there.
+  // Offered when Auto would bring back enough (its measured benefit), and named by
+  // what the photo gains: the end whose detail comes back.
   const estimate = { benefit: drc.DRC_HINT_THRESHOLD + 0.01, ends: { dark: { detail: 0.2 }, bright: { detail: 3 } }, suggested: { ...drc.DRC_DEFAULTS, drcAmount: 30 } };
-  assert.equal(drcHintWanted({ drcAmount: 0, drcHintDismissed: false }, estimate), true);
-  assert.equal(drcHintWanted({ drcAmount: 0, drcHintDismissed: false }, { benefit: drc.DRC_HINT_THRESHOLD - 0.001 }), false);
-  assert.equal(drcHintWanted({ drcAmount: 0, drcHintDismissed: true }, estimate), false);
-  assert.equal(drcHintWanted({ drcAmount: 20, drcHintDismissed: false }, estimate), false);
-  assert.equal(drcHintWanted({ drcAmount: 0 }, null), false);
+  assert.equal(drcOffer(estimate), 'bright');
+  assert.equal(drcOffer({ ...estimate, ends: { dark: { detail: 4 }, bright: { detail: 0.5 } } }), 'dark');
+  assert.equal(drcOffer({ ...estimate, ends: { dark: { detail: 2 }, bright: { detail: 1.5 } } }), 'both');
+  assert.equal(drcOffer({ ...estimate, benefit: drc.DRC_HINT_THRESHOLD - 0.001 }), null);
+  assert.equal(drcOffer(null), null);
   assert.deepEqual(drcAutoSettings(estimate), estimate.suggested);
   assert.equal(drcAutoSettings(null), null);
   assert.equal(drcAutoSettings({ benefit: 0, suggested: null }), null, 'nothing that helps: Auto leaves it off');
-  // The hint says what the user gains: the end whose detail comes back.
-  assert.equal(drcHintGain(estimate), 'bright');
-  assert.equal(drcHintGain({ ends: { dark: { detail: 4 }, bright: { detail: 0.5 } } }), 'dark');
-  assert.equal(drcHintGain({ ends: { dark: { detail: 2 }, bright: { detail: 1.5 } } }), 'both');
 }
 
 {

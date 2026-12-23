@@ -65,7 +65,7 @@ function writeNegative(dir, name, seed) {
 
 export async function runBatchPipelineSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port }) {
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&debug=1` });
-  await waitFor('batch pipeline smoke boot', `!!document.getElementById('studioImportAutoCrop')`);
+  await waitFor('batch pipeline smoke boot', `!!window.negativeConverter`);
   await installDialogAutoAccept();
   // One lane (the band pool's case), no gain map, and no automatic roll
   // import: nothing may change a frame's recipe between the two runs.
@@ -127,8 +127,6 @@ export async function runBatchPipelineSmoke({ send, evaluate, waitFor, wait, fai
         OriginalWorker.prototype.postMessage = postMessage;
         HTMLAnchorElement.prototype.click = click;
       };
-      // Every photo takes part.
-      document.getElementById('selectAllBtn')?.click();
     })()`);
 
     const setFormat = (format, depth) => evaluate(`(async () => {
@@ -216,19 +214,19 @@ export async function runBatchPipelineSmoke({ send, evaluate, waitFor, wait, fai
       }
     }
 
-    // Dynamic range compression on every photo (Sync color carries it): the
+    // Dynamic range compression on every photo (the scope is the whole roll): the
     // band pool's frames sum their sample, worker 0 solves, every band runs
     // the exposure on its own WebGL2 context (or the reference). The files
     // are the single-worker run's, and the pool says where each band ran.
     const setDrcAmount = (value) => evaluate(`(async () => {
+      document.getElementById('scopeRoll').click();
       const slider = document.getElementById('drcAmount');
       slider.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
       slider.value = String(${value});
       slider.dispatchEvent(new Event('input', { bubbles: true }));
       slider.dispatchEvent(new Event('change', { bubbles: true }));
       await new Promise(resolve => setTimeout(resolve, 1500));
-      document.getElementById('studioSync').click();
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      document.getElementById('scopePhoto').click();
       return window.__ncDynamicRange?.settings?.().drcAmount;
     })()`);
     if (Number(await setDrcAmount(50)) !== 50) fail('could not switch the compression on');

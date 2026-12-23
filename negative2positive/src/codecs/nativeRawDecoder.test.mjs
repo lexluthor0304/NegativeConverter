@@ -15,7 +15,7 @@ import {
   createRawDecoder,
   createNativeLibRaw,
 } from './nativeRawDecoder.js';
-import { readNativePlane, fetchNativePlane, handleNativePlaneMessage, resetNativePlaneTransport } from './nativeRawTransfer.js';
+import { openNativePlaneReader, readNativePlane, fetchNativePlane, handleNativePlaneMessage, resetNativePlaneTransport } from './nativeRawTransfer.js';
 
 // rawFileLoader.js's decode settings (decodeWithLibRaw).
 const LOADER_SETTINGS = { noInterpolation: false, useAutoWb: true, useCameraWb: true, useCameraMatrix: 3, outputColor: 1, outputBps: 16, halfSize: false };
@@ -291,6 +291,16 @@ console.warn = () => {};
   assert.deepEqual([...new Uint8Array(await fetchNativePlane(['x'], 2, { createWorker, fetchImpl, hasWorker: true }))], [9, 9]);
   assert.deepEqual([...new Uint8Array(await fetchNativePlane(['x'], 2, { createWorker, fetchImpl, hasWorker: true }))], [9, 9]);
   assert.equal(workers, 1, 'the second plane goes straight to the page');
+  resetNativePlaneTransport();
+  // One whose module failed to load while the native decode ran is not waited for.
+  let ended = 0;
+  const failing = { terminate() { ended++; }, postMessage() { throw new Error('nobody is there to read'); } };
+  const reader = openNativePlaneReader({ createWorker: () => failing, fetchImpl, hasWorker: true });
+  failing.onerror({ message: 'module not found', preventDefault() {} });
+  assert.deepEqual([...new Uint8Array(await reader.read(['x'], 2))], [9, 9]);
+  assert.equal(ended, 1);
+  await fetchNativePlane(['x'], 2, { createWorker, fetchImpl, hasWorker: true });
+  assert.equal(workers, 1, 'nor is another one started for the next plane');
   resetNativePlaneTransport();
 }
 

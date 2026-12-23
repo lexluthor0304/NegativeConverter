@@ -1,10 +1,12 @@
 import { sanitizeLensCorrection, guessFocalFromLensProfile } from './recipeValues.js';
 import { studioSource } from './controllerTestSource.mjs';
 import { DEFAULT_COLOR_MODEL } from './colorModel.js';
+import { scanFilmBase } from './scanFilmBase.js';
 import { DEFAULT_ADJUSTMENTS } from './defaultAdjustments.js';
 import { MEMORY_FUNCTIONS, memoryGlobals } from './memoryHarness.mjs';
 import * as FILM_TYPE_HELPERS from './filmTypeOverride.js';
 import assert from 'node:assert/strict';
+import { cropAsItStands } from './cropTurn.js';
 import vm from 'node:vm';
 import { runBatchPipeline } from './batchExportScheduler.js';
 import { createHiddenJobGate } from './hiddenJobGate.js';
@@ -12,9 +14,9 @@ import { createJobMarker, readJobMarker, JOB_MARKER_KEYS } from './jobMarker.js'
 import { aggregateRollAnalysis, groupAutomaticRollFrames, sanitizeRollFrameForSettings, rollFrameLayers } from './rollAnalysis.js';
 import { buildLayerCurves } from '../pipeline/layerCurves.js';
 import { dropExpiredMeasurement } from './filmTypeOverride.js';
-import { decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget, ROLL_MONOCHROME } from './rollFilmType.js';
-import { applyAutomaticFilmType, applyFilmTypeOverride, sanitizeFilmTypeOverride } from './filmTypeOverride.js';
-import { applyLearnedDefaults, learnedDefaultsKey, withoutLearnedDefaults, snapLearnedDefaults, LEARNED_NUMERIC_KEYS, LEARNED_CATEGORY_KEYS } from './learnedDefaults.js';
+import { decideRollFilmType, framesInDoubt, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget, ROLL_REASON, ROLL_REASONS } from './rollFilmType.js';
+import { applyAutomaticFilmType, applyFilmTypeOverride, filmTypeChoiceOf, filmTypeFieldsOfChoice, sanitizeFilmTypeOverride, FILM_TYPE_ORIGIN } from './filmTypeOverride.js';
+import { applyLearnedDefaults, learnedDefaultsKey, withoutLearnedDefaults, snapLearnedDefaults, LEARNED_NUMERIC_KEYS, LEARNED_CATEGORY_KEYS, LEARNING_VERSION } from './learnedDefaults.js';
 import { importConversionKey } from './importDetection.js';
 import { canPublishThumbnail } from './thumbnailRank.js';
 import { createSharedDecodes } from './sharedDecodes.js';
@@ -33,8 +35,9 @@ import { detectedImportSettings } from '../analysis/filmTypeDetection.js';
 import { autoDetectFilmBase } from '../analysis/filmBaseDetection.js';
 import { EXPIRED_RESCUE_DEFAULTS } from '../pipeline/expiredRescue.js';
 import { sanitizeFrameMetadata } from './analogMetadata.js';
-import { canAutoApplyImportFrame } from '../analysis/autoFrameFormats.js';
-import { imageAreaFromDetection } from '../analysis/analysisRegion.js';
+import { onClearFilm } from './clearFilmBase.js';
+import { canAutoApplyImportFrame, clearFilmSeen } from '../analysis/autoFrameFormats.js';
+import { colourAreaOf } from '../analysis/colourArea.js';
 import { sanitizeFilmEdgeForSettings } from '../analysis/filmEdgeReader.js';
 import { normalizeAngleDegrees } from '../pipeline/imageGeometry.js';
 import { computeFilmStats } from '../codecs/rawPostDecode.js';
@@ -65,21 +68,26 @@ const channels = [0, 1, 2].map(() => ({ whitePointOrigin: 50000, blackPointOrigi
 // Film-type orchestration (#231) is evaluated with the roll import it feeds;
 // importUserEdited is the userEdited a fresh recipe decides with (#255).
 const FILM_TYPE_FUNCTIONS = ['importUserEdited', 'importFilmTypeRoll', 'importFilmTypeActive', 'createImportFilmTypeRoll', 'liveImportSettings',
-  'importFilmTypeLocked', 'refreshImportFilmTypeDecision', 'importFilmTypeTarget', 'settleImportFilmType',
+  'importFilmTypeLocked', 'decisionFrames', 'refreshImportFilmTypeDecision', 'importFilmTypeTarget', 'settleImportFilmType',
   'scheduleImportFilmTypeUpdate', 'snapLearned', 'relearnImportSettings', 'retypeImportItem', 'applyImportFilmTypeDecision',
-  'flipImportPhoto', 'finalizeImportFilmType', 'deferImportFilmTypeToast', 'showImportFilmTypeToast', 'applyImportPositives'];
+  'flipImportPhoto', 'finalizeImportFilmType', 'deferImportFilmTypeToast', 'stillGuessed', 'showImportFilmTypeToast', 'correctImportFilmType'];
+// What each frame shows on its own. filmTypeEvidence: how much less likely a color negative,
+// a color positive, a B&W negative and a B&W positive are, in natural logarithms.
 const VERDICTS = {
-  mono: { filmType: 'bw', filmTypeConfidence: 'low', filmTypeReason: 'monochrome' },
-  noMask: { filmType: 'positive', filmTypeConfidence: 'medium', filmTypeReason: 'noMask' },
-  warm: { filmType: 'positive', filmTypeConfidence: 'low', filmTypeReason: 'warmScene' },
-  orange: { filmType: 'color', filmTypeConfidence: 'medium', filmTypeReason: 'orangeMask' }
+  mono: { filmType: 'bw', filmTypeConfidence: 'low', filmTypeReason: 'monochrome', filmTypeEvidence: [-9, -8, 0, -2] },
+  // Grey, and as likely a slide as a negative.
+  grey: { filmType: 'bw', filmTypeConfidence: 'low', filmTypeReason: 'monochrome', filmTypeEvidence: [-9, -9, 0, -.1] },
+  noMask: { filmType: 'positive', filmTypeConfidence: 'medium', filmTypeReason: 'noMask', filmTypeEvidence: [-.5, 0, -.5, -1.5] },
+  slide: { filmType: 'positive', filmTypeConfidence: 'medium', filmTypeReason: 'noMask', filmTypeEvidence: [-3, 0, -5, -5] },
+  warm: { filmType: 'positive', filmTypeConfidence: 'low', filmTypeReason: 'warmScene', filmTypeEvidence: [-1, 0, -4, -5] },
+  orange: { filmType: 'color', filmTypeConfidence: 'medium', filmTypeReason: 'orangeMask', filmTypeEvidence: [0, -6, -8, -8] }
 };
 
 function fixture({ count = 4, prepared = false, realRoll = false, verdicts = null } = {}) {
   if (verdicts) count = verdicts.length;
   // With verdicts, every recipe carries an automatic detection as the app's do.
   const make = id => verdicts
-    ? { ...recipe(id), ...VERDICTS[verdicts[id]], filmTypeSource: 'auto', positiveMode: 'correct', filmEdge: { checked: true, found: false } }
+    ? { ...recipe(id), ...VERDICTS[verdicts[id]], filmTypeSource: 'auto', positiveMode: 'correct', positiveMonochrome: false, filmEdge: { checked: true, found: false } }
     : recipe(id);
   const items = Array.from({ length: count }, (_, index) => ({
     id: index, file: { name: `${index}.png`, size: 100 }, selected: true,
@@ -89,11 +97,11 @@ function fixture({ count = 4, prepared = false, realRoll = false, verdicts = nul
   const state = {
     fileQueue: items, currentFileIndex: 0, loadedFile: items[0].file,
     loadedBaseImageData: pixels(0), originalImageData: pixels(0),
-    currentStep: 3, rollReference: { applyLock: false }, rollAnalysis: {},
+    currentStep: 3, rollAnalysis: {},
     importFilmTypeAuto: true, cropping: false, positiveMode: 'correct', rollMetadata: {},
     autoFrame: { enabled: true }, flatFields: {}
   };
-  const timers = new Map(), decoded = [], analyzed = [], groups = [], stores = [], restored = [], renders = [], undos = [], metaApplied = [];
+  const timers = new Map(), decoded = [], analyzed = [], groups = [], stores = [], restored = [], superseded = [], renders = [], undos = [], metaApplied = [];
   const markerMap = new Map();
   const markerStorage = { get: key => markerMap.get(key) ?? null, set: (key, value) => markerMap.set(key, value), remove: key => markerMap.delete(key) };
   const toasts = [], frameTypes = [], samplesBuilt = [], importRequests = [];
@@ -173,7 +181,7 @@ function fixture({ count = 4, prepared = false, realRoll = false, verdicts = nul
     // #252: roll-analysis lanes, the roll's workers and the lane decode.
     planRollAnalysisLanes: async files => ({ ...(context.rollPlan || {}), decodeSlots: context.rollPlan?.decodeSlots || 1,
       framesInFlight: context.rollPlan?.framesInFlight || await context.planBatchLanes(files), slotBytes: Infinity }),
-    createDecodeSlots, primeFilmStats, rollSampleSettings, STUDIO_TILE_PREVIEW_MAX: 288,
+    createDecodeSlots, primeFilmStats, rollSampleSettings, TILE_SIDE: 288,
     createRollFramePool: config => { const pool = context.rollFramePoolFactory(config); rollPools.push(pool); return pool; },
     rollFramePoolFactory: () => ({ frame: () => null, warm: noop, resize: noop, dispose() { this.disposed = true; } }),
     analyzeFrameInWorker: { holdIdle: () => { idleHolds.push(true); return () => idleHolds.push(false); } },
@@ -192,7 +200,7 @@ function fixture({ count = 4, prepared = false, realRoll = false, verdicts = nul
     mergeImportFilmEdge: async (_image, settings) => ({ settings }),
     learnedImportSettings: async settings => settings,
     groupAutomaticRollFrames, aggregateRollAnalysis, sanitizeRollFrameForSettings,
-    notifyImportReview: noop, updateFileListUI: noop, scheduleProjectRecovery: () => { context.recoveryWrites++; },
+    notifyImportReview: noop, offerSplit: noop, updateFileListUI: noop, scheduleProjectRecovery: () => { context.recoveryWrites++; },
     runRollAnalysis: async ({ items: group }) => {
       if (!context.studioBackgroundReady()) return { status: 'deferred' };
       groups.push(group.map(item => item.id));
@@ -207,7 +215,7 @@ function fixture({ count = 4, prepared = false, realRoll = false, verdicts = nul
     assertRepairCurrent: isCurrent => { if (!isCurrent()) throw Object.assign(new Error('stale'), { name: 'AbortError' }); },
     cloneSettings: value => structuredClone(value),
     measureNegativeMean: () => 0.4,
-    requiresFilmBase: () => true,
+    requiresFilmBase: () => true, isPrintModel: () => false,
     analyzeSilverCoreFrame: async image => { analyzed.push(image.id); return channels; },
     // No frame of these rolls gives layer tables: the roll has no layer curves.
     measureSilverCoreLayers: async () => null, buildLayerCurves, rollFrameLayers, dropExpiredMeasurement,
@@ -222,27 +230,28 @@ function fixture({ count = 4, prepared = false, realRoll = false, verdicts = nul
     // The real pushUndo and noteManualEdit (#229 review R1-014): which photo
     // a step counts as edited.
     captureSnapshot: label => ({ label, file: state.loadedFile }),
-    commitUndoSnapshot: entry => { undos.push(entry); return entry; },
+    commitUndoSnapshot: entry => { undos.push(entry); return entry; }, undoStack: undos,
     cancelCropDetection: noop, LEARNED_NUMERIC_KEYS, LEARNED_CATEGORY_KEYS,
     // What converts (importDetection.js: the detection descriptions are left
     // out), and the meta-only settle of the open photo (R1-015).
     conversionKey: settings => importConversionKey({ router: settings, adjustment: settings, meta: settings.autoFrameMeta || null }),
     applyImportMetaToState: settings => {
       metaApplied.push(settings.id);
-      for (const key of ['filmTypeSource', 'filmTypeConfidence', 'filmTypeReason']) state[key] = settings[key];
+      for (const key of FILM_TYPE_ORIGIN) state[key] = settings[key];
     },
     updateStudioThumbnail: noop,
     invalidateSilverCoreCache: noop,
+    supersedeExactRenders: () => { superseded.push(state.currentFileIndex); },
     restoreSettings: settings => {
       restored.push(settings.id);
-      for (const key of ['filmType', 'filmTypeSource', 'filmTypeConfidence', 'filmTypeReason']) state[key] = settings[key];
+      for (const key of ['filmType', 'positiveMonochrome', ...FILM_TYPE_ORIGIN]) state[key] = settings[key];
     },
     updateRollAnalysisUI: noop,
     showToast: (text, duration, options) => toasts.push({ text, duration, action: options?.action || null }),
     processNegative: async options => renders.push({ id: state.currentFileIndex, options }),
-    importFilmTypeRolls: new Map(), learnedRecords: new Map(), i18n: { en: { filmTypeMonochrome: 'Monochrome' } }, currentLang: 'en',
-    decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget, ROLL_MONOCHROME,
-    applyAutomaticFilmType, applyFilmTypeOverride, sanitizeFilmTypeOverride, applyLearnedDefaults, learnedDefaultsKey, withoutLearnedDefaults,
+    importFilmTypeRolls: new Map(), learnedRecords: new Map(), i18n: { en: {} }, currentLang: 'en',
+    decideRollFilmType, framesInDoubt, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget, ROLL_REASONS,
+    applyAutomaticFilmType, applyFilmTypeOverride, filmTypeChoiceOf, filmTypeFieldsOfChoice, sanitizeFilmTypeOverride, applyLearnedDefaults, learnedDefaultsKey, withoutLearnedDefaults,
     // No slider here: learned values stay as applied.
     snapLearnedDefaults, sliderBindingMap: new Map(),
     scheduleSilverSourceRefresh: noop, schedulePreviewUpdate: noop,
@@ -268,7 +277,7 @@ function fixture({ count = 4, prepared = false, realRoll = false, verdicts = nul
     // orchestration around a recording renderer on the tile converter.
     thumbnailSources: { put: (item, source) => tileSources.set(item, source) },
     watchRollSamples: createRollSampleCache(1024 * 1024),
-    updateFileThumbnail: noop, STUDIO_TILE_PREVIEW_MAX: 288, reducedTileGeometry, tileGeometryKey,
+    updateFileThumbnail: noop, TILE_SIDE: 288, reducedTileGeometry, tileGeometryKey,
     sanitizeCropRegionForImage: sanitizeCropRect, sanitizeSettings: settings => structuredClone(settings),
     perPhotoSettingsFallback: () => ({}), lensCorrectionActive: settings => Boolean(settings.lensActive),
     createTileConverter: () => Object.assign(request => context.convertFrameWithRouter(request), { dispose: noop }),
@@ -313,9 +322,9 @@ function fixture({ count = 4, prepared = false, realRoll = false, verdicts = nul
   const prepareForeground = (index = state.currentFileIndex) => {
     const settings = context.settleImportFilmType(items[index], make(index));
     items[index].settings = settings;
-    for (const key of ['filmType', 'filmTypeSource', 'filmTypeConfidence', 'filmTypeReason']) state[key] = settings[key];
+    for (const key of ['filmType', 'positiveMonochrome', ...FILM_TYPE_ORIGIN]) state[key] = settings[key];
   };
-  return { context, state, items, timers, decoded, analyzed, groups, stores, restored, renders, undos, metaApplied, toasts, frameTypes, samplesBuilt, importRequests, fire, navigate, make, prepareForeground, marker,
+  return { context, state, items, timers, decoded, analyzed, groups, stores, restored, superseded, renders, undos, metaApplied, toasts, frameTypes, samplesBuilt, importRequests, fire, navigate, make, prepareForeground, marker,
     frameRenders, flushed, frameWorkersDisposed: () => frameWorkersDisposed, tileSources, laneStarts, tileRenders, analyzerPools, rollPools, idleHolds };
 }
 
@@ -425,6 +434,7 @@ for (const destination of [1, 3]) {
   assert.ok(f.items.slice(0, 3).every(item => f.tileSources.get(item)?.geometryKey), 'and each keeps its tile source');
   assert.deepEqual(f.analyzed, [0, 1, 2]);
   assert.deepEqual(f.restored, destination === 1 ? [1] : [], 'never restore an unrelated photo');
+  assert.deepEqual(f.superseded, f.restored, 'a render of the settings it had is not its exact frame');
   assert.equal(f.renders.length, destination === 1 ? 1 : 0, 'never reconvert an unrelated photo');
   if (f.renders.length) assert.equal(f.renders[0].options.quiet, true);
 }
@@ -461,17 +471,18 @@ for (const change of ['recipe', 'edit', 'dirty', 'remove', 'cancel', 'off']) {
     if (request.imageData.id === 2) await held.promise;
     return convert(request);
   };
+  f.undos.push({ label: 'coreExposure' });
   const pending = f.context.runRollAnalysis({ items: f.items.slice(0, 3), automatic: true });
   await flush();
   f.navigate(3, { busy: true });
   held.resolve(); await flush();
-  assert.equal(f.undos.length, 0);
+  assert.equal(f.undos.length, 1);
   assert.deepEqual(f.analyzed, [0, 1, 2]);
   f.navigate(3);
   await f.fire(250);
   assert.equal((await pending).status, 'committed');
   assert.deepEqual(f.analyzed, [0, 1, 2], 'settlement does not repeat completed analysis');
-  assert.equal(f.undos[0].file, f.items[3].file);
+  assert.equal(f.undos[1].file, f.items[3].file);
   assert.equal(f.renders.length, 0);
 }
 
@@ -488,7 +499,7 @@ for (const change of ['recipe', 'edit', 'dirty', 'remove', 'cancel', 'off']) {
   assert.deepEqual(f.decoded, [1, 2, 3, 4], 'one decode per background frame');
   assert.deepEqual(f.samplesBuilt, [0, 1, 2, 3, 4], 'roll analysis reused every pass-1 sample, the leader\'s included');
   assert.ok(f.items.every(item => item.settings.filmType === 'bw' && item.settings.filmTypeSource === 'auto'
-    && item.settings.filmTypeConfidence === 'medium' && item.settings.filmTypeReason === 'rollMonochrome'), 'all frames typed by the roll');
+    && item.settings.filmTypeConfidence === 'medium' && item.settings.filmTypeReason === 'roll'), 'all frames typed by the roll');
   assert.ok(f.items.every(item => item.settings.rollFrame?.locked), 'one B&W roll analysis covers all five frames');
   assert.equal(f.restored[0], 0, 'the leader was flipped through restoreSettings');
   assert.equal(f.renders[0].options.quiet, true);
@@ -503,37 +514,53 @@ for (const change of ['recipe', 'edit', 'dirty', 'remove', 'cancel', 'off']) {
   assert.ok(f.importRequests.every(request => request.filmEdge === false), 'a recipe whose edge was read is not read again');
   assert.deepEqual(new Set(f.importRequests.map(request => request.filmType)), new Set(['positive']), 'the roll decision scores the frame');
   assert.deepEqual(f.importRequests.map(request => request.frameFilmType), ['bw', 'bw', 'bw', 'bw'], 'the frame\'s own type picks the line-search planes');
-  const rollToasts = f.toasts.filter(toast => toast.action?.id === 'rollPositives');
-  assert.equal(rollToasts.length, 1, 'one toast per import');
-  assert.deepEqual(f.toasts.filter(toast => !toast.action).map(toast => toast.text.split(':')[0]), ['Roll analysis'], 'no per-frame film-type prompt');
+  assert.deepEqual(f.toasts, [], 'a roll that is settled is not talked about');
   assert.equal(f.timers.size, 0);
-  // These are positives: exactly the typed frames, one undo step.
-  rollToasts[0].action.onClick();
+}
+
+// Grey frames that could be negatives or slides stay a guess, told once for all of them with
+// its way out: exactly those frames, one undo step.
+{
+  const f = fixture({ verdicts: ['grey', 'grey', 'grey', 'grey'], realRoll: true });
+  f.context.scheduleAutomaticRollImport(f.items);
+  f.prepareForeground(0);
+  assert.equal(f.context.deferImportFilmTypeToast(f.items[0]), true, 'told when the roll has been read');
+  await f.fire(1200);
+  assert.ok(f.items.every(item => item.settings.filmType === 'bw' && item.settings.filmTypeConfidence === 'low'));
+  assert.equal(f.toasts.length, 1, 'one toast per import');
+  assert.equal(f.toasts[0].action.id, 'rollFilmType');
+  assert.ok(f.toasts[0].text.includes('4'));
+  f.toasts[0].action.onClick();
   assert.deepEqual(f.undos.map(entry => entry.label).filter(label => label !== 'rollAnalysis'), ['rollFilmType']);
-  assert.ok(f.items.every(item => item.filmTypeOverride?.filmType === 'positive' && item.settings.filmType === 'positive'
-    && item.settings.filmTypeSource === 'manual'));
+  assert.ok(f.items.every(item => item.filmTypeOverride?.filmType === 'positive' && item.filmTypeOverride.positiveMonochrome
+    && filmTypeChoiceOf(item.settings) === 'bwPositive' && item.settings.filmTypeSource === 'manual'));
   assert.equal(f.state.filmType, 'positive', 'the open photo follows the correction');
   // Nothing else is cancelled: the roll revision is unchanged (R1-014).
   assert.equal(f.context.automaticRollRevision, 0);
-  assert.equal(f.items[0].userEdited, true, 'the open leader is one of the frames: the correction is its edit');
+  assert.equal(f.items[0].userEdited, true, 'the open photo is one of the frames: the correction is its edit');
 }
 
-// A colour roll after the B&W roll: a run of noMask frames and a warm scene.
-// Only the frame next to the B&W segment is retyped.
+// A roll of slides after the B&W roll: each keeps its own type.
 {
-  const f = fixture({ verdicts: ['mono', 'mono', 'mono', 'mono', 'noMask', 'noMask', 'warm', 'noMask'] });
+  const f = fixture({ verdicts: ['mono', 'mono', 'mono', 'mono', 'slide', 'slide', 'warm', 'slide'] });
   f.context.scheduleAutomaticRollImport(f.items);
   f.prepareForeground(0);
   await f.fire(1200);
-  assert.deepEqual(f.items.map(item => item.settings.filmType), ['bw', 'bw', 'bw', 'bw', 'bw', 'positive', 'positive', 'positive']);
+  assert.deepEqual(f.items.map(item => item.settings.filmType), ['bw', 'bw', 'bw', 'bw', 'positive', 'positive', 'positive', 'positive']);
   assert.deepEqual(f.items.map(item => item.settings.filmTypeReason),
-    ['rollMonochrome', 'rollMonochrome', 'rollMonochrome', 'rollMonochrome', 'rollMonochrome', 'noMask', 'warmScene', 'noMask']);
-  assert.deepEqual(f.groups, [[0, 1, 2, 3, 4]], 'the colour frames stay out of the B&W analysis');
-  assert.equal(f.toasts.filter(toast => toast.action).length, 1);
-  assert.ok(f.toasts[0].text.includes('5'), 'the toast counts the typed frames');
-  // The correction leaves the colour roll alone.
+    ['roll', 'roll', 'roll', 'roll', 'noMask', 'noMask', 'roll', 'noMask'], 'the roll settles what was a guess');
+  assert.deepEqual(f.groups, [[0, 1, 2, 3]], 'the slides stay out of the B&W analysis');
+  assert.deepEqual(f.toasts, []);
+}
+{
+  // The correction leaves the other roll alone.
+  const f = fixture({ verdicts: ['grey', 'grey', 'grey', 'grey', 'slide', 'slide', 'slide', 'slide'] });
+  f.context.scheduleAutomaticRollImport(f.items);
+  f.prepareForeground(0);
+  await f.fire(1200);
+  assert.ok(f.toasts[0].text.includes('4'), 'the toast counts the frames in question');
   f.toasts[0].action.onClick();
-  assert.deepEqual(f.items.map(item => item.filmTypeOverride?.filmType || null), ['positive', 'positive', 'positive', 'positive', 'positive', null, null, null]);
+  assert.deepEqual(f.items.map(item => item.filmTypeOverride?.filmType || null), ['positive', 'positive', 'positive', 'positive', null, null, null, null]);
 }
 
 // An edited open photo and a manual type are never retyped; the roll still
@@ -548,21 +575,23 @@ for (const change of ['recipe', 'edit', 'dirty', 'remove', 'cancel', 'off']) {
   assert.equal(f.items[0].settings.filmType, 'positive', 'edited leader keeps its type');
   assert.equal(f.restored.length, 0, 'no flip of an edited photo');
   assert.equal(f.renders.length, 0);
-  assert.deepEqual(f.items.slice(1, 4).map(item => item.settings.filmTypeReason), ['rollMonochrome', 'rollMonochrome', 'rollMonochrome']);
+  assert.deepEqual(f.items.slice(1, 4).map(item => item.settings.filmTypeReason), ['roll', 'roll', 'roll']);
   assert.equal(f.items[4].settings.filmTypeReason, 'noMask', 'an overridden frame is left alone');
 }
 
-// No segment: the open photo's monochrome prompt, deferred at import, is
-// shown once the decision is known. Single B&W frames keep their review flag.
+// The open photo's own prompt, deferred at import, is shown once the decision is known. A
+// single grey frame keeps its review flag; a frame between two of one film is of that film.
 {
-  const f = fixture({ verdicts: ['mono', 'orange', 'noMask', 'orange'] });
+  const f = fixture({ verdicts: ['grey', 'orange', 'noMask', 'orange'] });
   f.context.scheduleAutomaticRollImport(f.items);
   f.prepareForeground(0);
-  assert.equal(f.context.deferImportFilmTypeToast(f.items[0], f.items[0].settings), true, 'deferred during the import');
+  assert.equal(f.context.deferImportFilmTypeToast(f.items[0]), true, 'deferred during the import');
   await f.fire(1200);
   assert.equal(f.items[0].settings.filmTypeConfidence, 'low');
-  assert.deepEqual(f.toasts.map(toast => toast.text), ['Monochrome']);
-  assert.equal(f.context.deferImportFilmTypeToast(f.items[0], f.items[0].settings), false, 'after the decision a prompt is shown directly');
+  assert.equal(f.items[2].settings.filmType, 'color');
+  assert.equal(f.toasts.length, 1);
+  assert.ok(f.toasts[0].text.startsWith('1 '), f.toasts[0].text);
+  assert.equal(f.context.deferImportFilmTypeToast(f.items[0]), false, 'after the decision a prompt is shown directly');
 }
 
 // Watch-folder batch: frames arrive prepared, and a later export of a frame
@@ -573,9 +602,9 @@ for (const change of ['recipe', 'edit', 'dirty', 'remove', 'cancel', 'off']) {
   f.context.scheduleAutomaticRollImport(f.items.slice(0, 4), { prepared: true });
   await f.fire(1200);
   assert.deepEqual(f.decoded, [], 'prepared frames are not decoded');
-  assert.equal(f.items[2].settings.filmTypeReason, 'rollMonochrome', 'noMask between B&W frames');
-  assert.equal(f.items[0].settings.filmTypeReason, 'rollMonochrome');
-  assert.equal(f.state.filmTypeReason, 'rollMonochrome', 'the open photo was confirmed');
+  assert.equal(f.items[2].settings.filmTypeReason, 'roll', 'noMask between B&W frames');
+  assert.equal(f.items[0].settings.filmTypeReason, 'roll');
+  assert.equal(f.state.filmTypeReason, 'roll', 'the open photo was confirmed');
   const late = f.context.settleImportFilmType(f.items[4], f.make(4));
   assert.equal(late.filmTypeReason, 'monochrome', 'a frame outside the batch is not part of its decision');
 }
@@ -583,7 +612,7 @@ for (const change of ['recipe', 'edit', 'dirty', 'remove', 'cancel', 'off']) {
 // Retypes re-apply learned defaults under the B&W key.
 {
   const f = fixture({ verdicts: ['mono', 'mono', 'mono', 'noMask'] });
-  const record = { version: 1, key: '', rolls: ['a', 'b', 'c'].map(id => ({ id, frames: { x: { coreContrast: 12 } } })) };
+  const record = { version: LEARNING_VERSION, key: '', rolls: ['a', 'b', 'c'].map(id => ({ id, frames: { x: { coreContrast: 12 } } })) };
   const key = learnedDefaultsKey({ filmType: 'bw' }, {});
   f.context.learnedRecords.set(key, { ...record, key });
   f.context.learnedImportSettings = async (settings, item) => {
@@ -599,8 +628,8 @@ for (const change of ['recipe', 'edit', 'dirty', 'remove', 'cancel', 'off']) {
   assert.equal(f.items[3].automaticDefaults.filmType, 'bw', 'later learning compares against the B&W recipe');
 }
 
-// #229 review R1-014: These are positives while the import's group analyses
-// run (its toast is up from the end of pass 1). The B&W frames become
+// #229 review R1-014: "They are positives" while the import's group analyses
+// run (its toast is up from the end of pass 1). The grey frames become
 // positives. The colour roll of the same import is still analysed, from its
 // pass-1 samples, and its tiles keyed; the open colour photo is not counted
 // as edited, so it keeps its roll group and its learned defaults. 5f23eb0
@@ -616,7 +645,7 @@ async function positivesDuringGroups(verdicts, { open, click = true }) {
   f.context.analyzeSilverCoreFrame = async (image, ...rest) => {
     if (!clicked) {
       clicked = true;
-      const toast = f.toasts.find(entry => entry.action?.id === 'rollPositives');
+      const toast = f.toasts.find(entry => entry.action?.id === 'rollFilmType');
       assert.ok(toast, 'the roll toast is up while the groups are analysed');
       toast.action.onClick();
     }
@@ -631,7 +660,7 @@ async function positivesDuringGroups(verdicts, { open, click = true }) {
 const exportRecipe = item => JSON.stringify([item.settings, item.filmTypeOverride || null, item.studioColors || null])
   .replace(/"rollId":"[^"]*"/g, '"rollId":"*"');
 {
-  const verdicts = ['mono', 'mono', 'mono', 'orange', 'orange', 'orange'];
+  const verdicts = ['grey', 'grey', 'grey', 'orange', 'orange', 'orange'];
   const f = await positivesDuringGroups(verdicts, { open: 3 });
   const bw = f.items.slice(0, 3), colour = f.items.slice(3);
   assert.ok(bw.every(item => item.filmTypeOverride?.filmType === 'positive' && item.settings.filmType === 'positive'
@@ -659,7 +688,7 @@ const exportRecipe = item => JSON.stringify([item.settings, item.filmTypeOverrid
   // The colour roll analysed first: the B&W group was formed before the
   // click and is not analysed with the retyped (positive) recipes; the next
   // attempt's grouping leaves them out.
-  const f = await positivesDuringGroups(['orange', 'orange', 'orange', 'mono', 'mono', 'mono'], { open: 0 });
+  const f = await positivesDuringGroups(['orange', 'orange', 'orange', 'grey', 'grey', 'grey'], { open: 0 });
   assert.ok(f.items.slice(0, 3).every(item => item.settings.rollFrame?.locked), 'the colour roll is analysed');
   assert.ok(f.items.slice(3).every(item => item.settings.filmType === 'positive' && !item.settings.rollFrame), 'the retyped frames are not analysed as a roll');
   assert.deepEqual(f.analyzed, [0, 1, 2]);
@@ -672,7 +701,7 @@ const exportRecipe = item => JSON.stringify([item.settings, item.filmTypeOverrid
 // timer meanwhile finds that flip busy; then the user leaves crop mode for
 // another frame, which ends the wait. The leader is retyped as a background
 // frame before grouping and joins the B&W roll, from its pass-1 sample.
-// 5f23eb0 left it positive/noMask (un-inverted) while the toast counted it.
+// 5f23eb0 left it positive/noMask (un-inverted).
 {
   const f = fixture({ verdicts: ['noMask', 'mono', 'mono', 'mono', 'mono'], realRoll: true });
   const decode = f.context.loadFileToImageData;
@@ -691,17 +720,15 @@ const exportRecipe = item => JSON.stringify([item.settings, item.filmTypeOverrid
   // switchToFile leaves crop mode and opens frame 1 with its recipe.
   f.state.cropping = false;
   f.navigate(1);
-  for (const key of ['filmType', 'filmTypeSource', 'filmTypeConfidence', 'filmTypeReason']) f.state[key] = f.items[1].settings[key];
+  for (const key of ['filmType', ...FILM_TYPE_ORIGIN]) f.state[key] = f.items[1].settings[key];
   await f.fire(250);
   while (f.timers.size) await f.fire();
   const leader = f.items[0].settings;
-  assert.deepEqual([leader.filmType, leader.filmTypeSource, leader.filmTypeConfidence, leader.filmTypeReason], ['bw', 'auto', 'medium', 'rollMonochrome'],
+  assert.deepEqual([leader.filmType, leader.filmTypeSource, leader.filmTypeConfidence, leader.filmTypeReason], ['bw', 'auto', 'medium', 'roll'],
     'the leader is retyped once it is a background frame');
   assert.ok(f.items.every(item => item.settings.rollFrame?.locked), 'and joins the B&W roll analysis');
   assert.deepEqual(f.decoded, [1, 2, 3, 4], 'from its pass-1 sample');
-  const rollToasts = f.toasts.filter(toast => toast.action?.id === 'rollPositives');
-  assert.equal(rollToasts.length, 1);
-  assert.ok(rollToasts[0].text.includes('5'), 'the toast counts the leader, which is now typed');
+  assert.deepEqual(f.toasts, [], 'nothing left to ask');
   assert.equal(f.restored.filter(id => id === 0).length, 0, 'the leader was never flipped in place');
   // Every frame ends with the recipe of the same import without crop mode,
   // where the leader is flipped in place (5f23eb0 also left the B&W roll's
@@ -716,7 +743,7 @@ const exportRecipe = item => JSON.stringify([item.settings, item.filmTypeOverrid
 }
 
 // #229 review R1-015: a decision that only confirms the open photo's type
-// (bw/low/monochrome -> bw/medium/rollMonochrome) changes what the detection
+// (bw/low/monochrome -> bw/medium/roll) changes what the detection
 // describes, not what converts: the status follows without restoreSettings
 // or processNegative (5f23eb0 converted the open photo again). The recipe is
 // the one the full flip persisted.
@@ -730,11 +757,11 @@ const exportRecipe = item => JSON.stringify([item.settings, item.filmTypeOverrid
   assert.equal(f.restored.length, 0, 'no restoreSettings of the open photo');
   assert.equal(f.renders.length, 0, 'no processNegative of the open photo');
   assert.deepEqual(f.metaApplied, [0], 'its status follows');
-  assert.deepEqual([f.state.filmType, f.state.filmTypeConfidence, f.state.filmTypeReason], ['bw', 'medium', 'rollMonochrome']);
+  assert.deepEqual([f.state.filmType, f.state.filmTypeConfidence, f.state.filmTypeReason], ['bw', 'medium', 'roll']);
   const { rollFrame, ...recipe } = f.items[0].settings;
   assert.deepEqual(rollFrame, { rollId: 'complete' }, 'then the roll analysis');
-  assert.equal(JSON.stringify(recipe), JSON.stringify(applyAutomaticFilmType(opened, ROLL_MONOCHROME)), 'the recipe a full flip persisted');
-  assert.ok(f.items.every(item => item.settings.filmTypeReason === 'rollMonochrome'));
+  assert.equal(JSON.stringify(recipe), JSON.stringify(applyAutomaticFilmType(opened, { choice: 'bw', confidence: 'medium', reason: ROLL_REASON })), 'the recipe a full flip persisted');
+  assert.ok(f.items.every(item => item.settings.filmTypeReason === 'roll'));
   assert.deepEqual(f.groups, [[0, 1, 2, 3, 4]]);
   assert.equal(f.undos.length, 0);
 }
@@ -797,8 +824,9 @@ for (const verdicts of [['noMask', 'mono', 'mono', 'mono', 'mono'], ['mono', 'mo
     f.prepareForeground(0);
     await f.fire(1200);
     assert.equal(f.timers.size, 0, `${order}: the import finished`);
-    // The roll id is a fresh time-based id per analysis.
-    const recipes = JSON.stringify(f.items.map(item => item.settings)).replace(/"rollId":"[^"]*"/g, '"rollId":"*"');
+    // The roll id is a fresh time-based id per analysis. A frame that was of another type for a
+    // moment has its analysis fields emptied; one that never was does not have them yet.
+    const recipes = JSON.stringify(f.items.map(item => item.settings), (_key, value) => value ?? undefined).replace(/"rollId":"[^"]*"/g, '"rollId":"*"');
     outcomes.push({ order, decoded: [...f.decoded].sort(), settings: recipes,
       samples: [...f.samplesBuilt].sort().join(','), groups: JSON.stringify(f.groups) });
   }
@@ -989,11 +1017,11 @@ function workerRoll(f, { analysisFor = () => ({}), dng = true, holdAnalysis = nu
 const MERGE_FUNCTIONS = ['getImageDataPixelCount', 'clampBetween', 'sanitizeNumeric', 'makeLinearCurveLut',
   'createDefaultLensCorrectionSettings', 'autoDetectFilmBase', 'defaultSettingsInputs', 'createDefaultSettings', 'sanitizeDustRemoval',
   'shotMetadataFor', 'applyShotMetadata',
-  'autoFrameEffectiveAngle', 'rotate180CropRegion', 'mirrorCropForRotatedFrame', 'analyzeStudioImportFrame', 'mergeImportFilmEdge'];
+  'importStanding', 'mirrorCropForRotatedFrame', 'analyzeStudioImportFrame', 'mergeImportFilmEdge'];
 function useRealMerge(f) {
   Object.assign(f.context, {
-    detectedImportSettings, cachedDetectFilmType, cachedAutoDetectFilmBase, EXPIRED_RESCUE_DEFAULTS, startsColorCorrected: () => true, startingSaturationOf: () => 100, sanitizeFrameMetadata,
-    canAutoApplyImportFrame, imageAreaFromDetection, sanitizeFilmEdgeForSettings, normalizeAngleDegrees,
+    detectedImportSettings, cachedDetectFilmType, cachedAutoDetectFilmBase, EXPIRED_RESCUE_DEFAULTS, startsColorCorrected: () => true, scanFilmBase, sanitizeFrameMetadata,
+    canAutoApplyImportFrame, clearFilmSeen, onClearFilm, colourAreaOf, sanitizeFilmEdgeForSettings, normalizeAngleDegrees, cropAsItStands,
     recordPerfStages: () => {}, updateMetadataUI: () => {},
     sanitizeLensCorrection, guessFocalFromLensProfile,
     // #278: no frame's focal length or aperture is known.
@@ -1645,7 +1673,7 @@ function flatRollFixture({ count = 5 } = {}) {
   // The tone analysis runs on the evened frame, in the frame's geometry.
   assert.deepEqual(f.analyses.map(a => [a.id, a.flatField]), [[0, maps[0].id], [1, maps[0].id], [2, null], [3, 'ff'], [4, null]]);
   assert.deepEqual(f.analyses[0].geometry, { baseWidth: 10, baseHeight: 10, rotationAngle: 0, mirrored: false, rotatedWidth: 10, rotatedHeight: 10, cropRegion: null });
-  assert.ok(f.toasts.some(toast => /uneven scan light evened out on 2 photo\(s\)/.test(toast.text)), 'the toast says so');
+  assert.deepEqual(f.toasts, [], 'an import does it without a word');
   // Its tiles were rendered under the recipe that names the map.
   assert.ok(f.tileRenders.filter(render => render.settings.flatFieldId === maps[0].id).length === 2);
 }
@@ -1659,7 +1687,6 @@ function flatRollFixture({ count = 5 } = {}) {
   assert.deepEqual(Object.keys(off.state.flatFields), []);
   assert.ok(off.items.every(item => !item.settings.flatFieldId));
   assert.equal(off.means.length, 5, 'no second measurement');
-  assert.ok(!off.toasts.some(toast => /scan light/.test(toast.text)));
 
   const none = flatRollFixture();
   none.context.estimateRollFlatFields = async () => null;
@@ -1705,7 +1732,7 @@ function flatRollFixture({ count = 5 } = {}) {
 }
 
 // Clear flat field while the analysis is still running takes this run's maps
-// out of the registry: the commit names none of them and says nothing.
+// out of the registry: the commit names none of them.
 {
   const f = flatRollFixture();
   f.context.analyzeSilverCoreFrame = async () => {
@@ -1714,7 +1741,7 @@ function flatRollFixture({ count = 5 } = {}) {
   };
   assert.equal((await f.context.runRollAnalysis({ items: f.items, automatic: true })).status, 'committed');
   assert.deepEqual(f.items.map(item => item.settings.flatFieldId ?? null), [null, null, null, null, null]);
-  assert.ok(f.toasts.some(toast => /^Roll analysis/.test(toast.text)) && !f.toasts.some(toast => /scan light/.test(toast.text)));
+  assert.deepEqual(f.toasts, []);
 }
 
 // Analysed again, a roll takes the new measurement: the frames move to the new

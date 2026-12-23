@@ -8,8 +8,8 @@ import { routeCoreConversion, keepsFullPlaneOnDowngrade, fullResolutionIsStale }
 import { DISABLED_GPU_PREVIEW_SCHEDULER } from './gpuPreviewScheduler.js';
 import { hasWindowEdits, geometryEdits, overlayWindowEdits, createExactGeometry, analysisAreaEdited, confirmedImageArea } from './provisionalPhoto.js';
 import { displaySessionStubs, DISPLAY_SESSION_HELPERS } from './displaySessionHarness.mjs';
-import { applyLearnedDefaults, learnedDefaultsKey, snapLearnedDefaults } from './learnedDefaults.js';
-import { decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget, ROLL_MONOCHROME } from './rollFilmType.js';
+import { applyLearnedDefaults, learnedDefaultsKey, snapLearnedDefaults, LEARNING_VERSION } from './learnedDefaults.js';
+import { decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget, ROLL_REASONS } from './rollFilmType.js';
 import { applyAutomaticFilmType, filmInterpretationChanged, sanitizeFilmTypeOverride } from './filmTypeOverride.js';
 import { releaseOwnedPlanes } from '../runtime/planeRelease.js';
 import { INERT_FOCUS_STAGE } from './focusStage.js';
@@ -329,6 +329,29 @@ for (const withNewOwner of [false, true]) {
   assert.equal(state.processedImageData, test.newPixels);
 }
 
+// A source installed while an exact render of the old one ran asked for its own exact frame and
+// was handed that render: it is armed when that one ends, unless its conversion still runs and will.
+for (const [converting, expected] of [[false, ['stale-retry']], [true, []]]) {
+  const { context, state } = fixture({ repairs: false });
+  const retries = [];
+  let paint = null;
+  Object.assign(context, {
+    hasSeparateConversionPreview: () => true, createPerfTrace: () => ({ end() {} }),
+    getImageDataPixelCount: image => image ? image.width * image.height : 0,
+    waitForNextFrame: () => new Promise(resolve => { paint = resolve; }), rerenderWithCoreControls: async () => false,
+    scheduleFullResolutionRender: reason => retries.push(reason), FULL_RESOLUTION_INTERACTIVE_DELAY_MS: 600
+  });
+  vm.runInContext(functionSource('startFullResolutionRender'), context);
+  const render = context.startFullResolutionRender();
+  state.conversionSourceImageData = { width: 2, height: 2, name: 'the source installed meanwhile' };
+  if (converting) context.processNegativeInFlight = Promise.resolve();
+  assert.equal(context.startFullResolutionRender(), render, 'the new source is handed the render in flight');
+  paint();
+  await render;
+  assert.equal(state.fullResolutionPending, true, 'which was not its own');
+  assert.deepEqual(retries, expected, converting ? 'its own conversion arms it' : 'so its own is armed');
+}
+
 // #237 above 16 MP (R1-040, R1-042): a frame with a separate display preview.
 // A `full` request (Reset, dust off) converts the display preview there, so
 // it runs beside an exact render in flight instead of queueing behind it. The
@@ -619,7 +642,7 @@ function prepareFixture({ itemSettings = null, detectFrame = true, learned = 0 }
   const state = {
     loadedBaseImageData: base, originalImageData: base, croppedImageData: null, cropRegion: null,
     autoFrame: { enabled: detectFrame, onImport: true, lastDiagnostics: null }, importFilmTypeAuto: true,
-    step2Mode: 'border', currentStep: 1, live: structuredClone(itemSettings || defaults),
+    currentStep: 1, live: structuredClone(itemSettings || defaults),
     photoSwitchTarget: item, photoSwitchPhase: 'preparing', fullResolutionPending: false,
     fullResolutionPromise: null, conversionSourceImageData: null, conversionPreviewImageData: null,
     dustRemoval: { enabled: false }, repairStrokes: [],
@@ -662,7 +685,7 @@ function prepareFixture({ itemSettings = null, detectFrame = true, learned = 0 }
     studioWorkspace: { sync: noop, flush: noop }, updateAutoFrameButtons: noop, updateExpiredRescueUI: noop,
     // Records whether the compare button was last evaluated during the tail.
     updateBeforeAfterButtonState: () => { compareButton.detecting = Boolean(context.document.body.dataset.studioDetecting); },
-    createDefaultSettings: () => structuredClone(defaults), mergeStudioColors: settings => settings, ROLL_MONOCHROME,
+    createDefaultSettings: () => structuredClone(defaults), mergeStudioColors: settings => settings, ROLL_REASONS,
     restoreSettings: (settings, options = {}) => {
       log.push({ restore: settings.id, paintsNegative: options.refreshDisplay !== false });
       state.live = structuredClone(settings);
@@ -699,7 +722,7 @@ function prepareFixture({ itemSettings = null, detectFrame = true, learned = 0 }
     applyImportMetaToState: settings => { log.push({ meta: settings.id }); state.live = { ...state.live, ...Object.fromEntries(META_ONLY.map(key => [key, settings[key]])) }; },
     goToStep: step => { state.currentStep = step; },
     showToast: text => log.push({ toast: text }), updateFileListUI: noop,
-    scheduleSemanticColour: () => log.push('semantic'), notifyImportReview: () => log.push('review'),
+    scheduleSemanticColour: () => log.push('semantic'), notifyImportReview: () => log.push('review'), offerSplit: () => false, automaticRollPendingItems: new Set(),
     scheduleProjectRecovery: noop, scheduleAiRepairPreloadForRecipe: noop, ensureAiBrushPlane: noop, resetZoomPan: noop,
     // Outside a roll import (#231), with the geometry already built (#244).
     settleImportFilmType: (target, settings) => settings, deferImportFilmTypeToast: () => false,
@@ -812,7 +835,6 @@ for (const timing of ['before', 'during', 'after']) {
 // in flight: exactly one re-render, from the state today's render starts from.
 for (const timing of ['during', 'after']) {
   const f = prepareFixture({ learned: 2 });
-  f.state.step2Mode = 'noBorder';
   const done = f.context.prepareStudioPhoto(1, f.item, { quiet: false });
   await settle();
   if (timing === 'during') {
@@ -820,7 +842,6 @@ for (const timing of ['during', 'after']) {
     f.edges[0].reply.resolve({ result: { change: {} } });
     await settle();
   }
-  f.state.step2Mode = 'border';
   await f.answer(0);
   assert.equal(f.overlay.hides > 0, true, 'the direct import overlay hides after the provisional paint');
   if (timing === 'after') {
@@ -832,7 +853,6 @@ for (const timing of ['during', 'after']) {
   assert.equal(f.conversions[1].provisional, false, 'the re-render converts final settings');
   assert.equal(f.conversions[1].settings.cropRegion.width, 20);
   assert.equal(f.conversions[1].settings.coreTemperature, 2, 'learned values apply once, to the final settings');
-  assert.equal(f.state.step2Mode, 'noBorder', 'goToStep(2) starts from the pre-provisional mode');
   assert.equal(f.item.isDirty, false, 'the provisional WB dirty flag is undone before the re-render');
   assert.deepEqual(f.log.filter(entry => entry.restore).map(entry => entry.restore), ['defaults', 'defaults', 'defaults+edge+learned'],
     'fresh defaults, then the provisional settings, then the final settings');
@@ -939,7 +959,7 @@ for (const timing of ['during', 'after']) {
   const revisit = async ({ edited, pendingUserEdited }) => {
     const f = prepareFixture();
     const neighbours = ['b', 'c', 'd'].map(id => ({ id, importId: 'roll', file: { name: `${id}.dng` }, settings: {
-      filmType: 'bw', filmTypeSource: 'auto', filmTypeConfidence: 'low', filmTypeReason: 'monochrome', filmEdge: { checked: true } } }));
+      filmType: 'bw', filmTypeSource: 'auto', filmTypeConfidence: 'low', filmTypeReason: 'monochrome', filmTypeEvidence: [-9, -8, 0, -2], filmEdge: { checked: true } } }));
     Object.assign(f.item, { id: 'a', importId: 'roll' });
     if (edited) Object.assign(f.item, { userEdited: true, pendingEdits: { coreExposure: 18 } });
     if (pendingUserEdited !== undefined) f.item.pendingUserEdited = pendingUserEdited;
@@ -951,19 +971,19 @@ for (const timing of ['during', 'after']) {
     Object.assign(f.context, {
       // The frame's own verdict has no film evidence; the live state carries
       // the film-type fields the roll decision reads.
-      createDefaultSettings: () => ({ ...defaults(), filmType: 'positive', filmTypeReason: 'noMask' }),
+      createDefaultSettings: () => ({ ...defaults(), filmType: 'positive', filmTypeReason: 'noMask', filmTypeEvidence: [-0.5, 0, -0.5, -1.5] }),
       restoreSettings: (settings, options) => { restore(settings, options); for (const key of FILM_KEYS) f.state[key] = settings[key]; },
-      learnedReady: Promise.resolve(), learnedRecords: new Map([[LEARNED_KEY, { version: 1, key: LEARNED_KEY, rolls: [{ id: 'r1', frames: { f1: { coreTemperature: 20 } } }] }]]),
+      learnedReady: Promise.resolve(), learnedRecords: new Map([[LEARNED_KEY, { version: LEARNING_VERSION, key: LEARNED_KEY, rolls: [{ id: 'r1', frames: { f1: { coreTemperature: 20 } } }] }]]),
       applyLearnedDefaults, learnedDefaultsKey, importFilmTypeRolls: new Map(), automaticRollRevision: 0,
       getRollRevision: () => f.context.automaticRollRevision,
       getLoadGeneration: () => f.context.loadGeneration, getLanguage: () => f.context.currentLang,
       snapLearnedDefaults, sliderBindingMap: new Map(),
-      decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget, ROLL_MONOCHROME,
+      decideRollFilmType, mergeRollDecision, ownFilmTypeVerdict, rollDecisionFrame, rollFilmTypeTarget, ROLL_REASONS,
       applyAutomaticFilmType, sanitizeFilmTypeOverride, scheduleImportFilmTypeUpdate: () => {}
     });
     vm.runInContext(['learnsImportDefaults', 'snapLearned', 'learnedImportSettings', 'provisionalLearnedSettings',
       'importFilmTypeRoll', 'importFilmTypeActive', 'createImportFilmTypeRoll', 'liveImportSettings', 'importFilmTypeLocked',
-      'refreshImportFilmTypeDecision', 'settleImportFilmType'].map(functionSource).join('\n'), f.context);
+      'decisionFrames', 'refreshImportFilmTypeDecision', 'settleImportFilmType'].map(functionSource).join('\n'), f.context);
     f.context.createImportFilmTypeRoll(f.state.fileQueue);
     const done = f.context.prepareStudioPhoto(1, f.item, { quiet: true });
     await settle();
@@ -977,7 +997,7 @@ for (const timing of ['during', 'after']) {
   };
   // One decode: the first visit's pass, then the user's edit.
   const first = JSON.parse(await revisit({ edited: false }));
-  assert.deepEqual([first.filmType, first.filmTypeReason, first.coreTemperature], ['bw', 'rollMonochrome', 5], 'the roll types the frame and learned defaults apply');
+  assert.deepEqual([first.filmType, first.filmTypeReason, first.coreTemperature], ['bw', 'roll', 5], 'the roll types the frame and learned defaults apply');
   const reference = JSON.stringify({ ...first, coreExposure: 18 });
   assert.equal(await revisit({ edited: true, pendingUserEdited: false }), reference, 'switch-back decides as the window\'s pass began, with the edit on top');
   // Control: the edit's userEdited deciding locks the frame out of the roll

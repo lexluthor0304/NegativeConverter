@@ -11,12 +11,12 @@ import {
 const settingsA = { coreExposure: 12, curves: { r: Uint8Array.from({ length: 256 }, (_, i) => i), g: null, b: null }, frameMetadata: { frameNumber: '3', notes: '' }, localExposure: { strokes: [{ x: 0.2, y: 0.3, r: 0.1, stops: 0.5 }] } };
 const files = [
   { name: 'DSC_0001.NEF', size: 30_000_000, lastModified: 1000, hash: 'aaa', settings: settingsA, selected: true },
-  { name: 'DSC_0002.NEF', size: 30_000_001, lastModified: 1001, hash: 'bbb', settings: null, studioColors: { coreContrast: 5 }, selected: false }
+  { name: 'DSC_0002.NEF', size: 30_000_001, lastModified: 1001, hash: 'bbb', settings: null, studioColors: { coreContrast: 5 }, waiting: { wbR: 1.2, cropRegion: null }, edited: true, selected: false }
 ];
 
 // Round trip: build, serialise, parse; typed arrays become arrays, everything else is intact.
 {
-  const project = buildRollProject({ files, rollMetadata: { stock: 'Portra 400', iso: '400' }, rollReference: { enabled: true, settingsSnapshot: { coreExposure: 1 } }, lensCorrection: { enabled: false } });
+  const project = buildRollProject({ files, rollMetadata: { stock: 'Portra 400', iso: '400' }, lensCorrection: { enabled: false } });
   assert.equal(project.version, PROJECT_VERSION);
   const text = serializeRollProject(project);
   const back = parseRollProject(text);
@@ -28,7 +28,9 @@ const files = [
   assert.deepEqual(back.files[0].settings.localExposure.strokes[0], { x: 0.2, y: 0.3, r: 0.1, stops: 0.5 });
   assert.equal(back.files[1].selected, false);
   assert.deepEqual(back.files[1].studioColors, { coreContrast: 5 });
-  assert.equal(back.roll.reference.settingsSnapshot.coreExposure, 1);
+  assert.deepEqual(back.files[1].waiting, { wbR: 1.2, cropRegion: null }, 'edits made before the photo had a recipe');
+  assert.deepEqual(back.files.map((f) => f.edited), [undefined, true]);
+  assert.equal(buildRollProject({ files: [{ name: 'a.png', settings: {}, waiting: { wbR: 2 } }] }).files[0].waiting, undefined, 'a recipe already holds them');
   assert.deepEqual(back.files.map((f) => f.order), [0, 1]);
   // Order is restored even when the entries are shuffled on disk.
   const shuffled = JSON.parse(text); shuffled.files.reverse();
@@ -88,7 +90,8 @@ const files = [
   assert.equal(projectFileName({ rollName: 'Roll 12 / test' }), 'Roll-12-test.ncroll.json');
   assert.equal(projectFileName({}), 'roll.ncroll.json');
   assert.equal(isProjectFileName('Roll-12.ncroll.json'), true);
-  assert.equal(isProjectFileName('photo.json'), false);
+  for (const copy of ['roll.ncroll (1).json', 'roll.ncroll(1).json', 'roll.ncroll-2.json', 'roll.ncroll copy.json']) assert.equal(isProjectFileName(copy), true, copy);
+  for (const other of ['photo.json', 'ncroll.json', 'roll.ncrolls.json', 'roll.ncroll.json.tif']) assert.equal(isProjectFileName(other), false, other);
 }
 
 // Light-table tiles in the project (#247 part 5): JPEG data URLs with the
@@ -103,7 +106,7 @@ const files = [
     { name: 'b.nef', size: 2, settings: settingsA },
     { name: 'c.nef', size: 3, thumbnail: 'https://example.com/tile.jpg', thumbnailContext: context },
     { name: 'd.nef', size: 4, thumbnail: 'data:image/svg+xml;base64,PHN2Zz4=', thumbnailContext: context },
-    { name: 'e.nef', size: 5, thumbnail: jpeg(20000), thumbnailContext: context },
+    { name: 'e.nef', size: 5, thumbnail: jpeg(100_000), thumbnailContext: context },
     { name: 'f.nef', size: 6, thumbnail: jpeg(100) }
   ] });
   assert.equal(project.version, 1);
@@ -130,13 +133,12 @@ const files = [
   assert.equal(restorableProjectThumbnail(legacy.files[0], context), null);
   assert.equal(isProjectThumbnail(jpeg(4000)), true);
   assert.equal(isProjectThumbnail(jpeg(4000) + '"'), false);
-  // A 116-frame roll of 7 KB tiles grows the file by less than 1 MB.
+  // A 116-frame roll of 40 KB tiles grows the file by less than 5 MB.
   const frames = Array.from({ length: 116 }, (_, i) => ({ name: `f${i}.dng`, size: i, settings: settingsA }));
   const plain = serializeRollProject(buildRollProject({ files: frames })).length;
   const withTiles = serializeRollProject(buildRollProject({ files: frames.map(frame => ({ ...frame,
-    thumbnail: jpeg(5200), thumbnailContext: context })) })).length;
-  assert.ok(jpeg(5200).length <= 7 * 1024);
-  assert.ok(withTiles - plain < 1_000_000, `116 tiles add ${withTiles - plain} bytes`);
+    thumbnail: jpeg(30_000), thumbnailContext: context })) })).length;
+  assert.ok(withTiles - plain < 5_000_000, `116 tiles add ${withTiles - plain} bytes`);
 }
 
 // The flat-field maps the recipes name travel with the roll, packed

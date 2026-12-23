@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { encodeLinearDngBlob } from './linearDng.js';
 import { isSilverFastNegativeDng } from './silverFastDng.js';
 import { computeFilmStats } from './rawPostDecode.js';
-import { detectFilmType, detectedImportSettings } from '../analysis/filmTypeDetection.js';
+import { detectFilmType, detectedImportSettings, readFilm } from '../analysis/filmTypeDetection.js';
 import { cachedDetectFilmType, carryFilmStats, forgetFilmStats, primeFilmStats } from '../analysis/filmStatsCache.js';
 
 const linear = { width: 96, height: 64, data: new Uint16Array(96 * 64 * 3) };
@@ -90,11 +90,15 @@ for (let i = 0; i < data.length; i += 4) {
 }
 const image16 = { width, height, data: Uint16Array.from(data, v => v * 257) };
 const image = { width, height, data, __image16: image16 };
-assert.equal(cachedDetectFilmType(image).reason, 'noMask');
+assert.equal(readFilm(image).reason, 'noMask');
 image.__scannerNegative = true;
-const expected = { filmType: 'color', confidence: 'medium', reason: 'scannerNegative' };
+const expected = detectFilmType(image);
+assert.deepEqual([expected.filmType, expected.reason], ['color', 'scannerNegative']);
+// Whatever the picture looks like, the scanner's word counts for negative film.
+const unsaid = detectFilmType({ width, height, data, __image16: image16 });
+const towardsNegative = ({ evidence }) => evidence[0] - evidence[1];
+assert.ok(Math.abs(towardsNegative(expected) - towardsNegative(unsaid) - 4) < .011, 'the scanner software says negative');
 assert.deepEqual(cachedDetectFilmType(image), expected);
-assert.deepEqual(detectFilmType(image), expected);
 assert.deepEqual(detectFilmType(image, { filmEdge: { found: true, filmKind: 'positive' } }).filmType, 'positive');
 assert.equal(detectedImportSettings(image, { automatic: false, filmType: 'positive' }).filmType, 'positive');
 assert.equal(detectedImportSettings(image, { automatic: false, filmType: 'bw' }).filmType, 'bw');

@@ -186,7 +186,7 @@ export async function runDisplayModesSmoke({ send, evaluate, waitFor, fail, inst
     // The normal tier (the GL frame is the display source's size) and no detail
     // layer (a region landing between two screenshots would read as overlay).
     await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&previewTier=normal&detailLayer=0${query || '&gpuPreview=force'}` });
-    await until('fresh display-modes workspace', `performance.timeOrigin !== ${origin} && document.readyState === 'complete' && !!document.getElementById('studioImportAutoCrop')`);
+    await until('fresh display-modes workspace', `performance.timeOrigin !== ${origin} && document.readyState === 'complete' && !!window.negativeConverter`);
     await installDialogAutoAccept();
     await evaluate(`(${installModesProbe.toString()})()`);
     for (const [name, width, height] of files) {
@@ -231,7 +231,6 @@ export async function runDisplayModesSmoke({ send, evaluate, waitFor, fail, inst
         curves: { r: curve(0.85), g: curve(1), b: curve(1.15) } } });
       const box = document.getElementById('recipeCode');
       box.value = code; box.dispatchEvent(new Event('input', { bubbles: true }));
-      document.getElementById('recipeDecodeBtn').click();
       await new Promise(resolve => setTimeout(resolve, 100));
       document.getElementById('recipeApplyBtn').click();
     })()`);
@@ -274,7 +273,7 @@ export async function runDisplayModesSmoke({ send, evaluate, waitFor, fail, inst
     const { encodeRecipe } = await import('/src/app/recipes.js');
     const box = document.getElementById('recipeCode');
     box.value = encodeRecipe({ vibrance: 35, wbR: 1, wbG: 1, wbB: 1, cyan: 6, magenta: -4, yellow: 3 });
-    box.dispatchEvent(new Event('input', { bubbles: true })); document.getElementById('recipeDecodeBtn').click();
+    box.dispatchEvent(new Event('input', { bubbles: true }));
     await new Promise(resolve => setTimeout(resolve, 100)); document.getElementById('recipeApplyBtn').click();
   })()`);
   await settle('identity WB + vibrance on CPU', 2000);
@@ -284,7 +283,7 @@ export async function runDisplayModesSmoke({ send, evaluate, waitFor, fail, inst
   await evaluate(`(async () => {
     const { encodeRecipe } = await import('/src/app/recipes.js');
     const box = document.getElementById('recipeCode'); box.value = encodeRecipe({ vibrance: 0, cyan: 0, magenta: 0, yellow: 0 });
-    box.dispatchEvent(new Event('input', { bubbles: true })); document.getElementById('recipeDecodeBtn').click();
+    box.dispatchEvent(new Event('input', { bubbles: true }));
     await new Promise(resolve => setTimeout(resolve, 100)); document.getElementById('recipeApplyBtn').click();
   })()`);
   await settle('supported look back on GL', 2000);
@@ -515,7 +514,7 @@ export async function runDisplayModesSmoke({ send, evaluate, waitFor, fail, inst
       const size = document.getElementById('dustBrushSize'); size.value = '8'; size.dispatchEvent(new Event('input', { bubbles: true }));
     })()`);
     if (on) {
-      await until('dust mask shown', `${ready} && /^(Detected [0-9]+ dust particles|No dust detected)/.test(document.getElementById('dustStatus').textContent)
+      await until('dust mask shown', `${ready} && ['done', 'none'].includes(document.getElementById('dustStatus').dataset.state)
         && window.__ncBrush.state().tint?.current && window.__ncBrush.state().layer.visible`, 120_000);
     }
     await settle(on ? 'dust mask idle' : 'dust removal off', 1500);
@@ -563,7 +562,8 @@ export async function runDisplayModesSmoke({ send, evaluate, waitFor, fail, inst
       await zoomTo(level);
       const state = await probe();
       const W = state.working.width, H = state.working.height;
-      const brush = Number(await evaluate(`document.getElementById('dustBrushSize').value`));
+      // The slider is in pixels of the screen, the committed disc in the photo's.
+      const brush = Math.max(1, Math.round(Number(await evaluate(`document.getElementById('dustBrushSize').value`)) * W / state.photo.width));
       const x = state.photo.left + state.photo.width * fx, y = state.photo.top + state.photo.height * fy;
       const point = { x: Math.round((x - state.photo.left) * W / state.photo.width), y: Math.round((y - state.photo.top) * H / state.photo.height) };
       const cellsPerPixel = state.overlayPhoto.width / W;

@@ -154,7 +154,7 @@ export function gpuSettleFixture({ profile = 'none' } = {}) {
     // are this preview's; the settings resolve to `gpu.mode` and the preset's profile.
     GPU_PREVIEW_MODE: 'auto', GPU_INPUT_RETRY_MS, gpuApplyUsable: () => gpu.usable,
     gpuObjectIds: new WeakMap(), gpuNextObjectId: 1,
-    buildRouterSettings: () => ({ positiveEngine: 'silvercore' }),
+    buildRouterSettings: () => ({}),
     resolveConversionMode: () => gpu.mode,
     trySilverCoreParams: () => ({ enhancedProfile: state.coreEnhancedProfile }),
     gpuPreparedTag: () => gpu.tag,

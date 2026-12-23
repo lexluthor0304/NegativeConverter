@@ -80,7 +80,7 @@ function fixture() {
       provider: 'wasm', prefer: 'wasm', source: 'migan_pipeline_v2.onnx', sourceRef: MODEL_URL, released: false,
       error: '', percent: 0, tiles: 0, ms: 0 },
     aiRepairRunsInFlight: 0, aiRepairLoadWatcher: null, DEFAULT_MODEL_URL: MODEL_URL, File: globalThis.File,
-    updateAiRepairUI() {}, noteAiRepairUsed() {}, scheduleDustDetection() {},
+    updateAiRepairUI() {}, noteAiRepairUsed() {}, scheduleDustDetection() {}, showDustParticleCount() {}, repairedPreviewShown: null,
     defaultInferencePreference: () => 'wasm', webKitGpuInferenceAllowed: () => false,
     fetchModelBytes: async () => new Uint8Array(4),
     createInpaintSessionInWorker: async () => {
@@ -95,7 +95,7 @@ function fixture() {
     // #237: the export's repair barrier runs for real; every export here
     // follows a settled detection, so it waits for nothing.
     repairsNeedSettling, pendingBrushRepairs: 0, brushRepairWaiters: [], dustDetectionTimer: null,
-    dustDetectionRun: null, dustMaskSources: new WeakMap(), rememberRepairMasks() {},
+    dustDetectionRun: null, dustMaskSources: new WeakMap(), rememberRepairMasks() {}, aiBrushMarks: null,
     dustMaxParticleSizeFor: () => 40,
     detectDustOffMainThread: async () => { calls.detect++; return { mask: detectedMask(), particleCount: 2, _state: null }; },
     // Dust pass: changes pixels inside the mask's blocks only, as MI-GAN and

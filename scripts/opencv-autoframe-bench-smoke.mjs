@@ -14,7 +14,7 @@ export async function runOpenCvAutoFrameBenchSmoke({ send, evaluate, waitFor, fa
   if (!files.length) fail('OPENCV_BENCH_RAW=/abs/a.dng:/abs/b.nef names the RAW files to time');
   const runs = Math.max(1, Number(process.env.OPENCV_BENCH_RUNS) || 3);
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en` });
-  await waitFor('opencv bench boot', `!!document.getElementById('studioImportAutoCrop') && !!window.__ncIsolation?.opencv`);
+  await waitFor('opencv bench boot', `!!window.negativeConverter && !!window.__ncIsolation?.opencv`);
   const build = await evaluate(`window.__ncIsolation.opencv()`);
   console.log('opencv bench build:', JSON.stringify(build));
   await evaluate(`(() => {

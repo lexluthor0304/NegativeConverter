@@ -184,4 +184,8 @@ console.log('expiredRollMatch.test.mjs passed');
   const a = { selected: true, importId: '1' };
   const queue = [a, { ...a, selected: false }, { ...a, importId: '2' }, { ...a, settings: { filmEdge: {filmName:'X'} } }, { ...a }];
   assert.deepEqual(rollCandidates(queue,a), [a, queue.at(-1)]);
+  // The roll was just said to be a slide: the open photo stands so, its recipe in the queue not yet.
+  const open = { selected: true, importId: '1', settings: { positiveMonochrome: false } }, other = { selected: true, importId: '1', settings: { positiveMonochrome: true } };
+  assert.deepEqual(rollCandidates([open, other, { ...other }], open), [open]);
+  assert.equal(rollCandidates([open, other, { ...other }], open, { positiveMonochrome: true, filmEdge: null }).length, 3);
 }

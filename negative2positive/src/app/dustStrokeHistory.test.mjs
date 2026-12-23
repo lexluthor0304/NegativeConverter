@@ -122,8 +122,8 @@ const page = createPage(makeFrame(width, height, 40));
 const stroke = () => {
   const x = int(width), y = int(height);
   const points = [{ x, y }, { x: x + int(21) - 10, y: y + int(21) - 10 }];
-  const mode = ['intelligent', 'direct', 'remove'][int(3)];
   for (;;) {
+    const mode = ['intelligent', 'direct', 'remove', 'restore', 'speck'][int(5)];
     if (page.stroke({ points, brushRadius: 2 + int(6), mode, radius: 3 })) return;
     points[0].x = int(width); points[0].y = int(height);
   }

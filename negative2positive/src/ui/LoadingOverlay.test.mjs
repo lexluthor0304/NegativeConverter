@@ -46,8 +46,8 @@ await overlay.show({ title: 'Converting' });
 assert.ok(!node.classList.contains('loading-overlay-immediate'), 'a plain show() fades in as before');
 overlay.hide();
 
-// The rule wins over Studio's steps() timing and only while visible.
-const css = readFileSync(new URL('../styles/app.css', import.meta.url), 'utf8');
+// The rule holds only while the overlay is visible.
+const css = readFileSync(new URL('../styles/dialogs.css', import.meta.url), 'utf8');
 assert.match(css, /\.loading-overlay\.visible\.loading-overlay-immediate\s*\{\s*transition:\s*none;/);
 
 console.log('LoadingOverlay tests passed');

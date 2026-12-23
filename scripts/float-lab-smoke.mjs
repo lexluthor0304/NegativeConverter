@@ -42,6 +42,7 @@ try {
   await page.setInputFiles('#fileInput', inputs);
   await page.waitForSelector('body.studio-ready:not([data-studio-busy])',{timeout:60000});
   await page.click('#exportBtn');
+  await page.click('#studioExportMore > summary');
   const menu = page.locator('#openFloatLab');
   await menu.waitFor({timeout:6000});
   console.log('menu', await menu.innerText());

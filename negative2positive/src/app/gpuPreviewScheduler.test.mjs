@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { withoutFilmTypeAnalysis } from './filmTypeOverride.js';
+import { balancesItself } from './colorModel.js';
 import { createGpuPreviewScheduler, GPU_SETTLE_IDLE_MS, GPU_INPUT_RETRY_MS, DISABLED_GPU_PREVIEW_SCHEDULER } from './gpuPreviewScheduler.js';
 import { gpuSettleFixture, mainFunction, mainSource, listenerFunction, settle } from './gpuSettleHarness.mjs';
 
@@ -390,25 +391,19 @@ async function assertSettlesAtOnce(f, label, change) {
   assert.equal(f.context.coreReprocessBusy(), false, `${label}: settled`);
 }
 
-function studioHandler(marker, name, params) {
-  const start = mainSource.indexOf(marker);
-  assert.ok(start >= 0, `Studio handler exists: ${marker}`);
-  const body = start + marker.length;
-  return `function ${name}(${params}) {${mainSource.slice(body, mainSource.indexOf('\n        },', body))}\n    }`;
-}
-
 const noop = () => {};
 const discreteStubs = {
-  withoutFilmTypeAnalysis,
+  withoutFilmTypeAnalysis, balancesItself,
   pushUndo: noop, markCurrentFileDirty: noop, syncSliderFromState: noop, schedulePreviewUpdate: noop,
   updateEnlargerUI: noop, updateSlidersFromState: noop, updateWBSliders: noop, updateConsoleReadouts: noop,
   // These photos run without the rescue (the positive-mode select keeps it off).
   startsColorCorrected: () => false, updateExpiredRescueUI: noop,
   showToast: noop, getInterpolatedText: () => '', formatAxisValue: () => '', setTestStripStep: noop,
   readTestStripStep: () => 10, renderTestStrip: async () => {}, captureSnapshot: () => ({}), commitUndoSnapshot: noop,
-  enlargerSyncing: false, consoleChannelsEnabled: () => true, consoleColorKeysEnabled: () => true, CONSOLE_MAX_STEPS: 8,
-  CONSOLE_CHANNELS: { density: { stateKey: 'coreExposure', step: 10, commit: 'core', readoutId: 'consoleReadoutDensity' } },
+  enlargerSyncing: false, consoleChannelsEnabled: () => true, consoleColorKeysEnabled: () => true, MOST: 100, scheduleFullUpdate: noop,
 };
+const CONSOLE = `const consoleChannels = () => ({ density: { stateKey: 'coreExposure', step: 5, core: true } });
+  const consoleValue = channel => Number(state[channel.stateKey]) || 0;`;
 function discreteFixture(functions, extra = '') {
   const f = gpuSettleFixture();
   f.state.expiredEnabled = false;
@@ -421,11 +416,11 @@ function discreteFixture(functions, extra = '') {
 }
 
 {
-  const f = discreteFixture(['consoleChannelSteps', 'commitConsoleChannel', 'nudgeConsoleChannel']);
+  const f = discreteFixture(['setConsoleChannels', 'nudgeConsoleChannel'], CONSOLE);
   await assertSettlesAtOnce(f, 'console density key', () => f.context.nudgeConsoleChannel('density', 1));
 }
 {
-  const f = discreteFixture(['resetConsoleChannels']);
+  const f = discreteFixture(['setConsoleChannels', 'resetConsoleChannels'], CONSOLE);
   f.state.coreExposure = 20;
   await assertSettlesAtOnce(f, 'console reset', () => f.context.resetConsoleChannels());
 }
@@ -447,8 +442,8 @@ function discreteFixture(functions, extra = '') {
   await assertSettlesAtOnce(f, 'test strip', () => f.context.applyTestStripValue({ key: 'coreExposure' }, 25));
 }
 {
-  const f = discreteFixture([], studioHandler('onStyle: model => {', 'studioStyle', 'model'));
-  await assertSettlesAtOnce(f, 'Studio style', () => f.context.studioStyle('frontier'));
+  const f = discreteFixture(['chooseStyle']);
+  await assertSettlesAtOnce(f, 'style', () => f.context.chooseStyle('print-frontier'));
 }
 {
   // An immediate refresh (film base, flat field, roll frame, border buffer commit).
@@ -486,14 +481,9 @@ function discreteFixture(functions, extra = '') {
 }
 
 {
-  // The other discrete changes ask the same way: Studio's colour reset, the
-  // film-type buttons, a recipe, a detected film's preset.
-  const reset = mainSource.includes('    function resetStudioColors(')
-    ? mainFunction('resetStudioColors') : studioHandler('onReset: () => {', 'studioReset', '');
-  const filmTypeStart = mainSource.indexOf("document.querySelectorAll('.film-type-btn').forEach(btn => {\n      btn.addEventListener('click'");
-  assert.ok(filmTypeStart >= 0, 'the film-type buttons are wired');
-  const filmType = mainSource.slice(filmTypeStart, mainSource.indexOf('\n    });', filmTypeStart));
-  for (const [label, body] of [['Studio reset', reset], ['film type', filmType],
+  // The other discrete changes ask the same way: the colour reset, a film type,
+  // a recipe, a detected film's preset.
+  for (const [label, body] of [['colour reset', mainFunction('resetStudioColors')], ['film type', mainFunction('chooseFilmType')],
     ['recipe', mainFunction('applyRecipeToCurrent')], ['detected film', mainFunction('applyDetectedFilmToCurrent')]]) {
     assert.match(body, /scheduleCoreReprocess\(\{ full: false, commit: true \}\)|scheduleSilverSourceRefresh\(\{ commit: true \}\)/, `${label} commits`);
     assert.doesNotMatch(body, /scheduleCoreReprocess\(\{ full: false \}\)|scheduleSilverSourceRefresh\(\)/, `${label} asks for no idle settle`);

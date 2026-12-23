@@ -264,7 +264,7 @@ export async function runWebglPreviewSmoke({ send, evaluate, waitFor, fail, inst
 
   const origin = await evaluate('performance.timeOrigin');
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en` });
-  await until('fresh WebGL preview workspace', `performance.timeOrigin !== ${origin} && document.readyState === 'complete' && !!document.getElementById('studioImportAutoCrop')`);
+  await until('fresh WebGL preview workspace', `performance.timeOrigin !== ${origin} && document.readyState === 'complete' && !!window.negativeConverter`);
   await installDialogAutoAccept();
   await evaluate(`(${installWebglProbe.toString()})()`);
   await evaluate(`(async () => {

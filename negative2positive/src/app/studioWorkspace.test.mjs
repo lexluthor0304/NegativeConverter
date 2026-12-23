@@ -1,23 +1,39 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-// ブラウザー用 CSS import だけを除き、翻訳データを同じモジュールから検証する。
-const source = readFileSync(new URL('./studioWorkspace.js', import.meta.url), 'utf8');
-const moduleSource = source.replace(/from '(\.\/[a-zA-Z0-9_-]+\.js)'/g, (_, relative) => `from '${new URL(relative, import.meta.url).href}'`).replace(/import '\.\.\/styles\/[^']+\.css';/g, '');
-const { studioText, syncPhotoSwitchFeedback, createPhotoSortControl, createPhotoSwitchPresentation, createCoalescedFlush, createDiffedWriter } = await import('data:text/javascript;base64,' + Buffer.from(moduleSource).toString('base64'));
+import { createPhotoSortControl } from './studioWorkspace.js';
+import { DEFAULT_FILE_LIST_SORT } from './fileListOrder.js';
+import { createCoalescedFlush, createDiffedWriter } from './domWriter.js';
+import { createPhotoSwitchPresentation, syncPhotoSwitchFeedback } from './photoSwitchVeil.js';
+import { studioText } from './studioText.js';
+
+const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
+const source = read('./studioWorkspace.js');
+const mainSource = read('./main.js');
+const html = read('../../index.html');
 const keys = Object.keys(studioText.en).sort();
 for (const [lang, messages] of Object.entries(studioText)) {
   assert.deepEqual(Object.keys(messages).sort(), keys, lang);
   for (const [key, value] of Object.entries(messages)) assert.ok(value.trim(), lang + ':' + key);
 }
-for (const match of source.matchAll(/data-studio="([a-zA-Z]+)"/g)) {
+for (const match of html.matchAll(/data-studio(?:-label)?="([a-zA-Z]+)"/g)) {
   assert.ok(keys.includes(match[1]), '翻訳キー: ' + match[1]);
+}
+// Every element the workspace writes or listens to is in the page.
+const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]));
+for (const [, name] of source.matchAll(/(?:\$|press|pressAndClose|relevanceNode)\('([A-Za-z][\w-]*)'/g)) {
+  // The desktop's hot-folder controls are made by hotFolder.js.
+  if (name !== 'studioWatchControls') assert.ok(ids.has(name), `index.html has #${name}`);
+}
+for (const list of ['STUDIO_SYNC_IDS', 'STUDIO_STEP3_SECTIONS']) {
+  const body = source.slice(source.indexOf(`const ${list} = [`), source.indexOf('];', source.indexOf(`const ${list} = [`)));
+  for (const [, name] of body.matchAll(/'([\w-]+)'/g)) assert.ok(ids.has(name) || name.startsWith('studioPhotoSwitch'), `index.html has #${name}`);
 }
 console.log('studioWorkspace: 3言語のキーと UI 文言を検証');
 
-assert.match(source, /<span class="studio-mark">NeoAnalogLab<\/span>/, 'ブランド名を省略せず表示');
-const mainSource = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+assert.match(html, /<span class="studio-mark">NeoAnalogLab<\/span>/, 'ブランド名を省略せず表示');
 assert.doesNotMatch(mainSource, /STUDIO_MODE|studioPreviewLink/, '旧画面への分岐を復活させない');
+// 片辺の点字に使う原字体（nativePixelFont.js）。
 for (const locale of ['zh_hans', 'zh_hant', 'ja', 'ko']) {
   const font = readFileSync(new URL(`../assets/fonts/fusion-pixel/fusion-pixel-12px-proportional-${locale}.otf.woff2`, import.meta.url));
   assert.equal(font.subarray(0, 4).toString(), 'wOF2', locale + ': 同梱フォントの形式');
@@ -161,7 +177,8 @@ const select = { value: '', disabled: false, addEventListener(type, handler) {
 const sorted = [];
 const sort = createPhotoSortControl({ select, onSortFiles: mode => sorted.push(mode) });
 const sortState = { fileQueue: [{ file: { name: 'frame-2.png' } }], fileListSort: 'modified-desc', cropping: false };
-assert.equal(select.value, 'modified-desc', 'the initial control uses modification date, newest first');
+assert.equal(select.value, DEFAULT_FILE_LIST_SORT, 'the initial control is the order a roll was shot in');
+assert.equal(DEFAULT_FILE_LIST_SORT, 'name-asc');
 assert.deepEqual([...sortHandlers.keys()], ['change']);
 const sortModes = ['modified-desc', 'modified-asc', 'name-asc', 'name-desc'];
 for (const mode of sortModes) {
@@ -178,10 +195,10 @@ for (const mode of sortModes) {
 assert.deepEqual(sorted, sortModes, 'each user change calls the handler exactly once');
 sortState.fileListSort = 'invalid';
 sort.sync({ state: sortState });
-assert.equal(select.value, 'modified-desc', 'invalid persisted state uses the default mode');
+assert.equal(select.value, DEFAULT_FILE_LIST_SORT, 'invalid persisted state uses the default mode');
 select.value = 'invalid';
 sortHandlers.get('change')();
-assert.equal(sorted.at(-1), 'modified-desc', 'an invalid DOM value is normalized before callback');
+assert.equal(sorted.at(-1), DEFAULT_FILE_LIST_SORT, 'an invalid DOM value is normalized before callback');
 for (const [label, override, expected] of [
   ['cold photo switch', { busy: true, photoSwitching: true }, false],
   ['other processing', { busy: true, photoSwitching: false }, true],
@@ -198,13 +215,14 @@ for (const [label, override, expected] of [
     assert.equal(sorted.length, before, label + ': even a synthetic change cannot call the sort handler');
   }
 }
-const sortMarkup = source.match(/<label class="studio-photo-sort"[\s\S]*?<\/label>/)?.[0];
+const sortMarkup = html.match(/<label class="studio-photo-sort"[\s\S]*?<\/label>/)?.[0];
 assert.ok(sortMarkup, 'the shared header has one visible sort control');
-assert.equal((source.match(/id="studioPhotoSort"/g) || []).length, 1, 'strip and light table share the same control');
+assert.equal((html.match(/id="studioPhotoSort"/g) || []).length, 1, 'the strip and the contact sheet share the same control');
 assert.match(sortMarkup, /for="studioPhotoSort"/);
-assert.match(sortMarkup, /<span data-studio="photoSort"><\/span><select id="studioPhotoSort">/,
+assert.match(sortMarkup, /<span data-studio="photoSort">Sort<\/span><select id="studioPhotoSort">/,
   'a visible localized label names the native keyboard-accessible select');
-assert.deepEqual([...sortMarkup.matchAll(/<option value="([^"]+)"/g)].map(match => match[1]), sortModes);
+assert.deepEqual([...sortMarkup.matchAll(/<option value="([^"]+)"/g)].map(match => match[1]).sort(), [...sortModes].sort());
+assert.equal([...sortMarkup.matchAll(/ data-studio="sort(?:Modified|Name)(?:Desc|Asc)"/g)].length, 4, 'each named in the page\'s language');
 for (const lang of ['en', 'zh', 'ja']) {
   const messages = studioText[lang];
   assert.ok(messages.photoSort.trim());
@@ -227,13 +245,13 @@ assert.match(source, /set\(panel, 'inert', busy\);/);
 // container keeps zoom, pan and drops).
 assert.match(source, /set\(panel, 'inert', busy\);\n(?:\s+\/\/.*\n)*\s+set\(node\.previewToolbar, 'inert', busy\);\n\s+set\(node\.canvasTransformWrapper, 'inert', busy\);/);
 assert.match(source, /const STUDIO_SYNC_IDS = \[[^\]]*'previewToolbar', 'canvasTransformWrapper',/);
-assert.match(source, /t\(preparing \? 'preparingOriginal' : frameDetecting \? 'detectingFrame' : areaReview \? 'analysisReview' :/, 'the frame notice reports the running detection, or the original being prepared (#249)');
+// What it says is frameNotice's (reviewQueue.test.mjs).
+assert.match(source, /frameNotice\(frameMeta, \{ preparing, detecting: frameDetecting, pictures, reviewed: state\.reviewed \}\)/);
 // R1-148: Apply Crop's pending crop-area detection is a running detection,
 // and the miss outcome its provisional positive was converted with asks for
 // no confirmation, in the notice or the composition pane, until it ends.
-assert.match(source, /const areaDetecting = isCropAreaDetecting\(\);\n\s+const frameDetecting = detecting === 'frame' \|\| areaDetecting;\n\s+const areaReview = Boolean\(frameMeta\?\.analysisNeedsReview\) && !areaDetecting;/);
+assert.match(source, /const areaDetecting = isCropAreaDetecting\(\);\n\s+const frameDetecting = detecting === 'frame' \|\| areaDetecting;\n\s+const areaReview = Boolean\(frameMeta\?\.analysisNeedsReview\) && frameAsks\(frameMeta\) && !areaDetecting;/);
 assert.match(source, /set\(node\.studioAnalysisStatus, 'textContent', t\(areaReview \? 'analysisReview' : 'analysisHint'\)\);/);
-assert.match(source, /set\(node\.studioFrameNotice, 'dataset\.status', preparing \? 'preparing' : frameDetecting \? 'detecting' :/);
 assert.match(mainSource, /isCropAreaDetecting: cropAreaDetecting,/);
 assert.match(mainSource, /frameNeedsReview\(item, state, \{ areaPending: cropAreaDetecting\(\) \}\)/);
 console.log('studioWorkspace: shared localized sort select, callback ownership and navigation locks passed');
@@ -390,13 +408,14 @@ console.log('studioWorkspace: diffed writes compare with the live DOM and skip u
 // follow the viewer, histogram and curve), and one flush owns these fields.
 assert.doesNotMatch(source, /new Event\('resize'\)/);
 assert.doesNotMatch(mainSource, /new Event\('resize'\)/);
-assert.match(source, /for \(const id of \['exportBtn', 'exportSprocketBtn', 'exportSingleBtn'\]\) \$\(id\)\?\.removeAttribute\('data-i18n'\)/);
+for (const id of ['exportBtn', 'exportZipBtn', 'exportSingleBtn', 'exportAllBtn']) {
+  assert.doesNotMatch(html.match(new RegExp(`<button[^>]*id="${id}"[^>]*>`))[0], /data-i18n|data-studio/, `${id}: sync owns the label`);
+}
 const functionBody = name => {
   const start = mainSource.indexOf(`function ${name}(`);
   assert.ok(start >= 0, name);
   return mainSource.slice(start, mainSource.indexOf('\n    }\n', start));
 };
-assert.doesNotMatch(functionBody('syncBatchUIState'), /getElementById\('(saveSettingsBtn|applyToSelectedBtn)'\)/, 'sync owns their display');
 const exportSource = readFileSync(new URL('./exportControls.js', import.meta.url), 'utf8');
 assert.doesNotMatch(exportSource, /(?:getElementById|byId)\('export(Btn|SprocketBtn|SingleBtn)'\)/, 'sync owns the export labels');
 assert.doesNotMatch(functionBody('updateExportButtons'), /(exportBtn|exportSprocketBtn)\.disabled =|getElementById\('export(Btn|SprocketBtn)'\)/, 'sync owns their disabled state');
@@ -406,7 +425,7 @@ console.log('studioWorkspace: no synthetic resize, and single writers for the ex
 // The recovery copy stays reachable from the empty Studio, where a restarted
 // page lands and the filmstrip (with its Batch tools) is hidden; on the web
 // the originals' picker opens inside the click that asked for it.
-assert.match(source, /importActions\.before\(welcomeRestore\)/);
+assert.ok(html.indexOf('id="studioWelcomeRestore"') < html.indexOf('id="studioFilmstrip"'), 'on the first screen');
 assert.match(source, /set\(node\.studioWelcomeRestore, 'hidden', !state\.projectRecoveryAvailable \|\| state\.fileQueue\.length > 0\)/);
 assert.match(functionBody('restoreRecoveredProject'), /else if \(pickOriginals\) pickRecoveredOriginals\(\);/);
 assert.match(functionBody('pickRecoveredOriginals'), /addEventListener\('cancel'[\s\S]*fileInput\.click\(\);/);
@@ -417,18 +436,16 @@ assert.match(source, /set\(node\.studioBorderPreviewOff, 'hidden', !loaded \|\| 
 assert.match(functionBody('exportBatchAsZip'), /selectedFiles\.length === 1\) \{\s*await exportBatchIndividuallyBrowser\(\{ selectedFiles \}\);/);
 console.log('studioWorkspace: recovery offered on the empty Studio, border preview named in the viewer, one photo is no ZIP');
 
-// A compact screen opens with Photos collapsed in every shell (a phone in the
-// browser too), and the collapsed strip keeps only Photos and the count: one
-// copy of those rules, without a shell qualifier.
+// A compact screen opens with Photos collapsed in every shell (a phone in the browser too): the
+// name of the strip and its count stay, the frames go.
 assert.match(source, /if \(window\.matchMedia\?\.\('\(max-width: 700px\), \(max-height: 540px\)'\)\.matches\) \{\s*body\.classList\.add\('studio-strip-hidden'\);/);
 {
-  const studioCss = readFileSync(new URL('../styles/studio.css', import.meta.url), 'utf8');
-  const mobileCss = readFileSync(new URL('../styles/studio-mobile.css', import.meta.url), 'utf8');
-  assert.match(studioCss, /@media \(max-width: 700px\), \(max-height: 540px\) \{\s*\.studio-strip-hidden \.studio-strip-header > :not\(#studioToggleStrip\):not\(#studioSelection\) \{ display: none; \}/);
-  assert.doesNotMatch(mobileCss, /\.studio-strip-hidden (\.studio-strip-header|#studioSelection)/, 'one copy of the collapsed strip rules');
-  // Only "ready" gives up its place beside a framing notice: a sampling
-  // hint, progress or a failure stays in view.
-  assert.match(studioCss, /\.studio-image-status:has\(#studioFrameNotice:not\(\[hidden\]\)\) #studioStatus\[data-state="ready"\] \{/);
+  const compact = read('../styles/compact.css');
+  assert.match(compact, /\.studio-strip-hidden\[data-roll="stacked"\] \.file-list-items \{ display: none; \}/);
+  // Which message the status line has is told to the layout: "ready" gives up its place, and so does
+  // what to press on the photo, which stands on the photo itself; progress or a failure stays in view.
   assert.match(source, /set\(node\.studioStatus, 'dataset\.state', state\.samplingMode \? 'sampling' : switching \? 'switching'\s*: busy \? 'busy' : ready \? 'ready'/);
+  assert.match(read('../styles/workspace.css') + compact, /#studioStatus:is\(\[data-state="ready"\], \[data-state="sampling"\]\)/);
+  assert.match(source, /set\(node\.stageHint, 'hidden', !pick\);/);
 }
 console.log('studioWorkspace: compact screens open with Photos collapsed in every shell; the status line keeps one row');

@@ -50,7 +50,7 @@ async function drive(scenario, abortIndex = -1, admission) {
       if (selector.includes('.format-btn') || selector.includes('.bitdepth-btn')) return { click() {} };
       return null;
     },
-    querySelectorAll: selector => selector === '.file-list-settings-badge' || selector === '.file-list-item' ? names.map(() => ({ querySelector: () => null })) : [],
+    querySelectorAll: selector => selector.startsWith('.file-list-settings-badge') || selector === '.file-list-item' ? names.map(() => ({ querySelector: () => null })) : [],
     addEventListener() {}
   };
   world = {

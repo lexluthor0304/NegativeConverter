@@ -12,6 +12,7 @@ import vm from 'node:vm';
 import * as jobMarker from './jobMarker.js';
 import { i18n } from './i18n.js';
 import { interpolateText, summarizePathForUi } from './textUtils.js';
+import { listed } from './wording.js';
 import { createZipNameDeduper } from './zipStoreWriter.js';
 import { normalizeSprocketEdgeMarkings, DEFAULT_SPROCKET_EDGE_MARKINGS } from './sprocketFrame.js';
 
@@ -28,7 +29,7 @@ const runtime = [
   'interruptedJobKey', 'describeInterruptedJob', 'checkInterruptedJobs', 'interruptedRollFrames', 'runResumedJob',
   'offerInterruptedJobResume', 'resumedExportJobs', 'resumeInterruptedExport', 'createBatchExportJobs',
   'exportBatchIndividuallyDesktop', 'runDesktopFolderExport', 'exportBatchIndividuallyBrowser', 'runBrowserDownloadsExport',
-  'showBrowserDownloadsSummary', 'exportBatchAsZipBrowser', 'getLocalizedText', 'getInterpolatedText'
+  'exportBatchAsZipBrowser', 'getLocalizedText', 'getInterpolatedText'
 ].map(functionSource).join('\n');
 
 function memoryStorage() {
@@ -57,12 +58,12 @@ const customEdge = { textEnabled: true, text: 'SMOKE 400', frameNumberEnabled: t
 // One page of the app: its storage persists across "reloads" (a new page on
 // the same storage); its live controls start at the defaults.
 function page({ storage, desktop = false, folderFiles = new Map(), mobileRecovery = null }) {
-  const log = { alerts: [], confirms: [], toasts: [], batches: [], rolls: [], answers: [] };
+  const log = { alerts: [], confirms: [], toasts: [], batches: [], rolls: [], answers: [], reports: [] };
   const state = defaults();
   const context = vm.createContext({
     desktopUsage: null,
     state, console, Promise, Error, Object, Array, Number, Boolean, Math, JSON, Map, Set, String, structuredClone, setTimeout, AbortController,
-    i18n, currentLang: 'en', interpolateText, summarizePathForUi, createZipNameDeduper,
+    i18n, currentLang: 'en', interpolateText, summarizePathForUi, listed, createZipNameDeduper,
     normalizeSprocketEdgeMarkings, DEFAULT_SPROCKET_EDGE_MARKINGS,
     ...jobMarker,
     jobMarkerStorage: storage,
@@ -104,14 +105,12 @@ function page({ storage, desktop = false, folderFiles = new Map(), mobileRecover
     learnFromExport: async () => {}, scheduleProjectRecovery: () => {},
     desktopBatchCancelController: null, desktopBatchExportState: { fileName: '' },
     setDesktopBatchExportState: () => {}, resetDesktopBatchExportState: () => {}, yieldForJob: async () => {},
-    resetBatchExportStatuses: () => {}, showBatchExportOverlay: async () => {}, notifyBatchCancelled: () => {},
-    showDesktopBatchExportSummary: () => {}, updateBatchOverlayProgress: () => {}, batchProgressLabel: () => '', batchOverlayProgress: null,
+    resetBatchExportStatuses: () => {}, showBatchExportOverlay: async () => {}, reportRoll: (result, { place }) => { log.reports.push(place); },
+    updateBatchOverlayProgress: () => {}, batchProgressLabel: () => '', batchOverlayProgress: null,
     getLoadingOverlay: () => ({ updateProgress: () => {}, hide: () => {} }),
-    canUseBrowserZipStreaming: () => true,
-    createBrowserZipWritable: async (name) => ({ fileName: name, writable: {} }),
-    ZipStoreWriter: class { async addBlob() {} async close() {} async abort() {} },
+    openBrowserZip: async (name) => ({ fileName: name, writer: { async addBlob() {}, async close() {}, async abort() {} } }),
     batchPipelineDiagnostics: { lastZip: null },
-    isBrowserSavePickerCancel: () => false, showBrowserZipStreamSummary: () => {},
+    isBrowserSavePickerCancel: () => false,
     isDesktopBatchExportLocked: () => false, singleExportActive: false,
     hiddenJobs: { setSafeMode: () => {} }, photoSessions: { clear() {} }, photoPreviews: { clear() {} }, photoPrefetch: { clear() {} }, thumbnailSources: { clear() {} },
     automaticRollRevision: 0,
@@ -178,7 +177,7 @@ const reAdded = () => queue().map(item => ({ ...item, automaticSettings: false }
   third.state.fileQueue = reAdded();
   await third.context.offerInterruptedJobResume({ rollFrames: [] });
   assert.equal(third.log.confirms.length, 1);
-  assert.match(third.log.confirms[0], /^Resume the export of 4 photos to .*Scans\? 1 already written are skipped, and the rest keep their names\.$/,
+  assert.match(third.log.confirms[0], /^Resume the export of 4 photos to .*Scans\? 1 already written is skipped, and the rest keep their names\.$/,
     'a version-2 marker needs no note about its options');
   const resumed = third.log.batches[0];
   assert.deepEqual(plain(resumed.options), plain(original.options), 'the resume writes with the job\'s options, not the reloaded defaults');
@@ -273,7 +272,7 @@ const reAdded = () => queue().map(item => ({ ...item, automaticSettings: false }
   other.state.fileQueue = reAdded();
   await other.context.offerInterruptedJobResume({ rollFrames: other.state.fileQueue });
   assert.equal(other.log.rolls.length, 1);
-  assert.deepEqual(other.log.toasts, ['Roll analysis of 4 photos stopped before any was analysed. Resuming the roll analysis of 4 photos.']);
+  assert.deepEqual(other.log.toasts, ['Roll analysis of 4 photos stopped before any was analyzed. Resuming the roll analysis of 4 photos.']);
   assert.deepEqual(other.log.confirms, [], 'the running export is never offered');
   running.finish();
 }

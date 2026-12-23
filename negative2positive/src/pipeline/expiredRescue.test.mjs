@@ -219,6 +219,30 @@ const bright = defaultExpiredRescueParams({ ...analysis, leveledMedian: 0.6 });
 assert.ok(bright.expiredBrightness < 0, `bright midtones pull back: ${bright.expiredBrightness}`);
 assert.deepEqual(defaultExpiredRescueParams(null), { ...EXPIRED_RESCUE_DEFAULTS, expiredEnabled: true });
 
+// 4b. On a print the exposure and the contrast are the print's: only color is corrected, and
+// with a measure that leaves the scene its own.
+{
+  const print = { filmType: 'color', coreColorModel: 'print' };
+  const printed = analyzeExpiredFilm(aged, { borderBuffer: 0, settings: print });
+  assert.deepEqual(printed, { ...analysis, printed: true }, 'measured alike');
+  for (const settings of [undefined, { ...print, filmType: 'positive' }, { ...print, coreColorModel: 'standard' }]) {
+    assert.deepEqual(analyzeExpiredFilm(aged, { borderBuffer: 0, settings }), analysis);
+  }
+  assert.equal(analyzeExpiredFilm(aged, { borderBuffer: 0, settings: { filmType: 'bw', coreColorModel: 'print-warm' } }).printed, true);
+  assert.equal(sanitizeExpiredAnalysis(JSON.parse(JSON.stringify(printed))).printed, true, 'a saved recipe keeps it');
+  assert.ok(!('printed' in sanitizeExpiredAnalysis(analysis)));
+  const own = defaultExpiredRescueParams({ ...printed, leveledMedian: 0.18 });
+  assert.deepEqual([own.expiredBrightness, own.expiredContrast], [0, 0]);
+  const stages = buildExpiredRescueStages({ ...own, expiredAnalysis: printed });
+  assert.ok(stages.tone.every((v, i) => Math.abs(v - i) < 1e-3), 'the tones stay where the print put them');
+  const raw = buildExpiredRescueStages({ ...own, expiredAnalysis: analysis });
+  const spread = table => Math.max(...table) - Math.min(...table);
+  assert.ok(Math.abs(spread(stages.offsets) / spread(raw.offsets) - 0.6) < 0.02, 'three fifths of what a positive gets');
+  const info = describeExpiredAnalysis(printed);
+  assert.equal(info.printed, true); assert.equal(info.exposureStops, null, 'nothing to say about its midtones');
+  assert.equal(info.cast, describeExpiredAnalysis(analysis).cast);
+}
+
 // 5. Sanitisers: ranges, fallbacks and damaged input.
 assert.deepEqual(sanitizeExpiredRescueParams({}), { ...EXPIRED_RESCUE_DEFAULTS });
 assert.deepEqual(sanitizeExpiredRescueParams({ expiredLevels: 500, expiredBrightness: -900, expiredContrast: 'x', expiredEnabled: true, expiredLocalContrast: 130 }, { expiredContrast: 33 }),

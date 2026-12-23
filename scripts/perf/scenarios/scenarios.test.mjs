@@ -169,7 +169,7 @@ class FakeSession {
     if (expression.includes(".file-list-name')].map")) return this.files.map((_, i) => i);
     const focus = /data-index="(\d+)"\]'\);\s*if \(!button\) return false;/.exec(expression);
     if (focus) { this.focused = Number(focus[1]); return true; }
-    if (expression.includes("document.querySelectorAll('.file-list-settings-badge').length <")) return false;
+    if (expression.includes("document.querySelectorAll('.file-list-settings-badge, .file-list-item[data-recipe]').length <")) return false;
     if (expression.includes('aria-current')) return '0';
     if (expression.includes('__ncPerf.selfMs()')) return this.selfMs;
     // S4's reset: the 1:1 toggle returns a zoomed view to fit (#248).

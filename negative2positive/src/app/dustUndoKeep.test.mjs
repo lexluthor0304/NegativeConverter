@@ -43,7 +43,7 @@ const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; ret
   assert.equal(dust.mask, before.mask, 'the very mask the stroke refined');
   assert.equal(dust.inpaintedImageData, before.image);
   assert.equal(dust.cleanSource, before.clean, 'the clean source its history entries name');
-  assert.equal(f.status(), `Detected ${before.fingerprint.count} dust particles`);
+  assert.equal(f.status(), 'done');
   assert.equal(f.context.restoredDust, null, 'nothing left behind');
   assert.ok(f.context.dustStateSettled(), 'settled again');
   assert.deepEqual(await f.exportFiles(), exportedBefore, 'PNG 8-bit and TIFF 16-bit as exported before the slider');

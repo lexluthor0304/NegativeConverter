@@ -20,7 +20,7 @@ export default {
     ctx.record('dust-brush.sourcePixels', decode.w * decode.h);
     await session.reveal('dustRemovalEnabled');
     await session.evaluate(`(() => { for (const id of ['dustRemovalEnabled', 'dustShowMask']) { const box = document.getElementById(id); if (!box.checked) box.click(); } return true; })()`);
-    await session.waitFor('dust detected', `document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy && /Detected|No dust detected/.test(document.getElementById('dustStatus').textContent)`, { timeoutMs: 600_000 });
+    await session.waitFor('dust detected', `document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy && (document.getElementById('dustStatus').dataset.state ? ['done', 'none'].includes(document.getElementById('dustStatus').dataset.state) : /Detected|No dust detected/.test(document.getElementById('dustStatus').textContent))`, { timeoutMs: 600_000 });
     // Plane seeding is setup, excluded from every per-stroke payload window.
     await sleep(3000);
     const memoryFrom = session.memoryMark();

@@ -1,7 +1,6 @@
-// Consistency checker for the hand-maintained SEO page <head>s.
-// The nine static pages duplicate their head boilerplate by hand; this script
-// catches drift (missing tags, canonical/og mismatches, stale theme-color)
-// without imposing a templating system on the authoring flow.
+// Checks the <head> of every page a search engine reads: the app, the download and privacy
+// pages, which are written by hand, and the guides that generate-search-pages.mjs makes. It
+// finds missing tags, canonical and og addresses that differ, and other theme colours.
 //
 //   node scripts/check-seo-heads.mjs
 import { readFileSync } from 'node:fs';

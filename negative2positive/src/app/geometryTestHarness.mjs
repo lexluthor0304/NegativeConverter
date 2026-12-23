@@ -1,7 +1,7 @@
 import { studioSource } from './controllerTestSource.mjs';
 import { DEFAULT_COLOR_MODEL } from './colorModel.js';
 import { DEFAULT_ADJUSTMENTS } from './defaultAdjustments.js';
-import { EXPIRED_RESCUE_KEYS } from '../pipeline/expiredRescue.js';
+import { EXPIRED_RESCUE_KEYS, fitExpiredSpatial } from '../pipeline/expiredRescue.js';
 // Test-only harness for the geometry chain state of main.js (#244): runs the
 // real functions in a vm with the real geometry core and pool. UI helpers
 // that are not listed fall back to no-ops. Never imported by the app.
@@ -27,7 +27,7 @@ const { exactSettingsKey } = await import('./settingsKey.js');
 const displayProxy = await import('../render/displayProxy.js');
 const displayPreview = await import('../render/displayPreview.js');
 const analysisRegion = await import('../analysis/analysisRegion.js');
-const { DISPLAY_SESSION_HELPERS, displaySessionDiagnosticsStub, emptyDisplayProxySpill } = await import('./displaySessionHarness.mjs');
+const { DISPLAY_SESSION_HELPERS, displaySessionDiagnosticsStub, editorStubs, emptyDisplayProxySpill } = await import('./displaySessionHarness.mjs');
 const { createRepairStamps } = await import('./repairReuse.js');
 const { compactDustSteps, runSteps } = await import('./dustColdState.js');
 
@@ -62,6 +62,21 @@ export function makeBase(width, height, seed = 3) {
 }
 
 const bytes = a => Buffer.from(a.buffer, a.byteOffset, a.byteLength);
+// The second step of the expired-film measurement, which the app takes in
+// OpenCV's worker: here of a frame with an even floor, a task after the first.
+export const EVEN_FLOOR = fitExpiredSpatial({ gridWidth: 2, gridHeight: 2, mean: [.5, .5, .5, .5],
+  low: [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], fraction: { left: 0, top: 0, width: 1, height: 1 } });
+export function evenFloorStep(state) {
+  let last = null;
+  const run = async () => {
+    const first = state.expiredAnalysis;
+    await new Promise(resolve => setTimeout(resolve));
+    if (first && state.expiredAnalysis === first) state.expiredAnalysis = { ...first, spatial: structuredClone(EVEN_FLOOR) };
+    return true;
+  };
+  return { run: () => (last = run()), settled: () => last };
+}
+
 export function samePixels(actual, expected, label) {
   assert.ok(actual && expected, `${label}: images exist`);
   assert.equal(actual.width, expected.width, `${label}: width`);
@@ -95,6 +110,7 @@ const FUNCTIONS = [
   'storedRotationDelta', 'applyRotation', 'convertAfterGeometryEdit', 'rebuildGeometryFromBase', 'applyMirror',
   'mapCropRegionAfterRotation', 'sanitizeCropRegionForImage', 'restoreSettings', 'offerAutoFrameRotation',
   'isCurrentLoad', 'applyZoomPanTransform', 'resetZoomPan', 'captureSnapshot', 'restoreSnapshot',
+  'captureRollTransaction', 'restoreRollTransaction', 'reachedBy',
   'restoreColdSnapshotPixels', 'liveHistoryRoots', 'hotGeometrySnapshot', 'historyExclusiveBytes',
   // Cold entries' dust states (#281).
   'coldRefsFor', 'heldDustObjects', 'compactColdDust', 'startColdDustJob', 'endColdDustJob', 'coldDustWanted', 'finishColdDustJobs',
@@ -105,7 +121,7 @@ const FUNCTIONS = [
   // Apply Crop's pending crop-area detection (#245).
   'getCropDraftSize', 'hasPendingCropDetection', 'noteConversionStarted', 'cancelCropDetection', 'sameCropRect',
   'isCurrentCropDetection', 'settlePendingCropDetection', 'startCropDetection', 'detectCropArea',
-  'applyCropDetectionOutcome', 'appliedCropDiagnostics', 'cropAreaDetecting', 'cropWhiteBalanceFor', 'cropMeasurementInputs', 'cropMeasurementInputsMatch', 'recordProvisionalFrameEdit', 'provisionalUnits',
+  'supersedeExactRenders', 'applyCropDetectionOutcome', 'appliedCropDiagnostics', 'cropAreaDetecting', 'cropWhiteBalanceFor', 'cropMeasurementInputs', 'cropMeasurementInputsMatch', 'recordProvisionalFrameEdit', 'provisionalUnits',
   // Display-resolution sessions (#249).
   ...DISPLAY_SESSION_HELPERS, 'applyGeometryWithoutBase', 'decodeRouteOf', 'describeBase', 'analysisAreaOf',
   'liveDisplayProxyKey', 'conversionTargetFor', 'autoWbSampleFor', 'displaySessionEligible', 'coldHistory', 'displayStandIns',
@@ -151,7 +167,7 @@ export function createHarness(base, { historyBudget = 768 * 1024 * 1024, session
     repairStrokes: [], filmBase: { r: 1, g: 2, b: 3 }, frameMetadata: {}, exposure: 0, wbR: 1, wbG: 1, wbB: 1
   };
   const pool = createGeometryPool(workers ? { workerFactory: workers, workersSupported: true, size: 2 } : { workersSupported: false, size: 2 });
-  const target = { DEFAULT_COLOR_MODEL, DEFAULT_ADJUSTMENTS,
+  const target = { DEFAULT_COLOR_MODEL, DEFAULT_ADJUSTMENTS, ...editorStubs(),
     desktopUsage: null, // Browser session without the optional native counter.
     focusStage: INERT_FOCUS_STAGE,   // focus recovery is off in this harness
     state, geometryPool: pool, yieldToEventLoop,

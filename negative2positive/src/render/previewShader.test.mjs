@@ -7,6 +7,7 @@
 //     list: at most 1 per channel and at least 99.9 % identical pixels. The GLSL text
 //     itself is compared with the engine by the in-browser self-test and
 //     scripts/gpu-preview-smoke.mjs.
+import { PRINT_LOOKS } from '../silvercore/print/printLooks.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
@@ -156,6 +157,12 @@ for (const [id, preset] of Object.entries(filmPresets)) {
   const mode = preset.category;
   await check(`preset ${id}`, mode, { filmType: mode, filmPreset: id, colorModel: 'standard', temperature: 8, contrast: 12 });
 }
+// The print model: its black keeps part of a shadow's chroma, in the saturation stage.
+const printed = { filmType: 'color', filmBase: { r: 210, g: 140, b: 90, bare: true } };
+for (const colorModel of PRINT_LOOKS) await check(`print look ${colorModel}`, 'color', { ...printed, colorModel, contrast: 12 });
+for (const saturation of [0, 60, 100, 200]) await check(`print saturation ${saturation}`, 'color', { ...printed, colorModel: 'print', saturation });
+await check('print filters and preset', 'color', { ...printed, colorModel: 'print', cyan: 20, tint: -15, temperature: 25, exposure: 40, filmPreset: Object.keys(filmPresets)[0] });
+await check('print dodge and burn', 'color', { ...printed, colorModel: 'print', preSaturation: 120 }, { stops: stopsMap() });
 // Extremes.
 for (const exposure of [-300, 300]) await check(`exposure ${exposure}`, 'color', { colorModel: 'standard', exposure });
 for (const saturation of [0, 200]) await check(`saturation ${saturation}`, 'color', { colorModel: 'frontier', saturation });

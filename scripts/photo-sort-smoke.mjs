@@ -187,9 +187,9 @@ export async function runPhotoSortSmoke({ send, evaluate, waitFor, wait, fail, i
       return { value: select.value, options: [...select.options].map(option => option.value),
         label: select.labels?.[0]?.textContent || select.getAttribute('aria-label') };
     })()`);
-    expect(options.value === 'modified-desc' && options.label?.trim()
+    expect(options.value === 'name-asc' && options.label?.trim()
       && JSON.stringify([...options.options].sort()) === JSON.stringify(Object.keys(expectedOrders).sort()),
-    'sort must default to newest modification with four labelled choices: ' + JSON.stringify(options));
+    'photos must stand by name until chosen otherwise, with four labelled choices: ' + JSON.stringify(options));
     await evaluate(`(${installSortProbe.toString()})()`);
     await evaluate(`(async () => {
       for (const id of ['studioImportAutoCrop', 'importFilmTypeAuto', 'autoRollOnImport', 'dustRemovalEnabled', 'dustAiEnabled']) {
@@ -209,14 +209,20 @@ export async function runPhotoSortSmoke({ send, evaluate, waitFor, wait, fail, i
       input.dispatchEvent(new Event('change', { bubbles: true }));
     })()`);
     await settled(4);
-    expect(JSON.stringify(await names()) === JSON.stringify(expectedOrders['modified-desc']), 'default order does not use file modification time');
-    expect(await evaluate(`document.getElementById('studioFilename').textContent === 'frame10.png'
-      && document.querySelector('.file-list-name[aria-current="true"]')?.dataset.index === '0'`),
-    'display sorting must preserve existing import-first activation');
+    expect(JSON.stringify(await names()) === JSON.stringify(expectedOrders['name-asc']), 'the default order is not the natural order of the names');
+    expect(await evaluate(`document.getElementById('studioFilename').textContent === 'frame1.png'
+      && document.querySelector('.file-list-name[aria-current="true"]')?.dataset.index === '2'`),
+    'an import must open the first photo on show');
 
     // A live unsaved adjustment is intentionally attached to queue index 0,
-    // which is not the first displayed row in either natural ascending order
-    // or the default newest-first order.
+    // which is not the first displayed row in the order of names or in the
+    // newest-first order.
+    const openEdited = async () => {
+      await evaluate(`document.querySelector('.file-list-name[data-index="0"]').click()`);
+      await until('the photo to edit is open', `${ready} && document.getElementById('studioFilename').textContent === 'frame10.png'`);
+      await settled(4);
+    };
+    await openEdited();
     await evaluate(`(() => {
       document.getElementById('studioTab-edit').click();
       const input = document.getElementById('cyan'); input.value = '20';
@@ -249,12 +255,13 @@ export async function runPhotoSortSmoke({ send, evaluate, waitFor, wait, fail, i
     const keyboard = await evaluate(`(() => {
       const list = document.getElementById('fileListItems');
       const rows = [...list.querySelectorAll('.file-list-name')]; rows[0].focus({ preventScroll: true });
-      const press = key => { list.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })); return document.activeElement.dataset.index; };
+      const press = key => { list.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); return document.activeElement.dataset.index; };
       return { right: press('ArrowRight'), end: press('End'), home: press('Home') };
     })()`);
     expect(keyboard.right === '1' && keyboard.end === '3' && keyboard.home === '2', 'keyboard navigation does not follow visual order: ' + JSON.stringify(keyboard));
+    // The keys open what they reach; back to the edited photo, which a selection always holds.
+    await openEdited();
     const selection = await evaluate(`(() => {
-      document.getElementById('selectNoneBtn').click();
       document.querySelector('.file-list-checkbox[data-index="1"]').click();
       document.querySelector('.file-list-checkbox[data-index="3"]').dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
       return [...document.querySelectorAll('.file-list-checkbox:checked')].map(el => el.dataset.index);
@@ -284,10 +291,10 @@ export async function runPhotoSortSmoke({ send, evaluate, waitFor, wait, fail, i
       transfer.items.add(new File([window.__photoSortBlob], name, { type: 'image/png', lastModified }));
       const click = HTMLInputElement.prototype.click;
       HTMLInputElement.prototype.click = function(...args) {
-        if (this.type !== 'file' || this.id) return click.apply(this, args);
+        if (this.type !== 'file') return click.apply(this, args);
         this.files = transfer.files; this.dispatchEvent(new Event('change', { bubbles: true }));
       };
-      try { document.getElementById('addFilesToolbarBtn').click(); }
+      try { document.getElementById('studioAdd').click(); }
       finally { HTMLInputElement.prototype.click = click; }
       if (cold) {
         window.__photoSortProbe.holdName = name;
@@ -334,7 +341,7 @@ export async function runPhotoSortSmoke({ send, evaluate, waitFor, wait, fail, i
           await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
           const header = document.querySelector('.studio-strip-header'), rect = header.getBoundingClientRect();
           const select = document.getElementById('studioPhotoSort'), box = select.getBoundingClientRect();
-          const controls = [...header.querySelectorAll(':scope > button, :scope > label select, :scope > details > summary, :scope > #studioSelection')]
+          const controls = [...header.querySelectorAll('button, select, input, #studioSelection')]
             .filter(el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden')
             .map(el => { const r = el.getBoundingClientRect(); return { id: el.id || el.parentElement.id,
               left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; });
@@ -343,8 +350,9 @@ export async function runPhotoSortSmoke({ send, evaluate, waitFor, wait, fail, i
             select: { left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: box.width, height: box.height },
             controls, pageWidth: document.documentElement.scrollWidth };
         })()`);
+        // The order is chosen on the contact sheet; beside the print the strip has no room for it.
         expect(layout.header.scrollWidth <= layout.header.width + 1 && layout.pageWidth <= width + 1
-          && layout.select.width > 30 && layout.select.height > 15
+          && (grid ? layout.select.width > 30 && layout.select.height > 15 : !layout.select.width)
           && layout.controls.every(box => box.width > 0 && box.height > 0 && box.left >= layout.header.left - 1
             && box.right <= Math.min(width, layout.header.right) + 1 && box.top >= layout.header.top - 1 && box.bottom <= layout.header.bottom + 1),
         'photo-sort header clips or overflows at ' + width + 'x' + height + ': ' + JSON.stringify(layout));

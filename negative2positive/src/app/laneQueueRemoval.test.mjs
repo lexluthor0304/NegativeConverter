@@ -1,26 +1,16 @@
-// A photo that leaves the queue (Clear queue, or a drop that replaces the
-// roll) through main.js's own handlers, renderFileListUI and the background
-// lanes (backgroundLanesHarness.mjs), with the real caches (#229 review
-// R1-079 = R1-140, R1-141):
+// A photo that leaves the queue (the roll is put away, with or without a new
+// one in its place) through main.js's own functions, renderFileListUI and the
+// background lanes (backgroundLanesHarness.mjs), with the real caches (#229
+// review R1-079 = R1-140, R1-141):
 //
 // - the prefetch slot lets the removed photo's base go, and forgets it;
 // - a lane's decode of a removed photo stops (its LibRaw is disposed), but a
 //   decode the foreground already adopted goes on for the foreground;
 // - a photo that stays queued keeps its lane job.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createLaneFixture, functionSource, flush } from './backgroundLanesHarness.mjs';
-
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
-// An anonymous listener of main.js as a named function.
-function listenerSource(name, marker) {
-  const start = source.indexOf(marker);
-  assert.ok(start >= 0, `${name} exists in main.js`);
-  const end = source.indexOf('\n    });', start);
-  const head = marker.slice(marker.lastIndexOf('('));
-  return `var ${name} = ${head}${source.slice(start + marker.length, end)}\n    };`;
-}
+import { editorStubs } from './displaySessionHarness.mjs';
 
 // main.js's file list, queue handlers and import in a lane fixture: the real
 // renderFileListUI over the fixture's real caches (no retainKeys stub).
@@ -28,7 +18,6 @@ function withQueue(f) {
   const c = f.context;
   const noop = () => {};
   const disposed = [];
-  const loads = [];
   Object.assign(c, {
     mobileRecovery: null,
     uiDebugCounters: { fileListRenders: 0 }, fileListRefreshDeferrals: 0, fileListRefreshDeferred: false, loadGeneration: 1,
@@ -36,36 +25,26 @@ function withQueue(f) {
     renderFileList: noop, studioWorkspace: null, updateAutoFrameButtons: noop, syncBatchUIState: noop,
     refreshThumbnailStates: noop, tileVisibility: null, observeTileVisibility: noop, observeBackgroundVisibility: noop,
     getLocalizedText: (_key, fallback) => fallback, i18n: { en: {} }, currentLang: 'en',
-    // The Clear queue handler and the drop's reset.
-    stopHotFolder: async () => {}, sanitizeRollMetadata: value => value, updateMetadataUI: noop, pendingProject: null,
-    clearProjectRecovery: async () => {}, resetRollReferenceState: noop, resetRollState: noop, updateExportButtons: noop,
-    updateMirrorButtonState: noop, isProjectFileName: name => name.endsWith('.ncproj'), applyPendingProject: noop,
-    openProjectFile: noop, canvasContainer: { style: {} },
-    loadFile: file => { loads.push(file.name); },
+    // beginRoll.
+    ...editorStubs(), stopHotFolder: async () => {}, resetRollState: noop, updateExportButtons: noop, updateMirrorButtonState: noop,
     // addFilesToQueue.
-    crypto: { randomUUID: () => 'import-2' }, hasRollReference: () => false, scheduleAutomaticRollImport: noop,
+    crypto: { randomUUID: () => 'import-2' }, scheduleAutomaticRollImport: noop,
     queueEmbeddedTiles: noop, scheduleProjectRecovery: noop
   });
-  c.state.rollReference = { enabled: false };
   // As rawFileLoader.js: aborting a decode's signal disposes its LibRaw.
   const load = c.loadFileToImageData;
   c.loadFileToImageData = (file, options = {}) => {
     options.signal?.addEventListener('abort', () => disposed.push(file.name), { once: true });
     return load(file, options);
   };
-  vm.runInContext([
-    ...['forgetRemovedBackgroundPhotos', 'updateFileListUI', 'renderFileListUI', 'addFilesToQueue', 'createQueueItemId'].map(functionSource),
-    listenerSource('clearQueue', "    document.getElementById('clearFileListBtn').addEventListener('click', () => {"),
-    listenerSource('dropFiles', "    canvasContainer.addEventListener('drop', (e) => {")
-  ].join('\n'), c);
-  const drop = names => c.dropFiles({
-    preventDefault: noop,
-    dataTransfer: { files: names.map(name => ({ name, size: 1, lastModified: 0, type: '' })) }
-  });
-  return { c, disposed, loads, drop };
+  vm.runInContext(['forgetRemovedBackgroundPhotos', 'updateFileListUI', 'renderFileListUI', 'addFilesToQueue', 'createQueueItemId', 'beginRoll']
+    .map(functionSource).join('\n'), c);
+  c.putAway = () => { c.beginRoll(); c.updateFileListUI(); };
+  c.replaceWith = names => { c.beginRoll(); c.addFilesToQueue(names.map(name => ({ name, size: 1, lastModified: 0, type: '' }))); };
+  return { c, disposed };
 }
 
-// --- Clear queue empties the prefetch slot ------------------------------------------
+// --- a roll put away empties the prefetch slot ------------------------------------------
 {
   const f = createLaneFixture({ count: 4, current: 0, prefetch: true, tilesDone: true });
   const { c } = withQueue(f);
@@ -77,7 +56,7 @@ function withQueue(f) {
   assert.equal(c.photoPrefetch.has(f.items[1]), true);
   assert.equal(c.prefetchedItem, f.items[1]);
   assert.ok(c.photoPrefetch.bytes > 0);
-  c.clearQueue();
+  c.putAway();
   assert.equal(c.photoPrefetch.size, 0, 'the removed photo\'s base left the slot');
   assert.equal(c.photoPrefetch.bytes, 0);
   assert.equal(c.prefetchedItem, null, 'and the slot no longer names it');
@@ -86,23 +65,22 @@ function withQueue(f) {
   assert.equal(c.backgroundLanes.running, 0, 'the lane ends with the queue');
 }
 
-// --- a drop that replaces the roll: the old roll's prefetched base goes ----------------
+// --- a new roll in its place: the old roll's prefetched base goes ----------------
 {
   const f = createLaneFixture({ count: 4, current: 0, prefetch: true, tilesDone: true });
-  const { c, loads, drop } = withQueue(f);
+  const { c } = withQueue(f);
   c.kickBackgroundPhotoWork();
   await f.clock.advance(250);
   await f.finishDecode(1);
   await f.finishRender(1, 'veil-1');
   assert.equal(c.prefetchedItem, f.items[1]);
-  drop(['b0.dng', 'b1.dng']);
+  c.replaceWith(['b0.dng', 'b1.dng']);
   assert.deepEqual(Array.from(c.state.fileQueue, item => item.file.name), ['b0.dng', 'b1.dng']);
-  assert.deepEqual(loads, ['b0.dng'], 'the new roll\'s first photo is opened');
   assert.equal(c.photoPrefetch.size, 0, 'no base of the old roll is pinned through the new first decode');
   assert.equal(c.prefetchedItem, null);
 }
 
-// --- Clear queue stops a lane's decode of a removed photo -------------------------------
+// --- a roll put away stops a lane's decode of a removed photo -------------------------------
 {
   const f = createLaneFixture({ count: 4, current: 0 });
   const { c, disposed } = withQueue(f);
@@ -110,7 +88,7 @@ function withQueue(f) {
   await f.clock.advance(250);
   assert.deepEqual(f.started(), ['1.dng'], 'a tile decode is in flight');
   assert.equal(c.backgroundLanes.active.size, 1);
-  c.clearQueue();
+  c.putAway();
   await flush();
   assert.deepEqual(disposed, ['1.dng'], 'its LibRaw is disposed');
   assert.equal(f.decodeOf(1)[0].aborted, true);
@@ -125,14 +103,14 @@ function withQueue(f) {
   assert.equal(f.warnings.length, 0, 'a stopped job is not a failure');
 }
 
-// --- ... and so does a drop that replaces the roll; the lane goes on with the new one ----
+// --- ... and so does a new roll in its place; the lane goes on with the new one ----
 {
   const f = createLaneFixture({ count: 4, current: 0 });
-  const { c, disposed, drop } = withQueue(f);
+  const { c, disposed } = withQueue(f);
   c.kickBackgroundPhotoWork();
   await f.clock.advance(250);
   assert.deepEqual(f.started(), ['1.dng']);
-  drop(['b0.dng', 'b1.dng']);
+  c.replaceWith(['b0.dng', 'b1.dng']);
   await flush();
   assert.deepEqual(disposed, ['1.dng'], 'the old roll\'s decode does not run beside the new first photo');
   assert.equal(c.backgroundLanes.active.size, 0);
@@ -151,7 +129,7 @@ function withQueue(f) {
   c.kickBackgroundPhotoWork();
   await f.clock.advance(2000);
   assert.deepEqual(budget.snapshot().waiting.map(entry => entry.priority), ['background'], 'photo 1\'s job waits for memory');
-  c.clearQueue();
+  c.putAway();
   await flush();
   assert.equal(budget.snapshot().waiting.length, 0, 'its reservation left the queue');
   assert.equal(c.backgroundLanes.active.size, 0);
@@ -171,7 +149,7 @@ function withQueue(f) {
   const activation = new AbortController();
   const adopted = c.sharedDecodes.adopt(f.items[1].file, { signal: activation.signal });
   assert.ok(adopted);
-  c.clearQueue();
+  c.putAway();
   await flush();
   assert.deepEqual(disposed, [], 'the adopted decode is not disposed');
   assert.equal(f.decodeOf(1)[0].aborted, undefined);

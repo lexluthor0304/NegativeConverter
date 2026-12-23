@@ -35,7 +35,7 @@ export async function importRoll(ctx, { settle = false } = {}) {
 }
 
 export async function waitForRollBackground(ctx, count) {
-  const settingsT = await waitForPageTime(ctx, 'settings badges on every photo', `document.querySelectorAll('.file-list-settings-badge').length >= ${count}`);
+  const settingsT = await waitForPageTime(ctx, 'settings badges on every photo', `document.querySelectorAll('.file-list-settings-badge, .file-list-item[data-recipe]').length >= ${count}`);
   const thumbnailsT = await waitForPageTime(ctx, 'a thumbnail on every photo', `document.querySelectorAll('img.file-list-thumbnail').length >= ${count}`);
   return { settingsT, thumbnailsT };
 }
@@ -51,7 +51,7 @@ export default {
     const { metrics, cpuBefore, wallBefore, count } = await importRoll(ctx);
     recordImportMetrics(ctx, 's6', metrics);
     await recordRoute(ctx, 's6.photo0', ctx.roll[0].name);
-    const backgroundRunning = await session.evaluate(`document.querySelectorAll('.file-list-settings-badge').length < ${count}`);
+    const backgroundRunning = await session.evaluate(`document.querySelectorAll('.file-list-settings-badge, .file-list-item[data-recipe]').length < ${count}`);
     if (backgroundRunning) {
       await dragSlider(ctx, 'coreExposure', 's6.dragDuring.coreExposure');
       await dragSlider(ctx, 'cyan', 's6.dragDuring.cyan');

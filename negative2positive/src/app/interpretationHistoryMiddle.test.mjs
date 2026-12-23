@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { createExactGeometry } from './provisionalPhoto.js';
 import * as provisionalHelpers from './provisionalPhoto.js';
-import { makeBase, samePixels } from './geometryTestHarness.mjs';
+import { EVEN_FLOOR, evenFloorStep, makeBase, samePixels } from './geometryTestHarness.mjs';
 import { convertFrameWithRouter } from '../pipeline/conversionRouter.js';
 import { estimateAutoWhiteBalance } from './autoWhiteBalance.js';
 import { filmInterpretationChanged } from './filmTypeOverride.js';
@@ -26,13 +26,13 @@ async function measurementFixture(before = ['color', 'correct'], ownership = 'au
   Object.assign(state, { expiredEnabled: rescue, semanticMap: ownership === 'semantic' ? state.semanticMap : null, wbSemanticApplied: ownership === 'semantic',
     wbUserOverride: ownership === 'manual', grayPointSampled: ownership === 'gray', coreExposure: 0,
     expiredBrightnessUserOverride: true, expiredContrastUserOverride: true });
-  const requests = [], replays = [], errors = [];
+  const requests = [], replays = [], errors = [], secondStep = evenFloorStep(state);
   Object.assign(target, { routeCoreConversion, restoredFrameFlags, estimateAutoWhiteBalance, buildCropDetectionInput,
     workingPointsToBase, baseSizeSource: () => state.loadedBaseImageData,
     console: { ...console, error: (...args) => { errors.push(args); console.error(...args); } },
     quietLoadingOverlay: { show: async () => {}, updateProgress() {}, hide() {} },
     getLoadingOverlay: () => ({ show: async () => {}, updateProgress() {}, hide() {} }),
-    HISTOGRAM_MAX_SAMPLES: 100000, _coreReprocessActive: 0, _coreReprocessFullInFlight: false,
+    HISTOGRAM_MAX_SAMPLES: 100000, runExpiredSpatialAnalysis: secondStep.run, _coreReprocessActive: 0, _coreReprocessFullInFlight: false,
     _coreReprocessPreviewInFlight: false, _coreReprocessPending: null, coreReprocessScheduled: null,
     repairedPreviewShown: null, repairedPreviewMasks: null, fullResolutionConversionAbort: null, CORE_RETAIN_PREVIEW_PLANE: false,
     conversionSourceSize: () => state.conversionSourceImageData || c.workingPlanes(),
@@ -65,6 +65,7 @@ async function measurementFixture(before = ['color', 'correct'], ownership = 'au
   f.drain = async () => {
     await drainReplays();
     for (const callback of f.timers.splice(0)) await callback();
+    await secondStep.settled();
   };
   await c.processNegative({ automatic: false });
   assert.ok(state.processedImageData?.__image16, 'actual caller/kernel produced a true16 positive');
@@ -82,6 +83,7 @@ async function cropMeasurementReference(f, settings) {
     const sample = c.expiredAnalysisSample(processed, settings, base);
     expiredAnalysis = f.target.analyzeExpiredFilm(sample.image, { ...sample.options, anchors: settings.semanticMap, placement: sample.placement });
     assert.ok(expiredAnalysis, 'independent intermediate rescue measurement exists');
+    expiredAnalysis = { ...expiredAnalysis, spatial: structuredClone(EVEN_FLOOR) };
   }
   return { settings: { ...settings, ...result, expiredAnalysis }, result };
 }

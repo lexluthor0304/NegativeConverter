@@ -293,9 +293,9 @@ export async function runDisplaySessionSmoke({ send, evaluate, waitFor, fail, in
     expect((await counts(X)).reads > beforeCold.reads, 'the cold open did not read the file');
     const cold = await view();
     expect(cold.gpu !== null, 'the cold open drew no GPU frame');
-    expect(cold.settings.coreColorModel === 'neutral-axis' && cold.wb.confidence === null
+    expect(cold.settings.coreColorModel === 'print' && cold.wb.confidence === null
       && cold.wb.r === 1 && cold.wb.g === 1 && cold.wb.b === 1,
-    'the cold open did not preserve Neutral Axis as the sole automatic balance: ' + JSON.stringify(cold.wb));
+    'the cold open did not leave the print as the only automatic balance: ' + JSON.stringify(cold.wb));
     const sameView = (actual, label) => {
       expect(actual.gpu === cold.gpu, `${label}: GPU pixels differ from the cold open (${actual.gpu} vs ${cold.gpu})`);
       expect(JSON.stringify(actual.wb) === JSON.stringify(cold.wb), `${label}: white balance differs from the cold open: ` + JSON.stringify({ actual: actual.wb, cold: cold.wb }));
@@ -496,7 +496,7 @@ export async function runDisplaySessionSmoke({ send, evaluate, waitFor, fail, in
       expect((await live()).base, 'the lens reference was not opened cold');
     };
     const lensStatus = () => evaluate(`document.getElementById('lensStatusBox').textContent`);
-    // The lens panel's search and "Use selected profile": the first profile found.
+    // The lens panel's search: the first profile found, chosen from the list.
     const chooseLens = async () => {
       await evaluate(`(() => {
         const set = (id, value) => { const input = document.getElementById(id); input.value = value; input.dispatchEvent(new Event('input', { bubbles: true })); };
@@ -512,7 +512,6 @@ export async function runDisplaySessionSmoke({ send, evaluate, waitFor, fail, in
         if (!select.options[0]?.value) return null;
         select.value = select.options[0].value;
         select.dispatchEvent(new Event('change', { bubbles: true }));
-        document.getElementById('lensUseSelectedBtn').click();
         return select.options[0].textContent;
       })()`);
     };

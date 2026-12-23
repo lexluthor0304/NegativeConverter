@@ -208,7 +208,7 @@ export async function runRealtimePreviewSmoke({ send, evaluate, wait, fail }) {
     const retention = result.retention;
     const separatePreview = retention.sourceSize && result.width < retention.sourceSize[0] - 2;
     if (separatePreview && (retention.retained === 0 || retention.largestSample > 24576 || retention.committedPlanes === 0)) {
-      fail('interactive frames did not keep their 16-bit plane in the worker until committed: ' + JSON.stringify(retention));
+      fail('interactive frames did not keep their 16-bit plane in the worker until committed: ' + JSON.stringify({ dpr, width: result.width, height: result.height, ...retention }));
     }
     if (!separatePreview && retention.retained > 0) fail('a preview that is the source must carry its 16-bit plane: ' + JSON.stringify(retention));
     // A GPU drag uploads no converted frame (its sizes are checked above);
@@ -236,6 +236,11 @@ export async function runRealtimePreviewSmoke({ send, evaluate, wait, fail }) {
 // again.
 async function runTrustedDragCheck({ send, evaluate, wait, fail, normalTarget, gpuReady }) {
   await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  // From a third of the way along: the drag needs the room on its right.
+  await evaluate(`(() => {
+    const slider = document.getElementById('coreExposure');
+    slider.value = '-40'; slider.dispatchEvent(new Event('input', { bubbles: true })); slider.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
   await wait(3200);
   // Changing just the scale factor can leave the CSS viewport unchanged.
   // Check before the next input can repair a stale target.

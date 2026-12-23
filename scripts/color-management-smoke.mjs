@@ -51,7 +51,7 @@ try {
   assert.deepEqual(errors, []);
   await page.setInputFiles('#fileInput', { name: 'calibration-p3.tif', mimeType: 'image/tiff', buffer: Buffer.from(scan) });
   await page.waitForSelector('body.studio-ready:not([data-studio-busy])', { timeout: 60000 });
-  assert.equal(await page.inputValue('#coreColorModelStep2'), 'neutral-axis');
+  assert.equal(await page.inputValue('#coreColorModelStep2'), 'print');
 
   const summary = page.locator('#studioExportSettings summary');
   const select = page.locator('#exportColorSpace');
@@ -75,14 +75,14 @@ try {
   assert.equal(await select.inputValue(), 'display-p3');
 
   const images = [];
-  for (const [kind, space] of [['png', 'display-p3'], ['tiff', 'adobe-rgb'], ['png', 'srgb']]) {
+  const exported = async (kind, space) => {
     await controls();
     await format(kind).click();
     await select.selectOption(space);
     assert.equal(await format(kind).getAttribute('aria-pressed'), 'true');
     assert.equal(await bits.getAttribute('aria-pressed'), 'true');
     const name = space === 'display-p3' ? 'P3' : space === 'adobe-rgb' ? 'Adobe RGB' : 'sRGB';
-    assert.equal(await label.textContent(), kind.toUpperCase() + ' · 16-bit · ' + name);
+    assert.equal(await label.textContent(), kind.toUpperCase() + ' 16-bit ' + name);
     if (process.env.NC_COLOR_SCREENSHOTS) {
       await mkdir('output/playwright', { recursive: true });
       await page.screenshot({ path: 'output/playwright/export-' + space + '.png' });
@@ -95,10 +95,11 @@ try {
     assert.deepEqual([image.width, image.height], [width, height]);
     assert.ok(image.__image16.data instanceof Uint16Array);
     await normalizeScanColor(image);
-    images.push(image.__image16.data);
     console.log(kind, space, bytes.length, 'bytes, profile verified');
     await page.waitForSelector('#exportBtn:enabled');
-  }
+    return image.__image16.data;
+  };
+  for (const [kind, space] of [['png', 'display-p3'], ['tiff', 'adobe-rgb'], ['png', 'srgb']]) images.push(await exported(kind, space));
   const ref = images.pop();
   for (const image of images) {
     let sum = 0, worst = 0;
@@ -110,12 +111,22 @@ try {
     console.log('Profile round trip in 16-bit codes:', sum / image.length, 'mean,', worst, 'max');
     assert.ok(sum / image.length < 2 && worst < 100);
   }
+  // A quarter of the wedge is grey and all the rest one blue. That is no photograph, so the
+  // colour the scan's profile gives is checked with the model that looks for a grey axis.
+  await page.evaluate(() => {
+    const model = document.getElementById('coreColorModelStep2');
+    model.value = 'neutral-axis';
+    model.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await page.waitForFunction(() => window.__ncTwoStage.status().settings.coreColorModel === 'neutral-axis' && !window.__ncAnalysis.converting());
+  await page.waitForSelector('body.studio-ready:not([data-studio-busy])');
+  const grey = await exported('png', 'srgb');
   let err = 0, blue = 0, count = 0;
   for (let y = 100; y < height - 100; y++) {
     const i = (y * width + 128) * 4;
     const j = (y * width + 700) * 4;
-    err += Math.max(...ref.subarray(i, i + 3)) - Math.min(...ref.subarray(i, i + 3));
-    if (ref[j + 2] > ref[j + 1] && ref[j + 2] > ref[j]) blue++;
+    err += Math.max(...grey.subarray(i, i + 3)) - Math.min(...grey.subarray(i, i + 3));
+    if (grey[j + 2] > grey[j + 1] && grey[j + 2] > grey[j]) blue++;
     count++;
   }
   console.log('Neutral spread in 8-bit codes', err / count / 257, 'blue rows', blue, '/', count);
@@ -152,7 +163,10 @@ try {
     await reader.goto(origin + '/?lang=en');
     const mode = reader.locator('#studioScanChannels');
     assert.equal(await mode.isChecked(), false);
+    await reader.click('#studioMenu > summary');
+    await reader.click('#studioSettings > summary');
     await mode.check();
+    await reader.keyboard.press('Escape');
     await reader.evaluate(() => {
       const post = Worker.prototype.postMessage;
       Worker.prototype.postMessage = function (job, ...args) {

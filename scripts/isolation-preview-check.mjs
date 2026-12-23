@@ -184,14 +184,14 @@ if (guard.violations.length) fail(`shared-plane check fired: ${JSON.stringify(gu
 // MI-GAN on its own and repairs a photo with dust, on min(4, cores - 2)
 // threads (#264 Part A phase 1: "ORT's threaded .mjs resolves under Vite").
 await send('Page.navigate', { url: `http://127.0.0.1:${PORT}/?lang=en&debug=1` });
-await waitFor('app boot for AI repair', `document.readyState === 'complete' && !!window.__ncIsolation?.aiRepair && /No model loaded/.test(document.getElementById('dustAiStatus')?.textContent || '')`);
+await waitFor('app boot for AI repair', `document.readyState === 'complete' && !!window.__ncIsolation?.aiRepair && document.getElementById('dustAiStatus')?.dataset.state === 'idle'`);
 await wait(500);
 const dustDoc = await send('DOM.getDocument');
 const dustInput = await send('DOM.querySelector', { nodeId: dustDoc.result.root.nodeId, selector: '#fileInput' });
 await send('DOM.setFileInputFiles', { files: [join(ROOT, 'negative2positive/test-fixtures/negative-sample.jpg')], nodeId: dustInput.result.nodeId });
 await waitFor('photo with dust', `${ready} && document.getElementById('studioFilename').textContent === 'negative-sample.jpg'`, 150_000);
 await evaluate(`document.getElementById('studioTab-repair').click(); document.getElementById('dustRemovalEnabled').click()`);
-await waitFor('MI-GAN loads and repairs', `/Model ready.*last run [1-9]/.test(document.getElementById('dustAiStatus').textContent)`, 180_000);
+await waitFor('MI-GAN loads and repairs', `document.getElementById('dustAiStatus').dataset.state === 'ready' && Number(document.getElementById('dustAiStatus').dataset.tiles) > 0`, 180_000);
 const ai = await evaluate(`({ ...window.__ncIsolation.aiRepair(), cores: navigator.hardwareConcurrency, status: document.getElementById('dustAiStatus').textContent })`);
 console.log('preview AI repair:', JSON.stringify(ai));
 if (ai.cores >= 4 && !(ai.threads > 1)) fail(`ONNX Runtime runs on one thread in the isolated production build: ${JSON.stringify(ai)}`);

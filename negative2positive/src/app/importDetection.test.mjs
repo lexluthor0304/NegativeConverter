@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { META_ONLY_KEYS, importConversionKey, omitKeys } from './importDetection.js';
 import { resolveAnalysisRegion } from '../analysis/analysisRegion.js';
+import { picturesSampled } from '../analysis/colourArea.js';
 
 // 1. No conversion or export code reads the fields the key leaves out.
 const src = fileURLToPath(new URL('..', import.meta.url));
@@ -40,6 +41,8 @@ for (const file of files) {
   }), key);
   assert.notEqual(importConversionKey({ router, adjustment, meta: { imageArea: [{ x: 0, y: 0 }] } }), key);
   assert.notEqual(importConversionKey({ router, adjustment, meta: { analysisArea: [{ x: 0, y: 1 }] } }), key);
+  const pictures = [0, .5].map(left => ({ corners: [{ x: left, y: 0 }, { x: left + .4, y: 0 }, { x: left + .4, y: 1 }, { x: left, y: 1 }], clear: null }));
+  assert.notEqual(importConversionKey({ router, adjustment, meta: { pictures } }), key, 'the pictures of a strip are where its colours are read');
   assert.notEqual(importConversionKey({ router, adjustment, meta: { analysisNeedsReview: true } }), key);
   assert.notEqual(importConversionKey({ router: { ...router, flatFieldId: 'other' }, adjustment }), key);
   assert.deepEqual(omitKeys({ a: 1, filmEdge: 2 }, META_ONLY_KEYS), { a: 1 });
@@ -60,7 +63,7 @@ const state = {
   autoFrame: { lastDiagnostics: null }, curvePoints: {}, curves: {}, filmBase: { r: 200, g: 120, b: 80 }
 };
 const context = vm.createContext({
-  state, console, structuredClone, importConversionKey, resolveAnalysisRegion,
+  state, console, structuredClone, importConversionKey, resolveAnalysisRegion, picturesSampled,
   rollFrameExposureUnits: () => 0,
 });
 vm.runInContext(['sanitizeSettings', 'getEffectiveFilmType', 'usesSilverCoreConversion', 'buildCoreConversionSettings',

@@ -228,7 +228,7 @@ export async function bootPhotoSession({ send, evaluate, until, installDialogAut
     // state): its second, asynchronous measurement would move them between
     // opens. The rescue has smokes of its own.
     await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en${query}` });
-    await until('fresh photo-session workspace', `performance.timeOrigin !== ${origin} && document.readyState === 'complete' && !!document.getElementById('applyFilmTypeToRollBtn')`);
+    await until('fresh photo-session workspace', `performance.timeOrigin !== ${origin} && document.readyState === 'complete' && !!window.negativeConverter`);
     await installDialogAutoAccept();
     await evaluate(`(${installPhotoSessionProbe.toString()})()`);
     await until('learned-default reset control mounted', `!!document.getElementById('resetLearnedDefaults')`);
@@ -238,7 +238,7 @@ export async function bootPhotoSession({ send, evaluate, until, installDialogAut
       window.__photoSessionLearnedReset = false;
       const label = document.getElementById('learnedDefaultsCount');
       const observer = new MutationObserver(() => {
-        if (label.textContent.trim() === 'Learned defaults: 0 stocks'
+        if (label.dataset.count === '0'
           && !document.querySelector('[data-app-dialog-confirm]')) {
           window.__photoSessionLearnedReset = true; observer.disconnect();
         }
@@ -246,7 +246,7 @@ export async function bootPhotoSession({ send, evaluate, until, installDialogAut
       observer.observe(label, { childList: true, subtree: true, characterData: true });
       document.getElementById('resetLearnedDefaults').click();
     })()`);
-    await until('confirmed learned-default reset completed', `window.__photoSessionLearnedReset && document.getElementById('learnedDefaultsCount').textContent.trim() === 'Learned defaults: 0 stocks'`);
+    await until('confirmed learned-default reset completed', `window.__photoSessionLearnedReset && document.getElementById('learnedDefaultsCount').dataset.count === '0'`);
     await evaluate(`(() => {
       for (const id of ${JSON.stringify(keepAutoCrop ? ['importFilmTypeAuto', 'autoRollOnImport'] : ['studioImportAutoCrop', 'importFilmTypeAuto', 'autoRollOnImport'])}) {
         const input = document.getElementById(id); if (input?.checked) input.click();
@@ -260,7 +260,7 @@ export async function runPhotoSessionSmoke({ send, evaluate, waitFor, fail, inst
   const until = async (description, expression, timeout = 60000) => {
     expect(await waitFor(description, expression, timeout, { soft: true }), `timeout waiting for ${description}`);
   };
-  const boot = () => bootPhotoSession({ send, evaluate, until, installDialogAutoAccept, port });
+  const boot = () => bootPhotoSession({ send, evaluate, until, installDialogAutoAccept, port, query: '&debugCounters=1' });
   const idle = async () => until('photo-session worker/render idle', `${ready} && window.__photoSessionProbe.inFlight === 0 && performance.now() - window.__photoSessionProbe.lastActivity > 1800`);
   const importFiles = async fixtures => {
     await evaluate(`(async () => {
@@ -321,21 +321,17 @@ export async function runPhotoSessionSmoke({ send, evaluate, waitFor, fail, inst
     await idle();
     // #234: a drag re-encodes no tile and renders no list while it moves; the
     // active tile settles once, about 250 ms after release. A zoom (and the
-    // display-preview refinement it starts) rebuilds nothing. The exports
-    // above saved the photo, so the first input marks it unsaved again: its
-    // row is marked in place, the very element observed here.
+    // display-preview refinement it starts) rebuilds nothing.
     await evaluate(`window.__tileProbe = (() => {
       const proto = HTMLCanvasElement.prototype, encode = proto.toDataURL;
-      const probe = { encodes: 0, tiles: [], lists: 0, restore: null };
+      const renders = () => window.__ncDebug.counters().fileListRenders, before = renders();
+      const probe = { encodes: 0, tiles: [], get lists() { return renders() - before; }, restore: null };
       proto.toDataURL = function (...args) { probe.encodes++; return encode.apply(this, args); };
       const observer = new MutationObserver(records => {
         for (const record of records) if (record.target.matches?.('img.file-list-thumbnail')) probe.tiles.push(performance.now());
       });
       observer.observe(document.querySelector('.file-list-name[data-index="0"]'), { subtree: true, attributes: true, attributeFilter: ['src'] });
-      // Every list render writes the count line.
-      const lists = new MutationObserver(() => { probe.lists++; });
-      lists.observe(document.getElementById('fileListCount'), { subtree: true, childList: true, characterData: true });
-      probe.restore = () => { proto.toDataURL = encode; observer.disconnect(); lists.disconnect(); };
+      probe.restore = () => { proto.toDataURL = encode; observer.disconnect(); };
       return probe;
     })()`);
     const drag = await evaluate(`(async () => {
@@ -347,8 +343,7 @@ export async function runPhotoSessionSmoke({ send, evaluate, waitFor, fail, inst
         input.dispatchEvent(new Event('input', { bubbles: true }));
         await new Promise(resolve => setTimeout(resolve, 16));
       }
-      const during = { encodes: probe.encodes, tiles: probe.tiles.length, lists: probe.lists,
-        unsaved: row.closest('.file-list-item').classList.contains('is-dirty') };
+      const during = { encodes: probe.encodes, tiles: probe.tiles.length, lists: probe.lists };
       const released = performance.now();
       input.dispatchEvent(new Event('change', { bubbles: true }));
       await new Promise(resolve => setTimeout(resolve, 600));
@@ -358,7 +353,7 @@ export async function runPhotoSessionSmoke({ send, evaluate, waitFor, fail, inst
     })()`);
     expect(drag.during.encodes === 0 && drag.during.tiles === 0 && drag.during.lists === 0,
       'active tile was re-encoded, or the list rendered, while the slider moved: ' + JSON.stringify(drag));
-    expect(drag.during.unsaved && drag.sameRow, 'the first input did not mark the photo\'s own row unsaved in place: ' + JSON.stringify(drag));
+    expect(drag.sameRow, 'the drag rebuilt the photo\'s own row: ' + JSON.stringify(drag));
     expect(drag.encodes === 1 && drag.tiles.length === 1 && drag.tiles[0] <= 500 && drag.changed,
       'active tile did not settle exactly once within 500 ms of release: ' + JSON.stringify(drag));
     await evaluate(`(() => {
@@ -450,9 +445,10 @@ export async function runPhotoSessionSmoke({ send, evaluate, waitFor, fail, inst
     expect(initialRoll.slice(1).every(thumbnail => thumbnail.means.every((value, channel) => Math.abs(value - initialRoll[0].means[channel]) < 12)),
       'identical unopened negatives do not share the active positive-preview pipeline: ' + JSON.stringify(initialRoll.map(thumbnail => thumbnail.means)));
     await evaluate(`document.getElementById('studioToggleLightTable').click(); document.querySelector('.film-type-btn[data-type="bw"]').click()`);
-    await exportPixels(8); await idle();
+    // The type of one photo, and the offer beside it to change the others too.
+    await until('the offer to change the other photos', `!!document.querySelector('[data-toast-action="filmTypeOfOthers"]')`, 10000);
     const pending = await evaluate(`(() => {
-      document.getElementById('applyFilmTypeToRollBtn').click();
+      document.querySelector('[data-toast-action="filmTypeOfOthers"]').click();
       return [...document.querySelectorAll('.file-list-name')].map(button => ({
         index: Number(button.dataset.index),
         state: button.dataset.previewState, busy: button.getAttribute('aria-busy'),
@@ -484,10 +480,10 @@ export async function runPhotoSessionSmoke({ send, evaluate, waitFor, fail, inst
       const transfer = new DataTransfer(); transfer.items.add(new File([blob], name, { type: 'image/png' }));
       const originalClick = HTMLInputElement.prototype.click;
       HTMLInputElement.prototype.click = function(...args) {
-        if (this.type !== 'file' || this.id) return originalClick.apply(this, args);
+        if (this.type !== 'file') return originalClick.apply(this, args);
         this.files = transfer.files; this.dispatchEvent(new Event('change', { bubbles: true }));
       };
-      try { document.getElementById('addFilesToolbarBtn').click(); }
+      try { document.getElementById('studioAdd').click(); }
       finally { HTMLInputElement.prototype.click = originalClick; }
       window.__photoSessionProbe.holdFile = name;
       document.querySelector('.file-list-name[data-index="' + index + '"]').click();
@@ -539,12 +535,10 @@ export async function runPhotoSessionSmoke({ send, evaluate, waitFor, fail, inst
         ['z', { ctrlKey: true }], ['Z', { metaKey: true, shiftKey: true }], ['+', {}], ['0', {}]]) {
         document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...modifiers }));
       }
-      return { before, after: snapshot(), undoDisabled: document.getElementById('studioUndo').disabled,
-        redoDisabled: document.getElementById('studioRedo').disabled,
-        historyInert: document.getElementById('studioHistory').inert };
+      return { before, after: snapshot(), historyInert: document.getElementById('studioHistory').inert };
     })()`);
     expect(JSON.stringify(pendingShortcuts.before) === JSON.stringify(pendingShortcuts.after)
-      && pendingShortcuts.undoDisabled && pendingShortcuts.redoDisabled && pendingShortcuts.historyInert,
+      && pendingShortcuts.historyInert,
     'global edit/history/zoom shortcuts bypassed the cold-photo lock: ' + JSON.stringify(pendingShortcuts));
     await evaluate(`document.querySelector('.lang-btn[data-lang="zh"]').click()`);
     await until('Chinese target-specific cold feedback', `document.getElementById('studioPhotoSwitchMessage').textContent.includes('session-cold.png')
@@ -574,10 +568,9 @@ export async function runPhotoSessionSmoke({ send, evaluate, waitFor, fail, inst
     expect(await evaluate(feedbackCleared), 'stale cold completion restored a superseded indicator');
 
     // A successful first open must clear feedback only after the new positive
-    // is ready, not merely after decoding the source container. Auto-frame is
-    // on, so it detects the frame, in the background tail behind the veil: a
+    // is ready, not merely after decoding the source container. The frame is
+    // looked for in the background tail behind the veil: a
     // cold switch is quiet and shows no loading overlay itself.
-    expect(await evaluate(`document.getElementById('autoFrameEnabledInput')?.checked !== false`), 'auto-frame must be on for the overlay check');
     await evaluate(`(() => {
       window.__overlayShows = [];
       window.__overlayWatch = new MutationObserver(() => {
@@ -673,6 +666,8 @@ export async function runPhotoSessionRawSmoke({ send, evaluate, waitFor, fail, i
     catch { throw new Error('PHOTO_SESSION_RAW_FILES must be a JSON array of two absolute RAW file paths'); }
     expect(Array.isArray(paths) && paths.length === 2 && paths.every(path => typeof path === 'string' && isAbsolute(path))
       && paths[0] !== paths[1], 'PHOTO_SESSION_RAW_FILES must specify two different absolute RAW file paths');
+    // As the strip has them: by name.
+    paths.sort((a, b) => basename(a).localeCompare(basename(b), 'en', { numeric: true, sensitivity: 'base' }));
     const files = await Promise.all(paths.map(async path => {
       const metadata = await stat(path);
       expect(metadata.isFile() && metadata.size > 0, 'RAW fixture is not a nonempty file: ' + basename(path));

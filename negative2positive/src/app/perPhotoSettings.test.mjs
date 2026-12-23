@@ -1,6 +1,8 @@
+import { sanitizeFilmEvidence } from '../analysis/filmTypeEvidence.js';
 import { studioSource } from './controllerTestSource.mjs';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import { balancesItself } from './colorModel.js';
 import { deepCopySanitizedSettings } from './settingsSnapshot.js';
 import { normalizeAngleDegrees } from '../pipeline/imageGeometry.js';
 
@@ -20,6 +22,7 @@ const pass = value => value ?? null;
 const linear = () => [{ x: 0, y: 0 }, { x: 255, y: 255 }];
 const openCrop = { left: 84, top: 83, width: 472, height: 312 };
 const context = vm.createContext({
+  balancesItself, sanitizeFilmEvidence,
   structuredClone,
   deepCopySanitizedSettings,
   normalizeAngleDegrees,
@@ -59,9 +62,9 @@ const context = vm.createContext({
     dustRemoval: { enabled: true, strength: 7, maxParticleSize: 22, mask: new Uint8Array(4) }
   }
 });
-vm.runInContext(['clampBetween', 'sanitizeNumeric', 'sanitizeSettings', 'perPhotoSettingsFallback', 'cloneSettings', 'sanitizeProjectSettings']
+vm.runInContext(['clampBetween', 'sanitizeNumeric', 'sanitizeSettings', 'perPhotoSettingsFallback', 'cloneSettings', 'sanitizeProjectSettings', 'sanitizeProjectEdits']
   .map(functionSource).join('\n'), context);
-const { cloneSettings, sanitizeProjectSettings, state } = context;
+const { cloneSettings, sanitizeProjectSettings, sanitizeProjectEdits, state } = context;
 
 // A never-cropped photo stays uncropped while another photo is open cropped.
 {
@@ -83,6 +86,16 @@ for (const clone of [cloneSettings, sanitizeProjectSettings]) {
   assert.equal(copy.rotationAngle, 0);
   assert.equal(copy.mirrored, false);
   assert.equal(copy.autoFrameMeta, null);
+}
+
+// Edits that wait for a photo's first recipe: only what was edited comes back from a project,
+// never the open photo's values for the rest.
+{
+  const back = sanitizeProjectEdits({ coreExposure: 12, cropRegion: null, somethingElse: 1 });
+  assert.deepEqual(Object.keys(back).sort(), ['coreExposure', 'cropRegion']);
+  assert.equal(back.coreExposure, 12);
+  assert.equal(back.cropRegion, null);
+  for (const nothing of [null, undefined, 'text', [], {}, { somethingElse: 1 }]) assert.equal(sanitizeProjectEdits(nothing), undefined);
 }
 
 // A photo's own geometry is kept, as an independent copy.

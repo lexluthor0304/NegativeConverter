@@ -23,7 +23,8 @@ import { join } from 'node:path';
 import { runHiddenJobResumeSmoke } from './hidden-job-resume-smoke.mjs';
 
 const ready = `document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy`;
-const FIXTURES = ['negative-textured.png', 'negative-vignetted.png', 'negative-plain.png'];
+// In the order of the strip, which is by name: the first one opens.
+const FIXTURES = ['negative-plain.png', 'negative-textured.png', 'negative-vignetted.png'];
 const MARKER_KEY = 'nc_job_marker_export_v1';
 
 // Runs in the page: a desktop IPC stub whose folder lives in sessionStorage,
@@ -120,7 +121,7 @@ export async function runHiddenJobSmoke({ send, evaluate, waitFor, wait, fail, i
     const origin = await evaluate('performance.timeOrigin');
     await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&debug=1` });
     await waitFor('hidden-job workspace boot', `performance.timeOrigin !== ${origin} && document.readyState === 'complete'
-      && !!document.getElementById('studioImportAutoCrop') && !!window.__ncHiddenJobs?.forgetFrameSettings`);
+      && !!window.negativeConverter && !!window.__ncHiddenJobs?.forgetFrameSettings`);
     if (autoAccept) await installDialogAutoAccept();
   };
   const importFixtures = async () => {
@@ -258,7 +259,7 @@ export async function runHiddenJobSmoke({ send, evaluate, waitFor, wait, fail, i
   // ---- 3. Kill after the first frame, reload, restore, resume ----
   await evaluate(`localStorage.removeItem('nc_hidden_job_limits_v1')`);
   await waitFor('studio settled before the resume scenario', ready, 60_000);
-  await evaluate(`(() => { sessionStorage.removeItem('__hjFolder'); (${installDesktopStub.toString()})(); document.getElementById('exportAllBtn').click(); })()`);
+  await evaluate(`(() => { sessionStorage.removeItem('__hjFolder'); (${installDesktopStub.toString()})(); document.getElementById('exportZipBtn').click(); })()`);
   await waitFor('uninterrupted desktop batch finished', `window.__hjDesktop.begins.length === 3 && !window.__hjDesktop.streams.size
     && !document.getElementById('headerExportProgress').classList.contains('visible')`, 180_000);
   const original = await evaluate(`({ begins: window.__hjDesktop.begins, files: window.__hjDesktop.files, marker: window.__hjDesktop.markerAtSecondBegin })`);

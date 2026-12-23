@@ -118,7 +118,6 @@ assert.deepEqual(planConversionBands(5, 0), [{ y0: 0, y1: 5 }]);
   assert.equal(bandsSupported({ imageData: image, options: {} }), false, 'interactive requests keep their worker');
   assert.equal(bandsSupported({ imageData: image, options: { forceFullProcess: true, preview: true } }), false);
   assert.equal(bandsSupported({ imageData: new ImageData(image.data, 5, 4), options: { forceFullProcess: true } }), false, '8-bit sources');
-  assert.equal(bandsSupported({ imageData: image, settings: { filmType: 'positive', positiveEngine: 'legacy' }, options: { forceFullProcess: true } }), false);
 }
 
 // ---- conversions: every mode, with and without a reference sample ----------------
@@ -159,6 +158,11 @@ const recipes = {
     { filmType: 'color', filmBase: { r: 210, g: 140, b: 90 }, analysisOverride: override, layerCurves, ...flat },
     { filmType: 'color', enhancedProfile: 'frontier', profileStrength: 80, paper: papers('ra4')[0], paperToning: TONING_IDS.at(-1), paperToningStrength: 60 },
     { filmType: 'color', filmPreset: Object.keys(filmPresets).find((id) => filmPresets[id].category === 'color') },
+    { filmType: 'color', colorModel: 'print', filmBase: { r: 210, g: 140, b: 90 } },
+    { filmType: 'color', colorModel: 'print', filmBase: { r: 210, g: 140, b: 90, bare: true, primaries: 'camera' }, saturation: 130, borderBuffer: 0 },
+    { filmType: 'color', colorModel: 'print-frontier', filmBase: { r: 210, g: 140, b: 90, clearest: [52000, 36000, 24000] }, contrast: 20, exposure: 30, ...flat, ...strokes },
+    { filmType: 'color', colorModel: 'print', analysisRegion: { left: 0.1, top: 0.2, width: 0.5, height: 0.6 },
+      filmPreset: Object.keys(filmPresets).find((id) => filmPresets[id].category === 'color') },
   ],
   bw: [
     { filmType: 'bw' },
@@ -167,6 +171,11 @@ const recipes = {
     { filmType: 'bw', analysisOverride: override, enhancedProfile: 'natural', profileStrength: 120 },
     { filmType: 'bw', layerCurves },
     { filmType: 'bw', filmPreset: Object.keys(filmPresets).find((id) => filmPresets[id].category === 'bw') },
+    { filmType: 'bw', colorModel: 'print' },
+    { filmType: 'bw', colorModel: 'print', filmBase: { r: 210, g: 205, b: 198, bare: true }, bwMix: Object.keys(bwMixWeights).at(-1), preSaturation: 130, borderBuffer: 0 },
+    { filmType: 'bw', colorModel: 'print-warm', temperature: 25, contrast: 15, ...flat, ...strokes },
+    { filmType: 'bw', colorModel: 'print-cine', analysisRegion: { left: 0.1, top: 0.2, width: 0.5, height: 0.6 }, paperToning: 'sepia', paperToningStrength: 70,
+      filmPreset: Object.keys(filmPresets).find((id) => filmPresets[id].category === 'bw') },
   ],
   positive: [
     { filmType: 'positive' },
@@ -193,6 +202,10 @@ for (const [mode, list] of Object.entries(recipes)) {
   }
 }
 await expectSame('dim positive (gain > 1)', dimPositive, { filmType: 'positive' });
+// A strip: the sample holds three pictures, one under another.
+for (const [mode, settings] of [['color', { filmType: 'color', colorModel: 'print', filmBase: { r: 204, g: 141, b: 94 } }], ['bw', { filmType: 'bw', colorModel: 'print' }], ['color', { filmType: 'color', colorModel: 'standard' }]]) {
+  await expectSame(`${mode} ${settings.colorModel}, a strip of three`, sources[mode], { ...settings, analysisPictures: 3 }, { analysisImageData: crop(sources[mode], 1, 1, 24, 18) });
+}
 
 // One-row bands of a 7-row frame, and a one-pixel-wide frame.
 await expectSame('one-row bands', negative(4, 13, 7), recipes.color[3]);

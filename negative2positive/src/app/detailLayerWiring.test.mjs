@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { planDetailRegion, detailRegionServes, detailSlotSize, estimateDetailRoiBytes, snapPanToDevicePixels, copyRegionRows,
+import { planDetailRegion, detailRegionServes, detailSlotSize, estimateDetailRoiBytes, settleDetailRegion, copyRegionRows,
   buildDetailFrameLevel, assertDetailAllocation, assertDetailRoiAllocation, detailSizeAllowed,
   DETAIL_MAX_NATIVE_PIXELS, DETAIL_MAX_OUTPUT_PIXELS, DETAIL_MAX_DIMENSION, DETAIL_SETTLE_MS, DETAIL_STEP_SETTLE_MS,
   planDetailBands, planDetailBandCount } from '../render/detailLayer.js';
 import { displayTargetFor, displayLevelGeometry } from '../render/displayPreview.js';
-import { computeZoomGeometry } from './zoomGeometry.js';
+import { clampPanValues, computeZoomGeometry } from './zoomGeometry.js';
 import { displaySessionStubs, DISPLAY_SESSION_HELPERS } from './displaySessionHarness.mjs';
 import { regionFrame } from '../render/previewTables.js';
 import { frameRectTransform } from './displayCanvas.js';
@@ -105,7 +105,7 @@ function fixture({ dpr = 2, container = { width: 600, height: 420 }, size = { wi
     DETAIL_LAYER_ENABLED: true, DETAIL_SETTLE_MS, WORKER_ABORTED: 'WORKER_ABORTED',
     detailLayer: { renderer, failed: false, timer: null, request: null, shown: null, visible: false, warmed: 'warm', workers: [], bandsFailed: false,
       counters: { requests: 0, conversions: 0, crops: 0, shown: 0, dropped: 0, failures: 0, lastReadyMs: null, banded: 0 } },
-    planDetailRegion, detailRegionServes, detailSlotSize, snapPanToDevicePixels, copyRegionRows, buildDetailFrameLevel,
+    planDetailRegion, detailRegionServes, detailSlotSize, settleDetailRegion, copyRegionRows, buildDetailFrameLevel,
     assertDetailAllocation, assertDetailRoiAllocation, detailSizeAllowed, DETAIL_MAX_NATIVE_PIXELS, DETAIL_MAX_OUTPUT_PIXELS, DETAIL_MAX_DIMENSION,
     displayLevelGeometry: levelGeometry,
     webglState: { webgl2: true, sourceSize: { w: base.width, h: base.height } },
@@ -271,42 +271,57 @@ function fixture({ dpr = 2, container = { width: 600, height: 420 }, size = { wi
   assert.ok(Math.abs(u * W - (region.x + region.width - 0.5 * region.width / request.region.outWidth)) < 1e-6);
 }
 
-// The snap is a fixed point of planning: a pan whose snap plans a region one
-// source pixel further along is planned and snapped again, so the same view
-// restored later (a photo's saved zoom on its return) keeps its pan.
+// A view that has settled settles on itself, so a photo's saved zoom returns to
+// the same place: at every zoom and pan, on any screen, for a box of whole CSS
+// pixels whose scale is not quite the fit's, off the centre by a fraction.
 {
+  let moved = 0, worst = 0;
+  for (const dpr of [1, 1.25, 1.5, 2]) {
+    for (const [sourceWidth, sourceHeight] of [[6064, 3910], [4021, 6037], [9504, 6336], [2400, 1600]]) {
+      const containerWidth = 1096.4, containerHeight = 712;
+      const fit = Math.min((containerWidth - 20) / sourceWidth, (containerHeight - 20) / sourceHeight);
+      const boxWidth = Math.round(sourceWidth * fit), boxHeight = Math.round(sourceHeight * fit);
+      const scale = { x: boxWidth / sourceWidth, y: boxHeight / sourceHeight };
+      for (let n = 0; n < 60; n++) {
+        const zoom = 1.3 + 0.137 * n;
+        const geometry = computeZoomGeometry({ wrapperW: boxWidth, wrapperH: boxHeight, containerW: containerWidth, containerH: containerHeight, zoom, shiftX: 0.3, shiftY: -0.5 });
+        const pan = clampPanValues(-(zoom - 1) * boxWidth * (0.1 + 0.013 * n), -(zoom - 1) * boxHeight * (0.8 - 0.011 * n), geometry);
+        const view = { sourceWidth, sourceHeight, baseWidth: Math.min(sourceWidth, boxWidth * dpr), fit, zoom, dpr, ...pan, baseX: geometry.baseX, baseY: geometry.baseY,
+          originX: 12.6, originY: 55, containerWidth, containerHeight, levelFactor: 2 };
+        const plan = planDetailRegion(view);
+        if (!plan) continue;
+        const once = settleDetailRegion(plan, view, scale);
+        const corner = [(12.6 + geometry.baseX + once.panX + zoom * once.plan.x * scale.x) * dpr, (55 + geometry.baseY + once.panY + zoom * once.plan.y * scale.y) * dpr];
+        for (const at of corner) assert.ok(Math.abs(at - Math.round(at)) < 1e-6, 'the corner lies on a whole device pixel');
+        worst = Math.max(worst, Math.abs(once.panX - pan.panX) * dpr, Math.abs(once.panY - pan.panY) * dpr);
+        if (once.plan.fromLevel) assert.equal(once.plan.x % once.plan.levelFactor + once.plan.width % once.plan.levelFactor, 0, 'on the level\'s grid');
+        assert.ok(once.plan.x <= Math.max(plan.x, plan.visible.x) && once.plan.x + once.plan.width === plan.x + plan.width, 'over the whole view');
+        const again = { ...view, panX: once.panX, panY: once.panY };
+        const twice = settleDetailRegion(planDetailRegion(again), again, scale);
+        assert.deepEqual([twice.panX, twice.panY], [once.panX, once.panY], `the view stays: ${sourceWidth} x ${sourceHeight} at ${zoom} on ${dpr}`);
+        moved++;
+      }
+    }
+  }
+  assert.ok(moved > 500 && worst <= 0.5 + 1e-9, `${moved} views, moved by ${worst} device pixels at most`);
+
+  // Through the page's own request: leave and come back to the same view.
   const f = fixture({ dpr: 1 });
   f.state.processedImageData = new ImageData(W, H);
   f.state.processedImageDataIsPreview = false;
   f.state.fullResolutionPending = false;
   f.zoomTo(1.953125 / (f.fit * 1.76));
-  const start = { panX: f.state.panX, panY: f.state.panY };
-  // A pan whose snap for its own region plans another one. The step is not
-  // near a third of a source row, so the search meets every phase of the rows.
-  let crossing = null;
-  for (let step = 0; step < 400 && !crossing; step++) {
-    const panY = start.panY - step * 0.113;
-    const view = { ...f.context.detailView(), panY };
-    const plan = planDetailRegion(view);
-    const snapped = snapPanToDevicePixels(panY, view.baseY, f.state.zoomLevel, plan.y * view.boxHeight / view.sourceHeight, 1);
-    if (planDetailRegion({ ...view, panY: snapped }).y !== plan.y) crossing = panY;
-  }
-  assert.ok(crossing !== null, 'a pan whose snap crosses a source row');
-  f.state.panY = crossing;
+  f.state.panY -= 0.37;
   f.context.noteDetailViewChanged();
   await f.runTimers();
   assert.equal(f.context.detailLayer.counters.crops, 1);
-  const settled = { panX: f.state.panX, panY: f.state.panY, region: { ...f.context.detailLayer.shown.plan } };
-  const view = f.context.detailView();
-  assert.deepEqual([planDetailRegion(view).x, planDetailRegion(view).y], [settled.region.x, settled.region.y],
-    'the region shown is the one the settled pan plans');
-  // Leave and come back to the same view: nothing moves.
+  const settled = { panX: f.state.panX, panY: f.state.panY };
   f.context.dropDetailLayer();
   f.wrapper.style.transform = 'restored';
   f.context.noteDetailViewChanged();
   await f.runTimers();
   assert.equal(f.context.detailLayer.counters.crops, 2);
-  assert.deepEqual({ panX: f.state.panX, panY: f.state.panY }, { panX: settled.panX, panY: settled.panY }, 'the restored pan stays put');
+  assert.deepEqual({ panX: f.state.panX, panY: f.state.panY }, settled, 'the restored pan stays put');
   assert.equal(f.wrapper.style.transform, 'restored', 'the second request writes no transform');
 }
 
@@ -377,7 +392,6 @@ for (const [label, set] of [
   ['sampling', f => { f.state.samplingMode = 'gray'; }],
   ['AI brush', f => { f.context.canPaintAiBrush = () => true; }],
   ['CPU display modes (crop, dust mask, dodge and burn, sprocket, look)', f => { f.context.isWebGLActive = () => false; }],
-  ['legacy positive engine', f => { f.state.filmType = 'positive'; f.state.positiveEngine = 'legacy'; }],
   ['reduced preview tier', f => { f.context.previewTier = 'reduced'; }],
   ['WebGL1', f => { f.context.webglState.webgl2 = false; }],
 ]) {

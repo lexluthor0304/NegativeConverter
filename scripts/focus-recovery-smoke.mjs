@@ -11,11 +11,11 @@
 import { join } from 'node:path';
 
 const ready = `document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy`;
-const settled = `/undone|sharp|No edges|Error/i.test(document.getElementById('focusRecoveryStatus').textContent)`;
+const settled = `['done', 'sharp', 'no-edges', 'error'].includes(document.getElementById('focusRecoveryStatus').dataset.state)`;
 
 export async function runFocusRecoverySmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port, root }) {
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&debug=1` });
-  await waitFor('focus: boot', `!!document.getElementById('studioImportAutoCrop')`);
+  await waitFor('focus: boot', `!!window.negativeConverter`);
   await installDialogAutoAccept();
 
   const parity = await evaluate(`(async () => {
@@ -58,8 +58,8 @@ export async function runFocusRecoverySmoke({ send, evaluate, waitFor, wait, fai
   await evaluate(`document.getElementById('studioTab-repair').click()`);
 
   if (!parity.supported) {
-    const off = await evaluate(`({ disabled: document.getElementById('focusRecovery').disabled, status: document.getElementById('focusRecoveryStatus').textContent })`);
-    if (!off.disabled || !/GPU/.test(off.status)) fail('without float render targets the focus control must be off: ' + JSON.stringify(off));
+    const off = await evaluate(`({ disabled: document.getElementById('focusRecovery').disabled, status: document.getElementById('focusRecoveryStatus').textContent, state: document.getElementById('focusRecoveryStatus').dataset.state })`);
+    if (!off.disabled || off.state !== 'unsupported') fail('without float render targets the focus control must be off: ' + JSON.stringify(off));
     console.log('ok: no float render targets in this browser: focus recovery is off and says why');
     return;
   }
@@ -75,14 +75,14 @@ export async function runFocusRecoverySmoke({ send, evaluate, waitFor, wait, fai
   const set = async (value, label) => {
     await evaluate(`(() => { const s = document.getElementById('focusRecovery'); s.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); s.value = '${value}'; s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
     if (value > 0) await waitFor(label, `${ready} && ${settled}`, 120_000);
-    else await waitFor(label, `document.getElementById('focusRecoveryStatus').textContent === 'Off'`, 60_000);
-    return evaluate(`({ status: document.getElementById('focusRecoveryStatus').textContent, value: document.getElementById('focusRecovery').value })`);
+    else await waitFor(label, `!document.getElementById('focusRecoveryStatus').dataset.state`, 60_000);
+    return evaluate(`({ status: document.getElementById('focusRecoveryStatus').textContent, state: document.getElementById('focusRecoveryStatus').dataset.state, value: document.getElementById('focusRecovery').value })`);
   };
   const on = await set(100, 'focus: recovered');
-  if (/Error/.test(on.status)) fail('focus recovery failed: ' + on.status);
-  await evaluate(`document.getElementById('studioUndo').click()`);
-  await waitFor('focus: undo', `document.getElementById('focusRecovery').value === '0' && document.getElementById('focusRecoveryStatus').textContent === 'Off'`, 60_000);
-  await evaluate(`document.getElementById('studioRedo').click()`);
+  if (on.state === 'error') fail('focus recovery failed: ' + on.status);
+  await evaluate(`document.getElementById('undoBtn').click()`);
+  await waitFor('focus: undo', `document.getElementById('focusRecovery').value === '0' && !document.getElementById('focusRecoveryStatus').dataset.state`, 60_000);
+  await evaluate(`document.getElementById('redoBtn').click()`);
   await waitFor('focus: redo', `document.getElementById('focusRecovery').value === '100' && ${settled}`, 120_000);
   // An export with it on: the barrier ends and a file is made.
   await evaluate(`(() => { window.__focusExports = 0; const create = URL.createObjectURL.bind(URL); URL.createObjectURL = (blob) => { if (blob instanceof Blob && blob.size > 10000) window.__focusExports++; return create(blob); };

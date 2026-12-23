@@ -197,13 +197,13 @@ export async function runImportParitySmoke({ send, evaluate, waitFor, wait, fail
   // #251 part 4b (flagged): its kill switch is read at boot, and stays set in
   // this run's profile for every file below.
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en` });
-  await waitFor('parity boot', `!!document.getElementById('studioImportAutoCrop')`);
+  await waitFor('parity boot', `!!window.negativeConverter`);
   await evaluate(`localStorage.setItem('nc_autoframe_neutral_lines_v1', 'off')`);
   for (const path of files) {
     if (!existsSync(path)) fail('parity file missing: ' + path);
     const name = basename(path);
     await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en` });
-    await waitFor('parity boot', `!!document.getElementById('studioImportAutoCrop')`);
+    await waitFor('parity boot', `!!window.negativeConverter`);
     await installDialogAutoAccept();
     await wait(500);
     await evaluate(CAPTURE);
@@ -211,8 +211,6 @@ export async function runImportParitySmoke({ send, evaluate, waitFor, wait, fail
     if (expired) {
       await evaluate(`(() => {
         const crop = document.getElementById('studioImportAutoCrop'); if (crop.checked) crop.click();
-        const frame = document.getElementById('autoFrameEnabledInput');
-        if (frame.checked) { frame.checked = false; frame.dispatchEvent(new Event('change', { bubbles: true })); }
         const label = document.getElementById('uploadExpiredBtn');
         label.addEventListener('click', event => event.preventDefault(), { once: true });
         label.click();
@@ -239,7 +237,7 @@ export async function runImportParitySmoke({ send, evaluate, waitFor, wait, fail
     // the rescue's fog surface).
     if (expired) {
       await waitFor('parity rescue measured ' + name, `document.getElementById('expiredDiagnosis').dataset.state === 'analysed'
-        && [...document.querySelectorAll('#expiredDiagnosis li')].some(li => /^Uneven fog:/.test(li.textContent))`, 120_000);
+        && !!document.querySelector('#expiredDiagnosis [data-about="uneven"]')`, 120_000);
     }
     await wait(expired ? 20_000 : 10_000);
     await waitFor('parity settled ' + name, ready, 120_000);
@@ -316,23 +314,21 @@ async function runLaneRecipeParity({ send, evaluate, waitFor, wait, fail, instal
   }
   // The detector's #251 part 4b input is read at boot.
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en` });
-  await waitFor('parity boot', `!!document.getElementById('studioImportAutoCrop')`);
+  await waitFor('parity boot', `!!window.negativeConverter`);
   await evaluate(`localStorage.setItem('nc_autoframe_neutral_lines_v1', 'off')`);
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en` });
-  await waitFor('parity boot', `!!document.getElementById('studioImportAutoCrop')`);
+  await waitFor('parity boot', `!!window.negativeConverter`);
   await installDialogAutoAccept();
   await wait(500);
   await evaluate(CAPTURE);
   const setup = await evaluate(`(() => {
     const crop = document.getElementById('studioImportAutoCrop'); if (!crop.checked) crop.click();
-    const frame = document.getElementById('autoFrameEnabledInput');
-    if (!frame.checked) { frame.checked = true; frame.dispatchEvent(new Event('change', { bubbles: true })); }
     if (${expired}) {
       const label = document.getElementById('uploadExpiredBtn');
       label.addEventListener('click', event => event.preventDefault(), { once: true });
       label.click();
     }
-    return { autoCrop: crop.checked, autoFrame: frame.checked, watchButton: !!document.getElementById('studioWatchFolder') };
+    return { autoCrop: crop.checked, watchButton: !!document.getElementById('studioWatchFolder') };
   })()`);
   if (expired) await waitFor('the expired-roll session', `document.body.classList.contains('studio-expired')`, 10_000);
   if (watch && !setup.watchButton) fail('the stubbed desktop shows no Watch a folder entry');
@@ -364,7 +360,7 @@ async function runLaneRecipeParity({ send, evaluate, waitFor, wait, fail, instal
   await waitFor('every tile ready', `${ready} && ${rows}.length === ${names.length} && ${rows}.every(row => row.dataset.previewState === 'ready')`, 600_000);
   if (expired) {
     await waitFor('parity rescue measured ' + names[0], `document.getElementById('expiredDiagnosis').dataset.state === 'analysed'
-      && [...document.querySelectorAll('#expiredDiagnosis li')].some(li => /^Uneven fog:/.test(li.textContent))`, 120_000);
+      && !!document.querySelector('#expiredDiagnosis [data-about="uneven"]')`, 120_000);
   }
   await wait(expired ? 20_000 : 10_000);
   await waitFor('parity settled', `${ready} && ${rows}.every(row => row.dataset.previewState === 'ready')`, 120_000);

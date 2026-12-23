@@ -2,7 +2,8 @@ import { studioSource } from './controllerTestSource.mjs';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { normalizeFileListSort, orderedFileIndices, selectionRangeIndices } from './fileListOrder.js';
-import { displaySessionStubs, DISPLAY_SESSION_HELPERS } from './displaySessionHarness.mjs';
+import { createEditScope } from './editScope.js';
+import { displaySessionStubs } from './displaySessionHarness.mjs';
 
 // Run actual application handlers: sorted presentation must not renumber queue
 // ownership, schedule a photo activation, or associate edits with another File.
@@ -17,15 +18,16 @@ const files = [
   ['frame10.png', 300], ['frame2.png', 100], ['frame1.png', 200], ['frame20.png', 400],
 ].map(([name, lastModified], index) => ({
   id: String(index), file: Object.freeze({ name, lastModified }),
-  selected: false, settings: { exposure: index * 10 }, status: 'done', needs: index !== 0,
+  selected: true, settings: { exposure: index * 10 }, status: 'done', needs: index !== 0,
 }));
 const state = { fileQueue: [...files], currentFileIndex: 1, loadedFile: files[1].file, fileListSort: 'modified-desc' };
 const storage = new Map();
 let sorts = 0, ui = null, syncs = 0, locked = false;
+const editScope = createEditScope({ state, current: () => state.fileQueue[state.currentFileIndex] }), opened = [];
 const noop = () => {};
 const context = vm.createContext({
     // #249: no photo here takes a display form.
-    ...displaySessionStubs(),
+    ...displaySessionStubs({ editScope }), switchToFile: index => opened.push(index),
   state, normalizeFileListSort, selectionRangeIndices,
   orderedFileIndices: (...args) => { sorts++; return orderedFileIndices(...args); },
   singleExportActive: false, isDesktopBatchExportLocked: () => locked,
@@ -66,22 +68,29 @@ assert.deepEqual([...ui.order], [2, 1, 0, 3]);
 assert.equal(syncs, 1);
 assert.equal(storage.get('nc_photo_sort_v1'), 'name-asc');
 
-ui.onToggleSelected(2, true);
-ui.onToggleSelected(0, true, { range: true });
+// The open photo is frame2 (index 1); the rows show frame1, frame2, frame10, frame20.
+ui.onPick(2);
+assert.deepEqual(selected(), [1, 2], 'the first photo taken joins the open one');
+ui.onPick(0, { range: true });
 assert.deepEqual(selected(), [0, 1, 2], 'Shift selects contiguous displayed rows, not original indices 0..2 by coincidence');
-files.forEach(item => { item.selected = false; });
-ui.onToggleSelected(1, true);
-ui.onToggleSelected(3, true, { range: true });
+editScope.clear();
+ui.onPick(3, { range: true });
+assert.deepEqual(selected(), [0, 1, 2, 3], 'a range runs from the photo taken last');
+editScope.clear();
+ui.onOpenFile(1);
+assert.deepEqual(opened, [1]);
+ui.onPick(3, { range: true });
 assert.deepEqual(selected(), [0, 1, 3], 'visual middle-to-end range excludes an original-index neighbor');
 assert.deepEqual(Array.from(context.getSelectedFiles(), ({ item, index }) => [index, item.settings.exposure]),
   [[1, 25], [0, 0], [3, 30]], 'export order follows display while each setting retains its original owner');
 
-files.forEach(item => { item.selected = false; });
+editScope.clear();
 vm.runInContext('reviewFilter = true', context);
 context.updateFileListUI();
-ui.onToggleSelected(2, true);
-ui.onToggleSelected(3, true, { range: true });
+ui.onPick(2);
+ui.onPick(3, { range: true });
 assert.deepEqual(selected(), [1, 2, 3], 'hidden review-filtered rows are not selected by Shift');
+editScope.clear();
 
 // A pending cold activation remains keyed to the same object when reordered.
 state.photoSwitchTarget = files[3];
@@ -108,8 +117,8 @@ context.setFileListSort('name-desc');
 assert.equal(state.fileListSort, 'modified-asc');
 context.singleExportActive = false;
 context.setFileListSort('invalid');
-assert.equal(state.fileListSort, 'modified-desc');
-assert.equal(storage.get('nc_photo_sort_v1'), 'modified-desc');
+assert.equal(state.fileListSort, 'name-asc');
+assert.equal(storage.get('nc_photo_sort_v1'), 'name-asc');
 assert.match(source, /fileListSort: normalizeFileListSort\(safeStorageGet\('nc_photo_sort_v1'\)\)/);
 assert.match(source, /const selected = getSelectedFiles\(\);/, 'contact sheets share displayed selected order');
 console.log('fileListSorting: actual sort/selection/export handlers preserve ownership, pending activation and cached order');

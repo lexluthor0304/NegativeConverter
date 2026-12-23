@@ -21,8 +21,8 @@ export const SCANS = `(() => {
     const ctx = canvas.getContext('2d'); const image = ctx.createImageData(W, H);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       let rgb = [0, 0, 0];
-      const onFilm = x >= 100 && x < 1100 && y >= 80 && y < 720;
-      if (onFilm && (y < 120 || y >= 680) && (x - 100) % 50 < 30) rgb = [0.9, 0.9, 0.9];
+      const onFilm = x >= 100 && x < 1100 && y >= 40 && y < 760;
+      if ((y >= 58 && y < 120 || y >= 680 && y < 742) && onFilm && (x - 100) % 105 < 44) rgb = [0.9, 0.9, 0.9];
       else if (onFilm) {
         rgb = BASE;
         if (y >= 190 && y < 610) {
@@ -48,7 +48,7 @@ export async function runScanCellsSmoke({ send, evaluate, waitFor, wait, fail, i
   let before = null;
   const boot = async () => {
     await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&debug=1` });
-    await waitFor('scan cells boot', `!!document.getElementById('autoRollOnImport')&&!!document.getElementById('studioSplitScans')&&!!document.getElementById('folderInput')&&!!window.__ncAnalysis`, 60000);
+    await waitFor('scan cells boot', `!!window.negativeConverter&&!!window.__ncAnalysis`, 60000);
     await installDialogAutoAccept();
     await wait(1500);
     const stored = await evaluate(`(()=>{const keys=${JSON.stringify(KEYS)},stored=keys.map(key=>localStorage.getItem(key));
@@ -87,7 +87,7 @@ export async function runScanCellsSmoke({ send, evaluate, waitFor, wait, fail, i
     await evaluate(`document.getElementById('studioSplitScans').click()`);
     await waitFor('scans split', `${ready}&&window.__scanCells.toasts.some(text=>/pictures cut from/.test(text))`, 240000);
     const toast = (await evaluate(`window.__scanCells.toasts`)).find(text => /pictures cut from/.test(text));
-    if (toast !== `32 pictures cut from ${COUNT} scan(s)`) fail(`the scans were not split into their pictures: ${toast}`);
+    if (toast !== `32 pictures cut from ${COUNT} scans`) fail(`the scans were not split into their pictures: ${toast}`);
     await waitFor('first picture open', `document.getElementById('studioFilename').textContent==='grid-scan-1-1.png'`, 60000);
     await settled('first picture converted');
     const project = await save();
@@ -128,7 +128,7 @@ export async function runScanCellsSmoke({ send, evaluate, waitFor, wait, fail, i
     await evaluate(`(async()=>{const dt=new DataTransfer();for(const file of await window.__scanCells.scans.files())dt.items.add(new File([file], 'renamed-'+file.name,{type:file.type,lastModified:file.lastModified}));
       dt.items.add(new File([${JSON.stringify(text)}],'grid.ncroll.json',{type:'application/json'}));
       const input=document.getElementById('projectInput');input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}))})()`);
-    await waitFor('scan cells project reopened', `${ready}&&window.__scanCells.toasts.some(text=>/^Project opened/.test(text))`, 240000);
+    await waitFor('scan cells project reopened', `${ready}&&window.__scanCells.toasts.some(window.__projectOpened)`, 240000);
     await settled('reopened photo');
     const reopened = await save();
     const again = reopened.files.filter(file => file.scanCell);

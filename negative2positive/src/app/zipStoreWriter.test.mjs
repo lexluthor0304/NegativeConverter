@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import JSZip from 'jszip';
-import { ZipStoreWriter, createZipNameDeduper, dedupeEntryName } from './zipStoreWriter.js';
+import { ZipDownloads, ZipStoreWriter, createZipNameDeduper, dedupeEntryName } from './zipStoreWriter.js';
 
 class MemoryWritable {
   constructor() {
@@ -423,4 +423,31 @@ console.log('zipStoreWriter.test.mjs extended cases passed');
     assert.deepEqual(result.stats, { workerEntries: entries.length, mainEntries: 0, workerFailures: 0 });
   }
   console.log('zipStoreWriter.test.mjs CRC worker cases passed');
+}
+
+// A browser that cannot write into a file as it goes gets the roll as a download: one archive, or
+// several of bounded size, each complete in itself.
+{
+  const photo = (byte, size) => new Blob([new Uint8Array(size).fill(byte)]);
+  const gather = async (limit, sizes) => {
+    const saved = [];
+    const zip = new ZipDownloads('roll.zip', { limit, save: (archive, name) => { saved.push({ archive, name }); }, writer: { crcWorker: false } });
+    for (const [i, size] of sizes.entries()) await zip.addBlob(`${i + 1}.png`, photo(i + 1, size));
+    const before = saved.length;
+    await zip.close();
+    return { zip, before, saved: await Promise.all(saved.map(async ({ archive, name }) => ({
+      name, type: archive.type, entries: Object.values((await JSZip.loadAsync(await archive.arrayBuffer(), { checkCRC32: true })).files).map(entry => entry.name)
+    }))) };
+  };
+  const one = await gather(1000, [300, 300, 300]);
+  assert.deepEqual(one.saved, [{ name: 'roll.zip', type: 'application/zip', entries: ['1.png', '2.png', '3.png'] }]);
+  assert.deepEqual([one.before, one.zip.archives, one.zip.stats.mainEntries], [0, ['roll.zip'], 3]);
+  const more = await gather(700, [300, 300, 300, 900, 100]);
+  assert.deepEqual(more.saved.map(({ name, entries }) => [name, entries.join(' ')]),
+    [['roll_1.zip', '1.png 2.png'], ['roll_2.zip', '3.png'], ['roll_3.zip', '4.png'], ['roll_4.zip', '5.png']], 'a photo over the limit has an archive of its own');
+  assert.equal(more.before, 3, 'a full archive is handed over before the next photo is taken in');
+  assert.deepEqual((await gather(700, [])).saved, [], 'nothing exported, nothing downloaded');
+  const left = new ZipDownloads('roll.zip', { limit: 1000, save: () => assert.fail('a cancelled roll is not downloaded'), writer: { crcWorker: false } });
+  await left.addBlob('1.png', photo(1, 10));
+  await left.abort();
 }

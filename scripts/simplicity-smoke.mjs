@@ -1,11 +1,12 @@
 import { join } from 'node:path';
+import { pressControl } from './studio-page.mjs';
 export async function runSimplicitySmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port, root }) {
   const url = `http://127.0.0.1:${port}`;
   await send('Page.navigate', { url: `${url}/?lang=en` });
-  await waitFor('simplicity boot', `!!document.getElementById('studioAdvancedPanels')`);
+  await waitFor('simplicity boot', `!!window.negativeConverter`);
   await installDialogAutoAccept();
   await evaluate(`localStorage.removeItem('nc_advanced_panels_v1'); localStorage.removeItem('nc_auto_roll_import_v1')`);
-  if (await evaluate(`document.getElementById('studioAdvancedPanels').getAttribute('aria-pressed') === 'true'`)) await evaluate(`document.getElementById('studioAdvancedPanels').click()`);
+  if (await evaluate(`document.getElementById('studioAdvancedPanels').checked`)) await evaluate(`document.getElementById('studioAdvancedPanels').click()`);
   await wait(300);
   // Exercise the real Chrome decoder fallback, not a mocked HEIF wrapper.
   const heif = await evaluate(`(async () => {
@@ -21,19 +22,27 @@ export async function runSimplicitySmoke({ send, evaluate, waitFor, wait, fail, 
   const input = await send('DOM.querySelector', { nodeId: document.result.root.nodeId, selector: '#fileInput' });
   await send('DOM.setFileInputFiles', { files: [join(root, 'negative2positive/test-fixtures/negative-sample.heic')], nodeId: input.result.nodeId });
   await waitFor('HEIC imported and converted', `document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy && document.getElementById('studioFilename').textContent.includes('.heic')`, 150000);
-  const contextual = await evaluate(`({ phoneFlatField: !document.getElementById('studioFlatField').hidden, mergeHidden: document.getElementById('studioMergeAverage').hidden, webHasNoWatcher: !document.getElementById('studioWatchFolder'), learnedLine: !!document.getElementById('learnedDefaultsCount') })`);
+  const contextual = await evaluate(`({ phoneFlatField: !document.getElementById('studioFlatField').hidden, mergeAway: document.getElementById('studioMergeAverage').hidden, webHasNoWatcher: !document.getElementById('studioWatchFolder'), learnedLine: !!document.getElementById('learnedDefaultsCount') })`);
   if (!Object.values(contextual).every(Boolean)) fail('contextual panels: '+JSON.stringify(contextual));
   await evaluate(`document.getElementById('studioAdvancedPanels').click()`);
-  if (!await evaluate(`!document.getElementById('studioTestStrip').hidden && !document.getElementById('studioDodgeBurn').hidden`)) fail('Advanced did not reveal tools');
+  if (!await evaluate(`!document.getElementById('studioTestStrip').hidden && !document.getElementById('studioDodgeBurn').hidden`)) fail('the setting for the rare tools did not bring them out');
   await evaluate(`document.getElementById('studioAdvancedPanels').click()`);
-  if (!await evaluate(`!document.getElementById('consoleSection').hidden && document.getElementById('consoleKeypad').getBoundingClientRect().height > 0 && !!(document.getElementById('consoleSection').compareDocumentPosition(document.getElementById('studioBasic')) & Node.DOCUMENT_POSITION_FOLLOWING)`)) fail('CMYD must stay above basic adjustments with Advanced off');
+  if (!await evaluate(`document.getElementById('studioTestStrip').hidden && document.getElementById('studioDodgeBurn').hidden`)) fail('the rare tools stayed on the card');
+  // The style and the six sliders are on the card; the printer's keys are a drawer away.
+  await pressControl({ send, evaluate, fail }, '#studioConsole > summary');
+  if (!await evaluate(`document.getElementById('consoleKeypad').getBoundingClientRect().height > 0`)) fail('the CMYD keypad is not in its drawer');
+  await pressControl({ send, evaluate, fail }, '#studioConsole > summary');
+  // A frame that wants a second look says so, and its own menu takes the mark off.
   const liveReview = await evaluate(`(() => {
-    const filter=document.getElementById('studioReviewFilter');
-    const before=!filter.hidden;
-    if(before) { filter.click(); document.querySelector('#fileListItems .file-review-menu button')?.click(); }
-    return {before,after:!filter.hidden};
+    const filter = document.getElementById('studioReviewFilter');
+    const before = !filter.hidden;
+    if (before) {
+      document.querySelector('.file-list-item.active .file-list-more').click();
+      [...document.querySelectorAll('.frame-menu button')].find(button => button.textContent === 'Mark as checked')?.click();
+    }
+    return { before, after: !filter.hidden };
   })()`);
-  if (liveReview.before && liveReview.after) fail('Mark as reviewed did not clear the real imported frame');
+  if (liveReview.before && liveReview.after) fail('Mark as checked did not clear the real imported frame');
   const semantic = await evaluate(`(async () => {
     const { analyzeSemanticPreview } = await import('/src/app/semanticModel.js');
     const canvas = document.createElement('canvas'); canvas.width = canvas.height = 128;
@@ -54,16 +63,6 @@ export async function runSimplicitySmoke({ send, evaluate, waitFor, wait, fail, 
   })()`);
   if (reuse.labels !== 4096 || reuse.loads !== 1 || reuse.newRequests !== 0) fail('semantic model not reused within the page session: '+JSON.stringify(reuse));
   console.log('semantic model reused:', JSON.stringify(reuse));
-  const review = await evaluate(`(async () => {
-    const { renderFileList } = await import('/src/app/fileListView.js');
-    const { frameNeedsReview } = await import('/src/app/reviewQueue.js');
-    const container=document.createElement('div'), countEl=document.createElement('span'); document.body.append(container);
-    const items=[{file:{name:'ambiguous.jpg'},settings:{filmTypeConfidence:'low',filmTypeSource:'auto'},selected:true}, {file:{name:'good.jpg'},settings:{filmTypeConfidence:'high'},selected:true}];
-    const render=()=>renderFileList({container,countEl,items,currentFileIndex:0,visible:item=>frameNeedsReview(item).needs,labels:{statusText:()=>'',markReviewed:'Mark as reviewed',canReview:item=>frameNeedsReview(item).needs},onToggleSelected:()=>{},onOpenFile:()=>{},onMarkReviewed:index=>{items[index].settings.reviewed=true;render();}});
-    render();const before=container.querySelectorAll('.file-list-item').length;container.querySelector('.file-review-menu button').click();const after=container.querySelectorAll('.file-list-item').length;
-    container.remove(); return {before,after};
-  })()`);
-  if (review.before !== 1 || review.after !== 0) fail('review queue interactions: '+JSON.stringify(review));
   const exportResult = await evaluate(`(async () => {
     const { packGainMapJpeg } = await import('/src/app/gainMapJpeg.js');
     const { attachMetadataToBlob, listJpegSegments } = await import('/src/app/exportMetadata.js');
@@ -81,7 +80,7 @@ export async function runSimplicitySmoke({ send, evaluate, waitFor, wait, fail, 
   // the import below is dispatched on a page about to be replaced.
   const previousDocument = await evaluate('performance.timeOrigin');
   await send('Page.navigate', { url: `${url}/?lang=en` });
-  await waitFor('automatic roll boot', `performance.timeOrigin !== ${previousDocument} && document.readyState === 'complete' && !!document.getElementById('autoRollOnImport') && !!document.getElementById('studioImportAutoCrop')`);
+  await waitFor('automatic roll boot', `performance.timeOrigin !== ${previousDocument} && document.readyState === 'complete' && !!document.getElementById('autoRollOnImport') && !!window.negativeConverter`);
   await installDialogAutoAccept(); await wait(300);
   await evaluate(`(async () => {
     const bytes=await (await fetch('/test-fixtures/negative-strip-dx.png')).arrayBuffer();
@@ -89,11 +88,16 @@ export async function runSimplicitySmoke({ send, evaluate, waitFor, wait, fail, 
     for(let i=1;i<=3;i++) transfer.items.add(new File([bytes],'auto-roll-'+i+'.png',{type:'image/png',lastModified:i}));
     const input=document.getElementById('fileInput'); input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));
   })()`);
-  await waitFor('automatic roll result', `!document.body.dataset.studioBusy && document.getElementById('rollAnalysisStatus').textContent.includes('3/3')`, 180000);
+  await waitFor('automatic roll result', `!document.body.dataset.studioBusy && document.getElementById('rollAnalysisStatus').dataset.matched === '3/3'`, 180000);
   const roll=await evaluate(`({status:document.getElementById('rollAnalysisStatus').textContent, selected:document.querySelectorAll('.file-list-checkbox:checked').length})`);
-  if(roll.selected!==3) fail('automatic roll changed selection');
+  if(roll.selected!==0) fail('automatic roll changed selection');
   console.log('automatic roll:', JSON.stringify(roll));
+  // What an import does by itself is no step to take back. Its photos can be put on their own
+  // again, and that is one.
+  if (!await evaluate(`document.getElementById('undoBtn').disabled`)) fail('the import left something to undo');
+  await evaluate(`document.getElementById('clearRollAnalysisBtn').click()`);
+  await waitFor('each photo on its own', `!document.body.dataset.studioBusy && document.getElementById('rollAnalysisStatus').dataset.matched === ''`, 20000);
   await evaluate(`document.getElementById('undoBtn').click()`);
-  await waitFor('one undo clears automatic roll', `document.getElementById('rollAnalysisStatus').textContent.includes('Not analysed')`, 10000);
+  await waitFor('one undo brings the roll back', `!document.body.dataset.studioBusy && document.getElementById('rollAnalysisStatus').dataset.matched === '3/3'`, 20000);
   console.log('simplicity UI: HEIC import, contextual panels, actual model inference, review menu and HDR JPEG passed');
 }

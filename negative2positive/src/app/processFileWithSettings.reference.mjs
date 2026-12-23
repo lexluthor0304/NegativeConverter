@@ -66,7 +66,7 @@ export const HEAD_PROCESS_FILE_WITH_SETTINGS = String.raw`
           initialSettings = await analyzeStudioImportFrame(imageData, initialSettings, { allowCrop: !savedSettings, detection: analysed.detection });
         }
         if (readEdge) {
-          const edge = await mergeImportFilmEdge(imageData, initialSettings, analysed.read, { applyDefaults: !savedSettings && state.importFilmTypeAuto });
+          const edge = await mergeImportFilmEdge(imageData, initialSettings, analysed.read, { applyDefaults: !savedSettings && state.importFilmTypeAuto, fresh: !savedSettings });
           if (edge) initialSettings = edge.settings;
         }
       }

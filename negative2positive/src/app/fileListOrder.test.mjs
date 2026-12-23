@@ -3,7 +3,7 @@ import { DEFAULT_FILE_LIST_SORT, normalizeFileListSort, orderedFileIndices, sele
 
 const item = (name, lastModified) => ({ file: { name, lastModified } });
 
-assert.equal(DEFAULT_FILE_LIST_SORT, 'modified-desc');
+assert.equal(DEFAULT_FILE_LIST_SORT, 'name-asc', 'a roll opens in the order of its film');
 for (const mode of ['modified-desc', 'modified-asc', 'name-asc', 'name-desc']) {
   assert.equal(normalizeFileListSort(mode), mode);
 }
@@ -12,10 +12,11 @@ for (const invalid of [undefined, null, '', 'name', 'MODIFIED-DESC', 0, {}, ['na
 }
 
 const dates = [item('z', 200), item('a', 100), item('b', 200), item('c', 300)];
-assert.deepEqual(orderedFileIndices(dates), [3, 0, 2, 1]);
-assert.deepEqual(orderedFileIndices(dates, 'invalid'), [3, 0, 2, 1]);
+assert.deepEqual(orderedFileIndices(dates), [1, 2, 3, 0]);
+assert.deepEqual(orderedFileIndices(dates, 'invalid'), [1, 2, 3, 0]);
+assert.deepEqual(orderedFileIndices(dates, 'modified-desc'), [3, 0, 2, 1]);
 assert.deepEqual(orderedFileIndices(dates, 'modified-asc'), [1, 0, 2, 3]);
-assert.deepEqual(orderedFileIndices([item('z', 200), item('a', 200)]), [0, 1],
+assert.deepEqual(orderedFileIndices([item('z', 200), item('a', 200)], 'modified-desc'), [0, 1],
   'equal dates retain import order rather than falling back to filename order');
 
 const unknownDates = [undefined, null, 0, -1, NaN, Infinity, -Infinity, '100', 8.64e15 + 1];
@@ -23,7 +24,7 @@ const mixed = [item('first-valid', 100), ...unknownDates.map((date, index) => it
 const unknownIndices = unknownDates.map((_, index) => index + 1);
 assert.deepEqual(orderedFileIndices(mixed, 'modified-desc'), [10, 0, ...unknownIndices]);
 assert.deepEqual(orderedFileIndices(mixed, 'modified-asc'), [0, 10, ...unknownIndices]);
-assert.deepEqual(orderedFileIndices([item('latest-valid-date', 8.64e15), item('first', 1)]), [0, 1]);
+assert.deepEqual(orderedFileIndices([item('latest-valid-date', 8.64e15), item('first', 1)], 'modified-desc'), [0, 1]);
 
 const names = [item('IMG10.DNG'), item('img2.dng'), item('IMG1.dng'), item('Img2.DNG'), item('IMG02.dng')];
 assert.deepEqual(orderedFileIndices(names, 'name-asc'), [2, 1, 3, 4, 0]);

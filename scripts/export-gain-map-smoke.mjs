@@ -14,7 +14,7 @@ const ready = `document.body.classList.contains('studio-ready') && !document.bod
 
 export async function runExportGainMapSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port, root }) {
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en` });
-  await waitFor('gain-map smoke boot', `!!document.getElementById('studioImportAutoCrop')`);
+  await waitFor('gain-map smoke boot', `!!window.negativeConverter`);
   await installDialogAutoAccept();
   await wait(300);
   await evaluate(PAGE_EXPORT_DIGEST);

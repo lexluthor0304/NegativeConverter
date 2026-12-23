@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { createExactGeometry } from './provisionalPhoto.js';
 import * as provisionalHelpers from './provisionalPhoto.js';
-import { makeBase, samePixels } from './geometryTestHarness.mjs';
+import { EVEN_FLOOR, evenFloorStep, makeBase, samePixels } from './geometryTestHarness.mjs';
 import { convertFrameWithRouter } from '../pipeline/conversionRouter.js';
 import { estimateAutoWhiteBalance } from './autoWhiteBalance.js';
 import { filmInterpretationChanged } from './filmTypeOverride.js';
@@ -30,13 +30,13 @@ async function measurementFixture(before = ['color', 'correct'], ownership = 'au
   Object.assign(state, { expiredEnabled: rescue, semanticMap: ownership === 'semantic' ? state.semanticMap : null, wbSemanticApplied: ownership === 'semantic',
     wbUserOverride: ownership === 'manual', grayPointSampled: ownership === 'gray', coreExposure: 0,
     expiredBrightnessUserOverride: true, expiredContrastUserOverride: true });
-  const requests = [], replays = [], errors = [];
+  const requests = [], replays = [], errors = [], secondStep = evenFloorStep(state);
   Object.assign(target, { routeCoreConversion, restoredFrameFlags, estimateAutoWhiteBalance, buildCropDetectionInput,
     workingPointsToBase, baseSizeSource: () => state.loadedBaseImageData,
     console: { ...console, error: (...args) => { errors.push(args); console.error(...args); } },
     quietLoadingOverlay: { show: async () => {}, updateProgress() {}, hide() {} },
     getLoadingOverlay: () => ({ show: async () => {}, updateProgress() {}, hide() {} }),
-    HISTOGRAM_MAX_SAMPLES: 100000, _coreReprocessActive: 0, _coreReprocessFullInFlight: false,
+    HISTOGRAM_MAX_SAMPLES: 100000, runExpiredSpatialAnalysis: secondStep.run, _coreReprocessActive: 0, _coreReprocessFullInFlight: false,
     _coreReprocessPreviewInFlight: false, _coreReprocessPending: null, coreReprocessScheduled: null,
     repairedPreviewShown: null, repairedPreviewMasks: null, fullResolutionConversionAbort: null, CORE_RETAIN_PREVIEW_PLANE: false,
     conversionSourceSize: () => state.conversionSourceImageData || c.workingPlanes(),
@@ -69,6 +69,7 @@ async function measurementFixture(before = ['color', 'correct'], ownership = 'au
   f.drain = async () => {
     await drainReplays();
     for (const callback of f.timers.splice(0)) await callback();
+    await secondStep.settled();
   };
   await c.processNegative({ automatic: false });
   assert.ok(state.processedImageData?.__image16, 'actual caller/kernel produced a true16 positive');
@@ -86,6 +87,7 @@ async function cropMeasurementReference(f, settings) {
     const sample = c.expiredAnalysisSample(processed, settings, base);
     expiredAnalysis = f.target.analyzeExpiredFilm(sample.image, { ...sample.options, anchors: settings.semanticMap, placement: sample.placement });
     assert.ok(expiredAnalysis, 'independent crop-hit rescue measurement exists');
+    expiredAnalysis = { ...expiredAnalysis, spatial: structuredClone(EVEN_FLOOR) };
   }
   return { settings: { ...settings, ...result, expiredAnalysis }, result };
 }
@@ -251,6 +253,30 @@ if (selection === 'all' || selection === 'unmeasured-hot') {
   }
 }
 
+// A retype between the two steps of a measurement: its entry holds the first
+// alone, and the retype ended the second. Undo owes it, before any output.
+if (selection === 'all' || selection === 'half-measured') {
+  for (const ownership of ['automatic', 'manual', 'gray', 'semantic']) {
+    const f = await measurementFixture(['color', 'correct'], ownership, true), { context: c, state, target } = f;
+    await c.applyGeometryFromBase({ cropRegion: { left: 0, top: 0, width: 56, height: 40 } });
+    await c.processNegative();
+    f.listeners.bw();
+    const held = target.undoStack.at(-1).settings.expiredAnalysis;
+    assert.ok(held && !held.spatial, 'the entry was taken between the two steps');
+    const reference = await cropMeasurementReference(f, target.undoStack.at(-1).settings);
+    await f.drain(); await c.processNegative(); await f.drain();
+    for (let round = 0; round < 2; round++) {
+      await c.performUndo(); await f.drain();
+      assert.ok(state.expiredAnalysis?.spatial, 'Undo takes the step the retype cut short');
+      await strictMeasurementPixels(f, reference, `half-measured ${ownership} Undo ${round}`);
+      await c.performRedo(); await f.drain();
+      assert.ok(state.expiredAnalysis?.spatial, 'Redo keeps a whole measurement');
+    }
+    assert.deepEqual(f.errors, [], 'completing a measurement has no caller errors');
+    f.pool.dispose(); cases++;
+  }
+}
+
 if (selection === 'all' || selection === 'held-measurements') {
   const crossings = [
     [['color', 'correct'], ['bw', 'correct']], [['color', 'correct'], ['positive', 'correct']],
@@ -300,12 +326,12 @@ if (selection === 'all' || selection === 'held-measurements') {
     if (timing === 'dispatch') {
       releaseConversion(); await detection.settled; await f.drain();
     } else {
-      holdOne(); await c.performUndo();
+      holdOne(); const undoing = c.performUndo();
       const dispatched = await started;
       assert.deepEqual([dispatched.filmType, dispatched.positiveMode], after, 'actual warm replay dispatch');
       const lateType = after[0] === 'bw' ? 'color' : 'bw';
       f.listeners[lateType]();
-      releaseConversion(); await f.drain();
+      releaseConversion(); await undoing; await f.drain();
       const late = c.cloneSettings(c.extractCurrentSettings());
       const gains = ownership === 'manual' || ownership === 'gray' ? [1.17, 1, .86] : [1, 1, 1];
       await strictMeasurementPixels(f, { settings: { ...late, wbR: gains[0], wbG: gains[1], wbB: gains[2] } }, label + ' superseding replay');
@@ -631,7 +657,7 @@ if (selection === 'all' || selection === 'automatic-full') {
     f.provisional.whiteBalanceMeasurement = c.provisionalWhiteBalanceMeasurement(state);
     c.pushUndo('exposure'); state.coreExposure = 23;
     const settled = c.applyInterpretationPatch(c.applyAutomaticFilmType(c.cloneSettings(f.old), {
-      filmType: after[0], confidence: .94, reason: 'rollMonochrome'
+      choice: after[0], confidence: 'high', reason: 'roll'
     }), { positiveMode: after[1] });
     c.installFullDecode(f.record, f.provisional, full, settled);
     await c.whenGeometrySettled();

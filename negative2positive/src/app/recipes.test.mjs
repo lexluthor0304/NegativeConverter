@@ -65,8 +65,8 @@ const settings = {
   const diff = recipeDiff(current, decoded.settings);
   assert.deepEqual(diff.map((d) => d.key), ['coreExposure', 'corePaper', 'curvePoints']);
   assert.equal(describeRecipeChange(diff[0]), 'coreExposure: 0 → 20');
-  assert.equal(describeRecipeChange(diff[2]), 'curvePoints: curve → curve');
-  assert.equal(describeRecipeChange({ key: 'look', from: null, to: {} }), 'look: – → look');
+  assert.equal(describeRecipeChange(diff[2]), 'curvePoints', 'what is not a number is named only');
+  assert.equal(describeRecipeChange({ key: 'look', from: null, to: {} }, key => `the ${key}`), 'the look');
 }
 
 console.log('recipes.test.mjs passed');

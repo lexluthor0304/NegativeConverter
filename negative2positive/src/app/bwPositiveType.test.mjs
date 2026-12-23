@@ -79,9 +79,9 @@ assert.equal(filmEdgeChoice({ filmKind: 'bw', polarity: 'dark' }), 'bw');
 assert.equal(filmEdgeChoice({ filmKind: 'color', polarity: 'light' }), 'color', 'a colour negative read light stays contradictory, not retyped');
 assert.equal(filmEdgeChoice({ filmKind: 'positive', polarity: 'light' }), 'positive');
 assert.deepEqual(detectFilmType(null, { filmEdge: { found: true, filmKind: 'bw', polarity: 'light' } }),
-  { filmType: 'positive', monochrome: true, confidence: 'high', reason: 'dx' });
+  { filmType: 'positive', monochrome: true, confidence: 'high', reason: 'dx', evidence: [-20, -20, -20, 0] });
 assert.deepEqual(detectFilmType(null, { filmEdge: { found: true, filmKind: 'bw', polarity: 'dark' } }),
-  { filmType: 'bw', confidence: 'high', reason: 'dx' });
+  { filmType: 'bw', confidence: 'high', reason: 'dx', evidence: [-20, -20, 0, -20] });
 const imported = detectedImportSettings(null, { detect: () => ({ filmType: 'positive', monochrome: true, confidence: 'high', reason: 'dx' }) });
 assert.equal(isMonochromePositive(imported), true);
 assert.equal(imported.filmTypeSource, 'auto');

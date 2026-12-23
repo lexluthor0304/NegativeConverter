@@ -51,4 +51,13 @@ import { computeZoomGeometry, clampPanValues } from './zoomGeometry.js';
   assert.equal(g.minPanY, g.maxPanY);
 }
 
+// 6. Off the centre by a fraction, to lie on whole pixels: panned to an edge of the
+// photo, that edge still meets the container's.
+{
+  const g = computeZoomGeometry({ wrapperW: 801, wrapperH: 600, containerW: 900, containerH: 700, zoom: 3, shiftX: 0.5, shiftY: 0 });
+  assert.equal(g.baseX, 50);
+  assert.equal(g.baseX + g.maxPanX, 0);
+  assert.equal(g.baseX + g.minPanX + g.scaledW, 900);
+}
+
 console.log('zoomGeometry tests: all passed');

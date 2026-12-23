@@ -158,11 +158,13 @@ assert.equal(idleWorker.terminated, true, 'idle OpenCV/source heap is released')
   next.__image16 = { width, height, data: new Uint16Array(width * height * 4).fill(10280) };
   posted.length = 0;
   await pinnedClient.detect(next, { strength: 3, maskTag: 20 });
-  await new Promise(resolve => setTimeout(resolve, 20));
+  const sent = () => posted.slice(1).reduce((sum, message) => sum + (message.chunk?.length || 0), 0);
+  for (let i = 0; i < 400 && sent() < width * height * 4; i++) await new Promise(resolve => setTimeout(resolve, 5));
+  await new Promise(resolve => setTimeout(resolve, 20)); // and nothing after it
   assert.equal(posted[0].type, 'detect');
   assert.equal(posted[0].pinned, true);
   assert.ok(posted.slice(1).every(message => message.type === 'plane' && message.kind === 'image16'));
-  assert.equal(posted.slice(1).reduce((sum, message) => sum + message.chunk.length, 0), width * height * 4);
+  assert.equal(sent(), width * height * 4);
 
   // A lost worker is re-seeded once, in slices, before the next stroke.
   current.onerror();

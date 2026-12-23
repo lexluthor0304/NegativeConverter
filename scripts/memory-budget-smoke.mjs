@@ -54,7 +54,7 @@ export async function runMemoryBudgetSmoke({ send, evaluate, waitFor, wait, fail
     const origin = await evaluate('performance.timeOrigin');
     await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&debug=1` });
     await waitFor('memory-budget workspace boot', `performance.timeOrigin !== ${origin} && document.readyState === 'complete'
-      && !!document.getElementById('studioImportAutoCrop') && !!window.__ncMemory`);
+      && !!window.negativeConverter && !!window.__ncMemory`);
     await installDialogAutoAccept();
   };
   const importFixtures = async (label) => {

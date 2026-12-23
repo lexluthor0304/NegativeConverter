@@ -1,3 +1,4 @@
+import { listed, sentences } from './wording.js';
 import { studioSource } from './controllerTestSource.mjs';
 // Light-table tiles saved in and restored from roll projects (#247 part 5),
 // through the app's own buildCurrentProject and applyPendingProject.
@@ -28,7 +29,7 @@ function session({ dust = false, automatic = false } = {}) {
     settings: { id: i, filmType: i === 4 ? 'bw' : 'color', ...(i === 3 ? { repairStrokes: [{ size: 1, points: [] }] } : {}),
       ...(dust ? { dustRemoval: { enabled: true, strength: 3, maxParticleSize: 40 } } : {}) } }));
   const state = {
-    fileQueue: items, currentFileIndex: 0, originalImageData: {}, rollMetadata: {}, rollReference: {}, rollAnalysis: {},
+    fileQueue: items, currentFileIndex: 0, originalImageData: {}, rollMetadata: {}, rollAnalysis: {},
     lensCorrection: {}, flatFields: {}, dustRemoval: { enabled: dust, strength: 3, maxParticleSize: 40, ai: false }
   };
   const switched = [];
@@ -37,7 +38,7 @@ function session({ dust = false, automatic = false } = {}) {
     rawColourRecord, pinRawColour, RAW_COLOUR_CAMERA, RAW_COLOUR_SRGB, restoreScanCells: async () => {},
     projectThumbnailContext, restorableProjectThumbnail, buildRollProject, matchProjectFiles,
     declinedFlatFieldId, packFlatFieldMap, unpackFlatFieldMap, updateFlatFieldUI: noop,
-    pendingProject: null,
+    pendingProject: null, recalledRoll: null, listed, sentences, currentLang: 'en',
     getCurrentQueueItem: () => state.fileQueue[state.currentFileIndex],
     persistCurrentFileSettings: noop, extractCurrentSettings: () => ({ live: true }),
     photoSettingsKey: item => JSON.stringify([item.settings, item.studioColors ?? null, state.dustRemoval.enabled]),
@@ -46,7 +47,7 @@ function session({ dust = false, automatic = false } = {}) {
     sanitizeFilmTypeOverride: value => value || null, cloneSettings: value => structuredClone(value),
     queueItemHash: async item => item.hash, interruptedRollFrames: () => [],
     sanitizeRollMetadata: value => value || {}, sanitizeLensCorrection: value => value, createDefaultLensCorrectionSettings: () => ({}),
-    updateFileListUI: noop, updateExportButtons: noop, updateMetadataUI: noop, updateRollReferenceUI: noop, updateRollAnalysisUI: noop,
+    updateFileListUI: noop, updateExportButtons: noop, updateMetadataUI: noop, updateRollAnalysisUI: noop,
     syncBatchUIState: noop, getInterpolatedText: (_key, _args, fallback) => fallback, showToast: noop, appAlert: noop,
     switchToFile: async index => { switched.push(index); }, scheduleProjectRecovery: noop,
     offerInterruptedJobResume: async () => {}, notifyExportError: noop

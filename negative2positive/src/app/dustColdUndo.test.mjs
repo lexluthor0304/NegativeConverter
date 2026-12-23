@@ -107,7 +107,7 @@ async function walkHistory(actions, { cold = 0 } = {}) {
   assert.equal(f.calls.convert, conversions + 2, 'both undos converted the frame again');
   assert.equal(f.calls.detect, detections, 'no detection after the cold undo');
   assert.deepEqual(f.fingerprint(), before, 'mask, repaired image and count as before the slider');
-  assert.equal(f.status(), `Detected ${before.count} dust particles`);
+  assert.equal(f.status(), 'done');
   assert.ok(f.context.dustStateSettled(), 'settled again');
   assert.deepEqual(await f.exportFiles(), exportedBefore, 'PNG 8-bit and TIFF 16-bit as exported before the slider');
   await f.redo();

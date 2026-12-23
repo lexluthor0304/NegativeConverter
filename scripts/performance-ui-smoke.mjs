@@ -1,17 +1,16 @@
 // Real DOM reuse, native IndexedDB precision/cleanup, and bundled dust worker.
 export async function runPerformanceUiSmoke({ evaluate, fail }) {
   const result = await evaluate(`(async () => {
-    const { renderFileList } = await import('/src/app/fileListView.js');
+    const { renderFileList, showFramePicture } = await import('/src/app/fileListView.js');
     const { createAnalysisSampleStore } = await import('/src/render/analysisSampleStore.js');
     const { detectDustInWorker, inpaintDustInWorker, disposeDustWorker } = await import('/src/app/dustWorkerClient.js');
-    const container = document.createElement('div'), countEl = document.createElement('span');
+    const container = document.createElement('div');
     container.style.cssText = 'position:fixed;left:-10000px;top:0'; document.body.append(container);
     try {
       const items = Array.from({length:200}, (_,i) => ({id:i,file:{name:'frame-'+i+'.jpg'},selected:true,status:'pending'}));
       let opened = -1, toggled = -1;
-      const options = {container,countEl,items,currentFileIndex:0,
-        labels:{configured:'configured',customSettings:'Custom',unsaved:'Unsaved',statusText:s=>s},
-        onOpenFile:i=>{opened=i},onToggleSelected:i=>{toggled=i}};
+      const options = {container,items,currentFileIndex:0,picking:true,labels:{statusText:s=>s},
+        onOpenFile:i=>{opened=i},onPick:i=>{toggled=i}};
       renderFileList(options);
       const rows = [...container.children];
       const focus = rows[12].querySelector('input'); focus.focus();
@@ -28,74 +27,61 @@ export async function runPerformanceUiSmoke({ evaluate, fail }) {
       renderFileList(options);
       const restored = container.children.length===200 && container.lastElementChild===rows[0];
       const thumbnailChecks=[];
-      const wasStudio=document.body.classList.contains('studio');
-      const thumbnailContainer=document.createElement('div'), thumbnailCount=document.createElement('span');
+      const thumbnailContainer=document.createElement('div');
       thumbnailContainer.style.cssText='position:fixed;left:-10000px;top:0';document.body.append(thumbnailContainer);
       try {
         const surface=document.createElement('canvas');surface.width=surface.height=2;
         const context=surface.getContext('2d');context.fillStyle='red';context.fillRect(0,0,2,2);
         const first=surface.toDataURL();context.fillStyle='blue';context.fillRect(0,0,2,2);const second=surface.toDataURL();
-        for(const studio of [true,false]) {
-          document.body.classList.toggle('studio',studio);
-          const target={file:{name:'thumbnail.jpg'},selected:true,status:'pending'};
-          const other={file:{name:'other.jpg'},selected:true,status:'pending'};
-          const thumbnailItems=[target,other];let thumbnailOpened=-1,thumbnailToggled=-1;
-          const thumbnailOptions={...options,container:thumbnailContainer,countEl:thumbnailCount,items:thumbnailItems,
-            onOpenFile:i=>{thumbnailOpened=i},onToggleSelected:i=>{thumbnailToggled=i}};
-          renderFileList(thumbnailOptions);
-          let row=thumbnailContainer.firstElementChild, checkbox=row.querySelector('input'), name=row.querySelector('.file-list-name');
-          const verify=(scenario,expected,focus,extra=true)=>{
-            const index=thumbnailItems.indexOf(target), preview=name.querySelector('.file-list-thumbnail');
-            const placeholder=name.querySelector('.file-list-placeholder');
-            const stable=thumbnailContainer.children[index]===row && row.querySelector('input')===checkbox && row.querySelector('.file-list-name')===name;
-            const focused=document.activeElement===focus;
-            const correct=studio ? expected ? preview?.getAttribute('src')===expected && !placeholder
-              : !preview && placeholder?.textContent===String(index+1).padStart(2,'0') && placeholder.getAttribute('aria-hidden')==='true'
-              : !preview && !placeholder && name.textContent==='thumbnail.jpg';
-            thumbnailChecks.push({scenario,studio,stable,focused,correct,extra,passed:stable&&focused&&correct&&extra});
-            // Rebase the next case on the live DOM even when this one fails, so
-            // direct updates and out-of-band updates are independently checked.
-            row=thumbnailContainer.children[index];checkbox=row.querySelector('input');name=row.querySelector('.file-list-name');
-          };
-          checkbox.focus();target.thumbnail=first;renderFileList(thumbnailOptions);
-          verify('direct addition',first,checkbox);
-          const image=name.querySelector('.file-list-thumbnail');
-          name.focus();target.thumbnail=second;renderFileList(thumbnailOptions);
-          verify('direct replacement',second,name,!studio||name.querySelector('.file-list-thumbnail')===image);
-          checkbox.focus();target.thumbnail=null;renderFileList(thumbnailOptions);
-          verify('direct removal',null,checkbox);
-          if(studio) {
-            // Mirror main.js updateFileThumbnail: it writes item.thumbnail and
-            // the DOM before the next selection/list render can update its cache.
-            target.thumbnail=first;
-            const inserted=document.createElement('img');inserted.className='file-list-thumbnail';inserted.alt='';inserted.src=first;
-            name.querySelector('.file-list-placeholder')?.replaceWith(inserted);
-            name.focus();
-            const observer=new MutationObserver(()=>{});observer.observe(name,{attributes:true,subtree:true});
-            other.selected=!other.selected;renderFileList(thumbnailOptions);
-            const additionWrites=observer.takeRecords().filter(record=>record.attributeName==='src').length;
-            verify('out-of-band addition',first,name,name.querySelector('.file-list-thumbnail')===inserted && additionWrites===0);
-            observer.disconnect();
-            const updatedImage=name.querySelector('.file-list-thumbnail');
-            target.thumbnail=second;updatedImage.src=second;
-            observer.observe(name,{attributes:true,subtree:true});
-            checkbox.focus();renderFileList(thumbnailOptions);
-            const replacementWrites=observer.takeRecords().filter(record=>record.attributeName==='src').length;
-            verify('out-of-band replacement',second,checkbox,name.querySelector('.file-list-thumbnail')===updatedImage && replacementWrites===0);
-            renderFileList(thumbnailOptions);
-            verify('unchanged thumbnail',second,checkbox,observer.takeRecords().every(record=>record.attributeName!=='src'));
-            observer.disconnect();
-          } else {
-            target.thumbnail=second;renderFileList(thumbnailOptions);verify('nonstudio thumbnail update',second,checkbox);
-          }
-          thumbnailItems.reverse();renderFileList({...thumbnailOptions,currentFileIndex:1});
-          name.click();checkbox.click();
-          verify('reorder with thumbnail',target.thumbnail,checkbox,thumbnailOpened===1 && thumbnailToggled===1
-            && checkbox.dataset.index==='1' && name.dataset.index==='1');
-          target.thumbnail=null;name.focus();renderFileList(thumbnailOptions);
-          verify('removal after reorder',null,name);
-        }
-      } finally {document.body.classList.toggle('studio',wasStudio);thumbnailContainer.remove();}
+        const target={file:{name:'thumbnail.jpg'},selected:true,status:'pending'};
+        const other={file:{name:'other.jpg'},selected:true,status:'pending'};
+        const thumbnailItems=[target,other];let thumbnailOpened=-1,thumbnailToggled=-1;
+        const thumbnailOptions={...options,container:thumbnailContainer,items:thumbnailItems,
+          onOpenFile:i=>{thumbnailOpened=i},onPick:i=>{thumbnailToggled=i}};
+        renderFileList(thumbnailOptions);
+        let row=thumbnailContainer.firstElementChild, checkbox=row.querySelector('input'), name=row.querySelector('.file-list-name');
+        const verify=(scenario,expected,focus,extra=true)=>{
+          const index=thumbnailItems.indexOf(target), preview=name.querySelector('.file-list-thumbnail');
+          const placeholder=name.querySelector('.file-list-placeholder');
+          const stable=thumbnailContainer.children[index]===row && row.querySelector('input')===checkbox && row.querySelector('.file-list-name')===name;
+          const focused=document.activeElement===focus;
+          const correct=expected ? preview?.getAttribute('src')===expected && !placeholder
+            : !preview && placeholder?.textContent===String(index+1) && placeholder.getAttribute('aria-hidden')==='true';
+          thumbnailChecks.push({scenario,stable,focused,correct,extra,passed:stable&&focused&&correct&&extra});
+          // Rebase the next case on the live DOM even when this one fails, so
+          // every kind of update is checked on its own.
+          row=thumbnailContainer.children[index];checkbox=row.querySelector('input');name=row.querySelector('.file-list-name');
+        };
+        const observer=new MutationObserver(()=>{});
+        const sourceWrites=()=>observer.takeRecords().filter(record=>record.attributeName==='src').length;
+        checkbox.focus();target.thumbnail=first;renderFileList(thumbnailOptions);
+        verify('direct addition',first,checkbox);
+        const image=name.querySelector('.file-list-thumbnail');
+        name.focus();target.thumbnail=second;renderFileList(thumbnailOptions);
+        verify('direct replacement',second,name,name.querySelector('.file-list-thumbnail')===image);
+        checkbox.focus();target.thumbnail=null;renderFileList(thumbnailOptions);
+        verify('direct removal',null,checkbox);
+        // A picture that is ready between two renders of the list goes on its
+        // own row at once; the next render has nothing left to write.
+        target.thumbnail=first;name.focus();
+        const shownOn=showFramePicture(thumbnailContainer,target)===name, inserted=name.querySelector('.file-list-thumbnail');
+        observer.observe(name,{attributes:true,subtree:true});
+        other.selected=!other.selected;renderFileList(thumbnailOptions);
+        verify('out-of-band addition',first,name,shownOn && name.querySelector('.file-list-thumbnail')===inserted && sourceWrites()===0);
+        target.thumbnail=second;checkbox.focus();showFramePicture(thumbnailContainer,target);
+        const direct=sourceWrites();
+        renderFileList(thumbnailOptions);
+        verify('out-of-band replacement',second,checkbox,name.querySelector('.file-list-thumbnail')===inserted && direct===1 && sourceWrites()===0);
+        renderFileList(thumbnailOptions);
+        verify('unchanged thumbnail',second,checkbox,sourceWrites()===0);
+        observer.disconnect();
+        thumbnailItems.reverse();renderFileList({...thumbnailOptions,currentFileIndex:1});
+        name.click();checkbox.click();
+        verify('reorder with thumbnail',target.thumbnail,checkbox,thumbnailOpened===1 && thumbnailToggled===1
+          && checkbox.dataset.index==='1' && name.dataset.index==='1');
+        target.thumbnail=null;name.focus();renderFileList(thumbnailOptions);
+        verify('removal after reorder',null,name);
+      } finally {thumbnailContainer.remove();}
       const prior = (await indexedDB.databases()).map(db=>db.name);
       const sample = new ImageData(Uint8ClampedArray.from({length:32*20*4},(_,i)=>i%256),32,20);
       sample.__image16={width:32,height:20,data:Uint16Array.from({length:32*20*4},(_,i)=>(i*37)%65536)};

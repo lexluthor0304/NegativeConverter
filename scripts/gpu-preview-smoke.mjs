@@ -15,6 +15,7 @@
 //    tool keep the GPU frames (#253).
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
+import { GPU_SETTLE_IDLE_MS } from '../negative2positive/src/app/gpuPreviewScheduler.js';
 
 const UPNG = createRequire(import.meta.url)('upng-js');
 const ready = `document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy`;
@@ -426,7 +427,7 @@ export async function runGpuPreviewSmoke({ send, evaluate, waitFor, fail, instal
     // the adaptive tier draws a drag at about 1 MP (#263; the preview tier
     // smoke covers that).
     await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&previewTier=normal${query}` });
-    await until('fresh GPU preview workspace', `performance.timeOrigin !== ${origin} && document.readyState === 'complete' && !!document.getElementById('studioImportAutoCrop')`);
+    await until('fresh GPU preview workspace', `performance.timeOrigin !== ${origin} && document.readyState === 'complete' && !!window.negativeConverter`);
     await installDialogAutoAccept();
     await evaluate(`(${installGpuProbe.toString()})()`);
     // Exports of earlier smokes teach defaults, Step-3 values among them; the
@@ -436,14 +437,14 @@ export async function runGpuPreviewSmoke({ send, evaluate, waitFor, fail, instal
       window.__gpuLearnedReset = false;
       const label = document.getElementById('learnedDefaultsCount');
       const observer = new MutationObserver(() => {
-        if (label.textContent.trim() === 'Learned defaults: 0 stocks' && !document.querySelector('[data-app-dialog-confirm]')) {
+        if (label.dataset.count === '0' && !document.querySelector('[data-app-dialog-confirm]')) {
           window.__gpuLearnedReset = true; observer.disconnect();
         }
       });
       observer.observe(label, { childList: true, subtree: true, characterData: true });
       document.getElementById('resetLearnedDefaults').click();
     })()`);
-    await until('learned defaults reset', `window.__gpuLearnedReset && document.getElementById('learnedDefaultsCount').textContent.trim() === 'Learned defaults: 0 stocks'`);
+    await until('learned defaults reset', `window.__gpuLearnedReset && document.getElementById('learnedDefaultsCount').dataset.count === '0'`);
     // A SwiftShader frame can exceed the 150 ms idle threshold. Keep the
     // drag continuous on software CI without changing the app's timer or
     // the number of frames, worker assertions or pixel tolerances.
@@ -478,20 +479,37 @@ export async function runGpuPreviewSmoke({ send, evaluate, waitFor, fail, instal
     }
     return false;
   };
-  // A drag in the page: `values` one per frame; returns what it posted and drew.
+  // A drag in the page: `values` one per frame; returns what it posted and drew,
+  // and how often the machine left the hand at rest for long enough to settle.
   const drag = (id, values) => evaluate(`(async () => {
     const probe = window.__gpuProbe, el = document.getElementById(${JSON.stringify(id)});
     const start = performance.now(), posts = probe.posts.length, applyDraws = probe.applyDraws, glDraws = probe.glDraws;
+    let rests = 0, last = start;
+    const moved = () => { const now = performance.now(); if (now - last > ${GPU_SETTLE_IDLE_MS - 10}) rests++; last = now; };
     for (const value of ${JSON.stringify(values)}) {
+      moved();
       el.value = String(value);
       el.dispatchEvent(new Event('input', { bubbles: true }));
       await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 4)));
     }
-    const during = { converts: probe.posts.slice(posts).filter(p => p.type === 'convert' || p.type === 'full').length,
+    moved();
+    const during = { rests, converts: probe.posts.slice(posts).filter(p => p.type === 'convert' || p.type === 'full').length,
       applyDraws: probe.applyDraws - applyDraws, glDraws: probe.glDraws - glDraws };
     el.dispatchEvent(new Event('change', { bubbles: true }));
     return { ...during, ms: Math.round(performance.now() - start) };
   })()`);
+  // The app converts when the hand rests for GPU_SETTLE_IDLE_MS. A runner that
+  // stalls for as long between two values has made a rest of its own, not a
+  // drag: that one is made again. `before` runs ahead of each.
+  const steadyDrag = async (id, values, before = async () => {}) => {
+    for (let tries = 1; ; tries++) {
+      await before();
+      const result = await drag(id, values);
+      if (!result.rests || tries === 5) return result;
+      console.log(`the machine stalled during a drag, again: ${JSON.stringify(result)}`);
+      await quiet('a drag with a rest in it');
+    }
+  };
   // GPU frame vs the exact frame that settles it, for the current value of `id`.
   const parity = async (label, id, value) => {
     await evaluate(`(() => { const p = window.__gpuProbe; p.captureApply = true; p.captureResults = true; p.lastApply = null; p.results = []; })()`);
@@ -556,9 +574,10 @@ export async function runGpuPreviewSmoke({ send, evaluate, waitFor, fail, instal
   expect(await gpuDrawing('initial'), 'applyProgram never drew a SilverCore change (warm-up, prepare or analysis missing)');
 
   // Display-only: a GPU drag converts nothing, encodes no tile and leaves the tile.
-  const before = await evaluate(`(() => { const p = window.__gpuProbe; return { encodes: p.encodes, tiles: p.tileChanges }; })()`);
-  const gpuDrag = await drag('coreExposure', Array.from({ length: 24 }, (_, i) => -60 + i * 5));
-  const duringTiles = await evaluate(`(() => { const p = window.__gpuProbe; return { encodes: p.encodes, tiles: p.tileChanges }; })()`);
+  const tileState = () => evaluate(`(() => { const p = window.__gpuProbe; return { encodes: p.encodes, tiles: p.tileChanges }; })()`);
+  let before;
+  const gpuDrag = await steadyDrag('coreExposure', Array.from({ length: 24 }, (_, i) => -60 + i * 5), async () => { before = await tileState(); });
+  const duringTiles = await tileState();
   expect(gpuDrag.converts === 0 && gpuDrag.applyDraws >= 12, 'a GPU drag converted frames or drew too few: ' + JSON.stringify(gpuDrag));
   expect(duringTiles.encodes === before.encodes && duringTiles.tiles === before.tiles, 'a GPU frame reached the active tile: ' + JSON.stringify({ before, duringTiles }));
   await until('the release settles the drag', `window.__gpuProbe.posts.filter(p => p.type === 'convert').at(-1)?.exposure === 55`, 10_000);
@@ -626,7 +645,7 @@ export async function runGpuPreviewSmoke({ send, evaluate, waitFor, fail, instal
   // overlay layer) keep applyProgram frames.
   const gpuModeDrag = async (label) => {
     expect(await gpuDrawing(label), `${label}: applyProgram did not draw`);
-    const result = await drag('coreExposure', [5, 10, 15, 20, 25, 30]);
+    const result = await steadyDrag('coreExposure', [5, 10, 15, 20, 25, 30]);
     expect(result.applyDraws >= 3 && result.converts === 0, `${label}: expected GPU frames, not worker frames: ` + JSON.stringify(result));
     await quiet(`${label} settled`);
     await setControl('coreExposure', 0, { commit: true });
@@ -701,6 +720,10 @@ export async function runGpuPreviewSmoke({ send, evaluate, waitFor, fail, instal
     const context = await evaluate(`(() => { const canvas = document.getElementById('glCanvas');
       return { webgl2: !!canvas.getContext('webgl2'), webgl: !!canvas.getContext('webgl') }; })()`);
     expect(mode === 'webgl1' ? !context.webgl2 && context.webgl : context.webgl2, `${mode}: unexpected context ` + JSON.stringify(context));
+    // The worker's first frame after a page load compiles what makes it, which on a slow machine
+    // outlasts the whole drag: that one is not counted.
+    await setControl('coreExposure', -5, { commit: true });
+    await quiet(`${mode} warm`);
     const result = await drag('coreExposure', [5, 10, 15, 20, 25, 30]);
     expect(result.applyDraws === 0 && result.converts >= 2 && result.glDraws > 0, `${mode}: expected worker frames drawn by Step 3: ` + JSON.stringify(result));
     await quiet(`${mode} settled`);

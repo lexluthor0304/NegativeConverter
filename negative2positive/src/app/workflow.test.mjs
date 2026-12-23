@@ -37,6 +37,23 @@ const pixels = f => ({ width: 64, height: 64, data: Uint8ClampedArray.from({ len
 assert.deepEqual(measureTile(pixels(()=>255)).reasons,['reviewHighlights']);
 assert.deepEqual(measureTile(pixels(()=>0)).reasons,['reviewShadows']);
 assert.deepEqual(measureTile(pixels((i,c)=>c===2 ? 1 : i%256)).reasons,['reviewBlue']);
+// A picture may be dark, bright or of one colour; a print that lost its tone, or carries one
+// tint from its shadows to its lights, may not.
+{
+  const half = (dark, bright) => pixels((i, c) => (i % 2 ? bright : dark)[c]);
+  const roll = [...Array(6)].map((_, i) => ({ id: i, importId: 'a', settings: { filmType: 'color' }, thumbnail: 'x', thumbnailKind: 'processed' }));
+  const flagged = (...tiles) => {
+    roll.forEach((item, i) => { item.qualityWarnings = []; item.quality = { ...measureTile(tiles[i] || half([10, 10, 10], [230, 230, 230])), tile: 'x' }; });
+    refreshQuality(roll);
+    return roll.map(item => item.qualityWarnings.join());
+  };
+  const night = pixels((i) => (i % 20 ? 8 : 245)), wall = pixels((i, c) => (i % 4 === 0 ? 12 : i % 4 === 1 ? 240 : [190, 40, 35][c]));
+  assert.deepEqual(flagged(night, wall), ['', '', '', '', '', '']);
+  const cast = half([60, 20, 14], [250, 190, 170]), murky = half([10, 10, 10], [60, 60, 60]), veiled = half([190, 190, 190], [240, 240, 240]);
+  assert.deepEqual(flagged(cast), ['reviewDeviation', '', '', '', '', '']);
+  assert.deepEqual(flagged(murky), ['reviewDeviation', '', '', '', '', '']);
+  assert.deepEqual(flagged(veiled), ['reviewDeviation', '', '', '', '', '']);
+}
 assert.equal(largeRepair(new Uint8Array(1000).fill(1,0,15)),true);
 assert.deepEqual(measureTile(pixels(()=>100),true).reasons,['reviewRepair']);
 const items = [101,100,99,108,200,200].map((v,i) => ({

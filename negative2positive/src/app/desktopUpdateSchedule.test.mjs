@@ -90,10 +90,10 @@ assert.equal(parseDismissal(serializeDismissal('v1.0.74', t0)).version, '1.0.74'
 const appDir = dirname(fileURLToPath(import.meta.url));
 const mainJs = readFileSync(join(appDir, 'desktopUpdates.js'), 'utf8');
 assert.match(readFileSync(join(appDir, 'main.js'), 'utf8'), /\bstartDesktopUpdates\(\);/);
-const studioJs = readFileSync(join(appDir, 'studioWorkspace.js'), 'utf8');
+const page = readFileSync(join(appDir, '../../index.html'), 'utf8');
 assert.match(mainJs, /if \(hasPlatformCapability\('updater'\)\) initDesktopUpdateCheck\(\);/);
 assert.match(mainJs, /function mountDesktopUpdateMenuEntry\(\) \{\n\s+const entry = document\.getElementById\('studioMenuCheckUpdate'\);\n\s+if \(!entry \|\| !hasPlatformCapability\('updater'\)\) return;/);
-assert.match(studioJs, /<button id="studioMenuCheckUpdate" type="button" data-i18n="desktopUpdateCheckMenu" hidden><\/button>/, 'the menu entry starts hidden');
+assert.match(page, /<button id="studioMenuCheckUpdate"[^>]* hidden>/, 'the menu entry starts hidden');
 assert.doesNotMatch(mainJs, /nc_desktop_update_last_check_ts/, 'no day-long throttle is stored between starts');
 
 console.log('desktopUpdateSchedule: versions, check schedule, Later snooze and capability gating verified');

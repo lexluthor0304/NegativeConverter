@@ -22,10 +22,11 @@ try {
   const call = (name, options = {}) =>
     client.callTool({
       name,
-      arguments: { job: 'run', adjustments: { 'test.png': { coreExposure: 8 } }, ...options }
+      arguments: { job: 'run', adjustments: { 'test.png': { brightness: 8 } }, ...options }
     });
   assert.ok((await call('plan_scans', { files: ['../out'] })).isError);
   assert.ok((await call('plan_scans', { files: [source] })).isError);
+  assert.ok((await call('plan_scans', { adjustments: { 'test.png': { brightness: 101 } } })).isError);
   assert.ok((await call('plan_scans', { profile: '../out/fake.station.json' })).isError);
   const planned = await call('plan_scans');
   assert.equal(planned.structuredContent?.files?.[0].status, 'planned', planned.content[0].text.slice(0, 300));
@@ -34,7 +35,8 @@ try {
   assert.ok(!first.isError, first.content[0].text.slice(0, 460));
   const entry = first.structuredContent.files[0];
   assert.equal(entry.status, 'exported');
-  assert.equal(entry.adjustments.coreExposure, 8);
+  assert.equal(entry.amounts.brightness, 8);
+  assert.equal(entry.style, 'natural');
   assert.equal(entry.check.depth, 16);
   assert.equal((await call('develop_scans')).structuredContent.files[0].verified, true);
   assert.equal((await call('plan_scans', { adjustments: {} })).structuredContent.files[0].status, 'failed');

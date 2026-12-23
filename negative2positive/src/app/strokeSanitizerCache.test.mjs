@@ -5,7 +5,8 @@ import { sanitizeRepairStrokes } from './repairBrush.js';
 import { deepCopySanitizedSettings } from './settingsSnapshot.js';
 
 // The uncached sanitisers as they were at 1703835, kept as the reference, with
-// #280's stored-point cap (1000; it was 400).
+// #280's stored-point cap (1000; it was 400) and the finer brushes of 2.0 (0.001
+// of the short side; it was 0.005).
 function clamp(value, min, max) { return value < min ? min : value > max ? max : value; }
 function referenceLocalExposure(input) {
   if (!input || typeof input !== 'object' || !Array.isArray(input.strokes)) return null;
@@ -25,7 +26,7 @@ function referenceLocalExposure(input) {
     if (!points.length) continue;
     strokes.push({
       stops: Number(clamp(stops, -3, 3).toFixed(3)),
-      size: Number(clamp(size, 0.005, 1).toFixed(4)),
+      size: Number(clamp(size, 0.001, 1).toFixed(4)),
       feather: Number(clamp(Number(stroke.feather) || 0.5, 0, 1).toFixed(3)),
       points
     });

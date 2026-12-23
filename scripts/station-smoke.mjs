@@ -40,17 +40,19 @@ try {
     console.log(msg);
     assert.ok(!msg.includes('未完成'), msg);
   };
+  // From the menu, with and without photos open.
+  const openStation = async () => {
+    await page.click('#studioMenu > summary');
+    await page.click('#stationOpen');
+    await ready();
+  };
   await page.goto((process.env.STUDIO_URL || 'http://127.0.0.1:5361') + '/?lang=zh');
-  await page.waitForSelector('#stationLauncher');
+  await page.waitForSelector('#studioMenu > summary');
   await page.waitForTimeout(500);
   await snap('welcome');
-  await page.locator('#stationCompare').press('ArrowRight');
-  assert.equal(await page.inputValue('#stationCompare'), '43');
-  await page.locator('#stationCompare').blur();
   await page.setViewportSize({ width: 390, height: 844 });
   await snap('phone');
-  await page.click('#stationLauncher');
-  await ready();
+  await openStation();
   await click('rig');
   await page.fill('#stationName', 'Light table');
   await page.setInputFiles('#stationFiles', fixture('lightpad-blank.png'));
@@ -62,9 +64,8 @@ try {
   await click('export');
   const savedRig = JSON.parse(await readFile(await (await calibration).path(), 'utf8'));
   assert.ok(savedRig.reference.width > 0 && savedRig.map);
-  await page.selectOption('#stationMode', 'live');
+  await page.check('#stationWatch');
   assert.equal(await page.getAttribute('body', 'data-station-mode'), 'live');
-  await page.selectOption('#stationMode', 'auto');
   await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.setInputFiles(
@@ -78,9 +79,11 @@ try {
   );
   await page.waitForTimeout(2500);
   await snap('simple');
+  // The line above the controls is there while new scans are checked.
   await page.click('#stationRail');
   await ready();
-  await page.selectOption('#stationMode', 'pro');
+  await page.uncheck('#stationWatch');
+  assert.equal(await page.locator('#stationRail').isVisible(), false);
   await click('inspect');
   await ready();
   await page.waitForSelector('.station-frame');
@@ -92,10 +95,13 @@ try {
   await page.locator('.station-frame').first().click();
   assert.equal(await page.locator('.station-detail:visible .station-grid span').count(), 9);
   await snap('review');
-  await click('filter');
-  await ready();
-  await click('filter');
-  await ready();
+  // Only when there is something to look at.
+  if (await page.locator('[data-station="filter"]').count()) {
+    await click('filter');
+    await ready();
+    await click('filter');
+    await ready();
+  }
   assert.equal(await page.locator('.station-frame').count(), 3);
   await click('report');
   await click('lab');
@@ -189,6 +195,12 @@ try {
   } finally {
     await rm(job, { recursive: true, force: true });
   }
+  // An edit to find again when the saved roll is opened.
+  const run = (name, input) => page.evaluate(([tool, given]) => window.negativeConverter.run(tool, given), [name, input]);
+  await page.keyboard.press('Escape');
+  const edited = await run('adjust_print', { photos: ['store-negative.jpg'], brightness: 7 });
+  assert.ok(!edited.error, edited.error);
+  await openStation();
   await click('archive');
   await page.fill('#stationName', 'Roll 36');
   await click('save');
@@ -201,8 +213,8 @@ try {
   await page.waitForTimeout(1000);
   await snap('darkroom');
   await page.reload();
-  await page.click('#stationLauncher');
-  await ready();
+  await page.waitForSelector('#studioMenu > summary');
+  await openStation();
   await click('archive');
   await page.waitForSelector('.station-entry');
   assert.match(await page.textContent('.station-entry'), /Roll 36/);
@@ -220,9 +232,10 @@ try {
     () =>
       !document.body.dataset.studioBusy && document.querySelectorAll('#fileListItems .file-list-name').length === 3
   );
-  await page.waitForFunction(() =>
-    document.querySelector('#fileListItems .file-list-name')?.textContent.includes('store-negative')
-  );
+  await page.waitForFunction(async () => {
+    const { photos } = await window.negativeConverter.run('read_roll');
+    return photos?.find((photo) => photo.name === 'store-negative.jpg')?.amounts?.brightness === 7;
+  });
   assert.deepEqual(errors, []);
   console.log('Station checks passed');
 } finally {

@@ -5,6 +5,26 @@
 
 import { displayFilterOf, displayResampleMode } from '../render/displayPreview.js';
 import { rollFrameLayers } from './rollAnalysis.js';
+import { FILM_TYPE_ORIGIN, MANUAL_FILM_TYPE } from './filmTypeOverride.js';
+import { ROLL_REASONS } from './rollFilmType.js';
+import { sanitizeFilmEvidence } from '../analysis/filmTypeEvidence.js';
+import { picturesSampled, sampledArea, showsPictures, uncutArea } from '../analysis/colourArea.js';
+
+// What the history, a photo switch and an import meet in passing: the fields of a film type,
+// where the colours are read, a scope that holds the open photo alone, and small prints that
+// are not drawn.
+export function editorStubs(overrides = {}) {
+  return {
+    FILM_TYPE_ORIGIN, MANUAL_FILM_TYPE, ROLL_REASONS, sanitizeFilmEvidence, picturesSampled, sampledArea, showsPictures, uncutArea,
+    ROLL_STEPS: new Set(['rollAnalysis', 'rollFilmType', 'expiredRoll']),
+    editScope: { active: false, whole: false, available: false, count: 1, others: () => [], clear() {}, all() {}, leaveOut() {}, toggle() {}, extend() {}, opened() {}, settle() {} },
+    sharedEdits: { begin() {}, include() {}, changed() {}, share: () => 0, settle() {} },
+    reachedBy: () => null, captureRollTransaction: () => null, restoreRollTransaction() {},
+    unreadableFiles: { add: (item, why) => Object.assign(item, { status: 'error', error: why }), clear() {} }, whyUnreadable: () => ['loadError', 'Error loading file'],
+    ringAround: null, recalledRoll: null, recallRoll() {}, putRollAway: () => null, restLensStatus() {}, dropToast() {},
+    ...overrides
+  };
+}
 
 // Helpers every reader of the base, the source or the working planes calls,
 // and those every frame that lands goes through (the live dodge composite and
@@ -36,6 +56,7 @@ export function emptyDisplayProxySpill() {
 // captured, nothing spills, and nothing waits on the original.
 export function displaySessionStubs(overrides = {}) {
   return {
+    ...editorStubs(),
     cpuPreviewRenderer: { whenIdle: () => null },
     // How a frame's source is read includes its roll's layer curves (layerReading).
     rollFrameLayers,

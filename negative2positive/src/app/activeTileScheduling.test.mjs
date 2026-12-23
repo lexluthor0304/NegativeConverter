@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import v8 from 'node:v8';
 import vm from 'node:vm';
 import { exactSettingsKey } from './settingsKey.js';
-import { createStudioThumbnail } from './studioSettings.js';
+import { reducePicture, TILE_SIDE } from '../render/reducePicture.js';
 import { applyStrokePatch, applyDustDelta, amendDustDelta, copyImageRect, pasteImageRect } from './dustStrokeHistory.js';
 import { updateDisplayPreviewRect } from '../render/displayPreview.js';
 import { createRepairStamps } from './repairReuse.js';
@@ -64,7 +64,7 @@ function fixture() {
   const context = vm.createContext({ focusStage: INERT_FOCUS_STAGE,
     state, largeRepair, noteTileQuality: () => {}, loadGeneration: 1, exactSettingsKey, ImageData: TestImageData, Uint8ClampedArray, Uint8Array,
     studioThumbnailInputs: new WeakMap(), rasterIdentities: new WeakMap(), nextRasterIdentity: 1, convertedPixelsRevision: 0,
-    STUDIO_THUMBNAIL_SETTLE_MS: 250,
+    ringAround: null, STUDIO_THUMBNAIL_SETTLE_MS: 250,
     studioThumbnailUpdateTimer: 0, studioThumbnailUpdateFrame: 0, thumbnailCanvas: null,
     previewTier: 'normal', reducedDisplayImages: new WeakSet(), coreReprocessTimer: null, coreReprocessBusy: () => false,
     setTimeout: (fn, ms) => { const id = nextHandle++; timers.set(id, { fn, ms }); return id; },
@@ -75,10 +75,10 @@ function fixture() {
     buildAdjustmentSettings: settings => ({ cyan: settings.cyan, curves: { ...settings.curves } }),
     createAdjustedPhotoPreview: (sourceImage, adjustments) => {
       counts.adjusted++;
-      const sample = createStudioThumbnail(sourceImage, 144);
+      const sample = reducePicture(sourceImage);
       return new TestImageData(sample.data.map(value => value + adjustments.cyan), sample.width, sample.height);
     },
-    createStudioThumbnail: (...args) => { counts.sampled++; return createStudioThumbnail(...args); },
+    reducePicture: (...args) => { counts.sampled++; return reducePicture(...args); }, TILE_SIDE,
     photoSettingsKey: entry => { counts.keys++; return JSON.stringify(entry.settings); },
     updateFileThumbnail: () => { counts.rows++; },
     document: { createElement: () => {
@@ -195,20 +195,19 @@ function fixture() {
   assert.equal(f.item.thumbnail, 'data:image/jpeg;base64,kept');
 }
 
-// thumbnailDataUrl encodes a source that already fits as it is (the sampler
-// at scale 1 is an exact copy) and samples anything larger.
+// thumbnailDataUrl encodes a source of a tile's size as it is and reduces anything larger.
 {
   const f = fixture(), c = f.context;
-  const small = raster(144, 96);
+  const small = raster(384, 256);
   c.thumbnailDataUrl(small);
   assert.equal(f.puts.at(-1), small);
   assert.equal(f.counts.sampled, 0);
   const odd = { width: 100, height: 60, data: new Uint8ClampedArray(100 * 60 * 4 + 8) };
   c.thumbnailDataUrl(odd);
   assert.equal(f.counts.sampled, 1, 'a view with slack is sampled');
-  c.thumbnailDataUrl(raster(288, 192));
+  c.thumbnailDataUrl(raster(768, 512));
   assert.equal(f.counts.sampled, 2);
-  assert.deepEqual([f.puts.at(-1).width, f.puts.at(-1).height], [144, 96]);
+  assert.deepEqual([f.puts.at(-1).width, f.puts.at(-1).height], [384, 256]);
   assert.equal(f.counts.canvases, 1);
 }
 
@@ -289,20 +288,20 @@ function dustFixture() {
   const timers = [];
   let lastPut = null;
   const sample = image => {
-    const thumb = createStudioThumbnail(image, 144);
+    const thumb = reducePicture(image);
     return new TestImageData(thumb.data.map(value => value + state.cyan), thumb.width, thumb.height);
   };
   const context = vm.createContext({ focusStage: INERT_FOCUS_STAGE,
     state, largeRepair, noteTileQuality: () => {}, loadGeneration: 1, exactSettingsKey, ImageData: TestImageData, Uint8ClampedArray, Uint8Array, Uint16Array,
     studioThumbnailInputs: new WeakMap(), rasterIdentities: new WeakMap(), nextRasterIdentity: 1, convertedPixelsRevision: 0,
-    STUDIO_THUMBNAIL_SETTLE_MS: 250, studioThumbnailUpdateTimer: 0, studioThumbnailUpdateFrame: 0, thumbnailCanvas: null,
+    ringAround: null, STUDIO_THUMBNAIL_SETTLE_MS: 250, studioThumbnailUpdateTimer: 0, studioThumbnailUpdateFrame: 0, thumbnailCanvas: null,
     previewTier: 'normal', reducedDisplayImages: new WeakSet(), coreReprocessTimer: null, coreReprocessBusy: () => false,
     setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
     clearTimeout: id => { if (timers[id - 1]) timers[id - 1].fn = null; },
     requestAnimationFrame: () => assert.fail('no full render here'), cancelAnimationFrame: () => {},
     isCurrentLoad: generation => generation === context.loadGeneration,
     buildAdjustmentSettings: settings => ({ cyan: settings.cyan, curves: { ...settings.curves } }),
-    createAdjustedPhotoPreview: source => sample(source), createStudioThumbnail,
+    createAdjustedPhotoPreview: source => sample(source), reducePicture, TILE_SIDE,
     photoSettingsKey: entry => JSON.stringify(entry.settings), updateFileThumbnail: () => {},
     document: { createElement: () => ({
       width: 0, height: 0, getContext: () => ({ putImageData: image => { lastPut = image; } }),
@@ -408,23 +407,22 @@ function rollHarness(extra = []) {
     settings: { rotationAngle: 0, mirrored: false, cropRegion: null, cyan: i % 7 }
   }));
   Object.assign(h.state, { fileQueue: items, currentFileIndex: 0, loadedFile: items[0].file, currentStep: 3,
-    batchSessionActive: true, processedImageData: makeBase(48, 32, 7), dustRemoval: { ...h.state.dustRemoval, ai: false } });
+    processedImageData: makeBase(48, 32, 7), dustRemoval: { ...h.state.dustRemoval, ai: false } });
   t.geometryDiagnostics.coldSessions = true;
-  const counts = { encodes: 0, lists: 0, states: 0, rows: 0, dirtyRows: [] };
-  const elements = { fileListItems: { id: 'fileListItems' }, fileListCount: { id: 'fileListCount' } };
+  const counts = { encodes: 0, lists: 0, states: 0, rows: 0 };
+  const elements = { fileListItems: { id: 'fileListItems' } };
   Object.assign(t, {
     studioThumbnailInputs: new WeakMap(), rasterIdentities: new WeakMap(), nextRasterIdentity: 1, convertedPixelsRevision: 0,
-    STUDIO_THUMBNAIL_SETTLE_MS: 250, studioThumbnailUpdateTimer: 0, thumbnailCanvas: null, dirtyFileListTimer: 0,
+    ringAround: null, STUDIO_THUMBNAIL_SETTLE_MS: 250, studioThumbnailUpdateTimer: 0, thumbnailCanvas: null, dirtyFileListTimer: 0,
     fileListRefreshDeferrals: 0, fileListRefreshDeferred: false, uiDebugCounters: { fileListRenders: 0 },
     tileVisibility: null, i18n: { en: {} }, currentLang: 'en', state: h.state,
     thumbnailSources: { retainKeys() {} }, watchRollSamples: { retainKeys() {} },
     studioWorkspace: { sync() {}, flush() {}, markRowsChanged() {} },
     renderFileList: () => { counts.lists++; },
-    setFileListRowDirty: (container, item, label) => { counts.dirtyRows.push([container.id, items.indexOf(item), item.isDirty, label]); },
     updateFileThumbnail: () => { counts.rows++; },
     extractCurrentSettings: () => ({ ...h.state.fileQueue[h.state.currentFileIndex].settings }),
     buildAdjustmentSettings: settings => ({ cyan: settings.cyan || 0, curves: { r: new Uint8Array(256), g: new Uint8Array(256), b: new Uint8Array(256) } }),
-    createAdjustedPhotoPreview: source => createStudioThumbnail(source, 144),
+    createAdjustedPhotoPreview: source => reducePicture(source), TILE_SIDE,
     document: Object.assign(t.document, {
       getElementById: id => elements[id] || null, querySelectorAll: () => [], querySelector: () => null,
       createElement: () => ({ width: 0, height: 0, getContext: () => ({ putImageData() {} }),
@@ -467,8 +465,8 @@ function rollHarness(extra = []) {
 
 // R1-027: on B, opened through switchToFile (its recipe restored, so it is
 // clean), the first drag renders no list while the pointer moves: every input
-// marks B dirty and redraws, B's row is marked unsaved once, in place, and the
-// list render and the tile follow once, after release.
+// marks B dirty and redraws, and the list render and the tile follow once,
+// after release.
 {
   const { h, c, t, items, counts, open } = rollHarness(['markCurrentFileDirty', 'deferDirtyFileListRender',
     'deferFileListRefresh', 'updateFileListUI', 'renderFileListUI', 'refreshThumbnailStates']);
@@ -505,7 +503,6 @@ function rollHarness(extra = []) {
       `frame ${frame}: no list render, row-state refresh or tile while the pointer moves`);
   }
   assert.equal(itemB.isDirty, true);
-  assert.deepEqual(counts.dirtyRows, [['fileListItems', 5, true, 'Unsaved']], 'its row is marked unsaved once, in place');
   advance(300);
   assert.deepEqual([counts.states, counts.lists, counts.encodes, counts.rows], [1, 1, 1, 1],
     'after release: one list render and one tile update');

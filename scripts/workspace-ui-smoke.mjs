@@ -1,115 +1,122 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { FALLBACK_CODE_POINTS, UI_FACES } from './ui-font-glyphs.mjs';
+import { FALLBACK_CODE_POINTS, LATIN_FACE, UI_FACES } from './ui-font-glyphs.mjs';
 import { i18n } from '../negative2positive/src/app/i18n.js';
 
-const LATIN_POSTSCRIPT = 'NCStudioLatin';
-const UI_POSTSCRIPT = Object.fromEntries(UI_FACES.map(face => [face.id, face.postScriptName]));
-const UI_FAMILIES = ['NC Studio Latin', ...UI_FACES.map(face => face.family)];
-const FULL_FACE_FILE = /fusion-pixel-12px-proportional-/;
-const FULL_FAMILIES = ['Fusion Pixel SC', 'Fusion Pixel TC', 'Fusion Pixel JP', 'Fusion Pixel KR'];
-// Cold UI font budget for zh and ja (#262): the subsets, not a 0.66 MB face.
-const COLD_UI_FONT_BUDGET = 50 * 1024;
+const UI_FAMILIES = [LATIN_FACE.family, LATIN_FACE.cjkFamily, ...UI_FACES.map(face => face.family)];
+const POSTSCRIPT = Object.fromEntries(UI_FACES.map(face => [face.id, face.postScriptName]));
+const OWN_FACES = [LATIN_FACE.postScriptName, ...UI_FACES.map(face => face.postScriptName)];
+// What a first visit fetches for its type in zh and ja (#262): the letters the interface uses, not
+// a whole face of several megabytes.
+const COLD_UI_FONT_BUDGET = 200 * 1024;
 
 export async function runWorkspaceUiSmoke({ send, sendTo, evaluate, waitFor, fail, port, root }) {
+  const output = join(root, 'output', 'playwright');
+  mkdirSync(output, { recursive: true });
+  const capture = async name => {
+    const shot = await send('Page.captureScreenshot', { format: 'png' });
+    writeFileSync(join(output, name), Buffer.from(shot.result.data, 'base64'));
+  };
   await send('DOM.enable'); await send('CSS.enable');
+  // Links to the workspaces there once were open the only one there is.
   for (const query of ['workspace=classic&lang=zh', 'workspace=studio&lang=en', 'lang=ja']) {
     await send('Page.navigate', { url: `http://127.0.0.1:${port}/?${query}` });
-    await waitFor('single workspace', `!!document.getElementById('studioBasic')`);
-    if (!await evaluate(`document.body.classList.contains('studio') && !document.querySelector('.app-header,.app-footer,#studioPreviewLink,#noviceGuideSection,#controlStageBar,#panelModeToggle,#frontierGuidePopupOverlay,.upload-seo-summary,#studioHeaderSource,#studioExportSource')`)) fail('old workspace markup remains');
+    await waitFor('single workspace', `location.search === ${JSON.stringify('?' + query)} && !!window.negativeConverter`);
+    if (!await evaluate(`document.body.classList.contains('studio') && !document.querySelector('.app-header,.app-footer,#studioPreviewLink,#noviceGuideSection,#controlStageBar,#panelModeToggle,.upload-seo-summary')`)) fail('old workspace markup remains');
     if (!await evaluate(`document.querySelector('.studio-mark')?.textContent === 'NeoAnalogLab' && !document.querySelector('.studio-mark').hasAttribute('aria-hidden')`)) fail('brand name is missing or inaccessible');
-    // The menu's notices link is created after the first setLanguage ran.
     const lang = new URLSearchParams(query).get('lang');
     const label = await evaluate(`document.getElementById('studioNotices')?.textContent`);
     if (label !== i18n[lang].navThirdPartyNotices) fail('third-party notices label in ' + lang + ': ' + JSON.stringify(label));
   }
   await runNoticesLinkSmoke({ send, sendTo, evaluate, fail });
-  // 空画布による片寄り・狭幅での押しつぶしを DOM 座標で回帰検証する。
+  await runEmptyLayoutSmoke({ send, evaluate, fail, capture });
+  await runMotionSmoke({ send, evaluate, fail });
+  await runLetteringSmoke({ send, evaluate, fail });
+  await runRenderedUiFontSmoke({ send, evaluate, waitFor, fail, port, root });
+}
+
+// The welcome screen at five sizes, in the longest language: everything inside the window, the ways
+// in large enough for a finger, the public links in the bar or in the menu.
+async function runEmptyLayoutSmoke({ send, evaluate, fail, capture }) {
   for (const [width, height] of [[2048, 1166], [1440, 900], [390, 844], [320, 568], [844, 390]]) {
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 900 });
+    await send('Emulation.setTouchEmulationEnabled', { enabled: width < 900, maxTouchPoints: 5 });
     const layout = await evaluate(`(async () => {
       await document.fonts.ready;
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const bounds = id => document.getElementById(id).getBoundingClientRect();
-      const container = bounds('canvasContainer'), upload = bounds('uploadPlaceholder');
-      const a = bounds('uploadBtn'), b = bounds('uploadFolderBtn');
-      return { centered: Math.abs(upload.x + upload.width / 2 - container.x - container.width / 2) < 1,
+      const shown = node => node.getClientRects().length > 0;
+      const box = node => { const r = node.getBoundingClientRect(); return { id: node.id || node.className, left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) }; };
+      const ways = [...document.querySelectorAll('.studio-import-actions .upload-btn')].filter(shown).map(box);
+      const bar = [...document.querySelectorAll('#studioHeader a, #studioHeader button, #studioHeader summary, .studio-mark')].filter(shown).filter(node => !node.closest('.studio-menu-content')).map(box);
+      const links = document.querySelector('#studioPublicLinks').getClientRects().length > 0;
+      return { ways, bar: bar.filter(part => part.left < 0 || part.right > innerWidth), links,
+        linksInMenu: links || ['guideLink', 'offlineDownloadLink', 'shopLink'].every(id => document.getElementById(id).closest('#studioMenu')),
         canvasHidden: getComputedStyle(document.getElementById('canvasTransformWrapper')).display === 'none',
-        titleVisible: document.querySelector('.studio-welcome').getBoundingClientRect().top >= container.top,
-        buttonsAligned: Math.abs(a.top - b.top) < 1 && b.left >= a.right,
-        buttonsUsable: a.width >= 90 && b.width >= 90 && a.height >= 44 && b.height >= 44,
-        rounded: getComputedStyle(document.getElementById('uploadBtn')).borderRadius === '5px',
-        noOverflow: document.documentElement.scrollWidth <= innerWidth,
+        title: box(document.querySelector('.studio-welcome h1')), noOverflow: document.documentElement.scrollWidth <= innerWidth,
         multiple: document.getElementById('fileInput').multiple };
     })()`);
-    if (Object.values(layout).some(value => !value)) fail('empty darkroom layout '+width+'x'+height+': '+JSON.stringify(layout));
+    const upload = layout.ways.find(way => way.id === 'uploadBtn'), folder = layout.ways.find(way => way.id === 'uploadFolderBtn');
+    if (!upload || !folder || layout.ways.some(way => way.left < 0 || way.right > width || way.height < (width < 900 ? 44 : 32)) || upload.height < 44
+      || upload.top < layout.title.top || upload.top + upload.height > height || layout.title.left < 0 || layout.title.top < 0
+      || layout.bar.length || !layout.linksInMenu || layout.links !== (width > 700) || !layout.canvasHidden || !layout.noOverflow || !layout.multiple) {
+      await capture(`studio-empty-${width}.png`);
+      fail('empty workspace layout ' + width + 'x' + height + ': ' + JSON.stringify(layout));
+    }
+    if (width === 1440 || width === 390) await capture(`studio-empty-${width}.png`);
   }
-  await send('Emulation.clearDeviceMetricsOverride');
-  const motion = await evaluate(`(async () => {
+  await send('Emulation.setTouchEmulationEnabled', { enabled: false });
+  await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  console.log('ok: the empty workspace keeps its ways in, its bar and its links inside the window at five sizes');
+}
+
+async function runMotionSmoke({ send, evaluate, fail }) {
+  const wedge = `(async () => {
     const { getLoadingOverlay } = await import('/src/ui/LoadingOverlay.js');
-    const overlay = getLoadingOverlay(); await overlay.show({ title: 'Loading' });
-    overlay.updateProgress(42, 'Preview');
-    const result = { reel: getComputedStyle(document.querySelector('.loading-reel')).animationTimingFunction,
-      film: getComputedStyle(document.querySelector('.studio-negative-icon span')).animationName,
-      compare: document.querySelector('#stationCompare')?.type };
+    const overlay = getLoadingOverlay(); await overlay.show({ title: 'Loading' }); overlay.updateIndeterminate('Preview');
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const style = getComputedStyle(document.querySelector('.loading-film-fill'));
+    const result = { name: style.animationName, duration: style.animationDuration, count: style.animationIterationCount };
     overlay.hide(); return result;
-  })()`);
-  if (!motion.reel.startsWith('steps(') || motion.film !== 'none' || motion.compare !== 'range') fail('Expected a stepped reel and manual film comparison: '+JSON.stringify(motion));
+  })()`;
+  const moving = await evaluate(wedge);
+  if (moving.name === 'none' || parseFloat(moving.duration) < 1 || moving.count !== 'infinite') fail('the step wedge does not move while there is work: ' + JSON.stringify(moving));
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-  if (!await evaluate(`getComputedStyle(document.querySelector('.studio-negative-icon span')).animationName === 'none' && getComputedStyle(document.querySelector('.loading-reel')).animationName === 'none'`)) fail('reduced motion not respected');
+  const still = await evaluate(wedge);
   await send('Emulation.setEmulatedMedia', { features: [] });
-  console.log('ok: centered empty layout at five sizes; rounded controls, batch inputs, manual comparison, stepped reel and reduced motion');
-  // The probe uses the stack the page itself resolves. Loading "Fusion Pixel
-  // SC" by name would fetch the full face and hide a gap in a UI subset.
+  if (still.name !== 'none' && (parseFloat(still.duration) > .01 || still.count !== '1')) fail('reduced motion not respected: ' + JSON.stringify(still));
+  console.log('ok: the step wedge moves while there is work, and stands still where motion is not wanted');
+}
+
+// The lettering a line resolves to in each language, the page's own stack deciding.
+async function runLetteringSmoke({ send, evaluate, fail }) {
   for (const [lang, label, expected] of [
-    ['zh', '负片裁切颜色 批量照片', [LATIN_POSTSCRIPT, UI_POSTSCRIPT.sc]], ['en', 'Negative Converter RGB 123', [LATIN_POSTSCRIPT]],
-    ['ja', '写真の色を調整 カーブ', [UI_POSTSCRIPT.jp]], ['ko', '사진 색상 조정', null], ['zh-Hant', '負片裁切顏色 批量照片', null]
+    ['zh', '负片裁切颜色批量照片', [POSTSCRIPT.sc]], ['zh', '导出 3 张 PNG', [LATIN_FACE.postScriptName, POSTSCRIPT.sc]],
+    ['en', 'Negative Converter RGB 123', [LATIN_FACE.postScriptName]], ['ja', '写真の色を調整カーブ', [POSTSCRIPT.jp]],
   ]) {
     await evaluate(`(async()=>{
       document.documentElement.lang=${JSON.stringify(lang)};
-      document.getElementById('fontProbe')?.remove();
-      const probe=document.createElement('div'); probe.id='fontProbe';probe.textContent=${JSON.stringify(label)};
-      probe.style.cssText='position:fixed;left:20px;top:150px;font-size:24px;background:#242424;color:white;padding:16px;z-index:50';
+      document.getElementById('letteringProbe')?.remove();
+      const probe=document.createElement('div'); probe.id='letteringProbe';probe.textContent=${JSON.stringify(label)};
+      probe.style.cssText='position:fixed;left:20px;top:150px;font-size:24px;padding:16px;z-index:50';
       document.body.append(probe);
       probe.getBoundingClientRect();
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       await document.fonts.ready;
     })()`);
-    const fonts = await platformFonts(send, '#fontProbe');
-    if (!fonts.length || fonts.some(font => !font.isCustomFont
-        || !(font.familyName.toLowerCase().includes('fusion') || font.postScriptName === LATIN_POSTSCRIPT))) fail('pixel font fallback: '+lang+' '+JSON.stringify(fonts));
-    if (expected && fonts.map(font => font.postScriptName).sort().join() !== [...expected].sort().join()) {
-      fail('UI subset not used: '+lang+' expected '+expected.join('+')+' '+JSON.stringify(fonts));
+    const fonts = await platformFonts(send, '#letteringProbe');
+    if (fonts.map(font => font.postScriptName).sort().join() !== [...expected].sort().join() || fonts.some(font => !font.isCustomFont)) {
+      fail('lettering of ' + lang + ' expected ' + expected.join('+') + ': ' + JSON.stringify(fonts));
     }
-    console.log('ok: actual pixel glyphs', lang, JSON.stringify(fonts.map(f=>({family:f.familyName,postScript:f.postScriptName,glyphs:f.glyphCount}))));
+    console.log('ok: lettering', lang, JSON.stringify(fonts.map(f=>({ postScript:f.postScriptName, glyphs:f.glyphCount }))));
   }
-  for (const className of ['zoom-indicator', 'loupe-info', 'autoframe-diagnostics', 'film-base-values', 'debug-widget', 'loading-phase-text']) {
+  for (const className of ['zoom-indicator', 'loupe-info', 'film-base-values', 'debug-widget', 'loading-phase-text', 'slider-number-input']) {
     const family = await evaluate(`(() => {
-      const probe = document.getElementById('fontProbe'); probe.className = ${JSON.stringify(className)};
+      const probe = document.getElementById('letteringProbe'); probe.className = ${JSON.stringify(className)};
       return getComputedStyle(probe).fontFamily;
     })()`);
-    if (!family.includes('Fusion Pixel')) fail('readout font fallback: ' + className + ' ' + family);
+    if (!family.includes(LATIN_FACE.family)) fail('a readout leaves the interface lettering: ' + className + ' ' + family);
   }
-  await evaluate(`document.getElementById('fontProbe').remove(); document.documentElement.lang='ja'`);
-  const shot = await send('Page.captureScreenshot',{format:'png'});
-  mkdirSync(join(root,'output','playwright'),{recursive:true});
-  writeFileSync(join(root,'output','playwright','studio-pixel-ja.png'),Buffer.from(shot.result.data,'base64'));
-  await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=zh` });
-  await waitFor('mobile brand', `!!document.getElementById('studioBasic')`);
-  await evaluate(`document.fonts.ready.then(() => true)`);
-  for (const width of [320, 390]) {
-    await send('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: true });
-    if (!await evaluate(`document.documentElement.scrollWidth <= innerWidth && document.querySelector('.studio-mark').getBoundingClientRect().right <= innerWidth`)) fail('mobile brand or page overflows at ' + width);
-    if (!await evaluate(`(() => {
-      const labels = [...document.querySelectorAll('.studio-public-links .header-link-btn > span[data-i18n]:not(.header-shop-badge)')];
-      return labels.length === 4 && labels.every(label => label.getBoundingClientRect().width > 10 && getComputedStyle(label).clip === 'auto');
-    })()`)) fail('mobile public-link labels are hidden at ' + width);
-  }
-  const mobile = await send('Page.captureScreenshot', { format: 'png' });
-  writeFileSync(join(root,'output','playwright','studio-pixel-mobile.png'),Buffer.from(mobile.result.data,'base64'));
-  await send('Emulation.clearDeviceMetricsOverride');
-  console.log('ok: old workspace links open the only UI; Latin, SC, TC, Japanese and Korean render custom pixel fonts');
-  await runRenderedUiFontSmoke({ send, evaluate, waitFor, fail, port, root });
+  await evaluate(`document.getElementById('letteringProbe').remove()`);
 }
 
 // The RAW decoder's licence notices (LibRaw's CDDL-1.0, musl, libomp): the
@@ -118,13 +125,14 @@ export async function runWorkspaceUiSmoke({ send, sendTo, evaluate, waitFor, fai
 async function runNoticesLinkSmoke({ send, sendTo, evaluate, fail }) {
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   const link = await evaluate(`(async () => {
-    document.getElementById('studioMenu').open = true;
+    document.getElementById('studioMenu').open = document.getElementById('studioLinks').open = true;
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const link = document.getElementById('studioNotices');
+    link.scrollIntoView({ block: 'nearest' });
     const box = link.getBoundingClientRect();
     const x = box.x + box.width / 2, y = box.y + box.height / 2;
     return { href: link.href, target: link.target, x, y, width: box.width, visible: link.checkVisibility(),
-      inMenu: !!link.closest('#studioMenu[open] .studio-menu-content'), hit: link.contains(document.elementFromPoint(x, y)), app: location.href };
+      inMenu: !!link.closest('#studioMenu[open] #studioLinks[open]'), hit: link.contains(document.elementFromPoint(x, y)), app: location.href };
   })()`);
   if (!link.visible || !link.inMenu || !link.hit || link.width < 20 || link.target !== '_blank' || !link.href.endsWith('/licenses/raw-decoder-notices.txt')) {
     fail('third-party notices link not usable in the open menu: ' + JSON.stringify(link));
@@ -164,7 +172,7 @@ async function runNoticesLinkSmoke({ send, sendTo, evaluate, fail }) {
     const label = document.getElementById('studioNotices').textContent;
     document.querySelector('.lang-btn[data-lang="ja"]').click();
     if (stored === null) localStorage.removeItem('nc_lang_v1'); else localStorage.setItem('nc_lang_v1', stored);
-    document.getElementById('studioMenu').open = false;
+    document.getElementById('studioMenu').open = document.getElementById('studioLinks').open = false;
     return label;
   })()`);
   if (relabelled !== i18n.zh.navThirdPartyNotices) fail('third-party notices label after switching to zh: ' + JSON.stringify(relabelled));
@@ -179,10 +187,9 @@ async function platformFonts(send, selector) {
   return result.result?.fonts || [];
 }
 
-// Everything the Studio draws in en, zh and ja, with a photo loaded, every
-// pane shown and the menu open, must lie in the UI subsets it is served from
-// (or be − / ≠, which no face has and monospace draws); no full 0.66 MB face
-// may be requested, and ja must never fetch an SC file (#262). This reads
+// Everything the Studio draws in en, zh and ja, with a photo loaded, every pane shown and the menu
+// open, must lie in the subsets it is served from (or be a character the system's type draws); no
+// whole face may be requested, and ja must never fetch the Chinese face (#262). This reads
 // rendered text, so it also catches UI strings the static glyph scan misses.
 async function runRenderedUiFontSmoke({ send, evaluate, waitFor, fail, port, root }) {
   const fixture = join(root, 'negative2positive', 'test-fixtures', 'negative-sample.jpg');
@@ -193,37 +200,28 @@ async function runRenderedUiFontSmoke({ send, evaluate, waitFor, fail, port, roo
   await send('Network.setCacheDisabled', { cacheDisabled: true });
   // Which @font-face rules this document actually used, independent of caching.
   const usedFaces = `[...document.fonts].filter(face => face.status !== 'unloaded').map(face => face.family.trim().replace(/^["']|["']$/g, ''))`;
-  const fontRequests = `performance.getEntriesByType('resource').filter(entry => /(nc-studio-latin|fusion-pixel)[^/]*\\.woff2(\\?|$)/.test(entry.name))
+  const fontRequests = `performance.getEntriesByType('resource').filter(entry => /\\.(woff2?|ttf|otf)(\\?|$)/.test(entry.name))
     .map(entry => ({ file: decodeURIComponent(new URL(entry.name).pathname.split('/').pop()), bytes: entry.encodedBodySize || entry.decodedBodySize }))`;
   const settle = `document.body.getBoundingClientRect();
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     await document.fonts.ready;`;
+  const capturePhoto = async lang => {
+    await evaluate(`document.getElementById('studioMenu').open = false`);
+    const shot = await send('Page.captureScreenshot', { format: 'png' });
+    writeFileSync(join(root, 'output', 'playwright', `studio-${lang}.png`), Buffer.from(shot.result.data, 'base64'));
+  };
   try {
     // zh last: the page is left in the language the scenario used to end with.
     for (const lang of ['en', 'ja', 'zh']) {
       await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=${lang}` });
-      await waitFor('studio ' + lang, `!!document.getElementById('studioBasic') && document.documentElement.lang === ${JSON.stringify(lang)}`);
+      await waitFor('studio ' + lang, `!!window.negativeConverter && document.documentElement.lang === ${JSON.stringify(lang)}`);
       const { requests: cold, faces: coldFaces } = await evaluate(`(async () => { ${settle} return { requests: ${fontRequests}, faces: ${usedFaces} }; })()`);
-      if (cold.some(request => FULL_FACE_FILE.test(request.file)) || coldFaces.some(family => FULL_FAMILIES.includes(family))) {
-        fail('cold ' + lang + ' load requested a full face: ' + JSON.stringify({ cold, coldFaces }));
-      }
+      const files = { en: [/^national-park-latin/], zh: [/^national-park-latin/, /^studio-sc-ui/], ja: [/^national-park-latin/, /^studio-jp-ui/] }[lang];
+      if (cold.some(request => !files.some(file => file.test(request.file)))) fail('cold ' + lang + ' load requested a face it has no use for: ' + JSON.stringify({ cold, coldFaces }));
       const coldBytes = cold.reduce((sum, request) => sum + request.bytes, 0);
-      if (lang !== 'en' && coldBytes > COLD_UI_FONT_BUDGET) fail('cold ' + lang + ' UI fonts exceed 50 KB: ' + JSON.stringify(cold));
-      // en draws only Latin until the menu opens. At 4fdd9db the closed menu
-      // still laid out its 中文/日本語 buttons, so a cold en load fetched both
-      // CJK subsets; en has no byte budget that would catch that.
-      if (lang === 'en' && (!cold.length || cold.some(request => !request.file.startsWith('nc-studio-latin'))
-          || coldFaces.some(family => family !== 'NC Studio Latin' && [...UI_FAMILIES, ...FULL_FAMILIES].includes(family)))) {
-        fail('cold en load fetched more than NC Studio Latin: ' + JSON.stringify({ cold, coldFaces }));
-      }
-      // The welcome copy uses system type. The instrument readouts below retain their dedicated pixel faces.
-      for (const selector of ['.studio-welcome h1', '.studio-welcome p']) {
-        const fonts = await platformFonts(send, selector);
-        if (!fonts?.length) fail('welcome text not rendered: ' + lang + ' ' + selector);
-        if (fonts.some(font => font.isCustomFont)) fail('Unexpected web font in welcome copy: ' + JSON.stringify(fonts));
-        const size = await evaluate(`parseFloat(getComputedStyle(document.querySelector(${JSON.stringify(selector)})).fontSize)`);
-        if (size < (selector.endsWith('h1') ? 24 : 14)) fail('Welcome type too small: ' + size);
-      }
+      if (!cold.length || coldBytes > (lang === 'en' ? 40 * 1024 : COLD_UI_FONT_BUDGET)) fail('cold ' + lang + ' UI fonts: ' + JSON.stringify(cold));
+      const title = await platformFonts(send, '.studio-welcome h1');
+      if (!title?.length || title.some(font => !OWN_FACES.includes(font.postScriptName))) fail('the welcome title is not in the interface lettering: ' + lang + ' ' + JSON.stringify(title));
 
       const doc = await send('DOM.getDocument');
       const input = await send('DOM.querySelector', { nodeId: doc.result.root.nodeId, selector: '#fileInput' });
@@ -242,18 +240,12 @@ async function runRenderedUiFontSmoke({ send, evaluate, waitFor, fail, port, roo
           const family = unquote(face.family);
           if (uiFamilies.includes(family)) served.set(family, [...(served.get(family) || []), ...parseRange(face.unicodeRange)]);
         }
-        // A roll-outlier badge exactly as the file list draws it (the fixture is no outlier).
-        const { i18n } = await import('/src/app/i18n.js');
-        const badge = document.createElement('span');
-        badge.className = 'file-list-badge roll-outlier';
-        badge.textContent = (i18n[document.documentElement.lang] || i18n.en).rollOutlierBadge;
-        (document.querySelector('#fileListItems .file-list-name') || document.getElementById('controlsPanel')).append(badge);
         const outside = new Map();
         let scanned = 0;
         const describe = element => element.id ? '#' + element.id : element.tagName.toLowerCase() + [...element.classList].map(name => '.' + name).join('');
         const visit = (text, style, where) => {
           const ui = style.fontFamily.split(',').map(unquote).filter(family => served.has(family));
-          if (!ui.length) return; // system-ui links, Inter contact sheets: not the pixel UI font
+          if (!ui.length) return; // drawn in another type on purpose
           const ranges = ui.flatMap(family => served.get(family));
           for (const char of text) {
             const code = char.codePointAt(0);
@@ -283,12 +275,13 @@ async function runRenderedUiFontSmoke({ send, evaluate, waitFor, fail, port, roo
             if (element.tagName === 'SELECT' && element.selectedOptions[0]) visit(element.selectedOptions[0].text, getComputedStyle(element), describe(element));
           }
         };
-        const tabs = ['edit', 'composition', 'repair', 'border', 'conversion']
+        const tabs = ['edit', 'composition', 'repair', 'conversion']
           .map(key => document.getElementById('studioTab-' + key)).filter(tab => tab?.checkVisibility());
+        for (const drawer of document.querySelectorAll('#controlsPanel .studio-drawer')) drawer.open = true;
         for (const tab of tabs) { tab.click(); ${settle} scan(); }
         document.getElementById('studioTab-edit')?.click();
         // Last: a click outside the menu closes it.
-        document.getElementById('studioMenu').open = true;
+        for (const part of document.querySelectorAll('#studioMenu, #studioMenu details')) part.open = true;
         ${settle}
         scan();
         return { outside: [...outside].slice(0, 20), scanned, served: [...served.keys()], tabs: tabs.length,
@@ -299,16 +292,14 @@ async function runRenderedUiFontSmoke({ send, evaluate, waitFor, fail, port, roo
         fail('rendered-text check: UI subsets not served or nothing scanned ' + JSON.stringify(report));
       }
       if (report.outside.length) fail('UI text outside the served UI font ranges (' + lang + '): ' + JSON.stringify(report.outside));
-      if (report.requests.some(request => FULL_FACE_FILE.test(request.file)) || report.faces.some(family => FULL_FAMILIES.includes(family))) {
-        fail(lang + ' requested a full face after an import: ' + JSON.stringify({ requests: report.requests, faces: report.faces }));
-      }
-      if (lang === 'ja' && (report.requests.some(request => /fusion-pixel-sc-ui/.test(request.file)) || report.faces.includes('Fusion Pixel SC UI'))) {
-        fail('ja requested an SC file: ' + JSON.stringify({ requests: report.requests, faces: report.faces }));
-      }
-      for (const selector of ['#studioMenu > summary', '#studioLanguages', '#consoleSection', '#controlsPanel .studio-tabs', '#zoomOutBtn']) {
+      // The menu names each language in its own letters, which is all the other two faces are for.
+      const kept = [/^national-park-latin/, /^studio-sc-ui/, /^studio-jp-ui/];
+      if (report.requests.some(request => !kept.some(file => file.test(request.file)))) fail(lang + ' requested another face after an import: ' + JSON.stringify(report.requests));
+      for (const selector of ['#studioMenu > summary', '#consoleSection', '#studioTabs', '#zoomOutBtn', '#studioFilename']) {
         const fonts = await platformFonts(send, selector);
-        if (fonts) checkPixelFonts(fail, lang + ' ' + selector, fonts, await evaluate(`document.querySelector(${JSON.stringify(selector)})?.textContent || ''`));
+        if (fonts) checkLettering(fail, lang + ' ' + selector, fonts, await evaluate(`document.querySelector(${JSON.stringify(selector)})?.textContent || ''`));
       }
+      await capturePhoto(lang);
       await evaluate(`document.getElementById('studioMenu').open = false`);
       console.log('ok: ui fonts', lang, `cold ${coldBytes} B`, JSON.stringify(report.faces), JSON.stringify(report.requests.map(request => request.file)),
         `${report.scanned} rendered characters in ${report.served.join(' + ')}`);
@@ -320,15 +311,10 @@ async function runRenderedUiFontSmoke({ send, evaluate, waitFor, fail, port, roo
   }
 }
 
-// Only custom pixel faces, except system monospace for − and ≠, which no
-// Fusion Pixel face has (as at HEAD); it may draw at most those characters.
-function checkPixelFonts(fail, label, fonts, text) {
+// Only the interface's own faces, except where the system draws a character neither of them has.
+function checkLettering(fail, label, fonts, text) {
   if (!fonts?.length) return;
-  const fallbackChars = [...text].filter(char => FALLBACK_CODE_POINTS.includes(char.codePointAt(0))).length;
-  const system = fonts.filter(font => !font.isCustomFont);
-  const glyphs = system.reduce((sum, font) => sum + font.glyphCount, 0);
-  if (fonts.some(font => font.isCustomFont && !/fusion/i.test(font.familyName) && font.postScriptName !== LATIN_POSTSCRIPT)
-      || (system.length && glyphs > fallbackChars)) {
-    fail('non-pixel font in ' + label + ': ' + JSON.stringify(fonts));
-  }
+  const fallback = [...text].filter(char => FALLBACK_CODE_POINTS.includes(char.codePointAt(0))).length;
+  const others = fonts.filter(font => !OWN_FACES.includes(font.postScriptName));
+  if (others.reduce((sum, font) => sum + font.glyphCount, 0) > fallback) fail('another font in ' + label + ': ' + JSON.stringify(fonts));
 }

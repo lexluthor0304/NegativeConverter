@@ -29,7 +29,7 @@ export async function runPerfHarnessSmoke({ send, evaluate, waitFor, wait, fail,
     // The previous page may satisfy the boot condition too: wait for a new document.
     const previous = await evaluate('performance.timeOrigin');
     await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en${query}` });
-    await waitFor('perf smoke boot', `performance.timeOrigin !== ${previous} && document.readyState === 'complete' && !!document.getElementById('studioImportAutoCrop') && !!globalThis.__ncPerf`);
+    await waitFor('perf smoke boot', `performance.timeOrigin !== ${previous} && document.readyState === 'complete' && !!window.negativeConverter && !!globalThis.__ncPerf`);
     await installDialogAutoAccept();
     await wait(1500);
   };

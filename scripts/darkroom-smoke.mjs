@@ -9,7 +9,7 @@ export async function runDarkroomSmoke({ send, evaluate, waitFor, wait, fail, in
   const cpuDisplay = process.env.NC_DARKROOM_CPU === '1';
   const fixture = join(root, 'negative2positive', 'test-fixtures', 'negative-strip-dx.png');
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en` });
-  await waitFor('darkroom workspace boot', `!!document.getElementById('studioImportAutoCrop') && (!!document.getElementById('fileInput') && !!document.getElementById('testStripRenderBtn'))`);
+  await waitFor('darkroom workspace boot', `!!window.negativeConverter && (!!document.getElementById('fileInput') && !!document.getElementById('testStripRenderBtn'))`);
   await installDialogAutoAccept();
   await wait(300);
   await evaluate(`(() => {
@@ -430,14 +430,14 @@ export async function runDarkroomSmoke({ send, evaluate, waitFor, wait, fail, in
     document.getElementById('dustRemovalEnabled').click();
   })()`);
   await waitFor('dust removal settled under the dodge tool', `window.__darkroomDustUpdates > 0
-    && /^(Detected [0-9]+ dust particles|No dust detected)/.test(document.getElementById('dustStatus').textContent)`, 90_000);
+    && ['done', 'none'].includes(document.getElementById('dustStatus').dataset.state)`, 90_000);
   await wait(2500);
   const repairedRect = await evaluate(`(() => {
     const surface = [...document.querySelectorAll('#canvas, #glCanvas')].find(el => getComputedStyle(el).display !== 'none');
     const r = surface.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height };
   })()`);
   const ry = repairedRect.y + repairedRect.height * 0.5;
-  const dustBefore = await evaluate(`document.getElementById('dustStatus').textContent`);
+  const dustBefore = await evaluate(`document.getElementById('dustStatus').dataset.state`);
   let repairedLive = null;
   const repaired = await strokeAtPenUp('repaired-frame stroke', {
     paint: async () => {
@@ -451,15 +451,15 @@ export async function runDarkroomSmoke({ send, evaluate, waitFor, wait, fail, in
     settle: async () => {
       const updates = await evaluate('window.__darkroomDustUpdates');
       await waitFor('dust pass after the stroke', `window.__darkroomDustUpdates > ${updates}
-        && /^(Detected [0-9]+ dust particles|No dust detected)/.test(document.getElementById('dustStatus').textContent)`, 30_000, { soft: true });
+        && ['done', 'none'].includes(document.getElementById('dustStatus').dataset.state)`, 30_000, { soft: true });
     }
   });
-  const dustAfter = await evaluate(`document.getElementById('dustStatus').textContent`);
+  const dustAfter = await evaluate(`document.getElementById('dustStatus').dataset.state`);
   console.log('darkroom repaired live burn:', JSON.stringify({ surface: repairedLive.surface, live: repairedLive.live, writes: repairedLive.canvasWrites, dustBefore, dustAfter }));
   if (repairedLive.surface === 'gl' && (repairedLive.canvasWrites.put || repairedLive.canvasWrites.draw)) {
     fail('#canvas was written during a repaired-frame stroke on the GPU display: ' + JSON.stringify(repairedLive.canvasWrites));
   }
-  if (/^No dust detected/.test(dustBefore) && /^No dust detected/.test(dustAfter) && !(repaired.exact.inside.within2 >= 99.9)) {
+  if (dustBefore === 'none' && dustAfter === 'none' && !(repaired.exact.inside.within2 >= 99.9)) {
     fail('the repaired-frame stroke jumped when its exact frame landed, with nothing repaired: ' + JSON.stringify(repaired));
   }
   await removeStroke('repaired-frame stroke');

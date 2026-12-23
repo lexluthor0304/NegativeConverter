@@ -35,7 +35,7 @@ globalThis.ImageData = class ImageData {
   }
 };
 const {
-  applyLensMapsToImage, applyLensMapRows, buildLensMaps, lensGridNodes, lensMapRequest, lensMapsMovePixels, lensRowExtents, lensSourceRows,
+  applyLensMapsToImage, applyLensMapRows, buildLensMaps, buildPictureLensMaps, placeInScan, lensGridNodes, lensMapRequest, lensMapsMovePixels, lensRowExtents, lensSourceRows,
   sliceLensMaps, lensHandleFor, findLensHandle, lensProfileKey
 } = await import('./lensMaps.js');
 const { lensSourcePoint } = await import('../app/repairBrush.js');
@@ -392,11 +392,14 @@ const edgeResults = [];
     } catch {
       // No distortion or TCA calibration.
     }
-    // lensfun's source position of channel c at pixel (x, y), TCA on or off.
+    // lensfun's source position of channel c at pixel (x, y), TCA on or off;
+    // up to 1 px outside the frame its edge is read.
+    const edgeOf = ([x, y]) => (x < -1 || y < -1 || x > width || y > height ? [x, y]
+      : [Math.max(0, Math.min(width - 1, x)), Math.max(0, Math.min(height - 1, y))]);
     const exact = (x, y, c, tca) => {
       const i = y * width + x;
-      if (tca && exactCombined) return [exactCombined[i * 6 + c * 2], exactCombined[i * 6 + c * 2 + 1]];
-      return exactGeometry ? [exactGeometry[i * 2], exactGeometry[i * 2 + 1]] : [x, y];
+      if (tca && exactCombined) return edgeOf([exactCombined[i * 6 + c * 2], exactCombined[i * 6 + c * 2 + 1]]);
+      return edgeOf(exactGeometry ? [exactGeometry[i * 2], exactGeometry[i * 2 + 1]] : [x, y]);
     };
     const X = coordinatePlane(width, height, 'x');
     const Y = coordinatePlane(width, height, 'y');
@@ -543,6 +546,62 @@ results.push({ label: 'every pixel within 0.5 px of lensfun\'s positions, the ed
     assert.equal(elsewhere.getAvailableModifications(lens.handle, params.crop), 0, `${lens.model}: the saved handle names no lens there`);
   }
   results.push({ label: 'saved profiles reopen with the same maps after a restart and in a build with other handles' });
+}
+
+// ---- A picture cropped from a scan is corrected for its place in the scan, not as if it were the whole
+// scan, and fills its frame: nothing outside it is read ----
+{
+  const NIKKOR_60_D = {
+    query: { lensMaker: 'Nikon', lensModel: 'AF Micro Nikkor 60mm f/2.8D' }, model: /^Nikkor AF 60mm f\/2\.8D Micro$/
+  };
+  const scan = { width: 1500, height: 1000 };
+  const at = (map, stride, k, maps, x, y) => {
+    const gx = x / maps.step, gy = y / maps.step;
+    const x0 = Math.max(0, Math.min(maps.gridWidth - 2, Math.floor(gx))), y0 = Math.max(0, Math.min(maps.gridHeight - 2, Math.floor(gy)));
+    const value = (i, j) => map[((y0 + j) * maps.gridWidth + x0 + i) * stride + k], fx = gx - x0, fy = gy - y0;
+    return (value(0, 0) * (1 - fx) + value(1, 0) * fx) * (1 - fy) + (value(0, 1) * (1 - fx) + value(1, 1) * fx) * fy;
+  };
+  for (const [spec, params] of [[CANON_24_105, { focal: 24, crop: 1 }], [CANON_24_105, { focal: 105, crop: 1 }], [NIKKOR_60_D, { focal: 60, crop: 1 }]]) {
+    const lens = findLens(spec), block = lensBlock(savedProfile(lens, spec), params), wholeRequest = mapRequest(block, scan.width, scan.height).request;
+    const whole = buildLensMaps(client, wholeRequest);
+    // The scan as it lies, on its side (the faults are the same all round), and mirrored (its middle stays).
+    for (const [label, rotationAngle, crop] of [['whole', 0, null], ['the middle', 0, { left: 250, top: 160, width: 1000, height: 680 }],
+      ['a corner', 0, { left: 850, top: 520, width: 620, height: 450 }], ['on its side', 90, { left: 60, top: 700, width: 700, height: 640 }]]) {
+      const size = crop || scan, place = placeInScan(scan, { rotationAngle, cropRegion: crop });
+      const maps = buildPictureLensMaps(client, mapRequest(block, size.width, size.height).request, place), name = `${lens.model} at ${params.focal} mm, ${label}`;
+      const cx = (size.width - 1) / 2, cy = (size.height - 1) / 2, { view } = maps;
+      // The view is of the part of the scan round its middle: its corner from the turned scan's.
+      const turned = rotationAngle ? { width: scan.height, height: scan.width } : scan;
+      const cornerX = (turned.width - Math.ceil(size.width + 2 * Math.abs(place.dx))) / 2, cornerY = (turned.height - Math.ceil(size.height + 2 * Math.abs(place.dy))) / 2;
+      let worst = 0, gain = 0, outside = -Infinity;
+      for (let y = 0; y < size.height; y += 37) {
+        for (let x = 0; x < size.width; x += 31) {
+          // The pixel's place in the corrected scan (turned back when it lies on its side).
+          const px = cornerX + view.x + (x - cx) / view.zoom, py = cornerY + view.y + (y - cy) / view.zoom;
+          const [sx, sy] = rotationAngle ? [py, scan.height - 1 - px] : [px, py];
+          const wx = at(whole.geometry, 2, 0, whole, sx, sy), wy = at(whole.geometry, 2, 1, whole, sx, sy);
+          const [ex, ey] = rotationAngle ? [scan.height - 1 - wy, wx] : [wx, wy];
+          const mx = at(maps.geometry, 2, 0, maps, x, y), my = at(maps.geometry, 2, 1, maps, x, y);
+          worst = Math.max(worst, Math.hypot(mx + (crop?.left || 0) - ex, my + (crop?.top || 0) - ey));
+          outside = Math.max(outside, -mx, mx - size.width + 1, -my, my - size.height + 1);
+          if (maps.vignetting) gain = Math.max(gain, Math.abs(at(maps.vignetting, 3, 1, maps, x, y) - at(whole.vignetting, 3, 1, whole, Math.max(0, Math.min(scan.width - 1, wx)), Math.max(0, Math.min(scan.height - 1, wy)))));
+        }
+      }
+      assert.ok(worst < 0.12, `${name}: read where the whole scan's correction reads (${worst.toFixed(3)} px off)`);
+      assert.ok(gain < 0.01, `${name}: the gain of its place (${gain.toFixed(4)} off)`);
+      assert.ok(outside <= 1, `${name}: nothing outside the picture is read (${outside.toFixed(2)} px)`);
+      // It fills its frame, and its middle stays its middle.
+      const border = Math.min(at(maps.geometry, 2, 0, maps, 0, cy), size.width - 1 - at(maps.geometry, 2, 0, maps, size.width - 1, cy),
+        at(maps.geometry, 2, 1, maps, cx, 0), size.height - 1 - at(maps.geometry, 2, 1, maps, cx, size.height - 1));
+      const corners = Math.min(...[[0, 0], [size.width - 1, 0], [0, size.height - 1], [size.width - 1, size.height - 1]].flatMap(([x, y]) => {
+        const mx = at(maps.geometry, 2, 0, maps, x, y), my = at(maps.geometry, 2, 1, maps, x, y);
+        return [mx, size.width - 1 - mx, my, size.height - 1 - my];
+      }));
+      assert.ok(Math.min(border, corners) < 2.5, `${name}: as much of it as fits (${border.toFixed(2)}, ${corners.toFixed(2)} px left over)`);
+      assert.ok(Math.hypot(at(maps.geometry, 2, 0, maps, cx, cy) - cx, at(maps.geometry, 2, 1, maps, cx, cy) - cy) < 0.1, `${name}: its middle stays`);
+      results.push({ label: name, zoom: +view.zoom.toFixed(4), worst: +worst.toFixed(3), gain: +gain.toFixed(4) });
+    }
+  }
 }
 
 console.log(`lensMaps.lensfun: lensfun-wasm ${version}: ${results.map(r => JSON.stringify(r)).join('; ')}`);

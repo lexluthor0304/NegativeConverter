@@ -16,6 +16,8 @@ export const PROBE_SOURCE = readFileSync(join(here, '..', 'probe.js'), 'utf8');
 export const WORKER_PROBE_SOURCE = readFileSync(join(here, '..', 'probe-worker.js'), 'utf8');
 export const STAGE_CONTROL_SOURCE = readFileSync(join(here, '..', 'stage-control.js'), 'utf8');
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+// Some of the sliders that are dragged are kept behind a setting since 2.0.
+export const SHOW_RARE_TOOLS = `(() => { const rare = document.getElementById('studioAdvancedPanels'); if (rare && rare.type === 'checkbox' && !rare.checked) rare.click(); return true; })()`;
 
 export class ScenarioAbort extends Error {
   constructor(status, detail) {
@@ -257,11 +259,12 @@ export class ChromeSession {
       this.check();
       try {
         const bootMs = await this.page.evaluate(`new Promise(resolve => {
-          const ready = () => document.readyState !== 'loading' && document.getElementById('studioImportAutoCrop') && document.body && document.body.classList.contains('studio');
+          const ready = () => document.readyState !== 'loading' && (document.getElementById('studioNow') ? globalThis.negativeConverter : document.getElementById('studioImportAutoCrop')) && document.body && document.body.classList.contains('studio');
           const poll = () => ready() ? resolve(performance.now()) : requestAnimationFrame(poll);
           poll();
         })`, { timeoutMs: Math.max(1000, deadline - Date.now()) });
         this.pageTimeOrigin = await this.page.evaluate('performance.timeOrigin');
+        await this.page.evaluate(SHOW_RARE_TOOLS);
         return bootMs;
       } catch (error) {
         if (/Execution context was destroyed|Cannot find context|Inspected target navigated/.test(error.message)) { await sleep(100); continue; }
@@ -419,11 +422,9 @@ export class ChromeSession {
 
   /**
    * Make a control visible (tab, <details>, collapsed section), outside any
-   * measured window, and return its rect once it holds still. An opened
-   * Studio drawer slides its body in (160 ms, steps(4), translateY 8 px →
-   * 0, studio-pixel.css): a rect read during that animation put S2's wbR
-   * press 6 px below the 3 px slider track, so the drag moved nothing
-   * (#273). Running finite animations on the control and its ancestors are
+   * measured window, and return its rect once it holds still. A drawer that
+   * slid its body in as it opened had a rect 6 px off the slider's track, so
+   * the drag of S2 moved nothing (#273). Running finite animations on the control and its ancestors are
    * awaited, then the rect must stay the same for 6 frames (3 s at most).
    */
   async reveal(id) {

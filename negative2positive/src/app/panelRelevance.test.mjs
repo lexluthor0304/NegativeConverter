@@ -1,8 +1,15 @@
 import assert from 'node:assert/strict';
 import { panelRelevance, inferSourceKind } from './panelRelevance.js';
 const scanner = { filmType: 'color', sourceKind: 'scanner', fileCount: 1 };
-assert.equal(panelRelevance(scanner).consoleSection, true);
-assert.equal(panelRelevance({ ...scanner, filmType: 'positive' }).consoleSection, true);
+assert.equal(panelRelevance(scanner).studioConsole, true);
+assert.equal(panelRelevance({ ...scanner, filmType: 'positive' }).studioConsole, true);
+{
+  // A black and white print has a tone, warm to cool, and no other colour.
+  const colours = ['coreTintControl', 'coreCyanControl', 'coreSaturationControl', 'studioConsole'];
+  const grey = panelRelevance({ ...scanner, filmType: 'bw', monochrome: true });
+  assert.ok(colours.every(id => panelRelevance(scanner)[id]) && !colours.some(id => grey[id]));
+  assert.equal(panelRelevance({ ...scanner, monochrome: true }, { active: { coreCyanControl: true } }).coreCyanControl, true, 'a value that is set stays in reach');
+}
 assert.equal(panelRelevance(scanner).studioFlatField, false);
 assert.equal(panelRelevance(scanner).studioLabMatch, true);
 assert.equal(panelRelevance(scanner).studioMergeAverage, false);

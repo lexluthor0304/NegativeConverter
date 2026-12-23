@@ -8,6 +8,9 @@ assert.deepEqual(displayPreviewSize(6000, 4000, { viewportWidth: 1200, viewportH
 assert.deepEqual(displayPreviewSize(6000, 4000, { viewportWidth: 1200, viewportHeight: 800, zoom: 2 }), { width: 2400, height: 1600 });
 assert.deepEqual(displayPreviewSize(4000, 6000, { viewportWidth: 360, viewportHeight: 600, dpr: 2 }), { width: 720, height: 1080 });
 assert.deepEqual(displayPreviewSize(100, 60, { dpr: 3, zoom: 10 }), { width: 100, height: 60 });
+// The pixels of the box the photo is shown in, which has whole CSS pixels: 520.5 x 347 is shown 521 wide.
+assert.deepEqual(displayPreviewSize(3000, 2000, { viewportWidth: 800, viewportHeight: 347 }), { width: 521, height: 347 });
+assert.deepEqual(displayPreviewSize(3000, 2000, { viewportWidth: 800, viewportHeight: 347, dpr: 2 }), { width: 1042, height: 694 });
 for (const dpr of [1, 2, 3]) for (const zoom of [1, 2, 8]) {
   const result = displayPreviewSize(12000, 8000, { viewportWidth: 7680, viewportHeight: 4320, dpr, zoom, maxDimension: 2048 });
   assert.ok(result.width <= 2048 && result.height <= 2048 && result.width * result.height <= 4_000_000);

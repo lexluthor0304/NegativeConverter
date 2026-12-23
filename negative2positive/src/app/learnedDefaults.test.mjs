@@ -11,6 +11,8 @@ record = recordLearnedObservation(record, { key, rollId: '2', frameId: 'a', delt
 assert.equal(record.rolls.length, 3, 'repeated export is not another vote');
 assert.equal(applyLearnedDefaults({ coreTemperature: 2 }, record).coreTemperature, 8);
 assert.equal(sanitizeLearnedRecord({ ...record, version: 999 }), null);
+assert.deepEqual(applyLearnedDefaults({ coreTemperature: 2 }, { ...record, version: 1 }), { coreTemperature: 2 },
+  'what was learned from the earlier models is no part of a print');
 assert.equal(estimateLearnedDefaults({ ...record, rolls: record.rolls.slice(0, 2) }).choices.corePaper, undefined);
 assert.deepEqual(learnedDelta({ coreTemperature: 0 }, { coreTemperature: 0 }, ['coreTemperature']), {});
 // A retype re-applies learned defaults under the new key (#231).

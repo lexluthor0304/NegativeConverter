@@ -176,7 +176,7 @@ for (const settings of saved) {
     assert.deepEqual([merged.expiredBrightness, merged.expiredBrightnessUserOverride], [17, true], 'the user\'s strength stays');
   }
   live = clone(); live.filmType = 'bw'; live.filmTypeSource = 'manual';
-  assert.deepEqual(windowEditKeys(settled, live).sort(), ['filmType', 'filmTypeConfidence', 'filmTypeReason', 'filmTypeSource', 'positiveMode']);
+  assert.deepEqual(windowEditKeys(settled, live).sort(), ['filmType', 'filmTypeConfidence', 'filmTypeEvidence', 'filmTypeReason', 'filmTypeSource', 'positiveMode']);
   live = clone(); live.curvePoints = { r: [{ x: 0, y: 10 }, { x: 255, y: 255 }] }; live.curves = { r: new Uint8Array([9, 9, 9]) };
   assert.deepEqual(windowEditKeys(settled, live).sort(), ['curvePoints', 'curves']);
   live = clone(); live.filmBase = { r: 210, g: 150, b: 95, method: 'manual' };

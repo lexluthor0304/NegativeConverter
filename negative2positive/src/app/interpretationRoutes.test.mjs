@@ -17,10 +17,15 @@ const { deepCopySanitizedSettings } = await import(process.env.NC229_SNAPSHOT_SO
   ? pathToFileURL(process.env.NC229_SNAPSHOT_SOURCE).href : './settingsSnapshot.js');
 import { convertFrameWithRouter, resolveConversionMode } from '../pipeline/conversionRouter.js';
 import { analyzeSilverCoreFrame } from '../pipeline/silverAdapter.js';
-import { aggregateRollAnalysis, measureNegativeMean, sanitizeRollFrameForSettings, rollFrameExposureUnits } from './rollAnalysis.js';
-import { ROLL_MONOCHROME } from './rollFilmType.js';
+import { aggregateRollAnalysis, measureNegativeMean, sanitizeRollFrameForSettings, rollFrameExposureUnits, rollFrameFor, rollFrameLayers, rollFrameLevels } from './rollAnalysis.js';
+import { ROLL_REASON } from './rollFilmType.js';
+import { createEditScope } from './editScope.js';
+import { createSharedEdits, givePatch } from './sharedEdits.js';
+import { balancesItself } from './colorModel.js';
 import { applyPreparedAdjustmentsToBuffer, applyPreparedAdjustmentsToBuffer16 } from '../pipeline/adjustmentPipeline.js';
 import { resolveAnalysisRegion, analysisPixelBounds } from '../analysis/analysisRegion.js';
+import { picturesSampled, sampledArea } from '../analysis/colourArea.js';
+import { clearFilmBase, onClearFilm, CLEAR_FILM } from './clearFilmBase.js';
 import { planeBuffersOf, sharesPlaneBuffers, markOwnedPlanes } from '../runtime/planeRelease.js';
 import { downsampleImageDataForMaxPixels, downsampleImageDataForMaxDim } from '../runtime/imageDataOps.js';
 import { analyzeExpiredFilm, defaultExpiredRescueParams, sanitizeExpiredAnalysis, sanitizeExpiredRescueParams,
@@ -46,28 +51,21 @@ const base = new ImageData(Uint8ClampedArray.from(data16, v => v >>> 8), width, 
 base.__image16 = { width, height, data: data16 };
 const canon = value => JSON.parse(JSON.stringify(value));
 const selection = process.env.NC229_ROUTE_CASE || 'all';
-const functions = ['recipePatch', 'applyRecipeToCurrent', 'applyRecipeToSelected', 'applyDetectedFilmToCurrent',
-  'applyRollReferenceToCurrentForStep2', 'mergeImportFilmEdge', 'mirrorCropForRotatedFrame',
+const functions = ['recipePatch', 'saidByRecipe', 'applyRecipeSettings', 'recipeForOthers', 'applyRecipeToCurrent', 'applyDetectedFilmToCurrent', 'chooseFilmType', 'mergeImportFilmEdge', 'mirrorCropForRotatedFrame',
   'remeasureExpiredAfterRetype', 'expiredInterpretation', 'expiredSourceKey', 'expiredAnalysisSample',
   'applyExpiredAnalysisDefaults', 'runExpiredAnalysis', 'maybeAnalyzeExpiredRescue', 'measureExpiredAnalysisForExport',
   'applyFrameExpiredAnalysis', 'processFileWithSettings', 'frameWantsAutoWhiteBalance',
   'resolveLensCorrection', 'lensCorrectionActive', 'perPhotoSettingsFallback', 'withPendingEdits',
   'sanitizeSettings', 'sanitizeNumeric', 'clampBetween', 'sanitizeCurveLut', 'sanitizeCurvePointChannel', 'buildCurveLutFromPoints',
   'makeLinearCurvePoints', 'makeLinearCurveLut', 'extractCurrentSettings', 'cloneSettings',
-  'applySettingsToItems', 'sanitizeDustRemoval', 'applyCurrentSettingsToSelected', 'applyRollReferenceToSelected', 'addFilesToQueue',
-  'createQueueItemId', 'persistCurrentFileSettings', 'buildCurrentProject', 'sanitizeProjectSettings',
+  'sanitizeDustRemoval', 'addFilesToQueue', 'captureRollTransaction', 'restoreRollTransaction', 'reachedBy', 'flatFieldFor',
+  'createQueueItemId', 'persistCurrentFileSettings', 'buildCurrentProject', 'sanitizeProjectSettings', 'sanitizeProjectEdits',
   'getEffectiveFilmType', 'usesSilverCoreConversion', 'buildCoreConversionSettings', 'buildRouterSettings', 'localExposureGeometryFor',
-  'getCurrentQueueItem', 'markCurrentFileDirty', 'retypeImportItem', 'applyFilmTypeToRoll', 'applyImportPositives', 'withPendingEditsOf', 'photoSettingsKey', 'dustRemovalOfItem', 'sanitizeDustRemoval',
+  'getCurrentQueueItem', 'markCurrentFileDirty', 'retypeImportItem', 'withPendingEditsOf', 'photoSettingsKey', 'dustRemovalOfItem', 'sanitizeDustRemoval',
   'resolvePendingFrameEdits', 'frameMetaWithWindowIntent', 'windowFrameIntent'];
-const positiveMarker = "    document.getElementById('convertPositiveBtn').addEventListener('click', () => {";
-const positiveStart = source.indexOf(positiveMarker), positiveEnd = source.indexOf('\n    });', positiveStart);
-assert.ok(positiveStart >= 0 && positiveEnd > positiveStart);
-const positiveCaller = 'var convertPositive = () => {' + source.slice(positiveStart + positiveMarker.length, positiveEnd) + '\n    };';
-const typeStart = source.indexOf("    document.querySelectorAll('.film-type-btn').forEach(btn => {\n      btn.addEventListener('click'");
-const typeEnd = source.indexOf('\n    // The open photo', typeStart);
 const modeStart = source.indexOf("    document.getElementById('positiveModeSelect').addEventListener('change', event => {");
 const modeEnd = source.indexOf('\n    });', modeStart) + 8;
-assert.ok(typeStart > 0 && typeEnd > typeStart && modeEnd > modeStart);
+assert.ok(modeStart > 0 && modeEnd > modeStart);
 
 async function fixture({ type = 'positive', mode = 'correct', manual = false, roll = null } = {}) {
   const h = createHarness(base), { context: c, target, state } = h;
@@ -82,14 +80,12 @@ async function fixture({ type = 'positive', mode = 'correct', manual = false, ro
     wbR: 1.17, wbG: 1, wbB: .86, wbAutoConfidence: 'high', wbUserOverride: manual,
     wbSemanticApplied: true, grayPointSampled: false,
     curves: Object.fromEntries(['r', 'g', 'b'].map(ch => [ch, Uint8Array.from({ length: 256 }, (_, i) => i)])),
-    rollReference: { applyLock: false },
     expiredBrightnessUserOverride: false, expiredContrastUserOverride: false });
   const file = { name: 'routes.png', size: 1 }, timers = [], measurements = [], listeners = {};
-  const buttons = ['color', 'bw', 'positive'].map(type => ({ dataset: { type }, classList: { toggle() {} },
-    addEventListener: (_event, callback) => { listeners[type] = callback; } }));
   state.loadedFile = file;
   state.currentFileIndex = 0;
   state.fileQueue = [{ id: 'active', file, selected: true, settings: null }];
+  const editScope = createEditScope({ state, current: () => c.getCurrentQueueItem() });
   const adjusted = (image, settings, depth) => {
     const output = new ImageData(new Uint8ClampedArray(image.data.length), image.width, image.height);
     (depth === 16 ? applyPreparedAdjustmentsToBuffer16 : applyPreparedAdjustmentsToBuffer)(image, settings, output);
@@ -97,19 +93,19 @@ async function fixture({ type = 'positive', mode = 'correct', manual = false, ro
   };
   Object.assign(target, filmType, { mobileRecovery: null, RECIPE_KEYS, EXPIRED_RESCUE_DEFAULTS, EXPIRED_RESCUE_KEYS,
     sanitizeSemanticMap, sanitizeExpiredAnalysis, sanitizeExpiredRescueParams, analyzeExpiredFilm, defaultExpiredRescueParams,
-    resolveAnalysisRegion, analysisPixelBounds, downsampleImageDataForMaxPixels, downsampleImageDataForMaxDim,
+    resolveAnalysisRegion, analysisPixelBounds, picturesSampled, sampledArea, downsampleImageDataForMaxPixels, downsampleImageDataForMaxDim,
     hasWindowEdits, overlayWindowEdits, analysisAreaEdited, confirmedImageArea, mergeStudioColors, planeBuffersOf, sharesPlaneBuffers, markOwnedPlanes,
     deepCopySanitizedSettings, buildRollProject,
     decodedRecipe: null, expiredAnalysisKey: null, expiredTabPending: false,
     coreReprocessToken: 4, displayedFrameToken: 4, processNegativeInFlight: null,
-    document: { body: { dataset: {} }, querySelectorAll: () => buttons,
+    document: { body: { dataset: {} }, querySelectorAll: () => [],
       getElementById: () => ({ value: '', classList: { toggle() {} }, addEventListener: (_event, callback) => { listeners.mode = callback; } }) },
     sanitizePresetType: v => ['positive', 'color', 'bw'].includes(v) ? v : 'color',
     inferFilmTypeFromLegacyPreset: (_v, fallback) => fallback,
     sanitizeCoreColorModel: (v, fallback) => v || fallback, sanitizeCoreEnhancedProfile: (v, fallback) => v || fallback,
     sanitizeFilmBase: (v, fallback) => structuredClone(v || fallback),
     sanitizeFilmEdgeForSettings: v => v ? { checked: true, ...structuredClone(v) } : null,
-    sanitizeRollFrameForSettings, rollFrameExposureUnits,
+    sanitizeRollFrameForSettings, rollFrameExposureUnits, rollFrameFor, rollFrameLayers, rollFrameLevels, balancesItself,
     sanitizeLensCorrection: v => ({ enabled: false, params: {}, modes: {}, ...v }),
     normalizePaperId: v => v || 'none', normalizeToningId: v => v || 'none',
     sanitizeRepairStrokes: v => v || [], sanitizeFrameMetadata: v => v || {},
@@ -122,19 +118,19 @@ async function fixture({ type = 'positive', mode = 'correct', manual = false, ro
     renderGeometryChain: async image => image,
     applyLensCorrectionWithSettings: async image => image,
     applyAdjustmentsWithSettings: async (image, s, options) => adjusted(image, s, options.bitDepth),
-    dirtyFileListTimer: 0, automaticRollRevision: 0, ROLL_MONOCHROME, studioBackgroundReady: () => true,
+    dirtyFileListTimer: 0, automaticRollRevision: 0, editScope, studioBackgroundReady: () => true,
     hasPendingCropDetection: () => false, currentPhotoExact: () => true,
     automaticRollItemKey: item => JSON.stringify(item.settings), withoutLearnedDefaults: settings => settings,
     relearnImportSettings: settings => settings,
     savedProjectThumbnail: () => ({}), ensureFullDecodeWithNotice: async () => true,
     appConfirm: async () => true, i18n: { en: {} }, currentLang: 'en',
     studioWorkspace: { sync() {}, text: () => 'Apply settings' },
-    hasRollReference: () => Boolean(state.rollReference.settingsSnapshot),
     runImportDetections: async image => ({ image, read: { result: null } }),
     measureExpiredAnalysisWithSpatial: async () => null,
     runExpiredSpatialAnalysis: () => Promise.resolve(false),
     createDefaultSettings: (_image, item) => ({ ...c.sanitizeSettings(state), expiredAnalysis: null, semanticMap: null,
       ...item?.filmTypeOverride, filmEdge: { checked: true } }),
+    clearFilmBase, onClearFilm, CLEAR_FILM,
     loadDxFilmTable: async () => ({}), describeDxFilm: () => ({ filmKind: 'bw', primaryName: 'B&W' }),
     settleImportFilmType: (_item, settings) => settings, learnedImportSettings: async settings => settings,
     shortFilmName: v => v, getInterpolatedText: (_key, _values, fallback) => fallback,
@@ -156,12 +152,24 @@ async function fixture({ type = 'positive', mode = 'correct', manual = false, ro
   vm.runInContext(functions.map(fn).join('\n'), c);
   if (/^    function copiedFrameAnalysisMatches\(/m.test(source)) vm.runInContext(fn('copiedFrameAnalysisMatches'), c);
   if (/^    function adoptFrameExpiredAnalysis\(/m.test(source)) vm.runInContext(fn('adoptFrameExpiredAnalysis'), c);
-  vm.runInContext(positiveCaller, c);
-  vm.runInContext(source.slice(typeStart, typeEnd) + '\n' + source.slice(modeStart, modeEnd), c);
-  if (/^    function applyRecipeSettings\(/m.test(source)) vm.runInContext(fn('applyRecipeSettings'), c);
+  vm.runInContext(source.slice(modeStart, modeEnd), c);
+  // An edit shared with a selection, wired as main.js wires it.
+  target.sharedEdits = createSharedEdits({
+    scope: editScope, current: () => c.getCurrentQueueItem(),
+    read: (settings = state) => deepCopySanitizedSettings(c.sanitizeSettings(settings, { fallbackSettings: state }), {
+      autoFrameMeta: settings === state ? state.autoFrame.lastDiagnostics : settings.autoFrameMeta }),
+    frameOf: size => size, turnCrop: crop => crop, correct: () => {},
+    adapt: (item, patch) => { if (Object.hasOwn(patch, 'flatFieldId')) patch.flatFieldId = c.flatFieldFor(item, patch.flatFieldId); },
+    capture: c.captureRollTransaction, restore: c.restoreRollTransaction,
+    keep: (entry, kept) => { entry.settings.rollTransaction = kept; }
+  });
+  c.shareWithOthers = changes => target.sharedEdits.include(changes);
+  for (const type of ['color', 'bw', 'positive']) listeners[type] = () => c.chooseFilmType(type);
   const realAnalyze = target.analyzeExpiredFilm;
   target.analyzeExpiredFilm = (...args) => { measurements.push(args); return realAnalyze(...args); };
   if (roll) {
+    // Levels and exposure offsets for the roll are what the earlier models share.
+    state.coreColorModel = 'standard';
     const channelData = await analyzeSilverCoreFrame(base, target.buildCoreConversionSettings(state), resolveConversionMode(state));
     const darker = new ImageData(Uint8ClampedArray.from(base.data, (v, i) => i % 4 === 3 ? v : Math.round(v * Math.pow(.5, 1 / 2.2))), width, height);
     const measured = aggregateRollAnalysis([base, darker, darker].map((image, i) => ({ id: i,
@@ -183,11 +191,9 @@ let cases = 0;
 const interpretations = [
   ['color', 'correct'], ['bw', 'correct'], ['positive', 'correct'], ['positive', 'edit']
 ];
-for (const route of ['live-controls', 'live-recipe', 'live-detected', 'live-reference', 'live-positive', 'automatic', 'roll-override', 'these-positives', 'pending-overlay']) {
+for (const route of ['live-controls', 'live-recipe', 'live-detected', 'automatic', 'shared', 'pending-overlay']) {
   if (selection !== 'all' && selection !== route) continue;
   const crossings = route === 'live-controls' ? interpretations.flatMap(before => interpretations.filter(after => before !== after).map(after => [before, after]))
-    : route === 'live-positive' ? [[interpretations[1], interpretations[2]]]
-    : route === 'these-positives' ? [[interpretations[1], interpretations[2]], [['bw', 'edit'], interpretations[3]]]
     : route === 'pending-overlay' ? [[interpretations[0], interpretations[1]], [interpretations[2], interpretations[3]]]
     : [[interpretations[0], interpretations[1]], [interpretations[2], interpretations[1]]];
   for (const [before, after] of crossings) {
@@ -206,8 +212,6 @@ for (const route of ['live-controls', 'live-recipe', 'live-detected', 'live-refe
     state.fileQueue.push(unrelated);
     const untouched = canon(unrelated.settings);
     const patch = { filmType: after[0], positiveMode: after[1] };
-    // The roll's monochrome frames become B&W positives.
-    if (route === 'these-positives') patch.positiveMonochrome = true;
     let recipe;
     if (route === 'live-controls') {
       if (before[0] !== after[0]) f.listeners[after[0]]();
@@ -216,24 +220,20 @@ for (const route of ['live-controls', 'live-recipe', 'live-detected', 'live-refe
       target.decodedRecipe = decodeRecipe(encodeRecipe(patch)); c.applyRecipeToCurrent();
     } else if (route === 'live-detected') {
       state.filmEdge = { found: true, filmKind: after[0] }; await c.applyDetectedFilmToCurrent();
-    } else if (route === 'live-reference') {
-      state.rollReference.settingsSnapshot = { ...old, ...patch }; c.applyRollReferenceToCurrentForStep2();
-    } else if (route === 'live-positive') c.convertPositive();
-    else if (route === 'automatic') {
+    } else if (route === 'automatic') {
       item.automaticDefaults = c.cloneSettings(old);
-      c.retypeImportItem({ rekeys: new Set() }, item, { filmType: after[0], confidence: 'medium', reason: 'rollMonochrome' });
+      c.retypeImportItem({ rekeys: new Set() }, item, { choice: after[0], confidence: 'medium', reason: ROLL_REASON });
       recipe = c.cloneSettings(item.settings);
       assert.equal(item.automaticDefaults.rollFrame, null, 'automatic defaults cannot retain old roll analysis');
-    } else if (route === 'roll-override') {
-      Object.assign(state, c.applyInterpretationPatch(state, patch));
-      await c.applyFilmTypeToRoll(); recipe = c.cloneSettings(item.settings);
-      assert.deepEqual(canon(item.filmTypeOverride), patch, 'accepted manual roll choice remains');
-    } else if (route === 'these-positives') {
-      state.filmTypeReason = ROLL_MONOCHROME.reason;
-      item.settings.filmTypeReason = ROLL_MONOCHROME.reason;
-      c.applyImportPositives({ items: [item, unrelated], corrected: false, typed: new Map(), timer: null });
-      recipe = c.cloneSettings(item.settings);
-      assert.deepEqual(canon(item.filmTypeOverride), patch, 'These are positives keeps the accepted choice');
+    } else if (route === 'shared') {
+      // What a person says of the open photo is said of the photos chosen with it.
+      c.editScope.all();
+      f.listeners[after[0]]();
+      assert.equal(target.sharedEdits.share(), 1);
+      c.editScope.clear();
+      recipe = c.cloneSettings(unrelated.settings);
+      assert.equal(recipe.filmTypeSource, 'manual', 'a choice, not a guess');
+      assert.equal(unrelated.filmTypeOverride.filmType, after[0], 'the accepted manual choice remains');
     } else {
       recipe = c.withPendingEditsOf(patch, c.cloneSettings(old));
       item.settings = c.cloneSettings(recipe);
@@ -295,7 +295,7 @@ for (const route of ['live-controls', 'live-recipe', 'live-detected', 'live-refe
         assert.deepEqual(canon(state.expiredAnalysis), canon(settled.expiredAnalysis), 'Redo retains matching new measurement');
       }
     }
-    if (route !== 'roll-override') assert.deepEqual(canon(unrelated.settings), untouched, 'other photos retain valid analysis');
+    if (route !== 'shared') assert.deepEqual(canon(unrelated.settings), untouched, 'other photos retain valid analysis');
     assert.deepEqual(canon(state.filmBase), canon(old.filmBase), 'manual film base preserved');
     assert.deepEqual([recipe.wbR, recipe.wbG, recipe.wbB], [old.wbR, old.wbG, old.wbB], 'manual WB preserved');
     f.pool.dispose(); cases++;
@@ -327,97 +327,21 @@ if (selection === 'all' || selection === 'live-unchanged') {
     f.pool.dispose(); cases++;
   }
 }
-// Both copy buttons must use the recipient after interpretation invalidation.
-// The locked levels and density offset reach the real router, conversion,
-// measurement and 8/16 adjustment kernels, rather than a simplified router.
-for (const route of ['locked-copy-current', 'locked-copy-reference', 'locked-copy-import']) {
-  if (selection !== 'all' && selection !== route) continue;
-  for (const crossing of ['bw', 'positive', 'mode']) {
-    if (process.env.NC229_LOCK_CROSSING && process.env.NC229_LOCK_CROSSING !== crossing) continue;
-    const f = await fixture({ type: crossing === 'mode' ? 'positive' : 'color', manual: true, roll: {} });
-    const { context: c, state, target, old } = f;
-    const donor = c.cloneSettings({ ...old, filmType: crossing === 'bw' ? 'bw' : 'positive',
-      positiveMode: crossing === 'mode' ? 'edit' : 'correct', wbR: 1.23, wbG: 1, wbB: .91,
-      expiredBrightness: old.expiredBrightness, expiredContrast: 0, expiredBrightnessUserOverride: true,
-      expiredContrastUserOverride: true, rollFrame: { ...old.rollFrame, rollId: 'donor-roll', offsetStops: -.5 } });
-    c.restoreSettings(donor, { refreshDisplay: false });
-    await target.flushScheduledCoreReprocess();
-    state.fileQueue[0].selected = false;
-    const file = { name: route + '-' + crossing + '.png', size: 1, type: 'image/png' };
-    let recipient;
-    if (route === 'locked-copy-import') {
-      state.rollReference = { settingsSnapshot: donor, applyLock: true, applyCrop: false };
-      [recipient] = c.addFilesToQueue([file], { automaticRoll: false });
-    } else {
-      recipient = { file, selected: true, settings: c.cloneSettings(old) };
-      state.fileQueue.push(recipient);
-      if (route === 'locked-copy-current') await c.applyCurrentSettingsToSelected();
-      else {
-        state.rollReference = { settingsSnapshot: donor, applyCrop: false };
-        c.applyRollReferenceToSelected();
-      }
-    }
-    const recipe = c.cloneSettings(recipient.settings), prior = c.cloneSettings(old);
-    const fresh = { ...recipe, rollFrame: null, semanticMap: null, expiredAnalysis: null };
-    const router = c.buildRouterSettings(recipe);
-    const comparisons = [];
-    let settled;
-    f.measurements.length = 0;
-    for (const depth of [8, 16]) {
-      const before = f.measurements.length;
-      const actual = await c.processFileWithSettings(file, recipe, { sourceImageData: base, bitDepth: depth,
-        onPreparedSettings: s => { settled ||= c.cloneSettings(s); } });
-      const count = f.measurements.length - before;
-      const reference = await c.processFileWithSettings(file, fresh, { sourceImageData: base, bitDepth: depth });
-      const samples = depth === 16 ? actual.__image16.data : actual.data;
-      const expected = depth === 16 ? reference.__image16.data : reference.data;
-      const differences = samples.reduce((n, v, i) => n + Number(v !== expected[i]), 0);
-      console.log(`${route} ${crossing} ${depth}-bit: recipient measurements=${count}, exposure=${router.exposure}, differing samples=${differences}`);
-      comparisons.push({ samples, expected, count, depth, differences });
-    }
-    for (const { samples, expected, count, depth, differences } of comparisons) {
-      assert.equal(count, 1, `${route}: changed recipient is remeasured at ${depth} bits`);
-      assert.equal(differences, 0, `${route} ${crossing}: exact fresh ${depth}-bit locked-roll samples`);
-      assert.deepEqual(Array.from(samples), Array.from(expected), `${route} ${crossing}: exact fresh ${depth}-bit locked-roll samples`);
-    }
-    assert.equal(recipe.rollFrame, null, `${route}: invalidated recipient/donor roll record excluded`);
-    assert.equal(router.analysisOverride, null, `${route}: old roll histogram does not reach conversion`);
-    assert.equal(router.exposure, recipe.coreExposure, `${route}: old density offset does not reach conversion`);
-    assert.equal(recipe.semanticMap, null, `${route}: old semantic analysis stays invalidated`);
-    assert.equal(recipe.expiredAnalysis, null, `${route}: old rescue stays invalidated`);
-    assert.deepEqual(canon(old), canon(prior), `${route}: invalidation does not mutate saved history`);
-    assert.deepEqual([settled.wbR, settled.wbG, settled.wbB, settled.expiredBrightness, settled.expiredContrast],
-      [1.23, 1, .91, old.expiredBrightness, 0], `${route}: explicit WB and strengths preserved`);
-    assert.ok(settled.expiredBrightnessUserOverride && settled.expiredContrastUserOverride);
-    assert.deepEqual(canon(settled.filmBase), canon(donor.filmBase), `${route}: manual base remains explicit`);
-    assert.deepEqual(canon(recipient.settings.expiredAnalysis), canon(settled.expiredAnalysis), `${route}: corresponding fresh measurement adopted`);
-    const count = f.measurements.length;
-    await c.processFileWithSettings(file, recipient.settings, { sourceImageData: base, bitDepth: 16 });
-    assert.equal(f.measurements.length, count, `${route}: valid new saved measurement reused`);
-    c.restoreSettings(settled, { refreshDisplay: false });
-    await target.flushScheduledCoreReprocess();
-    for (const { expected, depth } of comparisons) {
-      const live = f.adjusted(state.processedImageData, settled, depth);
-      assert.deepEqual(Array.from(depth === 16 ? live.__image16.data : live.data), Array.from(expected), `${route}: live conversion and real batch ${depth}-bit samples match`);
-    }
-    f.pool.dispose(); cases++;
-  }
-}
 if (selection === 'all' || selection === 'locked-preservation') {
   for (const roll of [{}, { equalize: false }, { locked: false }, { locked: false, outlier: true, reasons: ['base-density'] }]) {
-    for (const route of ['current', 'reference']) {
+    {
+      const route = 'shared';
       const f = await fixture({ type: 'color', manual: true, roll }), { context: c, target, state, old } = f;
-      const recipient = { file: { name: 'valid-roll.png' }, selected: true, settings: c.cloneSettings(old) };
-      const donor = c.cloneSettings({ ...old, rollFrame: { ...old.rollFrame, rollId: 'donor-roll', offsetStops: -.5 },
-        wbR: 1.23, expiredContrast: 0 });
-      state.fileQueue[0].selected = false;
+      const recipient = { id: 'valid-roll', file: { name: 'valid-roll.png' }, selected: true, settings: c.cloneSettings(old) };
       state.fileQueue.push(recipient);
-      c.restoreSettings(donor, { refreshDisplay: false });
-      if (route === 'current') await c.applyCurrentSettingsToSelected();
-      else {
-        state.rollReference = { settingsSnapshot: donor, applyCrop: true };
-        c.applyRollReferenceToSelected();
-      }
+      // The open photo has a roll record of its own; a grey point is taken on it for both.
+      c.restoreSettings({ ...old, rollFrame: { ...old.rollFrame, rollId: 'donor-roll', offsetStops: -.5 } }, { refreshDisplay: false });
+      c.editScope.all();
+      target.sharedEdits.begin(c.pushUndo('whiteBalance'));
+      Object.assign(state, { wbR: 1.23, wbUserOverride: true, grayPointSampled: true, expiredContrast: 0, expiredContrastUserOverride: true });
+      assert.equal(target.sharedEdits.share(), 1);
+      c.editScope.clear();
+      assert.deepEqual([recipient.settings.wbR, recipient.settings.expiredContrast], [1.23, 0], 'the edit reached the other photo');
       assert.deepEqual(canon(recipient.settings.rollFrame), canon(old.rollFrame), `${route}: matching recipient retains its own lock/density/outlier semantics`);
       assert.notEqual(recipient.settings.rollFrame, old.rollFrame, 'roll record is cloned');
       assert.deepEqual(canon(recipient.settings.semanticMap), canon(old.semanticMap), 'matching recipient anchors retained');
@@ -428,7 +352,8 @@ if (selection === 'all' || selection === 'locked-preservation') {
       const count = f.measurements.length;
       for (const depth of [8, 16]) {
         const actual = await c.processFileWithSettings(recipient.file, recipient.settings, { sourceImageData: base, bitDepth: depth });
-        const reference = await c.processFileWithSettings(recipient.file, { ...old, wbR: 1.23, expiredContrast: 0 }, { sourceImageData: base, bitDepth: depth });
+        const reference = await c.processFileWithSettings(recipient.file, { ...old, wbR: 1.23, wbUserOverride: true, grayPointSampled: true,
+          expiredContrast: 0, expiredContrastUserOverride: true }, { sourceImageData: base, bitDepth: depth });
         assert.deepEqual(Array.from(actual.data), Array.from(reference.data), 'valid locked-roll conversion reused exactly');
         if (depth === 16) samePixels(actual, reference, 'valid locked-roll 16-bit precision');
       }
@@ -449,50 +374,53 @@ if (selection === 'all' || selection === 'locked-preservation') {
   }
 }
 
-for (const route of ['current', 'selected', 'detected', 'reference', 'edge-text', 'edge-dx', 'positive-entry']) {
+for (const route of ['current', 'shared', 'detected', 'edge-text', 'edge-dx']) {
   if (selection !== 'all' && selection !== route) continue;
-  for (const modeOnly of route === 'current' || route === 'selected' ? [false, true] : [false]) {
+  for (const modeOnly of route === 'current' || route === 'shared' ? [false, true] : [false]) {
     for (const manual of [false, true]) {
-      const f = await fixture({ manual, type: route === 'positive-entry' ? 'bw' : 'positive' }), { context: c, state, target, old } = f;
+      const f = await fixture({ manual }), { context: c, state, target, old } = f;
       const patch = modeOnly ? { positiveMode: 'edit' } : { filmType: 'bw' };
       Object.assign(patch, { wbR: 1.23, wbG: 1, wbB: .91, wbUserOverride: true,
         expiredBrightness: old.expiredBrightness, expiredContrast: 0, coreExposure: 19 });
       target.decodedRecipe = decodeRecipe(encodeRecipe(patch));
       let saved;
       if (route === 'current') c.applyRecipeToCurrent();
-      if (route === 'selected') {
-        const selected = { file: { name: 'selected.png', size: 1 }, selected: true, settings: structuredClone(old) };
-        const unopened = { file: { name: 'unopened.png', size: 1 }, selected: true, settings: null };
+      if (route === 'shared') {
+        // A recipe read for the open photo while others are chosen with it is theirs too.
+        const selected = { id: 'selected', file: { name: 'selected.png', size: 1 }, selected: true, settings: structuredClone(old) };
+        const unopened = { id: 'unopened', file: { name: 'unopened.png', size: 1 }, selected: true, settings: null };
         state.fileQueue.push(selected, unopened);
-        c.applyRecipeToSelected(); saved = selected.settings;
-        assert.equal(state.filmType, old.filmType, 'selected recipe keeps the current photo');
+        c.editScope.all();
+        const steps = target.undoStack.length;
+        c.applyRecipeToCurrent();
+        assert.equal(target.undoStack.length, steps + 1, 'one step for all of them');
+        assert.equal(target.sharedEdits.share(), 2);
+        c.editScope.clear();
+        saved = selected.settings;
+        f.timers.length = 0;
         if (!process.env.NC229_CHECK_BATCH_FIRST) {
           assert.equal(saved.semanticMap, null, 'selected: completed old anchors invalidated');
           assert.equal(saved.expiredAnalysis, null, 'selected: completed old rescue invalidated');
         }
         if (!process.env.NC229_CHECK_BATCH_FIRST) {
+          const saves = parseRollProject(serializeRollProject(c.buildCurrentProject())).files.find(entry => entry.name === unopened.file.name);
+          assert.equal(saves.settings, null);
+          const waiting = c.sanitizeProjectEdits(saves.waiting);
+          assert.deepEqual(Object.keys(waiting).sort(), Object.keys(unopened.pendingEdits).sort(), 'only what was edited comes back');
+          const restored = c.withPendingEditsOf(waiting, mergeStudioColors({ filmType: 'color', positiveMode: 'correct', wbR: 1, wbB: 1 }, saves.studioColors || {}));
+          assert.deepEqual([restored.filmType, restored.positiveMode, restored.wbR, restored.wbB, restored.expiredContrast], [modeOnly ? 'positive' : 'bw', modeOnly ? 'edit' : 'correct', 1.23, .91, 0], 'a project keeps what waits for a recipe: mode, WB and strengths');
           const prepared = await c.processFileWithSettings(unopened.file, null, { sourceImageData: base, stage: 'processed' });
           assert.deepEqual([prepared.settings.filmType, prepared.settings.positiveMode], [modeOnly ? 'positive' : 'bw', modeOnly ? 'edit' : 'correct'], 'unopened selected recipe interpretation reaches the actual processor');
           assert.deepEqual([prepared.settings.wbR, prepared.settings.wbB, prepared.settings.expiredContrast], [1.23, .91, 0], 'unopened recipe gains and explicit default strength survive measurement');
-          const roundTrip = parseRollProject(serializeRollProject(buildRollProject({ files: [{ name: unopened.file.name, studioColors: unopened.studioColors, filmTypeOverride: unopened.filmTypeOverride }] })));
-          const restored = mergeStudioColors({ filmType: 'color', positiveMode: 'correct', wbR: 1, wbB: 1 }, roundTrip.files[0].studioColors);
-          assert.deepEqual([restored.filmType, restored.positiveMode, restored.wbR, restored.wbB, restored.expiredContrast], [modeOnly ? 'color' : 'bw', modeOnly ? 'edit' : 'correct', 1.23, .91, 0], 'saved unopened recipe retains mode/WB/strengths without relying on unsaved pending edits');
           const synced = mergeStudioColors({ filmType: 'color', positiveMode: 'correct' }, { ...unopened.studioColors, coreExposure: 4,
             expiredContrast: 12, expiredContrastUserOverride: false });
           assert.deepEqual([synced.coreExposure, synced.expiredContrast, synced.expiredContrastUserOverride], [4, 12, false], 'later color sync wins over stored recipe colors and strengths');
-          assert.equal(synced.wbR, 1.23, 'later color sync retains explicit recipient recipe WB');
           f.measurements.length = 0;
         }
       }
       if (route === 'detected') {
         state.filmEdge = { found: true, filmKind: 'bw' }; await c.applyDetectedFilmToCurrent();
       }
-      if (route === 'reference') {
-        target.hasRollReference = () => true;
-        state.rollReference.settingsSnapshot = { filmType: 'bw', filmBase: { r: 211, g: 192, b: 173, method: 'manual' } };
-        c.applyRollReferenceToCurrentForStep2();
-      }
-      if (route === 'positive-entry') c.convertPositive();
       if (route.startsWith('edge-')) {
         const result = route === 'edge-text' ? { text: { filmKind: 'bw', text: 'B&W' } }
           : { found: true, dx: { dx1: 1, dx2: 2 }, polarity: 'dark' };
@@ -505,12 +433,12 @@ for (const route of ['current', 'selected', 'detected', 'reference', 'edge-text'
       }
       assert.equal(saved.semanticMap, null, `${route}: completed old anchors invalidated`);
       assert.equal(saved.expiredAnalysis, null, `${route}: completed old rescue invalidated`);
-      if (!['selected', 'edge-text', 'edge-dx', 'reference', 'positive-entry'].includes(route)) {
+      if (!['shared', 'edge-text', 'edge-dx'].includes(route)) {
         assert.equal(f.timers.length, 1, `${route}: measurement armed before the new conversion token`);
         await f.timers.shift()();
         assert.ok(state.expiredAnalysis, `${route}: live frame measured after conversion`);
       }
-      if (route === 'current' || route === 'selected') {
+      if (route === 'current' || route === 'shared') {
         assert.deepEqual([saved.wbR, saved.wbG, saved.wbB, saved.expiredBrightness, saved.expiredContrast], [1.23, 1, .91, old.expiredBrightness, 0], 'explicit recipe gains and strengths win after invalidation');
         if (route === 'current') assert.deepEqual([state.expiredBrightness, state.expiredContrast], [old.expiredBrightness, 0], 'measurement retains explicit recipe strengths, including defaults');
       } else if (manual) assert.deepEqual([saved.wbR, saved.wbG, saved.wbB], [old.wbR, old.wbG, old.wbB], 'manual WB survives the detected retype');
@@ -570,130 +498,35 @@ if (selection === 'all' || selection === 'preservation') {
   // chosen film type intact when the pending recipe overlays its defaults.
   const blank = { file: { name: 'blank.png' }, selected: true, settings: null, filmTypeOverride: { filmType: 'bw', positiveMode: 'correct' } };
   state.fileQueue = [state.fileQueue[0], blank];
-  target.decodedRecipe = decodeRecipe(encodeRecipe({ positiveMode: 'edit' })); c.applyRecipeToSelected();
+  givePatch(blank, { positiveMode: 'edit' });
   assert.ok(!Object.hasOwn(blank.pendingEdits, 'filmType'), 'mode-only pending patch never injects an undefined film type');
   const pending = { file: { name: 'pending.png' }, selected: true, settings: structuredClone(old),
     pendingFrameEdit: { baseline: structuredClone(old) }, pendingEdits: { coreExposure: 22 } };
   state.fileQueue.push(pending);
-  target.decodedRecipe = decodeRecipe(encodeRecipe({ filmType: 'bw', wbR: 1.31, expiredBrightness: 0 })); c.applyRecipeToSelected();
+  target.decodedRecipe = decodeRecipe(encodeRecipe({ filmType: 'bw', wbR: 1.31, expiredBrightness: 0 }));
+  c.editScope.all();
+  c.applyRecipeToCurrent();
+  target.sharedEdits.settle();
+  c.editScope.clear();
   assert.equal(pending.pendingFrameEdit.baseline.expiredAnalysis, null, 'provisional selected baseline drops old analysis');
   assert.equal(pending.pendingEdits.wbR, 1.31, 'provisional selected recipe survives the full-source overlay');
   assert.equal(pending.pendingEdits.expiredBrightnessUserOverride, true);
   assert.equal(pending.pendingEdits.coreExposure, 22, 'existing provisional edits preserved');
   f.pool.dispose(); cases++;
 }
-// Full-settings copying is distinct from applying a partial recipe. The
-// donor's measurement comes from different pixels, even in the same mode.
-for (const route of ['copy-current', 'copy-reference', 'copy-import']) {
-  if (selection !== 'all' && selection !== route) continue;
-  for (const modeOnly of [false, true]) {
-    if (process.env.NC229_COPY_CROSSING && process.env.NC229_COPY_CROSSING !== (modeOnly ? 'mode' : 'type')) continue;
-    const f = await fixture(), { context: c, target, state, old } = f;
-    const donor = c.cloneSettings({ ...old, filmType: modeOnly ? 'positive' : 'bw', positiveMode: modeOnly ? 'edit' : 'correct',
-      wbR: 1.23, wbG: 1, wbB: .91, wbUserOverride: true, expiredBrightness: old.expiredBrightness, expiredContrast: 0 });
-    const donorImage = new ImageData(Uint8ClampedArray.from(base.data, (v, i) => i % 4 === 3 ? v : Math.round(v * .7)), width, height);
-    donorImage.__image16 = { width, height, data: Uint16Array.from(data16, (v, i) => i % 4 === 3 ? v : Math.round(v * .7)) };
-    const donorPositive = await convertFrameWithRouter({ imageData: donorImage, settings: target.buildRouterSettings(donor), options: { forceFullProcess: true } });
-    donor.expiredAnalysis = analyzeExpiredFilm(donorPositive, { borderBuffer: 0 });
-    donor.semanticMap = null;
-    c.restoreSettings(donor, { refreshDisplay: false });
-    await target.flushScheduledCoreReprocess();
-    state.fileQueue[0].selected = false;
-    const file = { name: 'copy-recipient.png', size: 1, type: 'image/png' };
-    let recipient;
-    if (route === 'copy-import') {
-      state.rollReference = { settingsSnapshot: donor, applyLock: true, applyCrop: false };
-      [recipient] = c.addFilesToQueue([file], { automaticRoll: false });
-    } else {
-      recipient = { file, selected: true, settings: c.cloneSettings(old) };
-      state.fileQueue.push(recipient);
-      if (route === 'copy-current') await c.applyCurrentSettingsToSelected();
-      else {
-        state.rollReference = { settingsSnapshot: donor, applyCrop: false };
-        c.applyRollReferenceToSelected();
-      }
-    }
-    f.measurements.length = 0;
-    const copiedRecipe = c.cloneSettings(recipient.settings);
-    let settled;
-    const comparisons = [];
-    const fresh = { ...copiedRecipe, semanticMap: null, expiredAnalysis: null,
-      expiredBrightnessUserOverride: true, expiredContrastUserOverride: true };
-    for (const depth of [8, 16]) {
-      const before = f.measurements.length;
-      const actual = await c.processFileWithSettings(file, copiedRecipe, { sourceImageData: base, bitDepth: depth,
-        onPreparedSettings: s => { settled ||= c.cloneSettings(s); } });
-      const actualCount = f.measurements.length - before;
-      const reference = await c.processFileWithSettings(file, fresh, { sourceImageData: base, bitDepth: depth });
-      const plane = depth === 16 ? '__image16' : null;
-      const samples = plane ? actual[plane].data : actual.data, expected = plane ? reference[plane].data : reference.data;
-      const differences = samples.reduce((n, v, i) => n + Number(v !== expected[i]), 0);
-      console.log(`${route} ${modeOnly ? 'mode' : 'type'} ${depth}-bit: recipient measurements=${actualCount}, differing samples=${differences}`);
-      comparisons.push({ actualCount, samples, expected, depth });
-    }
-    for (const { actualCount, samples, expected, depth } of comparisons) {
-      assert.equal(actualCount, 1, `${route}: recipient must measure its own new positive`);
-      assert.deepEqual(Array.from(samples), Array.from(expected), `${route}: strict fresh ${depth}-bit samples`);
-    }
-    assert.equal(copiedRecipe.semanticMap, null, `${route}: stale recipient anchors excluded`);
-    assert.equal(copiedRecipe.expiredAnalysis, null, `${route}: donor rescue never copied`);
-    assert.deepEqual(canon(recipient.settings.expiredAnalysis), canon(settled.expiredAnalysis), `${route}: valid recipient measurement saved by actual processor`);
-    assert.deepEqual([settled.wbR, settled.wbB, settled.expiredBrightness, settled.expiredContrast],
-      [1.23, .91, old.expiredBrightness, 0], `${route}: explicit WB and measured-equal/default strengths preserved`);
-    assert.deepEqual(canon(settled.filmBase), canon(donor.filmBase), `${route}: explicit donor film base preserved`);
-    assert.notDeepEqual(canon(settled.expiredAnalysis), canon(donor.expiredAnalysis), `${route}: measurement belongs to recipient pixels`);
-    const count = f.measurements.length;
-    await c.processFileWithSettings(file, settled, { sourceImageData: base, bitDepth: 16 });
-    await c.processFileWithSettings(file, recipient.settings, { sourceImageData: base, bitDepth: 16 });
-    assert.equal(f.measurements.length, count, `${route}: valid prepared recipient analysis adopted`);
-    f.pool.dispose(); cases++;
-  }
-}
-if (selection === 'all' || selection === 'copy-preservation') {
-  const f = await fixture({ manual: true }), { context: c, state, old } = f;
-  const recipient = state.fileQueue[0];
-  const donor = c.cloneSettings(old);
-  donor.expiredAnalysis = { ...donor.expiredAnalysis, confidence: .1 };
-  donor.semanticMap = null;
-  donor.wbR = 1.23; donor.expiredContrast = 0;
-  c.applySettingsToItems(donor, [recipient]);
-  assert.deepEqual(canon(recipient.settings.semanticMap), canon(old.semanticMap), 'matching recipient anchors retained');
-  assert.deepEqual(canon(recipient.settings.expiredAnalysis), canon(old.expiredAnalysis), 'matching recipient rescue retained instead of donor rescue');
-  const count = f.measurements.length;
-  await c.processFileWithSettings(f.file, recipient.settings, { sourceImageData: base, bitDepth: 16 });
-  assert.equal(f.measurements.length, count, 'matching recipient recipe needs no replacement measurement');
-  c.applySettingsToItems(donor, [recipient], { includeCrop: true });
-  assert.deepEqual(canon(recipient.settings.semanticMap), canon(old.semanticMap), 'matching copied geometry keeps recipient anchors');
-  assert.deepEqual(canon(recipient.settings.expiredAnalysis), canon(old.expiredAnalysis), 'matching copied geometry keeps recipient rescue');
-  for (const patch of [{ filmBase: { ...donor.filmBase, r: 199 } }, { coreBorderBuffer: 12 }, { expiredUnevenFog: 27 },
-    { coreExposure: 25 }, { cropRegion: { left: 1, top: 2, width: 60, height: 44 } }, { mirrored: true }]) {
-    recipient.settings = c.cloneSettings(old);
-    c.applySettingsToItems({ ...donor, ...patch }, [recipient], { includeCrop: true });
-    assert.equal(recipient.settings.expiredAnalysis, null, 'changed copied measurement input excludes old recipient rescue');
-    if (patch.cropRegion || patch.mirrored) assert.equal(recipient.settings.semanticMap, null, 'changed copied geometry excludes old anchors');
-  }
-  // A flat field measured from the roll belongs to the frames of its sitting:
-  // a copied look leaves the receiving photo's own in place, in use or
-  // switched off, and with it the measurement taken under it. A blank
-  // frame's map is copied as before.
+// A flat field measured from the roll belongs to the frames of its sitting: switching it on or
+// off for several photos switches each one's own. A blank frame's map is taken as it is given.
+if (selection === 'all' || selection === 'flat-field') {
+  const f = await fixture({ manual: true }), { context: c, target, state, old } = f;
+  target.declinedFlatFieldOf = id => (typeof id === 'string' && id.startsWith('off:') ? state.flatFields[id.slice(4)] : null);
+  target.FLAT_FIELD_DECLINED = 'off:';
   state.flatFields = { blank: { id: 'blank', stats: {} }, a: { id: 'a', stats: { roll: true } }, b: { id: 'b', stats: { roll: true } } };
-  for (const [given, own, kept] of [['a', 'b', 'b'], ['a', 'off:b', 'off:b'], ['off:a', 'b', 'b'], ['a', null, null],
-    ['a', 'blank', 'blank'], [null, 'b', 'b'], [null, 'off:b', 'off:b'], ['blank', 'b', 'blank'], ['blank', 'off:b', 'blank'],
-    ['blank', null, 'blank'], [null, 'blank', null], [null, null, null]]) {
+  const recipient = { id: 'flat', file: { name: 'flat.png' }, settings: null };
+  for (const [given, own, kept] of [['a', 'b', 'b'], ['a', 'off:b', 'b'], ['off:a', 'b', 'off:b'], ['a', null, 'a'],
+    ['a', 'blank', 'a'], ['blank', 'b', 'blank'], ['blank', 'off:b', 'blank'], ['blank', null, 'blank'], [null, 'blank', null], [null, null, null]]) {
     recipient.settings = { ...c.cloneSettings(old), flatFieldId: own };
-    c.applySettingsToItems({ ...donor, flatFieldId: given }, [recipient]);
-    assert.equal(recipient.settings.flatFieldId, kept, `flat field ${given} over ${own}`);
-    assert.equal(Boolean(recipient.settings.expiredAnalysis), own === kept,
-      `flat field ${given} over ${own}: the measurement stays with the field it was taken under`);
+    assert.equal(c.flatFieldFor(recipient, given), kept, `flat field ${given} over ${own}`);
   }
-  state.flatFields = {};
-  recipient.settings = c.cloneSettings(old);
-  recipient.pendingFrameEdit = { baseline: c.cloneSettings(old) };
-  recipient.pendingEdits = { filmType: 'positive', positiveMode: 'edit', wbR: .7, expiredContrast: 12 };
-  c.applySettingsToItems({ ...donor, filmType: 'bw' }, [recipient]);
-  assert.equal(recipient.pendingFrameEdit.baseline.expiredAnalysis, null, 'full-copy pending baseline excludes old rescue');
-  assert.equal(recipient.pendingFrameEdit.baseline.filmType, 'bw', 'full-copy pending baseline keeps new interpretation');
-  assert.equal(recipient.pendingEdits, undefined, 'superseded pending recipe cannot restore old values');
   f.pool.dispose(); cases++;
 }
 if (selection === 'all' || selection === 'saved-ownership') {

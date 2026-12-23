@@ -10,7 +10,7 @@ export async function runLightTableSmoke({ send, evaluate, waitFor, wait, fail, 
     .map((name) => join(root, 'negative2positive', 'test-fixtures', name));
 
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en` });
-  await waitFor('light table workspace boot', `!!document.getElementById('studioImportAutoCrop') && (!!document.getElementById('fileInput') && !!document.getElementById('studioToggleLightTable'))`);
+  await waitFor('light table workspace boot', `!!window.negativeConverter && (!!document.getElementById('fileInput') && !!document.getElementById('studioToggleLightTable'))`);
   await installDialogAutoAccept();
   await wait(300);
   const doc = await send('DOM.getDocument');
@@ -18,22 +18,27 @@ export async function runLightTableSmoke({ send, evaluate, waitFor, wait, fail, 
   if (!input.result?.nodeId) fail('#fileInput not found');
   await send('DOM.setFileInputFiles', { files: fixtures, nodeId: input.result.nodeId });
   const ready = `document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy`;
-  await waitFor('light table strips imported', `${ready} && document.getElementById('studioFilename').textContent === 'negative-strip-dx.png'`, 150_000);
+  // The first by name is open.
+  await waitFor('light table strips imported', `${ready} && document.getElementById('studioFilename').textContent === 'negative-plain.png'`, 150_000);
   await waitFor('thumbnails decoded', `document.querySelectorAll('img.file-list-thumbnail').length === 4`, 30_000);
 
   const measure = `(() => {
     const items = document.getElementById('fileListItems');
     const strip = document.getElementById('studioFilmstrip');
     const button = document.getElementById('studioToggleLightTable');
-    const tile = items.querySelector('.file-list-item');
+    const tile = items.querySelector('.file-list-item'), picture = tile.querySelector('.file-list-thumbnail').getBoundingClientRect();
+    const box = strip.getBoundingClientRect();
     return {
       lightTable: document.body.classList.contains('studio-lighttable'),
       display: getComputedStyle(items).display,
       columns: getComputedStyle(items).gridTemplateColumns.split(' ').filter(Boolean).length,
-      stripHeight: strip.getBoundingClientRect().height,
+      where: document.body.dataset.roll,
+      stripHeight: box.height, stripArea: box.width * box.height,
+      inside: box.left >= -1 && box.top >= -1 && box.right <= innerWidth + 1 && box.bottom <= innerHeight + 1,
       tileWidth: tile.getBoundingClientRect().width,
       tileHeight: tile.getBoundingClientRect().height,
-      buttonText: button.textContent,
+      frame: [picture.width, picture.height],
+      buttonText: button.textContent.trim(),
       pressed: button.getAttribute('aria-pressed'),
       badges: document.querySelectorAll('.file-list-badge.film-stock').length,
       thumbnails: document.querySelectorAll('img.file-list-thumbnail').length
@@ -41,24 +46,25 @@ export async function runLightTableSmoke({ send, evaluate, waitFor, wait, fail, 
   })()`;
   const strip = await evaluate(measure);
   console.log('light table strip view:', JSON.stringify(strip));
-  if (strip.lightTable || strip.display !== 'flex' || strip.buttonText !== 'Light table' || strip.pressed !== 'false') fail('strip view is not the default: ' + JSON.stringify(strip));
+  if (strip.lightTable || !strip.inside || strip.buttonText !== 'Whole roll' || strip.pressed !== 'false') fail('strip view is not the default: ' + JSON.stringify(strip));
   if (strip.badges < 1) fail('film stock badge missing on the open strip: ' + JSON.stringify(strip));
 
   await evaluate(`document.getElementById('studioToggleLightTable').click()`);
   await wait(600);
   const grid = await evaluate(measure);
   console.log('light table grid view:', JSON.stringify(grid));
-  if (!grid.lightTable || grid.display !== 'grid' || grid.buttonText !== 'Film strip' || grid.pressed !== 'true') fail('light table did not switch on: ' + JSON.stringify(grid));
-  if (grid.columns < 4) fail('light table grid has too few columns for a 1440 px window: ' + JSON.stringify(grid));
-  if (grid.stripHeight < strip.stripHeight + 60) fail('light table row did not grow: ' + JSON.stringify({ before: strip.stripHeight, after: grid.stripHeight }));
-  if (grid.tileWidth < strip.tileWidth + 30 || grid.tileHeight < strip.tileHeight + 30) fail('light table tiles are not larger: ' + JSON.stringify(grid));
+  if (!grid.lightTable || grid.display !== 'grid' || !grid.inside || grid.buttonText !== 'Back to photo' || grid.pressed !== 'true') fail('light table did not switch on: ' + JSON.stringify(grid));
+  // Four photos are few: they are shown as large as they fit.
+  if (grid.columns < 2) fail('light table grid has too few columns for a 1440 px window: ' + JSON.stringify(grid));
+  if (grid.stripArea < strip.stripArea * 2) fail('light table did not take the place of the print: ' + JSON.stringify({ before: strip.stripArea, after: grid.stripArea }));
+  if (grid.tileWidth < strip.tileWidth + 30 || grid.tileHeight < strip.tileHeight + 20) fail('light table tiles are not larger: ' + JSON.stringify(grid));
   if (grid.badges < 1 || grid.thumbnails !== 4) fail('badges or thumbnails lost in the grid: ' + JSON.stringify(grid));
 
   // Keyboard: focus the first tile, ArrowRight moves to the second, End to the last, Home back.
   const keyboard = await evaluate(`(() => {
     const buttons = [...document.querySelectorAll('.file-list-name')];
     const items = document.getElementById('fileListItems');
-    const press = (key) => items.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    const press = (key) => items.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
     buttons[0].focus();
     press('ArrowRight');
     const afterRight = buttons.indexOf(document.activeElement);
@@ -88,8 +94,11 @@ export async function runLightTableSmoke({ send, evaluate, waitFor, wait, fail, 
   await evaluate(`document.getElementById('studioToggleLightTable').click()`);
   await wait(400);
   const back = await evaluate(measure);
-  if (back.lightTable || back.display !== 'flex') fail('strip view did not come back: ' + JSON.stringify(back));
+  if (back.lightTable || back.where !== strip.where) fail('strip view did not come back: ' + JSON.stringify(back));
 
+  // Close this roll: photos chosen while one is open are added to it.
+  await evaluate(`document.getElementById('studioNewSession').click()`);
+  await waitFor('roll closed', `!document.body.classList.contains('studio-loaded') && !document.querySelector('.file-list-item')`, 30_000);
   // Import real, small files through the same input as a 39-frame roll. Keep
   // layout coverage independent of RAW decode cost; the existing photo-session
   // smoke checks the canonical thumbnail pixels and whole-roll regeneration.
@@ -114,34 +123,30 @@ export async function runLightTableSmoke({ send, evaluate, waitFor, wait, fail, 
   await waitFor('39 light-table thumbnails ready', `document.querySelectorAll('#fileListItems .file-list-thumbnail').length === 39 && [...document.querySelectorAll('#fileListItems .file-list-thumbnail')].every(img => img.complete && img.naturalWidth > 0) && !document.querySelector('#fileListItems .file-list-placeholder')`, 120_000);
   await evaluate(`document.getElementById('studioToggleLightTable').click()`);
 
+  // The sheet takes the whole place of the print and of the roll beside or under it, its list
+  // fills it below the header, and only the list scrolls, where the roll does not fit at once.
   const fillMeasure = `(async () => {
     await document.fonts.ready;
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    const strip = document.getElementById('studioFilmstrip');
-    const header = strip.querySelector('.studio-strip-header');
-    const section = document.getElementById('fileListSection');
-    const items = document.getElementById('fileListItems');
-    const stripRect = strip.getBoundingClientRect(), headerRect = header.getBoundingClientRect();
-    const sectionRect = section.getBoundingClientRect(), itemsRect = items.getBoundingClientRect();
-    const stripStyle = getComputedStyle(strip), sectionStyle = getComputedStyle(section);
-    const itemsStyle = getComputedStyle(items);
-    const tiles = [...items.querySelectorAll('.file-list-item')];
-    const firstRect = tiles[0].getBoundingClientRect();
-    const bottom = stripRect.bottom - parseFloat(stripStyle.paddingBottom) - parseFloat(stripStyle.borderBottomWidth);
-    const top = headerRect.bottom + parseFloat(sectionStyle.marginTop);
+    const strip = document.getElementById('studioFilmstrip'), header = strip.querySelector('.studio-strip-header');
+    const items = document.getElementById('fileListItems'), viewer = document.querySelector('.preview-section').getBoundingClientRect();
+    const stripRect = strip.getBoundingClientRect(), headerRect = header.getBoundingClientRect(), itemsRect = items.getBoundingClientRect();
+    const itemsStyle = getComputedStyle(items), tiles = [...items.querySelectorAll('.file-list-item')];
+    const first = tiles[0].getBoundingClientRect(), picture = tiles[0].querySelector('.file-list-thumbnail').getBoundingClientRect();
+    const columns = itemsStyle.gridTemplateColumns.split(' ').map(parseFloat);
+    const used = columns.reduce((sum, width) => sum + width, 0) + (columns.length - 1) * parseFloat(itemsStyle.columnGap);
+    const room = items.clientWidth - parseFloat(itemsStyle.paddingLeft) - parseFloat(itemsStyle.paddingRight);
     return {
-      width: innerWidth, height: innerHeight, count: tiles.length,
+      width: innerWidth, height: innerHeight, count: tiles.length, where: document.body.dataset.roll,
       panelHidden: document.body.classList.contains('studio-panel-hidden'),
-      display: itemsStyle.display, maxHeight: sectionStyle.maxHeight,
-      position: sectionStyle.position, sectionOverflow: sectionStyle.overflowY,
-      itemsOverflow: itemsStyle.overflowY, stripHeight: stripRect.height,
-      availableHeight: bottom - top, itemsHeight: itemsRect.height,
-      bottomGap: bottom - itemsRect.bottom, headerOverlap: top - itemsRect.top,
-      sectionHeight: sectionRect.height, sectionScrollHeight: section.scrollHeight,
-      itemsClientHeight: items.clientHeight, itemsScrollHeight: items.scrollHeight,
-      itemsClientWidth: items.clientWidth, itemsScrollWidth: items.scrollWidth,
-      tileWidth: firstRect.width, tileHeight: firstRect.height,
-      columnWidth: parseFloat(itemsStyle.gridTemplateColumns),
+      display: itemsStyle.display, overflow: itemsStyle.overflowY, pageScrolls: document.documentElement.scrollHeight > innerHeight + 1 || document.documentElement.scrollWidth > innerWidth + 1,
+      coversPrint: stripRect.left <= viewer.left + 1 && stripRect.top <= viewer.top + 1 && stripRect.right >= viewer.right - 1 && stripRect.bottom >= viewer.bottom - 1,
+      stripHeight: stripRect.height, stripScrolls: strip.scrollHeight > strip.clientHeight + 1,
+      bottomGap: stripRect.bottom - itemsRect.bottom, headerGap: itemsRect.top - headerRect.bottom,
+      scrolls: items.scrollHeight > items.clientHeight, sideways: items.scrollWidth > items.clientWidth + 1,
+      columns: columns.length, frameWidth: columns[0], tileWidth: first.width, picture: [picture.width, picture.height],
+      spare: room - used,
+      allInView: tiles.every(tile => { const rect = tile.getBoundingClientRect(); return rect.top >= itemsRect.top && rect.bottom <= itemsRect.bottom + 1; }),
       lowerAreaHasTiles: tiles.some(tile => {
         const rect = tile.getBoundingClientRect();
         return rect.bottom > itemsRect.top + itemsRect.height * .75 && rect.top < itemsRect.bottom;
@@ -152,16 +157,11 @@ export async function runLightTableSmoke({ send, evaluate, waitFor, wait, fail, 
   const assertFilledGrid = async label => {
     const result = await evaluate(fillMeasure);
     console.log('light table 39-photo layout ' + label + ':', JSON.stringify(result));
-    if (result.count !== 39 || result.display !== 'grid'
-      || result.maxHeight !== 'none' || result.position !== 'static'
-      || result.sectionOverflow !== 'hidden' || result.itemsOverflow !== 'auto'
-      || Math.abs(result.bottomGap) > 1 || Math.abs(result.headerOverlap) > 1
-      || Math.abs(result.itemsHeight - result.availableHeight) > 1
-      || result.sectionScrollHeight > result.sectionHeight + 1
-      || result.itemsScrollHeight <= result.itemsClientHeight
-      || result.itemsScrollWidth > result.itemsClientWidth + 1
-      || Math.abs(result.tileWidth - result.columnWidth) > 1
-      || result.tileHeight !== (result.width <= 700 ? 100 : 122)
+    if (result.count !== 39 || result.display !== 'grid' || result.overflow !== 'auto' || result.pageScrolls
+      || !result.coversPrint || result.stripScrolls || Math.abs(result.bottomGap) > 1 || Math.abs(result.headerGap) > 1
+      || (!result.scrolls && !result.allInView) || result.sideways || result.columns < 2
+      || Math.abs(result.tileWidth - result.frameWidth) > 1 || Math.abs(result.picture[1] - result.picture[0] * 2 / 3) > 1
+      || result.spare < -1 || result.spare > result.frameWidth + 11
       || !result.lowerAreaHasTiles || !result.withinViewport) {
       fail('light table leaves unused space, clips tiles or has nested scrolling at ' + label + ': ' + JSON.stringify(result));
     }
@@ -174,15 +174,13 @@ export async function runLightTableSmoke({ send, evaluate, waitFor, wait, fail, 
     })()`);
     const lastVisible = await waitFor('last light-table tile visible at ' + label, `(() => {
       const items = document.getElementById('fileListItems');
-      const section = document.getElementById('fileListSection');
-      const last = items.querySelector('.file-list-item:last-child');
+      const last = [...items.querySelectorAll('.file-list-item')].at(-1);
       const rect = last.getBoundingClientRect(), viewport = items.getBoundingClientRect();
-      return last.contains(document.activeElement) && items.scrollTop > 0 && section.scrollTop === 0
+      return last.contains(document.activeElement) && (items.scrollTop > 0 || items.scrollHeight <= items.clientHeight)
         && rect.top >= Math.max(0, viewport.top) - 1 && rect.bottom <= Math.min(innerHeight, viewport.bottom) + 1;
     })()`, 10_000, { soft: true });
     const scrollState = await evaluate(`(() => {
       const items = document.getElementById('fileListItems');
-      const section = document.getElementById('fileListSection');
       const tiles = [...items.querySelectorAll('.file-list-item')];
       const last = tiles.at(-1), button = last.querySelector('.file-list-name');
       const bounds = element => {
@@ -194,7 +192,7 @@ export async function runLightTableSmoke({ send, evaluate, waitFor, wait, fail, 
         ancestors.push({ id: node.id, tag: node.tagName, scrollTop: node.scrollTop, scrollHeight: node.scrollHeight, clientHeight: node.clientHeight, overflow: getComputedStyle(node).overflowY, bounds: bounds(node) });
       }
       return { activeIndex: tiles.findIndex(tile => tile.contains(document.activeElement)), activeClass: document.activeElement?.className,
-        itemScrollTop: items.scrollTop, sectionScrollTop: section.scrollTop,
+        itemScrollTop: items.scrollTop,
         viewportHeight: innerHeight, lastTile: bounds(last), lastButton: bounds(button), list: bounds(items), ancestors };
     })()`);
     console.log('light table final tile ' + label + ':', JSON.stringify(scrollState));
@@ -220,9 +218,11 @@ export async function runLightTableSmoke({ send, evaluate, waitFor, wait, fail, 
       await assertFilledGrid(label + ' panel restored');
       await evaluate(`document.getElementById('studioToggleLightTable').click()`);
       const compact = await evaluate(measure);
-      if (compact.display !== 'flex' || compact.tileWidth !== (width <= 700 ? 88 : 100)
-        || compact.tileHeight !== (width <= 700 ? 63 : 72)) {
-        fail('compact strip dimensions changed at ' + label + ': ' + JSON.stringify(compact));
+      // The roll beside or under the print again: whole frames in their proportion, the print shown.
+      const print = await evaluate(`(() => { const r = document.getElementById('canvasContainer').getBoundingClientRect(); return { width: r.width, height: r.height, shown: getComputedStyle(document.getElementById('canvasContainer')).visibility }; })()`);
+      if (compact.lightTable || !compact.inside || Math.abs(compact.frame[1] - compact.frame[0] * 2 / 3) > 1 || compact.frame[0] < 60
+        || print.shown !== 'visible' || print.width < 160 || print.height < 160) {
+        fail('the strip did not come back beside the print at ' + label + ': ' + JSON.stringify({ compact, print }));
       }
       await evaluate(`document.getElementById('studioToggleLightTable').click()`);
       await assertFilledGrid(label + ' grid restored');
@@ -231,42 +231,20 @@ export async function runLightTableSmoke({ send, evaluate, waitFor, wait, fail, 
     await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   }
 
-  // A new session keeps the user's light-table preference. Cancelling its
-  // picker must still leave the empty welcome screen, not a ghost grid row.
-  await evaluate(`(() => {
-    const input = document.getElementById('fileInput');
-    const original = Object.getOwnPropertyDescriptor(input, 'click');
-    window.__lightTablePickerCancelled = false;
-    input.click = () => { window.__lightTablePickerCancelled = true; };
-    window.__restoreLightTablePicker = () => {
-      if (original) Object.defineProperty(input, 'click', original);
-      else delete input.click;
-      delete window.__restoreLightTablePicker;
-    };
-    document.getElementById('studioNewSession').click();
-  })()`);
-  try {
-    await waitFor('new session cancels its picker after light table', `window.__lightTablePickerCancelled && !document.body.classList.contains('studio-loaded')`, 30_000);
-    const empty = await evaluate(`(() => {
-      const main = document.querySelector('.app-main');
-      return {
-        loaded: document.body.classList.contains('studio-loaded'),
-        lightTable: document.body.classList.contains('studio-lighttable'),
-        stripDisplay: getComputedStyle(document.getElementById('studioFilmstrip')).display,
-        itemCount: document.querySelectorAll('#fileListItems .file-list-item').length,
-        rows: getComputedStyle(main).gridTemplateRows.trim().split(/\\s+/).length,
-        feedbackHidden: document.getElementById('studioPhotoSwitchFeedback').hidden,
-        welcomeVisible: getComputedStyle(document.getElementById('uploadPlaceholder')).display !== 'none',
-      };
-    })()`);
-    console.log('light table empty workspace:', JSON.stringify(empty));
-    if (empty.loaded || !empty.lightTable || empty.stripDisplay !== 'none' || empty.itemCount !== 0 || empty.rows !== 1
-      || !empty.feedbackHidden || !empty.welcomeVisible) {
-      fail('cancelled new session leaves a light-table row or stale switch feedback: ' + JSON.stringify(empty));
-    }
-  } finally {
-    await evaluate(`window.__restoreLightTablePicker?.()`);
+  // Closing the photos from the sheet leaves the empty welcome screen, not a ghost of the sheet.
+  await evaluate(`document.getElementById('studioNewSession').click()`);
+  await waitFor('photos closed from the light table', `!document.body.classList.contains('studio-loaded')`, 30_000);
+  const empty = await evaluate(`({
+    lightTable: document.body.classList.contains('studio-lighttable'),
+    stripDisplay: getComputedStyle(document.getElementById('studioFilmstrip')).display,
+    itemCount: document.querySelectorAll('#fileListItems .file-list-item').length,
+    feedbackHidden: document.getElementById('studioPhotoSwitchFeedback').hidden,
+    welcome: document.getElementById('uploadPlaceholder').getBoundingClientRect().height > innerHeight / 2,
+  })`);
+  console.log('light table empty workspace:', JSON.stringify(empty));
+  if (empty.lightTable || empty.stripDisplay !== 'none' || empty.itemCount !== 0 || !empty.feedbackHidden || !empty.welcome) {
+    fail('closing the photos leaves a light table or stale switch feedback: ' + JSON.stringify(empty));
   }
 
-  console.log('ok: light table fills the available height for 39 photos at five viewport sizes, the final tile is reachable, keyboard/badges/thumbnails survive and compact strip dimensions return');
+  console.log('ok: light table fills the available height for 39 photos at five viewport sizes, the final tile is reachable, keyboard/badges/thumbnails survive and the strip comes back beside the print');
 }

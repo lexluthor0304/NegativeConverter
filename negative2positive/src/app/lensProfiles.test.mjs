@@ -66,14 +66,14 @@ function editor(lensfun = client) {
     ...lensMaps,
     geometryPool: createGeometryPool({ workersSupported: false }), interactiveGeometryBands: () => 1,
     lensfunRuntime: { client: lensfun, source: 'local', initPromise: null, searchFlags: 2, lastError: '' },
-    lensMapCache: new Map(), lensCorrectedSources: new WeakMap(), shotMetadataByFile: new WeakMap(), missingLensProfilesWarned: new Set(),
+    lensMapCache: new Map(), uncorrected: new WeakSet(), lensCorrectedSources: new WeakMap(), shotMetadataByFile: new WeakMap(), missingLensProfilesWarned: new Set(),
     ensureLensfunClient: async () => ({ client: lensfun, source: 'local', searchFlags: 2 }),
     setLensStatus: (statusKey, statusVars = {}) => {
       context.state.lensCorrection.statusKey = statusKey;
       context.state.lensCorrection.statusVars = { ...statusVars };
       statuses.push(statusKey);
     },
-    updateLensCorrectionUI: () => {}, markCurrentFileDirty: () => { context.dirty = (context.dirty || 0) + 1; },
+    pushUndo: () => {}, convertAgain: () => {}, rememberLensHandle: () => {}, updateLensCorrectionUI: () => {}, markCurrentFileDirty: () => { context.dirty = (context.dirty || 0) + 1; },
     // A frame's own lens block, or the editor's.
     resolveLensCorrection: settings => context.sanitizeLensCorrection(
       settings === context.state ? context.state.lensCorrection : settings?.lensCorrection, context.state.lensCorrection),
@@ -81,7 +81,7 @@ function editor(lensfun = client) {
   });
   vm.runInContext(['clampBetween', 'sanitizeNumeric', 'createDefaultLensCorrectionSettings', 'createInitialLensCorrectionState',
     'sanitizeLensSelection', 'sanitizeLensShotSource', 'sanitizeLensCorrection', 'formatLensLabel', 'sanitizeLensRuntimeError',
-    'resolveLensStatusKeyForSource', 'rememberShotMetadata', 'shotMetadataFor', 'applyShotMetadata', 'withReceivingShot',
+    'rememberShotMetadata', 'shotMetadataFor', 'applyShotMetadata', 'withReceivingShot',
     'guessFocalFromLensProfile', 'applyLensProfileSelection', 'lensProfileMissingError', 'lensCorrectionMaps',
     'applyLensCorrectionWithSettings', 'lensCorrectionActive', 'lensSignatureOf', 'bindLensNumericParamInput']
     .map(functionSource).join('\n'), context);
@@ -239,7 +239,7 @@ const shotFile = (name, metadata) => ({ name, metadata });
   c.lensHandleFor = () => 1;
   c.lensMapRequest = (_, width, height) => ({ key: width, request: { byteLength: height } });
   c.lensMapBuffers = entry => [entry];
-  c.buildLensMaps = (_, request) => request;
+  c.buildPictureLensMaps = (_, request) => request;
   const maps = (key, bytes, remember = true) => c.lensCorrectionMaps({ client }, {}, key, bytes, { remember });
   const keys = () => [...c.lensMapCache.keys()];
   const first = maps(1, 64 * MiB);
@@ -308,6 +308,21 @@ const shotFile = (name, metadata) => ({ name, metadata });
     assert.equal(c.lensMapCache.size, 0);
     assert.equal(await c.applyLensCorrectionWithSettings(input, saved, { updateUi: true, isCurrent: () => false }), null);
     assert.equal(statuses.length, count);
+  }
+
+  // An export that had to go without its correction can say so, until one is made.
+  {
+    const { c, warnings } = editor();
+    const file = shotFile('IMG_0003.CR2'), initial = c.ensureLensfunClient;
+    c.ensureLensfunClient = async () => { throw new Error('no network'); };
+    assert.equal(await c.applyLensCorrectionWithSettings(input, saved, { file }), input);
+    assert.equal(c.uncorrected.has(file), true);
+    assert.equal(warnings.length, 1, 'and the reason is in the console');
+    c.ensureLensfunClient = initial;
+    await c.applyLensCorrectionWithSettings(input, saved, { file });
+    assert.equal(c.uncorrected.has(file), !makesMaps);
+    await c.applyLensCorrectionWithSettings(input, { lensCorrection: { ...saved.lensCorrection, enabled: false } }, { file });
+    assert.equal(c.uncorrected.has(file), false, 'switched off, nothing is missing');
   }
 
   // Reopened: after a restart (another module of the same build), and in a

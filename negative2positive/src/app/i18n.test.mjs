@@ -5,10 +5,13 @@
 // keeps whatever English text is hard-coded in the HTML — so they are checked
 // here instead.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { i18n } from './i18n.js';
+import { studioText } from './studioText.js';
+import { floatLabText } from './floatLabText.js';
+import { stationText } from './stationLabels.js';
 
 const appDir = dirname(fileURLToPath(import.meta.url));
 const indexHtml = readFileSync(join(appDir, '..', '..', 'index.html'), 'utf8');
@@ -43,6 +46,40 @@ for (const lang of languages) {
   }
 }
 
+// --- Placeholders -----------------------------------------------------------
+// Each language fills in the same values. The word for one or for many follows its number
+// (textUtils.js); Chinese and Japanese need none.
+const values = text => [...new Set([...text.matchAll(/\{([^{}|]+)\}/g)].map(match => match[1]))].sort();
+// The program writes one English, that of its store page.
+const BRITISH = /colour|\bgrey|\bcentre|(?:recogn|normal|organ|optim|custom|synchron|equal|stabil|digit|neutral)is(?:e|ed|es|ing|ation)\b|neighbour|behaviour|favour|cancell(?:ed|ing)|\banalys(?:e|ed|ing)\b|\blicence/i;
+const inEach = table => Object.fromEntries(languages.map(lang => [lang, table(lang)]));
+for (const [name, words] of Object.entries({ i18n, studioText, floatLab: inEach(floatLabText), station: inEach(stationText) })) {
+  assert.deepEqual(Object.keys(words).sort(), ['en', 'ja', 'zh'], name);
+  for (const [key, english] of Object.entries(words.en)) {
+    for (const lang of ['zh', 'ja']) {
+      assert.equal(typeof words[lang][key], typeof english, `${name}.${lang}.${key} is missing`);
+      if (typeof english !== 'string') continue;
+      assert.deepEqual(values(words[lang][key]), values(english), `${name}.${lang}.${key} fills in other values than en`);
+      assert.doesNotMatch(words[lang][key], /\{[^{}]*\|[^{}]*\}/, `${name}.${lang}.${key} has a plural`);
+    }
+    if (typeof english !== 'string') continue;
+    assert.doesNotMatch(english, BRITISH, `${name}.en.${key} is spelled the British way`);
+    assert.doesNotMatch(english, /\w\(s\)/, `${name}.en.${key} writes (s) instead of a plural`);
+    for (const match of english.matchAll(/\{[^{}]*\|[^{}]*\}/g)) {
+      assert.match(english.slice(0, match.index), /\{[^{}|]+\}/, `${name}.en.${key} has a plural without a number before it`);
+    }
+  }
+}
+
+// --- The page says the same before its script runs --------------------------
+// Its own English is what a search engine, a slow line and a page without scripts show.
+const written = text => text.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim();
+for (const [attribute, words] of [['data-i18n', i18n.en], ['data-studio', studioText.en]]) {
+  for (const [, , key, text] of indexHtml.matchAll(new RegExp(`<([a-z]+)\\b[^>]*\\s${attribute}="([^"]+)"[^>]*>([^<]*)</\\1>`, 'g'))) {
+    if (text.trim() && typeof words[key] === 'string' && !/[<{]/.test(words[key])) assert.equal(written(text), written(words[key]), `index.html says something else for ${key}`);
+  }
+}
+
 // --- Every key the markup asks for exists -----------------------------------
 const I18N_ATTRIBUTES = [
   'data-i18n',
@@ -64,7 +101,7 @@ for (const [source, markup] of Object.entries(markupSources)) {
 }
 assert.ok(keysBySource['index.html'].size > 100, `expected the app page to reference many keys, found ${keysBySource['index.html'].size}`);
 // The Studio menu's link to the RAW decoder's licence notices (CDDL §3.1).
-assert.ok(keysBySource['studioWorkspace.js'].has('navThirdPartyNotices'), 'the Studio menu has no translated third-party notices link');
+assert.ok(keysBySource['index.html'].has('navThirdPartyNotices'), 'the menu has no translated third-party notices link');
 
 for (const lang of languages) {
   for (const [source, keys] of Object.entries(keysBySource)) {
@@ -75,6 +112,30 @@ for (const lang of languages) {
       `${source} references keys missing from ${lang}: ${undefinedKeys.slice(0, 10).join(', ')}`
     );
   }
+}
+
+// --- Every key a module asks for exists -------------------------------------
+// A name nobody wrote shows as its fallback, or as nothing.
+const modules = [...readdirSync(appDir).filter(name => name.endsWith('.js')).map(name => join(appDir, name)),
+  ...readdirSync(join(appDir, '..', 'ui')).filter(name => name.endsWith('.js')).map(name => join(appDir, '..', 'ui', name))];
+const asked = [];
+const ask = (words, source, pattern, where) => { for (const match of source.matchAll(pattern)) asked.push([words, match[1], where]); };
+ask(studioText, indexHtml, /data-studio(?:-label)?="([^"]+)"/g, 'index.html');
+for (const file of modules) {
+  const source = readFileSync(file, 'utf8'), name = file.slice(file.lastIndexOf('/') + 1);
+  ask(i18n, source, /(?:getLocalizedText|getInterpolatedText|getText)\(\s*'([A-Za-z0-9_]+)'/g, name);
+  ask(i18n, source, /data-i18n(?:-[a-z-]+)?="([^"$]+)"/g, name);
+  ask(studioText, source, /studioWorkspace\??\.text\(\s*'([A-Za-z0-9_]+)'/g, name);
+  ask(studioText, source, /data-studio(?:-label)?="([^"$]+)"/g, name);
+  if (/^(?:studioWorkspace|studioFrame|frameMenu|lightTable|fileListView|finder|studioCommands)\.js$/.test(name)) ask(studioText, source, /\bt\(\s*'([A-Za-z0-9_]+)'/g, name);
+  if (name === 'studioCommands.js') ask(studioText, source, /title: '([A-Za-z0-9_]+)'/g, name);
+}
+assert.ok(asked.length > 400, `expected the modules to ask for many texts, found ${asked.length}`);
+const nobodyWrote = [...new Set(asked.filter(([words, key]) => languages.some(lang => words[lang][key] === undefined)).map(([, key, where]) => `${where}: ${key}`))];
+assert.deepEqual(nobodyWrote, [], 'texts that are asked for and not written');
+// A text with a number in it is written by the module that knows the number, not by the attribute.
+for (const match of indexHtml.matchAll(/data-studio(?:-label)?="([^"]+)"/g)) {
+  assert.doesNotMatch(studioText.en[match[1]], /\{/, `index.html binds ${match[1]}, which has a value to fill in`);
 }
 
 // --- The attribute-driven names must actually be applied --------------------

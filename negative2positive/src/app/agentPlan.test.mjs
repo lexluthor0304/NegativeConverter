@@ -22,6 +22,18 @@ try {
   assert.throws(() => plan([...args, '--format', 'jpeg', '--depth', '16']));
   assert.throws(() => plan([...args, '--strength', '101', '--match-roll']));
   assert.throws(() => plan([...args, '--input', join(root,'second')]), /collision/);
+  // What is not asked for: a roll agrees, in the style of the app, and nothing is taken out of a photo.
+  assert.deepEqual((({ film, crop, style, roll, colorCorrect, matchRoll, dust, split, depth, edits }) =>
+    ({ film, crop, style, roll, colorCorrect, matchRoll, dust, split, depth, edits }))(preview.options),
+  { film: 'auto', crop: 'auto', style: 'natural', roll: true, colorCorrect: false, matchRoll: false, dust: false, split: false, depth: 16, edits: undefined });
+  const edits = join(root, 'edits.json');
+  writeFileSync(edits, '{"2.NEF":{"brightness":6}}');
+  const asked = plan([...args, '--style', 'warm', '--alone', '--edits', edits, '--split']);
+  assert.deepEqual([asked.options.style, asked.options.roll, asked.options.edits, asked.files[0].layout], ['warm', false, edits, 'pending']);
+  assert.equal(plan([...args, '--match-roll']).options.colorCorrect, true, 'aged film corrected alike is corrected');
+  assert.throws(() => plan([...args, '--style', 'cinema']), /--style/);
+  assert.throws(() => plan([...args, '--strength', '40']), /--match-roll/);
+  assert.throws(() => plan([...args, '--edits', join(root, 'none.json')]), 'a file that is not there');
   if (process.platform !== 'win32') {
     symlinkSync(root, join(output, 'second'));
     assert.throws(() => plan([...args, '--recursive']), /redirects/);

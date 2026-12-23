@@ -80,11 +80,11 @@ const keyFor = geometryKey => () => geometryKey;
 
 // Budget: per entry and in total, least recently used out first.
 {
-  const square = working16(288, 288);
+  const square = working16(384, 384);
   const cache = createThumbnailSourceCache();
   assert.equal(cache.put('square', { working: square, reference: reference(TILE_ANALYSIS_REFERENCE_PIXELS), baseSize: { width: 6000, height: 6000 }, geometryKey: 'k' }), true,
-    'a 288 px square with its reference fits the 0.6 MB entry budget');
-  assert.equal(cache.put('big', { working: working16(400, 300), baseSize: { width: 1, height: 1 }, geometryKey: 'k' }), false, 'larger entries are refused');
+    'a square tile with its reference fits the budget of one entry');
+  assert.equal(cache.put('big', { working: working16(500, 400), baseSize: { width: 1, height: 1 }, geometryKey: 'k' }), false, 'larger entries are refused');
   assert.equal(cache.has('big'), false);
 
   const small = createThumbnailSourceCache({ maxBytes: 3 * 6 * 100 * 100 });
@@ -100,14 +100,14 @@ const keyFor = geometryKey => () => geometryKey;
   small.clear();
   assert.equal(small.bytes, 0);
 
-  // 151 frames of a 60 MP roll stay inside the total budget.
+  // Four rolls of 36 frames of 60 MP stay inside the total budget.
   const roll = createThumbnailSourceCache();
-  const frame = working16(288, 192);
+  const frame = working16(384, 256);
   const ref = reference(TILE_ANALYSIS_REFERENCE_PIXELS);
-  for (let i = 0; i < 151; i++) roll.put(i, { working: frame, reference: ref, baseSize: { width: 9504, height: 6320 }, geometryKey: 'k' });
-  assert.equal(roll.size, 151);
-  assert.ok(roll.bytes <= TILE_SOURCE_MAX_BYTES && roll.bytes / 151 <= TILE_SOURCE_MAX_ENTRY_BYTES, `${roll.bytes} bytes for 151 frames`);
-  console.log(`thumbnailSources: ${(roll.bytes / 151 / 1e6).toFixed(3)} MB per 3:2 frame, ${(roll.bytes / 1e6).toFixed(1)} MB for 151`);
+  for (let i = 0; i < 144; i++) roll.put(i, { working: frame, reference: ref, baseSize: { width: 9504, height: 6320 }, geometryKey: 'k' });
+  assert.equal(roll.size, 144);
+  assert.ok(roll.bytes <= TILE_SOURCE_MAX_BYTES && roll.bytes / 144 <= TILE_SOURCE_MAX_ENTRY_BYTES, `${roll.bytes} bytes for 144 frames`);
+  console.log(`thumbnailSources: ${(roll.bytes / 144 / 1e6).toFixed(3)} MB per 3:2 frame, ${(roll.bytes / 1e6).toFixed(1)} MB for 144`);
 }
 
 console.log('thumbnailSources tests passed');

@@ -293,7 +293,7 @@ function assertPlanes(imageData, label) {
   assert.deepEqual(Buffer.concat(scene.uploads), Buffer.from(container), 'the exact file bytes are uploaded');
   assert.ok(scene.uploads.every(chunk => chunk.length <= 8 * 1024 * 1024));
   assert.equal(bitmapDecodes, 0, 'no preview decode');
-  assert.deepEqual(metadata, [{ lensModel: '[object Object]', lensMaker: 'Nikon', cameraModel: 'Z f', cameraMaker: 'Nikon', focal: 50, aperture: 2.799999952316284 }],
+  assert.deepEqual(metadata, [{ lensModel: 'NIKKOR Z 50mm f/1.8 S', lensMaker: 'Nikon', cameraModel: 'Z f', cameraMaker: 'Nikon', focal: 50, aperture: 2.799999952316284 }],
     'lens metadata is read from the native metadata exactly as from libraw-wasm\'s');
   for (const worker of scene.workers) assert.equal(worker.terminated, true, `${worker.kind} worker terminated`);
 }

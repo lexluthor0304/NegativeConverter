@@ -139,7 +139,7 @@ export async function runHiddenJobResumeSmoke({ send, evaluate, waitFor, wait, f
     const origin = await evaluate('performance.timeOrigin');
     await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&debug=1` });
     await waitFor('resume smoke boot', `performance.timeOrigin !== ${origin} && document.readyState === 'complete'
-      && !!document.getElementById('studioImportAutoCrop') && !!window.__ncHiddenJobs`);
+      && !!window.negativeConverter && !!window.__ncHiddenJobs`);
     if (autoAccept) await installDialogAutoAccept();
   };
   const importFiles = async () => {
@@ -161,9 +161,9 @@ export async function runHiddenJobResumeSmoke({ send, evaluate, waitFor, wait, f
       const dust = document.getElementById('dustRemovalEnabled');
       if (!dust.checked) dust.click();
     })()`);
-    await waitFor('dust detected on the open photo', `/^(Detected [0-9]+ dust particles|No dust detected|Error:)/.test(document.getElementById('dustStatus').textContent)`, 90_000);
+    await waitFor('dust detected on the open photo', `['done', 'none', 'failed'].includes(document.getElementById('dustStatus').dataset.state)`, 90_000);
     const status = await evaluate(`document.getElementById('dustStatus').textContent`);
-    if (!/^Detected [1-9][0-9]* dust particles/.test(status)) fail('the dusty fixture must have dust to remove: ' + status);
+    if (await evaluate(`document.getElementById('dustStatus').dataset.state !== 'done'`)) fail('the dusty fixture must have dust to remove: ' + status);
     await evaluate(`(() => {
       const check = id => { const el = document.getElementById(id); if (!el.checked) el.click(); };
       // A brand edge style other than the default, which the job must keep.

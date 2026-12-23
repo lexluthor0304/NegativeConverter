@@ -5,6 +5,7 @@ import { createDustWorkerClient } from './dustWorkerClient.js';
 import { poolRepairMask, repoolRepairMaskRect, countPooledCells } from './repairedPreview.js';
 import { displayTargetFor, isDisplayTarget, displayLevelGeometry } from '../render/displayPreview.js';
 import { applyStrokePatch, applyDustDelta } from './dustStrokeHistory.js';
+import { dustTap } from './dustTap.js';
 import { displaySessionStubs, DISPLAY_SESSION_HELPERS } from './displaySessionHarness.mjs';
 
 // #229 review R1-104: a dust-brush stroke (#259) must keep #259's budget in
@@ -124,9 +125,11 @@ function fixture({ repairStrokes = [] } = {}) {
     // The stroke end (#259) with its stroke worker answering at once.
     dustDrawing: false, dustBrushPointerId: 1, releaseDustBrushPointer: noop, brushFeedback: { end: noop },
     dustBrushPoints: [], dustBrushSource: null, dustBrushMode: 'direct', dustBrushTurn: Promise.resolve(),
+    dustBrushRadius: 9, dustBrushScale: 3, dustBrushDown: null, dustTap, strokes: [],
     coreReprocessToken: 7, dustBrushToken: 7, dustDetectionRevision: 3, pendingBrushRepairs: 0, brushRepairWaiters: [],
     dustPrivateClone: null, dustMaskTagSequence: 10, displayOverlaySize: () => null,
-    strokeDustInWorker: async () => context.nextPatch, assertRepairCurrent: noop,
+    strokeDustInWorker: async (image, stroke) => { context.strokes.push(stroke); return context.nextPatch; },
+    assertRepairCurrent: noop,
     repairStamps: { forget: noop }, forgetDustMaskInfo: noop, applyStrokePatch, dustAiRefresh: { rects: [] },
     deltas: [], pushUndoDelta: (label, delta) => context.deltas.push(delta), showDustParticleCount: noop,
     patchDustTint: noop, refreshDustDisplay: noop, queueDustAiRefresh: noop, aiRepair: { status: 'ready' },
@@ -320,6 +323,34 @@ assert.equal(f.posted[0].reuseSource, false);
   assert.equal(k.posted.length, 1);
   assert.equal(k.posted[0].reuseSource, true);
   assert.ok(k.context.repairedPreview.image);
+}
+
+// ---- A tap means the place under it: a marked one is taken out whole, and
+// where nothing is marked the speck there is. A stroke stays a stroke. ----
+{
+  const t = fixture();
+  const { context, state } = t;
+  const marked = state.dustRemoval.mask.findIndex(Boolean);
+  const at = { x: marked % WIDTH, y: Math.floor(marked / WIDTH) };
+  let bare = null;
+  for (let x = 1400; !bare; x++) {
+    if (dustTap({ mask: state.dustRemoval.mask, width: WIDTH, height: HEIGHT, point: { x, y: 900 }, perPixel: 3,
+      down: { pointerType: 'mouse' }, brushRadius: 9 }).mode === 'speck') bare = { x, y: 900 };
+  }
+  const pen = async (points, mode, down) => {
+    context.strokes.length = 0;
+    context.nextPatch = null;
+    Object.assign(context, { dustDrawing: true, dustBrushPoints: points, dustBrushSource: t.cleanSource, dustBrushMode: mode,
+      dustBrushDown: down ? { clientX: 0, clientY: 0, pointerType: 'mouse' } : null });
+    await context.onDustBrushEnd({ pointerId: 1 });
+    return Array.from(context.strokes, ({ points: [first, ...rest], mode: how, brushRadius }) => ({ first: { ...first }, more: rest.length, how, brushRadius }));
+  };
+  assert.deepEqual(await pen([at, bare], 'intelligent', true), [{ first: at, more: 0, how: 'restore', brushRadius: 0 }]);
+  assert.deepEqual(await pen([bare], 'intelligent', true), [{ first: bare, more: 0, how: 'speck', brushRadius: 24 }]);
+  assert.deepEqual(await pen([bare], 'remove', true), [], 'Shift on nothing: no stroke, no undo step');
+  assert.deepEqual(await pen([at], 'direct', true), [{ first: at, more: 0, how: 'direct', brushRadius: 9 }]);
+  assert.deepEqual(await pen([at, bare], 'intelligent', false), [{ first: at, more: 1, how: 'intelligent', brushRadius: 9 }]);
+  assert.equal(context.deltas.length, 0);
 }
 
 // ---- Repair strokes (the AI brush) stay pooled: a dust stroke rebuilds no

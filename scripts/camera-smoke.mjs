@@ -15,7 +15,7 @@ const TIMING_BUDGETS = !process.env.CI;
 export async function runCameraSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port, root }) {
   const fixtures = ['lightpad-blank.png', 'negative-vignetted.png'].map((name) => join(root, 'negative2positive', 'test-fixtures', name));
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en` });
-  await waitFor('camera workspace boot', `!!document.getElementById('studioImportAutoCrop') && (!!document.getElementById('fileInput') && !!document.getElementById('flatFieldUseCurrentBtn'))`);
+  await waitFor('camera workspace boot', `!!window.negativeConverter && (!!document.getElementById('fileInput') && !!document.getElementById('flatFieldUseCurrentBtn'))`);
   await installDialogAutoAccept();
   await wait(300);
   // Exercise the actual browser module's HEIF fallback. Only the native
@@ -134,18 +134,18 @@ export async function runCameraSmoke({ send, evaluate, waitFor, wait, fail, inst
 
   await evaluate(`document.getElementById('studioTab-repair').click(); document.getElementById('studioFlatField').open = true;`);
   const initial = await evaluate(`(() => ({
-    status: document.getElementById('flatFieldStatus').textContent,
+    status: document.getElementById('flatFieldStatus').textContent, state: document.getElementById('flatFieldStatus').dataset.state,
     useEnabled: !document.getElementById('flatFieldUseCurrentBtn').disabled,
     checkboxDisabled: document.getElementById('flatFieldEnabled').disabled
   }))()`);
-  if (!/No flat field yet/.test(initial.status) || !initial.useEnabled || !initial.checkboxDisabled) fail('flat field initial state wrong: ' + JSON.stringify(initial));
+  if (initial.state !== 'none' || !initial.status || !initial.useEnabled || !initial.checkboxDisabled) fail('flat field initial state wrong: ' + JSON.stringify(initial));
   await evaluate(`document.getElementById('flatFieldUseCurrentBtn').click()`);
-  await waitFor('flat field built', `/corner falloff \\d+ %/.test(document.getElementById('flatFieldStatus').textContent)`, 20_000);
+  await waitFor('flat field built', `document.getElementById('flatFieldStatus').dataset.state === 'measured'`, 20_000);
   const built = await evaluate(`document.getElementById('flatFieldStatus').textContent`);
   console.log('camera flat field:', built);
-  const falloff = Number((built.match(/corner falloff (\d+) %/) || [])[1]);
+  const falloff = await evaluate(`Number(document.getElementById('flatFieldStatus').dataset.falloff)`);
   if (!(falloff >= 20 && falloff <= 40)) fail('measured falloff is not the 30 % of the fixture: ' + built);
-  if (!(await evaluate(`window.__cameraToasts.some((t) => /Flat field applied to 1 photo/.test(t))`))) fail('flat field apply toast missing');
+  if (!(await evaluate(`window.__cameraToasts.some((t) => /evened out on 1 photo\\./.test(t))`))) fail('flat field apply toast missing');
 
   await evaluate(`document.querySelector('.file-list-name[data-index="1"]').click()`);
   await waitFor('vignetted negative opened', `${ready} && document.getElementById('studioFilename').textContent === 'negative-vignetted.png'`, 150_000);
@@ -165,7 +165,7 @@ export async function runCameraSmoke({ send, evaluate, waitFor, wait, fail, inst
   if (!(again < 0.08)) fail(`re-enabling the flat field did not restore the correction: ${again}`);
 
   await evaluate(`document.getElementById('flatFieldClearBtn').click()`);
-  await waitFor('flat field cleared', `/No flat field yet/.test(document.getElementById('flatFieldStatus').textContent) && document.getElementById('flatFieldEnabled').disabled`, 10_000);
+  await waitFor('flat field cleared', `document.getElementById('flatFieldStatus').dataset.state === 'none' && document.getElementById('flatFieldEnabled').disabled`, 10_000);
   await wait(2500);
   const cleared = await deviation();
   if (!(cleared > 0.12)) fail(`clearing the flat field did not bring the falloff back: ${cleared}`);
@@ -185,7 +185,7 @@ async function runLabMatchScenario({ send, evaluate, waitFor, wait, fail, instal
   const { tmpdir } = await import('node:os');
   const fixture = join(root, 'negative2positive', 'test-fixtures', 'negative-textured.png');
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en` });
-  await waitFor('lab match workspace boot', `!!document.getElementById('studioImportAutoCrop') && (!!document.getElementById('fileInput') && !!document.getElementById('labMatchRunBtn'))`);
+  await waitFor('lab match workspace boot', `!!window.negativeConverter && (!!document.getElementById('fileInput') && !!document.getElementById('labMatchInput'))`);
   await installDialogAutoAccept();
   await wait(300);
   const doc = await send('DOM.getDocument');
@@ -250,23 +250,21 @@ async function runLabMatchScenario({ send, evaluate, waitFor, wait, fail, instal
   })()`);
   const pick = await send('DOM.querySelector', { nodeId: doc.result.root.nodeId, selector: '#labMatchInput' });
   await send('DOM.setFileInputFiles', { files: [labPath], nodeId: pick.result.nodeId });
-  await waitFor('lab scan chosen', `/lab-scan\.png chosen/.test(document.getElementById('labMatchStatus').textContent) && !document.getElementById('labMatchRunBtn').disabled`, 10_000);
-  await evaluate(`document.getElementById('labMatchRunBtn').click()`);
-  const finished = await waitFor('lab match finished', `/difference [\\d.]+ → [\\d.]+/.test(document.getElementById('labMatchStatus').textContent)`, 120_000, { soft: true });
+  // Choosing the lab's scan is all it takes.
+  const finished = await waitFor('lab match finished', `['aligned', 'overall'].includes(document.getElementById('labMatchStatus').dataset.state)`, 120_000, { soft: true });
   if (!finished) {
     const log = await evaluate(`JSON.stringify({ status: document.getElementById('labMatchStatus').textContent, log: (window.__labLog || []).slice(-8) })`);
     fail('lab match did not finish: ' + log);
   }
-  const status = await evaluate(`document.getElementById('labMatchStatus').textContent`);
+  const match = await evaluate(`({ ...document.getElementById('labMatchStatus').dataset, text: document.getElementById('labMatchStatus').textContent })`);
+  const status = JSON.stringify(match);
   console.log('camera lab match:', status);
   // Alignment and warp ran in the auto-frame worker (#245).
   const labRealm = await evaluate(`({ cv: typeof window.cv, script: !!document.querySelector('script[data-opencv-loader]'), tasks: { ...window.__ncAnalysis.tasks } })`);
   if (labRealm.cv !== 'undefined' || labRealm.script || labRealm.tasks.fallback || labRealm.tasks.worker < 1) fail('lab match loaded OpenCV in the page: ' + JSON.stringify(labRealm));
   console.log('camera lab match log:', await evaluate(`JSON.stringify({ cv: typeof window.cv, cvMat: !!(window.cv && window.cv.Mat), log: (window.__labLog || []).slice(-6) })`));
-  const inliers = Number((status.match(/aligned \((\d+) inliers\)/) || [])[1]);
-  if (!(inliers >= 12)) fail('lab scan was not aligned: ' + status);
-  const [, deltaBefore, deltaAfter] = status.match(/difference ([\d.]+) → ([\d.]+)/).map(Number);
-  if (!(deltaAfter < deltaBefore * 0.7)) fail('fitted look did not reduce the difference: ' + status);
+  if (match.state !== 'aligned' || !(Number(match.inliers) >= 12)) fail('lab scan was not aligned: ' + status);
+  if (!(Number(match.after) < Number(match.before) * 0.7)) fail('fitted look did not reduce the difference: ' + status);
   await wait(2500);
   const after = await screenshotRgba();
   const afterMean = meanRgb(after);
@@ -275,8 +273,7 @@ async function runLabMatchScenario({ send, evaluate, waitFor, wait, fail, instal
   console.log('camera lab match warmth:', JSON.stringify({ beforeMean: beforeMean.map(Math.round), afterMean: afterMean.map(Math.round), warmBefore, warmAfter }));
   if (!(warmAfter > warmBefore * 1.05)) fail(`the look did not pull the preview towards the warmer lab scan: ${warmBefore} -> ${warmAfter}`);
   await evaluate(`document.getElementById('labMatchClearBtn').click()`);
-  // The picked file stays available for another match; only the look is gone.
-  await waitFor('look cleared', `/chosen; press Match|No lab scan matched yet/.test(document.getElementById('labMatchStatus').textContent) && document.getElementById('labMatchClearBtn').disabled`, 10_000);
+  await waitFor('look cleared', `document.getElementById('labMatchStatus').dataset.state === '' && document.getElementById('labMatchClearBtn').hidden`, 10_000);
   await wait(2500);
   const cleared = meanRgb(await screenshotRgba());
   if (Math.abs(cleared[0] / Math.max(1, cleared[2]) - warmBefore) > 0.03) fail('clearing the look did not restore the preview');
@@ -289,7 +286,7 @@ async function runLabMatchScenario({ send, evaluate, waitFor, wait, fail, instal
 async function runMultiShotScenario({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port, root }) {
   const fixture = (name) => join(root, 'negative2positive', 'test-fixtures', name);
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en` });
-  await waitFor('multi-shot workspace boot', `!!document.getElementById('studioImportAutoCrop') && (!!document.getElementById('fileInput') && !!document.getElementById('studioMergeAverage'))`);
+  await waitFor('multi-shot workspace boot', `!!window.negativeConverter && (!!document.getElementById('fileInput') && !!document.getElementById('studioMergeAverage'))`);
   await installDialogAutoAccept();
   await wait(300);
   await evaluate(`document.getElementById('importFilmTypeAuto').checked && document.getElementById('importFilmTypeAuto').click()`);
@@ -340,17 +337,21 @@ async function runMultiShotScenario({ send, evaluate, waitFor, wait, fail, insta
   })()`);
   const doc = await send('DOM.getDocument');
   const input = await send('DOM.querySelector', { nodeId: doc.result.root.nodeId, selector: '#fileInput' });
-  // All four shots go in at once (the add-files picker is a transient input
-  // CDP cannot reach); the bracket is deselected for the average merge.
+  // All four shots go in at once; the bracket is not part of the average.
   await send('DOM.setFileInputFiles', { files: ['shot-a.png', 'shot-b.png', 'shot-c.png', 'shot-dark.png'].map(fixture), nodeId: input.result.nodeId });
   const ready = `document.body.classList.contains('studio-ready') && !document.body.dataset.studioBusy`;
   await waitFor('first shot converted', `${ready} && document.getElementById('studioFilename').textContent === 'shot-a.png'`, 150_000);
   await wait(1200);
-  const select = async (wanted) => {
+  // A selection is made from the photo that is open and always holds it.
+  const select = async ([first, ...others]) => {
+    const wanted = [first, ...others], name = ['shot-a.png', 'shot-b.png', 'shot-c.png', 'shot-dark.png'][first];
+    await evaluate(`document.querySelector('.file-list-name[data-index="${first}"]').click()`);
+    await waitFor(name + ' open', `${ready} && document.getElementById('studioFilename').textContent === '${name}'`, 60_000);
     await evaluate(`(() => {
       const wanted = ${JSON.stringify(wanted)};
       for (const box of document.querySelectorAll('.file-list-checkbox')) {
-        if (box.checked !== wanted.includes(Number(box.dataset.index))) box.click();
+        const index = Number(box.dataset.index);
+        if (index !== ${first} && box.checked !== wanted.includes(index)) box.click();
       }
     })()`);
     await waitFor(`${wanted.length} shots selected`, `document.getElementById('studioSelection').textContent.startsWith('${wanted.length} ')`, 10_000);
@@ -385,11 +386,12 @@ async function runMultiShotScenario({ send, evaluate, waitFor, wait, fail, insta
   await evaluate(`document.getElementById('studioMergeAverage').click()`);
   await waitFor('average merge finished', `${ready} && /^merged-average-/.test(document.getElementById('studioFilename').textContent)`, 180_000);
   await wait(1500);
-  const toast = await evaluate(`(window.__cameraToasts || []).find((t) => /Merged \\d+ shots/.test(t)) || ''`);
+  const toast = await evaluate(`(window.__cameraToasts || []).find((t) => /\\d+ shots became/.test(t)) || ''`);
   console.log('camera multi-shot:', toast);
-  if (!/^Merged 3 shots into merged-average-/.test(toast)) fail('average merge toast wrong: ' + toast);
-  const boxes = await evaluate(`[...document.querySelectorAll('.file-list-checkbox')].sort((a, b) => Number(a.dataset.index) - Number(b.dataset.index)).map(el => el.checked)`);
-  if (boxes.length !== 5 || boxes.filter(Boolean).length !== 1 || !boxes[4]) fail('the merged file should be the only selected item: ' + JSON.stringify(boxes));
+  if (!/^3 shots became merged-average-/.test(toast)) fail('average merge toast wrong: ' + toast);
+  // The merged file stands for its shots: they stay in the list and out of the roll.
+  const left = await evaluate(`[...document.querySelectorAll('.file-list-item')].map(el => [Number(el.querySelector('.file-list-name').dataset.index), el.classList.contains('is-out')]).sort((a, b) => a[0] - b[0]).map(entry => entry[1])`);
+  if (JSON.stringify(left) !== JSON.stringify([true, true, true, false, false])) fail('the merged shots should be out of the roll, and only they: ' + JSON.stringify(left));
   const merged = await grain();
   console.log('camera multi-shot grain:', JSON.stringify({ single, merged }));
   if (!(merged < single * 0.8)) fail(`averaging three shots did not reduce grain: ${single} -> ${merged}`);
@@ -406,8 +408,8 @@ async function runMultiShotScenario({ send, evaluate, waitFor, wait, fail, insta
   if (await evaluate(`document.getElementById('studioMergeHdr').disabled`)) fail('HDR merge should be enabled for the bracket pair');
   await evaluate(`document.getElementById('studioMergeHdr').click()`);
   await waitFor('hdr merge finished', `${ready} && /^merged-hdr-/.test(document.getElementById('studioFilename').textContent)`, 180_000);
-  const hdrToast = await evaluate(`(window.__cameraToasts || []).filter((t) => /Merged \\d+ shots/.test(t)).pop() || ''`);
-  if (!/^Merged 2 shots into merged-hdr-/.test(hdrToast)) fail('hdr merge toast wrong: ' + hdrToast);
+  const hdrToast = await evaluate(`(window.__cameraToasts || []).filter((t) => /\\d+ shots became/.test(t)).pop() || ''`);
+  if (!/^2 shots became merged-hdr-/.test(hdrToast)) fail('hdr merge toast wrong: ' + hdrToast);
   const hdrRun = await evaluate(`JSON.stringify({ worker: window.__multiShot.workers[1], after: window.__multiShot.pageState() })`).then(JSON.parse);
   if (!hdrRun.worker?.terminated || !pageOpenCvUnchanged(hdrRun.worker.before, hdrRun.after)) fail('the hdr merge changed page OpenCV or did not terminate: ' + JSON.stringify(hdrRun));
 
@@ -456,7 +458,7 @@ async function runLoupeScenario({ send, evaluate, waitFor, wait, fail, installDi
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&debugCounters=1` });
   // The previous multi-shot page exposes the same controls. Do not install the
   // permission probe in that document while navigation is still committing.
-  await waitFor('loupe workspace boot', `performance.timeOrigin !== ${previousDocument} && document.readyState === 'complete' && !!document.getElementById('studioImportAutoCrop') && (!!document.getElementById('studioLoupe') && !!document.getElementById('loupeOverlay'))`);
+  await waitFor('loupe workspace boot', `performance.timeOrigin !== ${previousDocument} && document.readyState === 'complete' && !!window.negativeConverter && (!!document.getElementById('studioLoupe') && !!document.getElementById('loupeOverlay'))`);
   await installDialogAutoAccept();
   await wait(300);
   // Chrome's fake camera is a finished positive test chart. Explicitly select
@@ -552,7 +554,7 @@ async function runLoupeScenario({ send, evaluate, waitFor, wait, fail, installDi
   if (!raw.stopped || !raw.resumed || raw.view !== 'converted') fail('Show raw must stop grabbing and converting, and the converted view must resume: ' + JSON.stringify(raw));
   const status = await evaluate(`document.getElementById('loupeStatus').textContent`);
   console.log('camera loupe:', status);
-  if (!/Live · \d+×\d+ · recipe: automatic/.test(status)) fail('loupe status wrong: ' + status);
+  if (!/^Live, \d+×\d+, recipe: automatic/.test(status)) fail('loupe status wrong: ' + status);
   const first = await evaluate(`Number(document.getElementById('loupeOverlay').dataset.frames)`);
   await wait(1000);
   const later = await evaluate(`Number(document.getElementById('loupeOverlay').dataset.frames)`);
@@ -627,7 +629,7 @@ async function runLoupeScenario({ send, evaluate, waitFor, wait, fail, installDi
   const photoStart = await evaluate(`window.__ncDebug.counters().loupe`);
   await evaluate(`window.__ncDebug.pauseLoupeRecipeRefresh(true)`);
   const edits = [];
-  for (const [label, init] of [['C', { key: 'c' }], ['undo', { key: 'z', ctrlKey: true }]]) {
+  for (const [label, init] of [['C', { key: 'c' }], ['undo', { key: 'z', [process.platform === 'darwin' ? 'metaKey' : 'ctrlKey']: true }]]) {
     edits.push(await evaluate(`new Promise(resolve => {
       const overlay = document.getElementById('loupeOverlay');
       const frames = Number(overlay.dataset.frames), recipes = Number(overlay.dataset.recipes);
@@ -638,7 +640,7 @@ async function runLoupeScenario({ send, evaluate, waitFor, wait, fail, installDi
       });
       const timer = setTimeout(() => { watch.disconnect(); resolve({ label: '${label}', framesUntilRebuild: null }); }, 3000);
       watch.observe(overlay, { attributes: true, attributeFilter: ['data-recipes'] });
-      document.getElementById('loupeCloseBtn').dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, ...${JSON.stringify(init)} }));
+      document.getElementById('loupeCloseBtn').dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...${JSON.stringify(init)} }));
     })`));
   }
   console.log('camera loupe edits:', JSON.stringify(edits));

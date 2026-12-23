@@ -8,7 +8,7 @@ import {
 } from './coreReprocessDispatcher.js';
 import { routeCoreConversion, keepsFullPlaneOnDowngrade } from './fullResolutionRouting.js';
 import { DISABLED_GPU_PREVIEW_SCHEDULER, createGpuPreviewScheduler, GPU_SETTLE_IDLE_MS } from './gpuPreviewScheduler.js';
-import { displaySessionStubs, DISPLAY_SESSION_HELPERS } from './displaySessionHarness.mjs';
+import { displaySessionStubs, editorStubs, DISPLAY_SESSION_HELPERS } from './displaySessionHarness.mjs';
 import { createCpuPreviewRenderer } from './cpuPreviewRenderer.js';
 
 // Drives the real scheduler, reprocess and slider functions from main.js (as
@@ -757,7 +757,7 @@ for (const earlyPost of [false, true]) {
   });
   Object.assign(f.state, { sprocketEdge: null, lensCorrection: null, filmEdge: null, learnedDefaults: null,
     localExposure: null, look: null, expiredAnalysis: null, frameMetadata: null, autoFrame: { lastDiagnostics: null } });
-  Object.assign(f.context, { SNAPSHOT_SCALAR_KEYS: ['coreExposure'], SNAPSHOT_REF_KEYS: ['processedImageData'],
+  Object.assign(f.context, editorStubs(), { SNAPSHOT_SCALAR_KEYS: ['coreExposure'], SNAPSHOT_REF_KEYS: ['processedImageData'],
     structuredClone, createSprocketEdgeSettings: () => null, sanitizeFrameMetadata: () => null,
     captureSnapshotWithPendingDisplay: () => {}, dustStateSettled: () => false, cropDetection: null });
   vm.runInContext(functionSource('captureSnapshot'), f.context);
@@ -807,14 +807,14 @@ function sliderFixture(options) {
   const f = schedulerFixture(options);
   const listeners = new Map();
   const element = (id, value) => ({
-    id, value, min: '-100', max: '100', step: '1',
+    id, value, min: '-100', max: '100', step: '1', defaultValue: '0', dataset: {}, getAttribute: () => null,
     addEventListener: (type, listener) => listeners.set(`${id}:${type}`, listener),
   });
   const slider = element('coreExposure', '0');
   const box = element('coreExposureValue', '0');
   Object.assign(f.context, {
     document: { getElementById: id => ({ coreExposure: slider, coreExposureValue: box })[id] || null },
-    numericEdit, noteManualEdit: () => {}, sliderBindings: [], sliderBindingMap: new Map(),
+    numericEdit, DOUBLE_PRESS_MS: 400, performance, getLocalizedText: (_key, fallback) => fallback, noteManualEdit: () => {}, sliderBindings: [], sliderBindingMap: new Map(),
     markCurrentFileDirty: () => {}, schedulePreviewUpdate: () => {}, scheduleFullUpdate: () => {},
     captureSnapshot: () => ({}), commitUndoSnapshot: () => {}, updateUndoRedoButtons: () => {},
     pushUndo: () => {}, updateEnlargerUI: () => {},

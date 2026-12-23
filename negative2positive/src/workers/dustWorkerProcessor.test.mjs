@@ -104,16 +104,23 @@ const brushAt = (x0, y0, r) => {
   await assert.rejects(tagged({ type: 'stroke', id: ++id, width, height, reuseSource: true,
     baseTag: 101, tag: 102, points: [{ x: 60, y: 60 }], brushRadius: 3, mode: 'direct' }),
   (error) => error.staleMask === true);
+  const marked = before.findIndex(Boolean);
   const reseeded = await tagged({ type: 'stroke', id: ++id, width, height, reuseSource: true,
-    baseTag: 101, tag: 102, mask: before.slice(), points: [{ x: 3, y: 3 }], brushRadius: 2, mode: 'remove' });
-  assert.equal(reseeded.payload.patch.countBefore, countMaskParticles(before, width, height));
-  // Off-frame strokes set nothing and return no patch.
+    baseTag: 101, tag: 102, mask: before.slice(), points: [{ x: marked % width, y: Math.floor(marked / width) }],
+    brushRadius: 1, mode: 'restore' });
+  const count = countMaskParticles(before, width, height);
+  assert.equal(reseeded.payload.patch.countBefore, count);
+  assert.equal(reseeded.payload.patch.particleCount, count - 1, 'a click takes one place out, whole');
+  // Off-frame strokes, and those that change nothing, return no patch.
   const none = await tagged({ type: 'stroke', id: ++id, width, height, reuseSource: true,
     baseTag: 102, tag: 103, points: [{ x: -50, y: -50 }], brushRadius: 3, mode: 'direct' });
   assert.equal(none.payload.patch, null);
   const after = await tagged({ type: 'stroke', id: ++id, width, height, reuseSource: true,
     baseTag: 102, tag: 104, points: [{ x: 60, y: 60 }], brushRadius: 3, mode: 'direct' });
   assert.ok(after.payload.patch, 'an empty stroke keeps the mask tag');
+  const same = await tagged({ type: 'stroke', id: ++id, width, height, reuseSource: true,
+    baseTag: 104, tag: 105, points: [{ x: 60, y: 60 }], brushRadius: 2, mode: 'direct' });
+  assert.equal(same.payload.patch, null, 'painted over what is marked already');
 }
 
 // #254 B: detection and strokes return the display tint, pooled from the mask

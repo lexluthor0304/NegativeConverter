@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { imageAreaFromWorkingRect, imageAreaFromDetection } from '../analysis/analysisRegion.js';
 import { isSameAnalysisFrame, cropWithinArea } from '../analysis/cropColorAnalysis.js';
+import { showsPictures } from '../analysis/colourArea.js';
 import { rotatedDimensions } from '../pipeline/imageGeometry.js';
 
 const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
@@ -28,7 +29,7 @@ const callStart = handler.indexOf('        const selectedArea =');
 const callEnd = handler.indexOf("\n\n        const edit = pushUndo('crop');", callStart);
 assert.ok(callStart >= 0 && callEnd > callStart, 'the handler calculates diagnostics before recording its edit');
 
-const context = vm.createContext({ structuredClone, imageAreaFromWorkingRect, isSameAnalysisFrame, cropWithinArea });
+const context = vm.createContext({ structuredClone, imageAreaFromWorkingRect, isSameAnalysisFrame, cropWithinArea, showsPictures });
 vm.runInContext(functionSource('appliedCropDiagnostics'), context);
 vm.runInContext(`function applyFromHandler(state, draft, cropRegion, nextGeometry, base) {
 ${handler.slice(callStart, callEnd)}
@@ -40,12 +41,15 @@ const fresh = (state, draft, cropRegion, nextGeometry, base) => context.applyFro
 function inline(state, draft, cropRegion, nextGeometry, base) {
   const selectedArea = imageAreaFromWorkingRect(cropRegion, nextGeometry, base);
   const nextMeta = structuredClone(state.autoFrame.lastDiagnostics || {});
+  // Since v2.0 the record says that a person drew this crop.
+  if (!draft.analysisOnly) nextMeta.appliedMode = 'manual';
   nextMeta.analysisArea ||= imageAreaFromWorkingRect(state.cropRegion || { left: 0, top: 0, width: state.originalImageData.width, height: state.originalImageData.height }, state, base);
   let detect = false;
   if (draft.analysisOnly) {
     nextMeta.imageArea = selectedArea;
     nextMeta.analysisNeedsReview = false;
     nextMeta.frameIncomplete = false;
+    nextMeta.surround = false;
     nextMeta.method = 'manual-analysis-area';
   } else if (!isSameAnalysisFrame(nextMeta.imageArea, selectedArea)) {
     nextMeta.analysisNeedsReview = true;
@@ -113,5 +117,14 @@ assert.ok(detected > 0 && detected < cases, 'both detection decisions are covere
   assert.equal(JSON.stringify(applied.meta.analysisArea), areaOf(tightened), 'without a picture the analysis follows the crop');
   applied = apply({ imageArea: null, analysisArea: imageAreaFromWorkingRect(rect(0, 0, 1600, 1066), geometry, base) }, tightened);
   assert.equal(JSON.stringify(applied.meta.analysisArea), areaOf(tightened), 'an earlier frame kept as the analysis area gives way to the crop');
+  // A strip: its pictures are known. A crop that leaves some whole, or lies in one, needs no search.
+  const pictures = [0, 1, 2].map(i => ({ corners: imageAreaFromWorkingRect(rect(60 + i * 510, 100, 460, 860), geometry, base), clear: true }));
+  for (const [crop, label] of [[rect(40, 80, 1010, 900), 'two of the three'], [rect(60, 100, 460, 860), 'one'], [rect(600, 200, 300, 500), 'part of one']]) {
+    applied = apply({ imageArea: null, analysisArea: null, pictures }, crop);
+    assert.ok(!applied.detect && !applied.meta.analysisNeedsReview, `${label}: known pictures are not searched for`);
+    assert.equal(JSON.stringify(applied.meta.analysisArea), areaOf(crop));
+  }
+  applied = apply({ imageArea: null, analysisArea: null, pictures }, rect(300, 0, 500, 1066));
+  assert.ok(applied.detect && applied.meta.analysisNeedsReview, 'halves of two pictures are looked at like any frame');
 }
 console.log(`cropApplyDiagnostics: appliedCropDiagnostics equals the Apply handler's inline diagnostics in ${cases} cases (${detected} detect)`);

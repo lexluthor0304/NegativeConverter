@@ -5,11 +5,15 @@
 // correction is on. The switch converts the photo again and measures the
 // rescue on that frame; off again is the photo that was never corrected; the
 // corrected photo is closer to neutral with the curves than without them
-// (Clear analysis takes them away); the project file brings them back.
+// (Clear analysis takes them away); the project file brings them back. The
+// curves belong to the color models from before the print, so the roll is
+// given one of those; the print balances the layers of a roll by itself.
 //
 // The roll is eight sRGB PNGs of neutral scenes on an orange mask. The red
 // layer has a fogged toe and the blue layer a shoulder: neither is a line in
 // density, so no gain and no levels can bring them onto the green layer.
+import { forgetRolls } from './studio-page.mjs';
+
 const COUNT = 8;
 const WIDTH = 600; const HEIGHT = 400;
 
@@ -90,8 +94,10 @@ export async function runRollLayerCurvesSmoke({ send, evaluate, waitFor, wait, f
   const KEYS = ['nc_auto_roll_import_v1', 'nc_roll_flat_field_v1'];
   let before = null;
   const boot = async () => {
+    // The same files again are the same roll, with its edits: start without a memory of it.
+    await forgetRolls({ send, evaluate, waitFor }, port);
     await send('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&debug=1` });
-    await waitFor('aged roll boot', `!!document.getElementById('autoRollOnImport')&&!!document.getElementById('studioImportAutoCrop')&&!!document.getElementById('flatFieldFromRoll')&&!!document.getElementById('studioColorCorrect')&&!!window.__ncDynamicRange`);
+    await waitFor('aged roll boot', `!!document.getElementById('autoRollOnImport')&&!!window.negativeConverter&&!!document.getElementById('flatFieldFromRoll')&&!!document.getElementById('studioColorCorrect')&&!!window.__ncDynamicRange`);
     await installDialogAutoAccept();
     await wait(1500);
     const stored = await evaluate(`(()=>{const keys=${JSON.stringify(KEYS)},stored=keys.map(key=>localStorage.getItem(key));
@@ -144,7 +150,8 @@ export async function runRollLayerCurvesSmoke({ send, evaluate, waitFor, wait, f
     if (measured.type !== 'image/png' || measured.bands < 3) fail(`${what}: the export does not show the exposed film: ${JSON.stringify(measured)}`);
     return measured;
   };
-  const diagnosis = () => evaluate(`[...document.querySelectorAll('#expiredDiagnosis li')].map(li=>li.textContent)`);
+  // How many photos the roll's layer curves were measured on, in the Expired tab; '' without them.
+  const layersToldOf = () => evaluate(`document.querySelector('#expiredDiagnosis [data-about="layers"]')?.dataset.value ?? null`);
   const pressed = value => `document.getElementById('studioColorCorrect').getAttribute('aria-pressed')==='${value}'`;
   const analysed = `!!window.__ncAnalysis.expiredAnalysis()`;
 
@@ -153,13 +160,20 @@ export async function runRollLayerCurvesSmoke({ send, evaluate, waitFor, wait, f
     await boot();
     await evaluate(`(async()=>{const dt=new DataTransfer();for(const file of await window.__agedRoll.roll.files())dt.items.add(file);
       const input=document.getElementById('folderInput');input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}))})()`);
-    await waitFor('aged roll analysed', `${ready}&&window.__agedRoll.toasts.some(text=>/^Roll analysis:/.test(text))`, 240000);
-    const toast = (await evaluate(`window.__agedRoll.toasts`)).find(text => /^Roll analysis:/.test(text));
+    const matched = `${ready}&&document.getElementById('rollAnalysisStatus').dataset.matched==='${COUNT}/${COUNT}'`;
+    const rollId = `window.__ncTwoStage.status().settings.rollFrame?.rollId`;
+    await waitFor('aged roll analysed as one', matched, 240000);
+    if ((await save()).files.some(file => file.settings?.rollFrame?.layers)) fail('the print carries layer curves');
+    const printed = await evaluate(rollId);
+    await evaluate(`(()=>{document.getElementById('scopeRoll').click();const model=document.getElementById('coreColorModelStep2');
+      model.value='neutral-axis';model.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+    await settled('another color model', `window.__ncTwoStage.status().settings.coreColorModel==='neutral-axis'`);
+    await evaluate(`document.getElementById('analyzeRollBtn').click()`);
+    await waitFor('aged roll analysed with it', `${matched}&&${rollId}!==${JSON.stringify(printed)}`, 240000);
+    await evaluate(`document.getElementById('scopePhoto').click()`);
     const project = await save();
-    const typed = () => JSON.stringify(project.files.map(file => [file.settings?.filmType, file.settings?.filmTypeConfidence, file.settings?.filmTypeReason]));
-    if (!toast.includes(`${COUNT} of ${COUNT} frames locked`)) fail(`the roll was not analysed as one: ${toast}; typed ${typed()}`);
     const layers = project.files.map(file => file.settings?.rollFrame?.layers || null);
-    if (layers.some(l => !l?.curves?.id || !l.channelData)) fail('not every frame carries the roll\'s layer curves: ' + JSON.stringify(layers.map(l => l?.curves?.id || null)));
+    if (layers.some(l => !l?.curves?.id || !l.channelData)) fail('not every frame carries the roll\'s layer curves: ' + JSON.stringify(project.files.map((file, i) => [layers[i]?.curves?.id || null, file.settings?.filmType, file.settings?.filmTypeConfidence, file.settings?.filmTypeReason])));
     const [{ curves }] = layers;
     if (layers.some(l => l.curves.id !== curves.id)) fail('the frames of one roll carry different curves');
     if (curves.frames !== COUNT || !(curves.departure.r > 0.01 && curves.departure.b > 0.02)) fail('the curves do not show the aged layers: ' + JSON.stringify({ frames: curves.frames, departure: curves.departure }));
@@ -171,8 +185,7 @@ export async function runRollLayerCurvesSmoke({ send, evaluate, waitFor, wait, f
     const plain = await exportOpen('export without the correction');
     await evaluate(`document.getElementById('studioColorCorrect').click()`);
     const correctedFrame = await settled('the correction on', `${pressed('true')}&&${analysed}&&window.__ncDynamicRange.frame().digest!==${plainFrame}`);
-    const lines = await diagnosis();
-    if (!lines.some(text => text === `Film layers: balanced on the negative, measured on ${COUNT} photos of the roll`)) fail('the Expired tab does not report the layers: ' + JSON.stringify(lines));
+    if (await layersToldOf() !== String(COUNT)) fail('the Expired tab does not report the layers: ' + await layersToldOf());
     const corrected = await exportOpen('export with the correction');
     if (corrected.hash === plain.hash) fail('the correction did not change the export');
     const measuredOn = (await save()).files[0].settings;
@@ -201,7 +214,7 @@ export async function runRollLayerCurvesSmoke({ send, evaluate, waitFor, wait, f
     await evaluate(`(async()=>{const dt=new DataTransfer();for(const file of await window.__agedRoll.roll.files())dt.items.add(file);
       dt.items.add(new File([${JSON.stringify(text)}],'aged-roll.ncroll.json',{type:'application/json'}));
       const input=document.getElementById('projectInput');input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}))})()`);
-    await waitFor('aged roll project reopened', `${ready}&&window.__agedRoll.toasts.some(text=>/^Project opened/.test(text))&&document.getElementById('studioFilename').textContent==='aged-roll-1.png'`, 120000);
+    await waitFor('aged roll project reopened', `${ready}&&window.__agedRoll.toasts.some(window.__projectOpened)&&document.getElementById('studioFilename').textContent==='aged-roll-1.png'`, 120000);
     await settled('reopened photo', `${pressed('true')}&&${analysed}`);
     const reopened = await save();
     if (reopened.files.some(file => file.settings?.rollFrame?.layers?.curves?.id !== curves.id)) fail('the curves changed across save and reopen');
@@ -216,8 +229,7 @@ export async function runRollLayerCurvesSmoke({ send, evaluate, waitFor, wait, f
     const cleared = await save();
     if (cleared.files.some(file => file.settings?.rollFrame)) fail('Clear left the roll analysis behind');
     const without = await exportOpen('export without the curves');
-    const noLines = await diagnosis();
-    if (!noLines.some(text => /^Film layers: not measured/.test(text))) fail('the Expired tab still reports layers: ' + JSON.stringify(noLines));
+    if (await layersToldOf() !== '') fail('the Expired tab still reports layers: ' + await layersToldOf());
     if (!(corrected.crossover < without.crossover * 0.7 && corrected.cast <= without.cast)) {
       fail(`the curves do not bring the layers together: with them cast ${corrected.cast}, crossover ${corrected.crossover}; without ${without.cast}, ${without.crossover}`);
     }
@@ -225,12 +237,10 @@ export async function runRollLayerCurvesSmoke({ send, evaluate, waitFor, wait, f
 
     // ---- 5. Analysed again with the correction on: measured again on the new frame. ----
     const bare = await digest();
-    const toasts = await evaluate(`window.__agedRoll.toasts.length`);
     await evaluate(`document.getElementById('analyzeRollBtn').click()`);
-    await waitFor('aged roll analysed again', `${ready}&&window.__agedRoll.toasts.slice(${toasts}).some(text=>/^Roll analysis:/.test(text))`, 240000);
+    await waitFor('aged roll analysed again', `${ready}&&document.getElementById('rollAnalysisStatus').dataset.matched==='${COUNT}/${COUNT}'`, 240000);
     await settled('analysed again', `${pressed('true')}&&${analysed}&&window.__ncDynamicRange.frame().digest!==${bare}`);
-    const relines = await diagnosis();
-    if (!relines.some(text => /^Film layers: balanced on the negative/.test(text))) fail('analysed again, the Expired tab does not report the layers: ' + JSON.stringify(relines));
+    if (await layersToldOf() !== String(COUNT)) fail('analysed again, the Expired tab does not report the layers: ' + await layersToldOf());
     const redone = await exportOpen('export after analysing again');
     if (redone.hash !== corrected.hash) fail(`analysed again, the corrected photo is another one: ${JSON.stringify(redone)} vs ${JSON.stringify(corrected)}`);
     console.log('ok: a roll analysed with the correction on measures the open photo again');

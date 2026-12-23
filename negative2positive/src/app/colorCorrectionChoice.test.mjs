@@ -12,19 +12,18 @@
 //   own white balance stays in both directions.
 // - A queued photo takes the choice in its recipe (marked for the gray point
 //   its next conversion estimates), or with its Studio colours when it has
-//   no recipe yet; "whole roll" is offered while another photo differs from
-//   the open one, and sets every photo and the roll's own choice in one
-//   undo step.
+//   no recipe yet. How a choice reaches the selected photos or the roll is
+//   sharedEdits.test.mjs's.
 
 import assert from 'node:assert/strict';
 import { functionSource } from '../../test-fixtures/mainSettingsHarness.mjs';
 import { estimateAutoWhiteBalance } from './autoWhiteBalance.js';
+import { balancesItself } from './colorModel.js';
 import { resolveAnalysisRegion, analysisPixelBounds } from '../analysis/analysisRegion.js';
 import { downsampleImageDataForMaxDim } from '../runtime/imageDataOps.js';
 
 const NAMES = [
-  'handleCoreColorModelChange', 'startsColorCorrected', 'setItemColorCorrection', 'itemColorCorrected', 'rollColorCorrectionDiffers',
-  'applyColorCorrectionToRoll', 'toggleColorCorrection', 'frameWantsAutoWhiteBalance',
+  'handleCoreColorModelChange', 'startsColorCorrected', 'setItemColorCorrection', 'itemColorCorrected', 'toggleColorCorrection', 'frameWantsAutoWhiteBalance',
   'dropAutomaticGrayPoint', 'estimateGrayPointWithoutCorrection', 'automaticWhiteBalanceResult',
   'analysisRegionSample', 'autoWbSampleFor', 'autoWbSampleKey'
 ];
@@ -44,7 +43,7 @@ function harness({ rescueDefault = false, state: initial = {} } = {}) {
   const calls = { undo: [], switched: [], toasts: [], persisted: 0, sliders: 0, listed: 0, recovery: 0 };
   let current = null;
   const deps = {
-    RESCUE_DEFAULT_ON: rescueDefault, state, scheduleSilverSourceRefresh: () => {},
+    RESCUE_DEFAULT_ON: rescueDefault, state, balancesItself, scheduleSilverSourceRefresh: () => {},
     getCurrentQueueItem: () => current,
     cloneSettings: settings => structuredClone(settings),
     usesSilverCoreConversion: () => true, sanitizePresetType: value => value,
@@ -272,51 +271,6 @@ const NEUTRAL = { wbR: 1, wbG: 1, wbB: 1, wbAutoConfidence: null, wbSemanticAppl
   h.state.expiredEnabled = true;
   assert.equal(h.itemColorCorrected(open), true, 'the open photo: the live switch');
   assert.equal(h.itemColorCorrected(open, null), false, 'asked as a queued photo: its recipe');
-}
-
-// ---- "Whole roll" ----
-{
-  const h = harness({ state: { processedImageData: castScene(), originalImageData: castScene(), expiredEnabled: true } });
-  const recipe = on => ({ filmType: 'color', expiredEnabled: on, wbR: 0.9, wbG: 1, wbB: 1.1, wbAutoConfidence: 'high', wbUserOverride: false, grayPointSampled: false, wbSemanticApplied: false });
-  const open = { settings: recipe(false) };
-  const opened = { settings: recipe(false) };
-  const fresh = { settings: null };
-  h.open(open);
-  h.state.fileQueue = [open];
-  assert.equal(h.rollColorCorrectionDiffers(), false, 'one photo is no roll');
-  h.state.fileQueue = [open, opened, fresh];
-  assert.equal(h.rollColorCorrectionDiffers(), true, 'offered while another photo differs from the open one');
-
-  await h.applyColorCorrectionToRoll();
-  assert.equal(h.state.colorCorrectRoll, true, 'the roll has the choice, for the photos added later');
-  assert.deepEqual(h.calls.undo, [{ label: 'rollColorCorrect', manualEdit: false }], 'one undo step, not an edit of the open photo');
-  assert.equal(h.calls.persisted, 1, 'the open photo\'s recipe is saved first');
-  assert.deepEqual([opened.settings.expiredEnabled, opened.settings.wbR, opened.settings.wbAutoConfidence], [true, 1, null], 'a recipe is corrected and loses its automatic gains');
-  assert.deepEqual(fresh.studioColors, { expiredEnabled: true }, 'a photo nobody opened takes it with its Studio colours');
-  assert.equal(open.settings.expiredEnabled, false, 'the open photo\'s recipe is its own (persistCurrentFileSettings)');
-  assert.deepEqual(h.calls.toasts, ['colorCorrectRollDone 3'], 'the toast counts the whole roll');
-  assert.equal(h.rollColorCorrectionDiffers(), false, 'nothing differs afterwards');
-  assert.equal(h.itemColorCorrected({ settings: null }), true, 'a photo added now starts corrected');
-
-  // Off for the open photo, then for the roll.
-  h.state.expiredEnabled = false;
-  assert.equal(h.rollColorCorrectionDiffers(), true);
-  await h.applyColorCorrectionToRoll();
-  assert.equal(h.state.colorCorrectRoll, false);
-  assert.deepEqual([opened.settings.expiredEnabled, opened.automaticSettings], [false, true], 'a recipe switched off is marked for the automatic gray point');
-  assert.deepEqual(fresh.studioColors, { expiredEnabled: false });
-  assert.deepEqual(h.calls.toasts.at(-1), 'colorCorrectRollCleared 3');
-  assert.equal(h.calls.undo.length, 2);
-
-  // Nothing while the Studio is busy, cropping, or before the photo is converted.
-  for (const blocked of [{ cropping: true }, { processedImageData: null }, { currentStep: 2 }]) {
-    const idle = harness({ state: { processedImageData: castScene(), expiredEnabled: true, ...blocked } });
-    const other = { settings: null };
-    idle.state.fileQueue = [{ settings: null }, other];
-    await idle.applyColorCorrectionToRoll();
-    assert.equal(other.studioColors, undefined, `nothing with ${JSON.stringify(Object.keys(blocked))}`);
-    assert.equal(idle.state.colorCorrectRoll, false);
-  }
 }
 
 console.log('colorCorrectionChoice tests passed');

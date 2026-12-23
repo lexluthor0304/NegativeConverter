@@ -125,11 +125,13 @@ export async function runRawParitySmoke({ send, evaluate, waitFor, fail, port })
       if (record) return out;
       const { suppressSensorDefectsReference } = await import('/src/silvercore/util/sensorDefects.reference.mjs');
       const { sampleFilmBase, autoDetectFilmBase } = await import('/src/analysis/filmBaseDetection.js');
-      const { detectFilmType } = await import('/src/analysis/filmTypeDetection.js');
+      const { readFilm } = await import('/src/analysis/filmTypeDetection.js');
       const ref = await import('/src/app/filmStatistics.reference.mjs');
       // Film statistics on the real plane, typed vs comparator versions.
-      out.filmStats = [0, 10, 30].every(buffer => JSON.stringify(autoDetectFilmBase(shipped, buffer)) === JSON.stringify(ref.autoDetectFilmBaseReference(shipped, buffer)))
-        && JSON.stringify(detectFilmType(shipped)) === JSON.stringify(ref.detectFilmTypeReference(shipped))
+      // (What the print model reads beside the base is newer than the reference.)
+      const detectedBase = (buffer) => { const { clearest, bare, ...base } = autoDetectFilmBase(shipped, buffer); return JSON.stringify(base); };
+      out.filmStats = [0, 10, 30].every(buffer => detectedBase(buffer) === JSON.stringify(ref.autoDetectFilmBaseReference(shipped, buffer)))
+        && JSON.stringify(readFilm(shipped)) === JSON.stringify(ref.detectFilmTypeReference(shipped))
         && JSON.stringify(sampleFilmBase(shipped, shipped.width / 2, shipped.height / 2, 40)) === JSON.stringify(ref.sampleFilmBaseReference(shipped, shipped.width / 2, shipped.height / 2, 40));
       // The same LibRaw output, unrepaired, then repaired by the frozen kernel.
       let shippedRgba16 = shipped.__image16?.data || null;

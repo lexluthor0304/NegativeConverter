@@ -433,7 +433,7 @@ const monteCarlo = { strokes: 0, recounts: 0, fourRuns: [], nested: 0, times: []
     for (let p = 0; p < mask.length; p += 97) if (mask[p]) specksAt.push(p);
     const near = () => { const p = specksAt[int(specksAt.length)]; return [p % width, (p - (p % width)) / width]; };
     let fourRuns = 0, strokes = 0;
-    for (let n = 0; n < 140; n++) {
+    for (let n = 0; n < 170; n++) {
       const stroke = randomStroke(near);
       Object.assign(spy, { armed: true, width, height, frames: 0 });
       const patch = applyDustStroke(worker, stroke);
