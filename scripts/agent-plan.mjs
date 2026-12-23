@@ -2,6 +2,7 @@ import { parseArgs } from 'node:util';
 import { lstatSync, readdirSync, realpathSync } from 'node:fs';
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { IMAGE_IMPORT_EXTENSIONS } from '../negative2positive/src/codecs/importFormats.js';
+import { STYLES } from '../negative2positive/src/app/editWords.js';
 
 export const help = `Usage: node scripts/agent.mjs --input PATH [--input PATH ...] --output DIR [options]
   --dry-run                  Plan only. No browser or writes.
@@ -9,14 +10,17 @@ export const help = `Usage: node scripts/agent.mjs --input PATH [--input PATH ..
   --limit N                  Plan the first N photos in natural order
   --film auto|color|bw|positive|bw-positive  (auto)
   --crop auto|off            Apply a confident frame detection (auto)
-  --color-correct            Enable Studio colour correction
-  --match-roll               Share correction within compatible groups of 3+
+  --style natural|warm|vivid|soft  (natural)
+  --alone                    Develop every photo on its own. Otherwise the photos of a
+                             folder agree on film, film base and color balance, from 3 on.
+  --color-correct            Correct aged film
+  --match-roll               Correct aged film alike within compatible groups of 3+
   --strength 0..100          Roll correction strength (75)
   --inspect                  Capture diagnostics including repeat defects
   --scenes                   Balance within similar scenes, implies inspect
-  --split                    Detect pictures per strip before rendering
+  --split                    Make a photo of each picture on scans that show several
   --profile FILE             Studio station JSON (lamp map or learned look)
-  --edits FILE               Per-file adjustment JSON
+  --edits FILE               JSON of amounts per file, as in {"frame-02.dng":{"brightness":6}}
   --review-from FILE         Only render previously flagged or failed files into a fresh folder
   --proofs                   Additional JPEG proofs, long edge up to 2048
   --contact                  Numbered JPEG sheets, 36 photos per page
@@ -49,6 +53,7 @@ export function plan(args) {
     'quality',
     'profile',
     'edits',
+    'style',
     'review-from',
     'dust-mode',
     'retries'
@@ -57,6 +62,7 @@ export function plan(args) {
   for (const key of [
     'dry-run',
     'recursive',
+    'alone',
     'color-correct',
     'match-roll',
     'dust',
@@ -86,6 +92,8 @@ export function plan(args) {
   const config = {
     film: choice('film', ['auto', 'color', 'bw', 'positive', 'bw-positive']),
     crop: choice('crop', ['auto', 'off']),
+    style: choice('style', Object.keys(STYLES)),
+    roll: !v.alone,
     colorCorrect: v['color-correct'] || v['match-roll'],
     matchRoll: v['match-roll'],
     strength: number('strength', 0, 100, 75),
@@ -148,5 +156,5 @@ export function plan(args) {
     if (config.split) return { input, output: target, status: 'planned', layout: 'pending' };
     return { input, output: target, status: existing ? 'skipped' : 'planned' };
   });
-  return { schema: 1, dryRun: v['dry-run'], output, options: config, files };
+  return { schema: 2, dryRun: v['dry-run'], output, options: config, files };
 }

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { createReadStream, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, basename, isAbsolute } from 'node:path';
+import { AMOUNTS, STYLES } from '../negative2positive/src/app/editWords.js';
 
 const hash = (data) => createHash('sha256').update(JSON.stringify(data)).digest('hex');
 export async function fingerprint(path) {
@@ -15,29 +16,35 @@ export function loadJson(path) {
   if (!meta?.isFile() || meta.size > 4 * 1024 * 1024) throw Error('Missing or oversized file: ' + path);
   return JSON.parse(readFileSync(path, 'utf8'));
 }
-const ranges = {
-  coreExposure: [-300, 300],
-  coreContrast: [-100, 100],
-  coreTint: [-100, 100],
-  coreTemperature: [-100, 100],
-  coreSaturation: [0, 200]
-};
+// By the words of the page's own tools, or by the recipe's names as saved projects have them.
+const amounts = new Map(
+  Object.entries(AMOUNTS).flatMap(([name, { key, least, most }]) => [
+    [name, { key, least, most }],
+    [key, { key, least, most }]
+  ])
+);
 export function readEdits(path) {
   const edits = loadJson(path) || JSON.parse(process.env.NC_AGENT_EDITS || '{}');
   if (typeof edits !== 'object' || Array.isArray(edits)) throw Error('Expected edit map');
+  const read = {};
   for (const [name, fields] of Object.entries(edits)) {
     if (!fields || typeof fields !== 'object' || Array.isArray(fields)) throw Error('Expected fields for ' + name);
-    for (const [key, value] of Object.entries(fields)) {
-      if (
-        !Object.hasOwn(ranges, key) ||
-        !Number.isFinite(value) ||
-        value < ranges[key][0] ||
-        value > ranges[key][1]
-      )
-        throw Error('Invalid edit ' + key + ' for ' + name);
+    read[name] = {};
+    for (const [word, value] of Object.entries(fields)) {
+      if (word === 'style' && Object.hasOwn(STYLES, value)) {
+        read[name].coreColorModel = STYLES[value];
+        continue;
+      }
+      const amount = amounts.get(word);
+      if (!amount || !Number.isFinite(value) || value < amount.least || value > amount.most)
+        throw Error(
+          'Invalid edit ' + word + ' for ' + name + '. Use style, ' +
+            Object.entries(AMOUNTS).map(([known, { least, most }]) => `${known} (${least} to ${most})`).join(', ')
+        );
+      read[name][amount.key] = value;
     }
   }
-  return edits;
+  return read;
 }
 export function targets(file, opts) {
   const stem = file.output.slice(0, file.output.lastIndexOf('.'));
@@ -81,7 +88,7 @@ export async function prepare(report, station, edits) {
   for (const name of Object.keys(edits)) if (!known.has(name)) throw Error('Unknown edit ' + name);
   const rollKeys = new Map([...rolls].map(([dir, items]) => [dir, hash(items)]));
   for (const file of files) {
-    const group = options.inspect || options.matchRoll || options.split;
+    const group = options.roll || options.inspect || options.matchRoll || options.split;
     file.key = hash([
       report.engine,
       recipe,

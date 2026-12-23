@@ -7,6 +7,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { lstatSync, realpathSync } from 'node:fs';
 import { join, relative, resolve, sep, isAbsolute } from 'node:path';
+import { AMOUNTS, STYLES } from '../../negative2positive/src/app/editWords.js';
 
 const roots = process.argv.slice(2);
 if (roots.length !== 2) throw Error('Expected INPUT_DIRECTORY OUTPUT_DIRECTORY');
@@ -19,7 +20,13 @@ if (
 )
   throw Error('Use two separate folders');
 
-const server = new McpServer({ name: 'negative-converter', version: '1.0.0' });
+const server = new McpServer({ name: 'negative-converter', version: '2.0.0' });
+const edits = Object.fromEntries(
+  Object.entries(AMOUNTS).map(([name, { least, most, about }]) => [
+    name,
+    z.number().min(least).max(most).optional().describe(about)
+  ])
+);
 const schema = {
   files: z
     .array(z.string().min(1))
@@ -31,15 +38,26 @@ const schema = {
     .string()
     .regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/)
     .describe('New or resumable subdirectory in the mounted output'),
-  film: z.enum(['auto', 'color', 'bw', 'positive', 'bw-positive']).default('auto'),
+  film: z
+    .enum(['auto', 'color', 'bw', 'positive', 'bw-positive'])
+    .default('auto')
+    .describe('auto recognizes each photo. Name it when every photo is known to be the same: color and bw are negatives.'),
   format: z.enum(['tiff', 'png', 'jpeg']).default('tiff'),
-  crop: z.enum(['auto', 'off']).default('auto'),
-  split: z.boolean().default(false),
-  scenes: z.boolean().default(false),
-  matchRoll: z.boolean().default(false),
-  proofs: z.boolean().default(false),
-  contact: z.boolean().default(false),
-  dust: z.enum(['off', 'fixed', 'standard', 'restore']).default('off'),
+  crop: z.enum(['auto', 'off']).default('auto').describe('off keeps the whole scan with the edges of the film'),
+  style: z.enum(Object.keys(STYLES)).default('natural').describe('The style of every print'),
+  alone: z
+    .boolean()
+    .default(false)
+    .describe('Develop every photo on its own. Otherwise the photos of a folder agree on film and color balance.'),
+  split: z.boolean().default(false).describe('Scans hold several pictures, such as strips of film (review says severalPictures): make a photo of each'),
+  scenes: z.boolean().default(false).describe('Even out photos of the same scene'),
+  matchRoll: z.boolean().default(false).describe('Correct aged, faded film alike across the roll'),
+  proofs: z.boolean().default(false).describe('Also save small JPEGs'),
+  contact: z.boolean().default(false).describe('Also save contact sheets'),
+  dust: z
+    .enum(['off', 'fixed', 'standard', 'restore'])
+    .default('off')
+    .describe('fixed: only specks that repeat from photo to photo; restore: strong, for damaged film'),
   profile: z.string().max(240).optional().describe('Relative .station.json profile inside the input directory'),
   reviewFrom: z
     .string()
@@ -47,14 +65,9 @@ const schema = {
     .optional()
     .describe('Previous job/manifest under output. Use a new job name.'),
   adjustments: z
-    .record(
-      z.string(),
-      z.partialRecord(
-        z.enum(['coreExposure', 'coreTemperature', 'coreTint', 'coreContrast', 'coreSaturation']),
-        z.number()
-      )
-    )
+    .record(z.string(), z.object({ ...edits, style: z.enum(Object.keys(STYLES)).optional() }).strict())
     .optional()
+    .describe('By file name. The mask and the balance are taken care of already: 5 shows, 15 is a lot.')
 };
 let busy = false;
 for (const dry of [true, false])
@@ -62,8 +75,8 @@ for (const dry of [true, false])
     dry ? 'plan_scans' : 'develop_scans',
     {
       description: dry
-        ? 'Plan an offline job. Check inputs, existing outputs and conflicts. Split layout is deferred.'
-        : 'Render local scans with capture checks. Use a separate job for different settings. Inspect review codes and report errors.',
+        ? 'Says what a job would do, without writing anything: inputs, outputs that exist already, conflicts.'
+        : 'Develops scans of film into finished photos, offline. Originals are never changed and nothing is overwritten: take a new job name for other settings. Tell the person which photos have review codes or errors.',
       inputSchema: schema,
       annotations: { readOnlyHint: dry, destructiveHint: false, openWorldHint: false }
     },
@@ -79,7 +92,7 @@ for (const dry of [true, false])
       const dest = join(output, options.job);
       if (realpathSync(output) !== output || lstatSync(dest, { throwIfNoEntry: false })?.isSymbolicLink())
         throw Error('Invalid destination');
-      args.push('--output', dest, '--film', options.film, '--format', options.format, '--crop', options.crop);
+      args.push('--output', dest, '--film', options.film, '--format', options.format, '--crop', options.crop, '--style', options.style);
       if (options.profile) {
         const path = resolve(input, options.profile);
         if (
@@ -99,6 +112,7 @@ for (const dry of [true, false])
       if (dry) args.push('--dry-run');
       for (const option of ['split', 'scenes', 'proofs', 'contact']) if (options[option]) args.push('--' + option);
       if (options.matchRoll) args.push('--match-roll');
+      if (options.alone) args.push('--alone');
       if (options.dust !== 'off') args.push('--dust-mode', options.dust, '--masks');
       busy = true;
       try {
