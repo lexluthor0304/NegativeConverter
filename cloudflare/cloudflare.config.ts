@@ -1,3 +1,4 @@
+import { homePaths } from '../negative2positive/content/home-languages.mjs';
 import { bindings, defineConfig, triggers } from 'cf/config';
 import * as entrypoint from './worker.js' with { type: 'cf-worker' };
 import { guidePaths } from './guide-ads.js';
@@ -14,7 +15,7 @@ export default defineConfig({
     compatibilityFlags: ['nodejs_compat'],
     assets: {
       htmlHandling: 'none',
-      runWorkerFirst: ['/index.html', '/ja/index.html', '/zh/index.html', '/', ...guidePaths],
+      runWorkerFirst: [...homePaths.flatMap(path => [path, path + 'index.html']), ...guidePaths],
     },
     env: {
       ASSETS: bindings.assets(),

@@ -245,3 +245,7 @@ summary + p { margin-top: .6em; color: var(--ink-soft); }
   .page-top nav, .page-top .button, .actions, .on-the-table, .pieces { display: none; }
   body { background: none; font-size: 11pt; }
 }
+
+/* Leave room above and below vowel marks in headings and buttons. */
+:root:is(:lang(hi), :lang(th), :lang(vi)) { --type: system-ui, sans-serif; }
+:root:is(:lang(hi), :lang(th), :lang(vi)) :is(h1, h2, h3, .button) { line-height: 1.45; letter-spacing: normal; }

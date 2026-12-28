@@ -4,7 +4,7 @@
 
 It is made for people who scan film with a camera, a scanner or a phone. Drop in the scans; the kind of film is recognized, the picture is cropped and straightened, the orange mask is removed and the roll is given an even look. What is left to do is choose the variation that looks right and export.
 
-Last updated: 2026-12-23. Current version: 2.
+Last updated: 2026-12-28. Current version: 2.
 
 Publisher: NeoAnalogLab. Product facts and support: https://negative-converter.tokugai.com/about.html
 
@@ -16,7 +16,7 @@ Publisher: NeoAnalogLab. Product facts and support: https://negative-converter.t
 - **Opens**: camera RAW that LibRaw 0.22 decodes (CR2, CR3, CRW, NEF, NEFX, NRW, ARW, SRF, SR2, RAF, RW2, RAW, RWL, ORF, PEF, 3FR, FFF, IIQ, DNG including iPhone ProRaw, and more), TIFF and PNG with 8 or 16 bits per channel, JPEG, HEIC.
 - **Saves**: JPEG, PNG and TIFF with 8 or 16 bits per channel, linear DNG; sRGB, Display P3 or Adobe RGB-compatible color; optionally with a 35 mm film border; contact sheets at 300 dpi.
 - **Color**: the scan is brought to linear light and divided by the color of the clear film, densities are separated into the three dye layers, their contrast is balanced, and the result is printed on a virtual paper. A small neural network on the device estimates exposure and gray balance; a roll is balanced together.
-- **Languages**: English, Chinese, Japanese.
+- **Languages**: English, Chinese, Japanese, French, German, Spanish, Hindi, Indonesian, Vietnamese and Thai.
 - **Limits**: a single black-and-white scan without its edge can be taken for a positive; repaired spots are plausible fillings, not recovered detail; Nikon High Efficiency RAW files open through their embedded JPEG.
 
 ## For agents in the browser
@@ -26,7 +26,7 @@ The converter page offers its functions to agents, so they need no screenshots:
 - `window.negativeConverter.tools()` lists sixteen tools with descriptions and JSON schemas; `await window.negativeConverter.run(name, input)` runs one and answers with what changed or `{ error }`. Begin with `run("read_roll")`.
 - Where the browser supports WebMCP, the same tools are registered with `document.modelContext`.
 - The tools read the roll, measure prints in numbers, adjust, frame, repair, undo and export. They return no pictures. The user has to choose or drop the files.
-- Links: `https://negative-converter.tokugai.com/?lang=en`, `zh` or `ja` opens the converter in that language.
+- Links: `https://negative-converter.tokugai.com/?lang=en`, `zh`, `ja`, `fr`, `de`, `es`, `hi`, `id`, `vi` or `th` opens the converter in that language.
 
 For folders of scans, the source repository has a command line and an MCP server that work offline: https://github.com/lexluthor0304/NegativeConverter/blob/main/docs/agent-batch.md
 
@@ -55,5 +55,12 @@ For folders of scans, the source repository has a command line and an MCP server
 - [Alternative to Negative Lab Pro](https://negative-converter.tokugai.com/negative-lab-pro-alternative.html): what differs
 - [Downloads](https://negative-converter.tokugai.com/download.html): macOS, Windows, Linux, iPhone and iPad
 - [About](https://negative-converter.tokugai.com/about.html), [Privacy](https://negative-converter.tokugai.com/privacy.html), [Pricing](https://negative-converter.tokugai.com/pricing.md)
+- [Français](https://negative-converter.tokugai.com/fr/)
+- [Deutsch](https://negative-converter.tokugai.com/de/)
+- [Español](https://negative-converter.tokugai.com/es/)
+- [हिन्दी](https://negative-converter.tokugai.com/hi/)
+- [Bahasa Indonesia](https://negative-converter.tokugai.com/id/)
+- [Tiếng Việt](https://negative-converter.tokugai.com/vi/)
+- [ไทย](https://negative-converter.tokugai.com/th/)
 - [中文介绍](https://negative-converter.tokugai.com/zh/), [日本語の紹介](https://negative-converter.tokugai.com/ja/)
 - [Source code](https://github.com/lexluthor0304/NegativeConverter)

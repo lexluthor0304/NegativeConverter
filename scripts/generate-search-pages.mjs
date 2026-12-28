@@ -6,6 +6,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { homeLanguages } from '../negative2positive/content/home-languages.mjs';
 import { searchPages, updated } from '../negative2positive/content/search-pages.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'negative2positive');
@@ -27,20 +28,24 @@ const words = {
   en: {
     query: '', locale: 'en_US', skip: 'Skip to content', pages: 'Pages', languages: 'Languages', home: 'Home',
     guide: 'Guide', desktop: 'Desktop app', about: 'About', privacy: 'Privacy', open: 'Open the converter', get: 'Get the desktop app',
-    faq: 'Questions', related: 'More guides', foot: date => `Published by NeoAnalogLab. Updated <time datetime="${updated}">${date}</time>.`,
+    faq: 'Questions', related: 'More guides', foot: (date, iso) => `Published by NeoAnalogLab. Updated <time datetime="${iso}">${date}</time>.`,
   },
   'zh-Hans': {
-    query: '?lang=zh', locale: 'zh_CN', skip: '跳到正文', pages: '页面', languages: '语言', home: '首页',
+    alt: '灯箱上的彩色负片和放大镜下的正片', query: '?lang=zh', locale: 'zh_CN', skip: '跳到正文', pages: '页面', languages: '语言', home: '首页',
     guide: '英文指南', desktop: '桌面版', about: '关于（英文）', privacy: '隐私政策', open: '打开转换器', get: '下载桌面版',
-    faq: '常见问题', related: '更多指南（英文）', foot: date => `由 NeoAnalogLab 发布，更新于 <time datetime="${updated}">${date}</time>。`,
+    faq: '常见问题', related: '更多指南（英文）', foot: (date, iso) => `由 NeoAnalogLab 发布，更新于 <time datetime="${iso}">${date}</time>。`,
   },
   ja: {
-    query: '?lang=ja', locale: 'ja_JP', skip: '本文へ', pages: 'ページ', languages: '言語', home: 'ホーム',
+    alt: 'ライトボックス上のカラーネガとルーペ越しのポジ画像', query: '?lang=ja', locale: 'ja_JP', skip: '本文へ', pages: 'ページ', languages: '言語', home: 'ホーム',
     guide: 'ガイド（英語）', desktop: 'デスクトップ版', about: 'このツールについて（英語）', privacy: 'プライバシー', open: '変換ツールを開く', get: 'デスクトップ版を入手',
-    faq: 'よくある質問', related: 'そのほかのガイド（英語）', foot: date => `公開元：NeoAnalogLab。最終更新：<time datetime="${updated}">${date}</time>`,
+    faq: 'よくある質問', related: 'そのほかのガイド（英語）', foot: (date, iso) => `公開元：NeoAnalogLab。最終更新：<time datetime="${iso}">${date}</time>`,
   },
 };
-const everyLanguage = [['en', '/'], ['zh-Hans', '/zh/'], ['ja', '/ja/'], ['x-default', '/']];
+const homes = Object.entries(homeLanguages).map(([code, label]) =>
+  [code === 'zh' ? 'zh-Hans' : code, code === 'en' ? '/' : '/' + code + '/', label]);
+const everyLanguage = [...homes, ['x-default', '/']];
+const languageLinks = homes.map(([lang, href, label]) =>
+  `<a href="${href}" lang="${lang}" hreflang="${lang}">${label}</a>`).join('');
 
 // What lies on the light table beside the heading. It shows the subject and says nothing the
 // text does not, so it is hidden from screen readers.
@@ -77,7 +82,7 @@ function structuredData(page, ui, url) {
   const graph = [
     {
       '@type': page.homeAlternate ? 'WebPage' : 'Article', '@id': `${url}#article`, headline: plain(page.heading), name: plain(page.heading),
-      description: page.description, url, inLanguage: page.lang, datePublished: page.published, dateModified: updated,
+      description: page.description, url, inLanguage: page.lang, datePublished: page.published, dateModified: page.modified || updated,
       mainEntityOfPage: url, author: org, publisher: org, image: `${site}/og-cover.png`, isAccessibleForFree: true,
       ...(page.about && { about: page.about }),
     },
@@ -93,6 +98,16 @@ function structuredData(page, ui, url) {
       mainEntity: page.faqs.map(([name, text]) => ({ '@type': 'Question', name, acceptedAnswer: { '@type': 'Answer', text } })),
     },
   ];
+  if (page.homeAlternate) {
+    graph[0].about = { '@id': site + '/#app' };
+    graph.push({
+      '@type': 'WebApplication', '@id': site + '/#app', name: 'Negative Converter',
+      url: site + '/', description: page.lead, inLanguage: homes.map(([lang]) => lang),
+      applicationCategory: 'MultimediaApplication', operatingSystem: 'Web',
+      publisher: org, isAccessibleForFree: true,
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+    });
+  }
   if (page.howTo) {
     graph.splice(1, 0, {
       '@type': 'HowTo', '@id': `${url}#howto`, name: page.howTo.name, inLanguage: page.lang, ...(page.howTo.time && { totalTime: page.howTo.time }),
@@ -105,7 +120,11 @@ function structuredData(page, ui, url) {
 }
 
 function render(page) {
-  const ui = words[page.lang];
+  const ui = page.ui || words[page.lang];
+  const modified = page.modified || updated;
+  const footer = ui.foot
+    ? ui.foot(written[page.lang](...modified.split('-').map(Number)), modified)
+    : `NeoAnalogLab · <time datetime="${modified}">${modified}</time>`;
   const path = `/${page.path.replace(/index\.html$/, '')}`;
   const url = site + path;
   const up = page.path.includes('/') ? '../' : './';
@@ -133,7 +152,7 @@ ${alternates.map(([lang, href]) => `  <link rel="alternate" hreflang="${lang}" h
   <meta property="og:description" content="${esc(page.description)}">
   <meta property="og:url" content="${url}">
   <meta property="og:image" content="${site}/og-cover.png">
-  <meta property="og:image:alt" content="Color negatives on a light table, seen as photos through a loupe">
+  <meta property="og:image:alt" content="${esc(ui.alt || 'Color negatives on a light table, seen as photos through a loupe')}">
   <meta property="og:locale" content="${ui.locale}">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="${esc(page.title)}">
@@ -173,15 +192,15 @@ ${page.faqs.map(([question, answer]) => `          <h3>${esc(question)}</h3>\n  
       </section>
       <section class="text-section" id="related">
         <h2>${ui.related}</h2>
-        <ul class="guides">
+        <ul class="guides" lang="en">
 ${related.map(other => `          <li><a href="/${other.path}">${heading(other)}</a>${esc(other.summary)}</li>`).join('\n')}
         </ul>
       </section>
     </article>
   </main>
   <footer class="page-foot">
-    <p>${ui.foot(written[page.lang](...updated.split('-').map(Number)))}</p>
-    <nav aria-label="${ui.languages}"><a href="/about.html">${ui.about}</a><a href="/privacy.html${ui.query}">${ui.privacy}</a><a href="/" lang="en" hreflang="en">English</a><a href="/zh/" lang="zh-Hans" hreflang="zh-Hans">中文</a><a href="/ja/" lang="ja" hreflang="ja">日本語</a></nav>
+    <p>${footer}</p>
+    <nav aria-label="${ui.languages}"><a href="/about.html">${ui.about}</a><a href="/privacy.html${page.ui ? '?lang=en' : ui.query}">${ui.privacy}</a>${languageLinks}</nav>
   </footer>
 </body>
 </html>

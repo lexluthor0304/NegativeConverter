@@ -1,3 +1,4 @@
+import { languageFolders } from './content/home-languages.mjs';
 import { defineConfig } from 'vite';
 import { realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -108,8 +109,7 @@ export default defineConfig({
         aiRepairGuide: resolve(__dirname, 'ai-film-photo-repair.html'),
         typeGuide: resolve(__dirname, 'film-type-detection.html'),
         about: resolve(__dirname, 'about.html'),
-        chinese: resolve(__dirname, 'zh/index.html'),
-        japanese: resolve(__dirname, 'ja/index.html'),
+        ...Object.fromEntries(languageFolders.map(code => [code, resolve(__dirname, code, 'index.html')])),
         rawNegativeConverter: resolve(__dirname, 'raw-negative-converter.html'),
         iphoneProrawNegativeConverter: resolve(__dirname, 'iphone-proraw-negative-converter.html'),
         negativeLabProAlternative: resolve(__dirname, 'negative-lab-pro-alternative.html'),
