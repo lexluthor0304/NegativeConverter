@@ -11,7 +11,11 @@ export function someOf(names, language, most = 5) {
   const comma = COMMA[language] ? '、' : ', ';
   if (names.length <= most + 1) return names.join(comma);
   const first = names.slice(0, most).join(comma), more = names.length - most;
-  return { zh: `${first}，还有 ${more} 张`, ja: `${first}、ほか ${more} 枚` }[language] || `${first} and ${more} more`;
+  return {
+    fr: `${first} et ${more} autres`, de: `${first} und ${more} weitere`, es: `${first} y ${more} más`,
+    hi: `${first} और ${more} अन्य`, id: `${first} dan ${more} lainnya`,
+    vi: `${first} và ${more} ảnh khác`, th: `${first} และอีก ${more} ภาพ`,
+    zh: `${first}，还有 ${more} 张`, ja: `${first}、ほか ${more} 枚` }[language] || `${first} and ${more} more`;
 }
 
 /** Several sentences after each other. */

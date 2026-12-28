@@ -106,7 +106,7 @@ export async function runStudioSyncSmoke({ send, evaluate, waitFor, wait, fail, 
   // ---- Export labels: one writer, no data-i18n, same text as before ----
   const labels = [];
   for (const lang of ['zh', 'ja', 'en']) {
-    await evaluate(`document.querySelector('.lang-btn[data-lang="${lang}"]').click()`);
+    await evaluate(`Object.assign(document.getElementById('languageSelect'), { value: '${lang}' }).dispatchEvent(new Event('change'))`);
     for (const format of ['png', 'jpeg', 'tiff', 'dng']) {
       await evaluate(`document.querySelector('.format-btn[data-format="${format}"]').click()`);
       labels.push(await evaluate(`(async () => {
@@ -247,7 +247,7 @@ export async function runStudioSyncSmoke({ send, evaluate, waitFor, wait, fail, 
   await expectLoadingOverlayIdle({ evaluate, waitFor, fail }, 'photo switches');
   // Both menus wrap their text inside their box, everything in them opened, in every language.
   for (const lang of ['zh', 'ja', 'en']) {
-    await evaluate(`document.querySelector('.lang-btn[data-lang="${lang}"]').click()`);
+    await evaluate(`Object.assign(document.getElementById('languageSelect'), { value: '${lang}' }).dispatchEvent(new Event('change'))`);
     const menus = await evaluate(`(() => [['studioMenu', '.studio-menu-content'], ['studioExport', '#exportDropdownMenu']].map(([id, inner]) => {
       const owner = document.getElementById(id), box = owner.querySelector(inner), sheet = id === 'studioExport';
       if (sheet) document.getElementById('exportBtn').click(); else owner.open = true;

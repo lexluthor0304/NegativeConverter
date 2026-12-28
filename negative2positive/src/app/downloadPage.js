@@ -2,6 +2,7 @@
 // the reader's own system at the top. The links in the page lead to GitHub until the manifest
 // of the release is there, so every one of them works without it.
 import { normalizeBaseUrl, releaseManifestBases, releaseManifestUrl } from './downloadCandidates.js';
+import { downloadLocales } from './locales/download.js';
 import { followLanguage } from './pageLanguage.js';
 
 // Without a country, so that Apple sends each reader to their own store.
@@ -15,6 +16,7 @@ const SCREENS = {
 };
 
 export const TEXT = {
+  ...downloadLocales,
   en: {
     documentTitle: 'Download Negative Converter Desktop App - Mac App Store, Windows, Linux',
     title: 'Download Negative Converter',
@@ -160,6 +162,6 @@ function show(lang, release, failed) {
 
 if (typeof document !== 'undefined') {
   let release = null, failed = false, lang = 'en';
-  followLanguage(chosen => show(lang = chosen, release, failed));
+  followLanguage(chosen => show(lang = chosen, release, failed), Object.keys(TEXT));
   latestRelease().then(found => { release = found; }, () => { failed = true; }).then(() => show(lang, release, failed));
 }

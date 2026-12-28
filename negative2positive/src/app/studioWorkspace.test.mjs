@@ -29,7 +29,7 @@ for (const list of ['STUDIO_SYNC_IDS', 'STUDIO_STEP3_SECTIONS']) {
   const body = source.slice(source.indexOf(`const ${list} = [`), source.indexOf('];', source.indexOf(`const ${list} = [`)));
   for (const [, name] of body.matchAll(/'([\w-]+)'/g)) assert.ok(ids.has(name) || name.startsWith('studioPhotoSwitch'), `index.html has #${name}`);
 }
-console.log('studioWorkspace: 3言語のキーと UI 文言を検証');
+console.log('studioWorkspace: verified', Object.keys(studioText).length, 'languages');
 
 assert.match(html, /<span class="studio-mark">NeoAnalogLab<\/span>/, 'ブランド名を省略せず表示');
 assert.doesNotMatch(mainSource, /STUDIO_MODE|studioPreviewLink/, '旧画面への分岐を復活させない');

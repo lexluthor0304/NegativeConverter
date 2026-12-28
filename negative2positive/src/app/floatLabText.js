@@ -1,3 +1,4 @@
+import { floatLocales } from './locales/float.js';
 const lines = {
   title: ['浮点冲洗', 'Float development', '浮動小数点現像'],
   note: ['从导入的原始画面重新冲洗，包含片边。工作台裁切、修复和调色不会带入。', 'Develop from the imported full frame, including borders. Studio crop, repairs and edits are excluded.', '読み込んだ全画面を周辺部も含めて再現像します。トリミング、修復、色調整は反映されません。'],
@@ -38,6 +39,6 @@ const lines = {
   cancel: ['已取消', 'Canceled', 'キャンセルしました'],
 };
 export function floatLabText(language) {
-  return Object.fromEntries(Object.entries(lines).map(([key, values]) =>
+  return floatLocales[language] || Object.fromEntries(Object.entries(lines).map(([key, values]) =>
     [key, values[language === 'zh' ? 0 : language === 'ja' ? 2 : 1]]));
 }

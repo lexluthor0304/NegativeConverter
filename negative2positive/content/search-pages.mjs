@@ -5,6 +5,7 @@
 // where they apply, `howTo` (steps, shown where a section says 'steps'), `picture` (what lies
 // on the light table beside the heading), `related` (paths) and `summary`, the line under the
 // page's name where another page links to it.
+import { localizedHomes } from './localized-homes.mjs';
 import guide from './pages/guide.mjs';
 import raw from './pages/raw.mjs';
 import proraw from './pages/proraw.mjs';
@@ -20,4 +21,4 @@ import zh from './pages/zh.mjs';
 import ja from './pages/ja.mjs';
 
 export const updated = '2026-12-23';
-export const searchPages = [guide, raw, proraw, batch, orangeMask, filmType, slide, repair, filmBorder, alternative, about, zh, ja];
+export const searchPages = [guide, raw, proraw, batch, orangeMask, filmType, slide, repair, filmBorder, alternative, about, zh, ja, ...localizedHomes];

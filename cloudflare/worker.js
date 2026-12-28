@@ -1,3 +1,4 @@
+import { homePaths } from '../negative2positive/content/home-languages.mjs';
 import { splitAssetType } from './large-assets.js';
 import { desktopUsage } from './desktop-usage.js';
 import { guidePaths, servePage } from './guide-ads.js';
@@ -70,7 +71,7 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
     if (path === '/api/desktop-usage') return desktopUsage(request, env);
-    if (['/index.html', '/ja/index.html', '/zh/index.html'].includes(path)) {
+    if (homePaths.some(home => path === home + 'index.html')) {
       url.pathname = path.slice(0, -'index.html'.length);
       return Response.redirect(url, 308);
     }
@@ -79,11 +80,11 @@ export default {
     if (guidePaths.includes(path) || path === '/') return servePage(request, env);
     const type = splitAssetType(path);
     if (type) return streamAsset(request, env, url, type);
-    if (path === '/zh' || path === '/ja') {
+    if (homePaths.includes(path + '/')) {
       url.pathname += '/';
       return Response.redirect(url, 308);
     }
-    if (path === '/zh/' || path === '/ja/') {
+    if (homePaths.includes(path)) {
       url.pathname += 'index.html';
       return env.ASSETS.fetch(new Request(url, request));
     }

@@ -1,5 +1,5 @@
 export default {
-  path: 'about.html', lang: 'en', published: '2026-09-07', picture: 'app',
+  path: 'about.html', modified: '2026-12-28', lang: 'en', published: '2026-09-07', picture: 'app',
   title: 'About Negative Converter by NeoAnalogLab',
   description: 'Product facts, source code, privacy, licenses and support for Negative Converter by NeoAnalogLab: a free local film conversion and scan-editing application.',
   heading: 'About Negative Converter',
@@ -10,7 +10,7 @@ export default {
 <dl>
 <dt>Cost</dt><dd>Free. No account, no watermark, no paid version.</dd>
 <dt>Runs on</dt><dd>Current browsers; macOS, Windows and Linux; iPhone and iPad with iOS 17 or later</dd>
-<dt>Languages</dt><dd>English, Chinese and Japanese</dd>
+<dt>Languages</dt><dd>English, Chinese, Japanese, French, German, Spanish, Hindi, Indonesian, Vietnamese and Thai</dd>
 <dt>Your photos</dt><dd>Processed on your device and never uploaded</dd>
 <dt>Source</dt><dd>MIT license, on <a href="https://github.com/lexluthor0304/NegativeConverter">GitHub</a></dd>
 <dt>Publisher</dt><dd>NeoAnalogLab</dd>

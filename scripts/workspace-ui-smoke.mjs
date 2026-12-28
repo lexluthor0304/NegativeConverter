@@ -168,9 +168,9 @@ async function runNoticesLinkSmoke({ send, sendTo, evaluate, fail }) {
   // A language switch relabels it; the remembered language is put back.
   const relabelled = await evaluate(`(() => {
     const stored = localStorage.getItem('nc_lang_v1');
-    document.querySelector('.lang-btn[data-lang="zh"]').click();
+    Object.assign(document.getElementById('languageSelect'), { value: 'zh' }).dispatchEvent(new Event('change'));
     const label = document.getElementById('studioNotices').textContent;
-    document.querySelector('.lang-btn[data-lang="ja"]').click();
+    Object.assign(document.getElementById('languageSelect'), { value: 'ja' }).dispatchEvent(new Event('change'));
     if (stored === null) localStorage.removeItem('nc_lang_v1'); else localStorage.setItem('nc_lang_v1', stored);
     document.getElementById('studioMenu').open = document.getElementById('studioLinks').open = false;
     return label;

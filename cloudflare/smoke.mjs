@@ -1,3 +1,4 @@
+import { homePaths } from '../negative2positive/content/home-languages.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -32,7 +33,7 @@ try {
     assert.equal(response.headers.get('cross-origin-opener-policy'), 'same-origin');
     assert.doesNotMatch(html, /Vercel Web Analytics/);
   }
-  for (const path of ['/', '/ja/', '/zh/']) {
+  for (const path of homePaths) {
     const response = await get(path + 'index.html?lang=test');
     assert.equal(response.status, 308);
     assert.equal(response.headers.get('location'), origin + path + '?lang=test');

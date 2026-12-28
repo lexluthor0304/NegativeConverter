@@ -93,7 +93,7 @@ import { canPublishThumbnail } from './thumbnailRank.js';
 import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isSharedPlane } from '../runtime/crossOriginIsolation.js';
     import { createAiModelLoader } from './aiModelLoading.js';
     import { openCvPageGlueUrl, installPageOpenCvHook, describeOpenCvRuntime } from './opencvModule.js';
-    import { i18n } from './i18n.js';
+    import { i18n, resolveLanguage } from './i18n.js';
     import { interpolateText, summarizePathForUi } from './textUtils.js';
     import { deepCopySanitizedSettings } from './settingsSnapshot.js';
     import { computeZoomGeometry, clampPanValues } from './zoomGeometry.js';
@@ -499,10 +499,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       // Screen readers pick their voice, and browsers pick Han glyph variants,
       // from the document language rather than the text content.
       document.documentElement.lang = lang;
-      document.querySelectorAll('.lang-btn').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.lang === lang);
-        btn.setAttribute('aria-pressed', String(btn.dataset.lang === lang));
-      });
+      const selector = document.getElementById('languageSelect');
+      if (selector) selector.value = lang;
       document.querySelectorAll('[data-i18n]').forEach(el => {
         const key = el.dataset.i18n;
         if (i18n[lang][key]) {
@@ -578,11 +576,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         // location may be unavailable in exotic embeddings; ignore.
       }
       candidates.push(safeStorageGet(LANGUAGE_STORAGE_KEY));
-      candidates.push(
-        navigator.language.startsWith('ja') ? 'ja'
-          : navigator.language.startsWith('zh') ? 'zh' : 'en'
-      );
-      return candidates.find((lang) => lang && Object.prototype.hasOwnProperty.call(i18n, lang)) || 'en';
+      return resolveLanguage(...candidates, navigator.language, ...(navigator.languages || []));
     }
     setLanguage(resolveInitialLanguage());
 
@@ -594,14 +588,11 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       }
     }
 
-    // Language selector
-    document.querySelectorAll('.lang-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const lang = btn.dataset.lang;
-        if (!lang || !Object.prototype.hasOwnProperty.call(i18n, lang)) return;
-        safeStorageSet(LANGUAGE_STORAGE_KEY, lang);
-        setLanguage(lang);
-      });
+    document.getElementById('languageSelect').addEventListener('change', event => {
+      const lang = event.target.value;
+      if (!Object.hasOwn(i18n, lang)) return;
+      safeStorageSet(LANGUAGE_STORAGE_KEY, lang);
+      setLanguage(lang);
     });
 
     function safeStorageGet(key) {

@@ -25,7 +25,9 @@ const markupSources = {
 };
 
 const languages = Object.keys(i18n);
-assert.deepEqual(languages.sort(), ['en', 'ja', 'zh'], 'expected exactly the zh/en/ja dictionaries');
+const options = indexHtml.match(/<select id="languageSelect"[^>]*>(.*?)<\/select>/s)[1];
+assert.deepEqual([...options.matchAll(/value="(.*?)"/g)].map(m => m[1]).sort(), languages.sort());
+assert.deepEqual(languages, ['de', 'en', 'es', 'fr', 'hi', 'id', 'ja', 'th', 'vi', 'zh']);
 
 // --- Every language defines the same keys -----------------------------------
 const keySets = Object.fromEntries(languages.map((lang) => [lang, new Set(Object.keys(i18n[lang]))]));
@@ -54,13 +56,14 @@ const values = text => [...new Set([...text.matchAll(/\{([^{}|]+)\}/g)].map(matc
 const BRITISH = /colour|\bgrey|\bcentre|(?:recogn|normal|organ|optim|custom|synchron|equal|stabil|digit|neutral)is(?:e|ed|es|ing|ation)\b|neighbour|behaviour|favour|cancell(?:ed|ing)|\banalys(?:e|ed|ing)\b|\blicence/i;
 const inEach = table => Object.fromEntries(languages.map(lang => [lang, table(lang)]));
 for (const [name, words] of Object.entries({ i18n, studioText, floatLab: inEach(floatLabText), station: inEach(stationText) })) {
-  assert.deepEqual(Object.keys(words).sort(), ['en', 'ja', 'zh'], name);
+  assert.deepEqual(Object.keys(words).sort(), languages, name);
   for (const [key, english] of Object.entries(words.en)) {
-    for (const lang of ['zh', 'ja']) {
+    for (const lang of languages.filter(code => code !== 'en')) {
       assert.equal(typeof words[lang][key], typeof english, `${name}.${lang}.${key} is missing`);
       if (typeof english !== 'string') continue;
+      assert.ok(words[lang][key].trim(), `${name}.${lang}.${key} is empty`);
       assert.deepEqual(values(words[lang][key]), values(english), `${name}.${lang}.${key} fills in other values than en`);
-      assert.doesNotMatch(words[lang][key], /\{[^{}]*\|[^{}]*\}/, `${name}.${lang}.${key} has a plural`);
+      if (['zh', 'ja'].includes(lang)) assert.doesNotMatch(words[lang][key], /\{[^{}]*\|[^{}]*\}/, `${name}.${lang}.${key} has a plural`);
     }
     if (typeof english !== 'string') continue;
     assert.doesNotMatch(english, BRITISH, `${name}.en.${key} is spelled the British way`);

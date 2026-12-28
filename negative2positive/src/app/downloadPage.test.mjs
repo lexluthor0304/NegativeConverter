@@ -38,4 +38,14 @@ for (const [, key, english] of words) assert.equal(plain(english), TEXT.en[key],
 for (const [lang, texts] of Object.entries(TEXT)) assert.deepEqual(Object.keys(texts).sort(), Object.keys(TEXT.en).sort(), lang);
 for (const [, kind] of page.matchAll(/data-file="(\w+)"/g)) assert(TEXT.en[kind] && TEXT.en[`${kind}Suits`], kind);
 
-console.log('download page: systems, files of a release, three languages');
+const selectable = [...page.matchAll(/<option value="([a-z]+)" lang=/g)].map(match => match[1]);
+assert.deepEqual(selectable.sort(), Object.keys(TEXT).sort());
+for (const code of selectable) {
+  assert.equal(readerLanguage('?lang=' + code, 'en', selectable), code);
+  assert.equal(readerLanguage('', code + '-XX', selectable), code);
+  for (const [key, original] of Object.entries(TEXT.en)) {
+    const tokens = value => value.match(/\{\w+\}/g)?.sort() || [];
+    assert.deepEqual(tokens(TEXT[code][key]), tokens(original), code + '.' + key);
+  }
+}
+console.log('download page: systems, files of a release and language selection');

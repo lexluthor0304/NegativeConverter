@@ -77,7 +77,7 @@ const replaced = (path, mutate) => {
 assert.match(failsWith('an i18n.js string', replaced('src/app/i18n.js', text => text.replace(/(ja: \{\s*title: ")/, `$1${missingChar}`))), /U\+2A6A5.*i18n\.js \(ja\)/);
 assert.match(failsWith('a studioText.js string', replaced('src/app/studioText.js', text => text.replace(/zh: '/, `zh: '${missingChar}`))), /studioText\.js \(zh\)/);
 const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
-const mutatedHtml = html.replace('>日本語</button>', `>日本語${missingChar}</button>`);
+const mutatedHtml = html.replace('>日本語</option>', `>日本語${missingChar}</option>`);
 assert.notEqual(mutatedHtml, html);
 failsWith('index.html text', [...entries, { source: 'index.html', locale: 'common', text: htmlText(mutatedHtml, 'index.html').common }]);
 failsWith('index.html entity', [...entries, { source: 'index.html', locale: 'common', text: htmlText('<p>&#x2A6A5;</p>', 'index.html').common }]);

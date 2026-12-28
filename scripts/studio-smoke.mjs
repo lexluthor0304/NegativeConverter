@@ -43,7 +43,7 @@ export async function runStudioSmoke({ send, evaluate, waitFor, wait, fail, inst
     const link = document.querySelector('#studioPublicLinks .github-star-btn-main');
     return link?.href === 'https://github.com/lexluthor0304/NegativeConverter' && link.getBoundingClientRect().width > 0
       && [...document.querySelectorAll('#studioPublicLinks .header-link-btn')].map(node => node.id).join() === 'guideLink,offlineDownloadLink,shopLink'
-      && document.querySelectorAll('#studioPublicLinks .lang-btn').length === 3;
+      && document.querySelectorAll('#studioPublicLinks .lang-selector option').length === 10;
   })()`)) fail('GitHub link is not visible in the empty studio header');
   if (!await evaluate(`['toneSection', 'colorSection', 'cmySection', 'histogramContainer', 'additionalSection', 'consoleSection', 'dustRemovalSection', 'filmSettingsSection', 'advancedSection'].every(id => document.getElementById(id)?.isConnected)`)) fail('professional controls were removed');
   // 既存の JPEG は正像なので、既知の反転と色マスクから合成ネガを作る。

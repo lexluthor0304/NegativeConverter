@@ -92,7 +92,7 @@
 .studio-discovery a:hover { text-decoration-color: currentColor; }
 /* Guides in the reader's own language. A name in another script is set in the system's type, so
    it fetches no second font on a cold load (#262). */
-.studio-discovery [lang], .lang-btn { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
+.studio-discovery [lang], .lang-selector { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
 :root:lang(zh) .studio-discovery a:not([lang^="zh"]), :root:lang(ja) .studio-discovery a:not([lang="ja"]) { display: none; }
 
 @media (max-width: 860px) {

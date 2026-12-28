@@ -5,7 +5,7 @@
 export const isMac = (platform = globalThis.navigator?.platform) => /Mac|iPhone|iPad/.test(platform || '');
 
 const NAMES = { mac: { mod: '⌘', shift: '⇧', alt: '⌥' }, other: { mod: 'Ctrl', shift: 'Shift', alt: 'Alt' } };
-const SHOWN = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Space: { zh: '空格', en: 'Space', ja: 'スペース' }, '-': '−' };
+const SHOWN = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Space: { zh: '空格', en: 'Space', ja: 'スペース', fr: 'Espace', de: 'Leertaste', es: 'Espacio', hi: 'स्पेस', th: 'เว้นวรรค', vi: 'Dấu cách', id: 'Spasi' }, '-': '−' };
 
 function parse(keys) {
   const parts = keys.split(/\+(?=.)/);
@@ -42,7 +42,7 @@ export function showKeys({ commands, text, language }) {
     if (!element) continue;
     const label = keyLabel(keys[0], { language });
     const words = title ? text(title) : element.textContent.trim();
-    element.title = language === 'en' ? `${words} (${label})` : `${words}（${label}）`;
+    element.title = !['zh', 'ja'].includes(language) ? `${words} (${label})` : `${words}（${label}）`;
     element.setAttribute('aria-keyshortcuts', keys.map(entry => entry.replace('mod', isMac() ? 'Meta' : 'Control')).join(' '));
   }
 }

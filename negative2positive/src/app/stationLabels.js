@@ -1,3 +1,4 @@
+import { stationLocales } from './locales/station.js';
 const labels = {
   editor: ['打开这一张', 'Open this photo', 'この写真を開く'],
   measurements: ['测量结果', 'Measurements', '測定結果'],
@@ -75,5 +76,5 @@ const labels = {
   cancel: ['取消', 'Cancel', 'キャンセル']
 };
 const place = language => (language === 'zh' ? 0 : language === 'ja' ? 2 : 1);
-export const label = (language, key) => labels[key]?.[place(language)] || key;
-export const stationText = language => Object.fromEntries(Object.entries(labels).map(([key, words]) => [key, words[place(language)]]));
+export const label = (language, key) => stationLocales[language]?.[key] || labels[key]?.[place(language)] || key;
+export const stationText = language => stationLocales[language] || Object.fromEntries(Object.entries(labels).map(([key, words]) => [key, words[place(language)]]));

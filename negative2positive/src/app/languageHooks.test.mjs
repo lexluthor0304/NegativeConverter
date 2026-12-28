@@ -7,7 +7,7 @@ import { studioSource } from './controllerTestSource.mjs';
 // dictionaries; every other update the switch runs is a no-op here.
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { i18n } from './i18n.js';
+import { i18n, resolveLanguage } from './i18n.js';
 import { interpolateText } from './textUtils.js';
 
 const source = studioSource('displayCacheControls', 'learningControls');
@@ -77,3 +77,31 @@ await switchTo('en');
 assert.equal(cache(), i18n.en.displayCacheUnavailable);
 
 console.log('languageHooks: the photo-cache and learned-defaults lines follow a language switch');
+
+// Exercise the real boot precedence and selector listener with a persistent store.
+const storage = new Map();
+const selector = { addEventListener(type, fn) {
+  assert.equal(type, 'change');
+  this.change = fn;
+} };
+lines.set('languageSelect', selector);
+Object.assign(target, {
+  resolveLanguage, URLSearchParams, location: { search: '' },
+  navigator: { language: 'hi-IN', languages: ['hi-IN', 'en'] },
+  safeStorageGet: key => storage.get(key),
+  safeStorageSet: (key, value) => storage.set(key, value),
+});
+const listener = source.slice(source.indexOf("    document.getElementById('languageSelect').addEventListener"), source.indexOf('    function safeStorageGet'));
+vm.runInContext("const LANGUAGE_STORAGE_KEY = 'nc_lang_v1';\n" + functionSource('resolveInitialLanguage') + '\n' + listener, context);
+assert.equal(context.resolveInitialLanguage(), 'hi');
+for (const lang of ['fr', 'de', 'es', 'hi', 'id', 'vi', 'th']) {
+  selector.change({ target: { value: lang } });
+  assert.equal(context.resolveInitialLanguage(), lang);
+  assert.equal(target.document.documentElement.lang, lang);
+  assert.equal(target.document.title, i18n[lang].title);
+  assert.equal(selector.value, lang);
+  assert.notEqual(i18n[lang].selectFile, i18n.en.selectFile);
+}
+target.location.search = '?lang=fr-CA';
+assert.equal(context.resolveInitialLanguage(), 'fr');
+assert.equal(storage.get('nc_lang_v1'), 'th');

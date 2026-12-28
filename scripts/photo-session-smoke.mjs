@@ -540,17 +540,17 @@ export async function runPhotoSessionSmoke({ send, evaluate, waitFor, fail, inst
     expect(JSON.stringify(pendingShortcuts.before) === JSON.stringify(pendingShortcuts.after)
       && pendingShortcuts.historyInert,
     'global edit/history/zoom shortcuts bypassed the cold-photo lock: ' + JSON.stringify(pendingShortcuts));
-    await evaluate(`document.querySelector('.lang-btn[data-lang="zh"]').click()`);
+    await evaluate(`Object.assign(document.getElementById('languageSelect'), { value: 'zh' }).dispatchEvent(new Event('change'))`);
     await until('Chinese target-specific cold feedback', `document.getElementById('studioPhotoSwitchMessage').textContent.includes('session-cold.png')
       && /[\u4e00-\u9fff]/.test(document.getElementById('studioPhotoSwitchMessage').textContent)`, 5000);
     const coldScreenshot = await send('Page.captureScreenshot', { format: 'png' });
     expect(coldScreenshot.result?.data, 'cold switch screenshot was not captured');
     const coldScreenshotPath = fileURLToPath(new URL('../output/playwright/photo-switch-loading.png', import.meta.url));
     await writeFile(coldScreenshotPath, Buffer.from(coldScreenshot.result.data, 'base64'));
-    await evaluate(`document.querySelector('.lang-btn[data-lang="ja"]').click()`);
+    await evaluate(`Object.assign(document.getElementById('languageSelect'), { value: 'ja' }).dispatchEvent(new Event('change'))`);
     await until('Japanese target-specific cold feedback', `document.getElementById('studioPhotoSwitchMessage').textContent.includes('session-cold.png')
       && /[\u3040-\u30ff]/.test(document.getElementById('studioPhotoSwitchMessage').textContent)`, 5000);
-    await evaluate(`document.querySelector('.lang-btn[data-lang="en"]').click()`);
+    await evaluate(`Object.assign(document.getElementById('languageSelect'), { value: 'en' }).dispatchEvent(new Event('change'))`);
     await evaluate(`document.querySelector('.file-list-name[data-index="0"]').click()`);
     await until('newer warm click wins while older decode waits', `${ready} && document.getElementById('studioFilename').textContent === 'session-roll-1.png'`, 10000);
     const feedbackCleared = `document.getElementById('studioPhotoSwitchFeedback').hidden

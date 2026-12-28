@@ -51,10 +51,7 @@ body.studio:not(.studio-loaded, .studio-opening) #studioMenu { margin-right: cal
 .github-star-btn-count { margin-left: -6px; padding-right: 12px; color: var(--ink-soft); text-decoration: none; font-variant-numeric: tabular-nums; }
 .header-shop-badge { color: var(--ink-soft); font-size: var(--size-small); }
 .build-badge { color: var(--ink-soft); font-size: var(--size-small); }
-.lang-selector { display: flex; margin-left: 8px; }
-.lang-btn, .lang-btn.active { padding: 0 9px; background: transparent; color: var(--ink-soft); }
-.lang-btn.active { color: var(--ink); text-decoration: underline 1.5px; text-underline-offset: 7px; }
-@media (hover: hover) { .lang-btn:hover:not(:disabled) { color: var(--ink); } }
+.lang-selector { margin-left: 8px; max-width: 10em; color: var(--ink); cursor: pointer; padding: 4px; }
 
 .header-export-progress { grid-column: 2; display: none; width: min(280px, 34vw); font-size: var(--size-small); }
 .header-export-progress.visible { display: grid; gap: 5px; }
@@ -126,7 +123,6 @@ body.studio:not(.studio-loaded, .studio-opening) #studioMenu { margin-right: cal
 #studioMenuLinks { display: grid; }
 #studioMenuLinks:empty { display: none; }
 #studioLanguages .lang-selector { margin: 0; padding: 0 3px; }
-#studioLanguages .lang-btn { width: auto; }
 /* The key's name is not in the text: its glyph is the system's, whatever type the page has. */
 .shortcut { margin-left: auto; color: var(--ink-soft); font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
 .shortcut::before { content: attr(data-key); }

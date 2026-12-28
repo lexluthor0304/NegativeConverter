@@ -1,3 +1,4 @@
+import { studioLocales } from './locales/studio.js';
 // The words of the workspace, the three languages of one text side by side.
 const words = {
   // The first screen
@@ -309,3 +310,5 @@ const words = {
 
 export const studioText = Object.fromEntries(['zh', 'en', 'ja'].map(language =>
   [language, Object.fromEntries(Object.entries(words).map(([key, text]) => [key, text[language]]))]));
+
+Object.assign(studioText, studioLocales);

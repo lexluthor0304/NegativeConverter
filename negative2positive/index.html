@@ -14,6 +14,13 @@
   <link rel="alternate" hreflang="en" href="https://negative-converter.tokugai.com/">
   <link rel="alternate" hreflang="zh-Hans" href="https://negative-converter.tokugai.com/zh/">
   <link rel="alternate" hreflang="ja" href="https://negative-converter.tokugai.com/ja/">
+  <link rel="alternate" hreflang="fr" href="https://negative-converter.tokugai.com/fr/">
+  <link rel="alternate" hreflang="de" href="https://negative-converter.tokugai.com/de/">
+  <link rel="alternate" hreflang="es" href="https://negative-converter.tokugai.com/es/">
+  <link rel="alternate" hreflang="hi" href="https://negative-converter.tokugai.com/hi/">
+  <link rel="alternate" hreflang="id" href="https://negative-converter.tokugai.com/id/">
+  <link rel="alternate" hreflang="vi" href="https://negative-converter.tokugai.com/vi/">
+  <link rel="alternate" hreflang="th" href="https://negative-converter.tokugai.com/th/">
   <link rel="alternate" hreflang="x-default" href="https://negative-converter.tokugai.com/">
 
   <meta property="og:type" content="website">
@@ -52,7 +59,7 @@
         "operatingSystem": "Any (web browser)",
         "browserRequirements": "Requires WebAssembly and modern browser (Chrome, Firefox, Safari, Edge)",
         "description": "Free tool that converts scanned film negatives to positive images in the browser. It measures the color of the clear film to remove the orange mask, and photos never leave the device: nothing is uploaded to a server. Opens JPG, PNG, TIFF, HEIC and camera RAW files, including CR2 and CR3 (Canon), NEF (Nikon), ARW (Sony), RAF (Fujifilm), RW2 (Panasonic) and DNG (Adobe, iPhone ProRAW).",
-        "dateModified": "2026-12-23",
+        "dateModified": "2026-12-28",
         "featureList": [
           "Orange mask removed from the measured color of the clear film, with brightness, contrast and color set for each photo",
           "Color and black-and-white negatives, slides and black-and-white positives, recognized on import",
@@ -75,7 +82,7 @@
         },
         "isAccessibleForFree": true,
         "permissions": "Local photo processing; optional camera access for camera tools",
-        "inLanguage": ["en", "zh", "ja"],
+        "inLanguage": ["en", "zh-Hans", "ja", "fr", "de", "es", "hi", "id", "vi", "th"],
         "creator": {
           "@type": "Organization",
           "name": "NeoAnalogLab",
@@ -121,11 +128,18 @@
           <a class="github-star-btn-count" id="githubStarCount" href="https://github.com/lexluthor0304/NegativeConverter/stargazers" target="_blank" rel="noopener" hidden></a>
         </span>
       </span>
-      <div class="lang-selector" role="group" aria-label="Language" data-i18n-aria-label="groupLanguage">
-        <button class="lang-btn" type="button" data-lang="zh" lang="zh" aria-pressed="false">中文</button>
-        <button class="lang-btn" type="button" data-lang="en" lang="en" aria-pressed="false">EN</button>
-        <button class="lang-btn" type="button" data-lang="ja" lang="ja" aria-pressed="false">日本語</button>
-      </div>
+      <select id="languageSelect" class="lang-selector" aria-label="Language" data-i18n-aria-label="groupLanguage">
+        <option value="zh" lang="zh">中文</option>
+        <option value="en" lang="en">English</option>
+        <option value="ja" lang="ja">日本語</option>
+        <option value="fr" lang="fr">Français</option>
+        <option value="de" lang="de">Deutsch</option>
+        <option value="es" lang="es">Español</option>
+        <option value="hi" lang="hi">हिन्दी</option>
+        <option value="id" lang="id">Bahasa Indonesia</option>
+        <option value="vi" lang="vi">Tiếng Việt</option>
+        <option value="th" lang="th">ไทย</option>
+      </select>
     </nav>
     <!-- What is open. In a narrow window it stands over the print, with the tools under it (studioFrame.js). -->
     <div class="studio-now" id="studioNow">
@@ -1946,7 +1960,7 @@
       // Segmented toggles: film type, mask source, export format / bit depth,
       // curve channel, panel mode, language.
       const TOGGLES = '.film-type-btn, .step2-mode-btn, .format-btn, .bitdepth-btn,'
-        + ' .curve-tab[data-channel], .panel-mode-btn, .lang-btn';
+        + ' .curve-tab[data-channel], .panel-mode-btn';
       const syncToggles = () => {
         document.querySelectorAll(TOGGLES).forEach((btn) => {
           setAttr(btn, 'aria-pressed', btn.classList.contains('active'));
