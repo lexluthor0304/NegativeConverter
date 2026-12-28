@@ -68,7 +68,7 @@ export function mountRingAround({ state, prints, monochrome, language, choose, s
     const say = (id) => (studioText[lang] || studioText.en)[id];
     const steps = ringSteps(mono);
     steps.forEach(([id, step], i) => {
-      const label = id ? say(id) : [step.coreExposure > 0 ? 'ringLighter' : 'ringDarker', step.coreContrast > 0 ? 'ringHard' : 'ringSoft'].map(say).join(lang === 'en' ? ', ' : '、');
+      const label = id ? say(id) : [step.coreExposure > 0 ? 'ringLighter' : 'ringDarker', step.coreContrast > 0 ? 'ringHard' : 'ringSoft'].map(say).join(!['zh', 'ja'].includes(lang) ? ', ' : '、');
       cells[i].lastChild.textContent = id ? label : '';
       cells[i].setAttribute('aria-label', label);
     });

@@ -1,4 +1,5 @@
-// UI translation dictionary (zh / en / ja).
+import { appLocales } from './locales/app.js';
+// UI translation dictionary.
 // Keys map to data-i18n attributes in index.html and dynamic strings in main.js.
 export const i18n = {
       zh: {
@@ -2420,3 +2421,12 @@ export const i18n = {
         filesUnreadable: "{count} 個のファイルを読み込めませんでした：{names}。壊れているか、写真ではない可能性があります。",
       }
 };
+Object.assign(i18n, appLocales);
+
+export function resolveLanguage(...preferences) {
+  for (const preference of preferences) {
+    const code = preference?.toLowerCase().split(/[-_]/)[0];
+    if (code && Object.hasOwn(i18n, code)) return code;
+  }
+  return 'en';
+}

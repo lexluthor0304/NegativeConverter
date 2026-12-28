@@ -250,6 +250,8 @@ export function planUiFaces(entries, { latin = null, cmaps = {} } = {}) {
     for (const entry of entries) {
       if (entry.locale !== 'common' && !face.locales.includes(entry.locale)) continue;
       for (const code of codePointsOf(entry.text)) {
+        // These scripts and Vietnamese vowels use the system font stack.
+        if (inRanges([[0x900, 0x97f], [0xe00, 0xe7f], [0x1ea0, 0x1eff]], code)) continue;
         const cjk = entry.locale !== 'en' && CJK_PUNCTUATION.includes(code);
         if (latin?.has(code) && !cjk) continue;
         if (!latin && code < 0x250) continue;

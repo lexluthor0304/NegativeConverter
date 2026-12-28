@@ -1,3 +1,4 @@
+import { historyLocales } from './locales/history.js';
 // What Undo and Redo call a step. A step made with a control of the page has the control's own
 // name; the others, and the controls whose name needs the place they stand in, are named here.
 const LABELS = {
@@ -38,6 +39,7 @@ const LABELS = {
     expiredRoll: '期限切れ：ロールを合わせる', expiredEnabled: '退色と色かぶりの補正', expiredReset: '期限切れ：自動値に戻す', expiredAnalyze: '期限切れ：再解析',
   },
 };
+Object.assign(LABELS, historyLocales);
 const ALIAS = {
   curveEditAdd: 'curveEdit',
   flatFieldUse: 'flatField', look: 'labMatch', curvePoints: 'curveEdit', positiveMode: 'filmType', positiveMonochrome: 'filmType',

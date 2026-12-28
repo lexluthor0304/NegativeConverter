@@ -98,7 +98,7 @@ export function openFloatLab({ current, selected, language, decode, saveBlob, cr
   async function read(index) {
     const image = await decode(files[index], { signal, sharedPlanes: false });
     signal.throwIfAborted();
-    if (!image.__image16) throw new Error(files[index].name + (language === 'en' ? ': ' : '：') + t.depth);
+    if (!image.__image16) throw new Error(files[index].name + (!['zh', 'ja'].includes(language) ? ': ' : '：') + t.depth);
     return image.__image16;
   }
   async function meter(plane, index, opts) {
