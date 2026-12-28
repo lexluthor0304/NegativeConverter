@@ -4,6 +4,10 @@ import { resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { root, site, searchFiles, canonicalPath } from './search-files.mjs';
 import { searchPages } from '../negative2positive/content/search-pages.mjs';
+import { homeLanguages, homePaths } from '../negative2positive/content/home-languages.mjs';
+import { i18n } from '../negative2positive/src/app/i18n.js';
+assert.deepEqual(Object.keys(homeLanguages).sort(), Object.keys(i18n).sort());
+const discovery = readFileSync(resolve(root, 'public/llms.txt'), 'utf8');
 const files=searchFiles();
 const pages=new Map(files.map(file=>[site+canonicalPath(file), {file,html:readFileSync(resolve(root,file),'utf8')}]));
 const normalize=s=>s.replace(/<[^>]*>/g,' ').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'").replace(/\s+/g,' ').trim();
@@ -23,6 +27,27 @@ for(const [url,{file,html}] of pages){
   }
   const alternates=[...html.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)"/g)];
   assert.ok(alternates.some(m=>m[2]===url&&m[1]!=='x-default'),`${file}: self hreflang`);
+  if (homePaths.includes(new URL(url).pathname)) {
+    const links = Object.fromEntries(alternates.map(([, code, href]) => [code, href]));
+    assert.equal(alternates.length, homePaths.length + 1, file);
+    assert.equal(links['x-default'], site + '/');
+    for (const code of Object.keys(homeLanguages)) {
+      const path = code === 'en' ? '/' : '/' + code + '/';
+      const lang = code === 'zh' ? 'zh-Hans' : code;
+      assert.equal(links[lang], site + path, file + ' alternate ' + lang);
+      assert.ok(discovery.includes(site + path), 'llms.txt ' + path);
+      if (url !== site + path) continue;
+      assert.ok(html.includes('<html lang="' + lang + '">'), file + ' document language');
+      if (code !== 'en') {
+        assert.ok(body.includes('href="/?lang=' + code + '"'), file + ' localized app link');
+        const graph = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])['@graph'];
+        for (const type of ['WebPage', 'HowTo', 'FAQPage']) {
+          assert.equal(graph.find(node => node['@type'] === type)?.inLanguage, lang, file + ' ' + type);
+        }
+        assert.ok(graph.some(node => node['@id'] === site + '/#app' && node['@type'] === 'WebApplication'));
+      }
+    }
+  }
   for(const [,language,target] of alternates){
     assert.ok(pages.has(target),`${file}: alternate target exists: ${target}`);
     if(target!==url)assert.ok(pages.get(target).html.includes(`href="${url}"`),`${file}: reciprocal alternate from ${language}`);
