@@ -25,6 +25,16 @@ assert.equal(normalizePlatform({ ...ios, capabilities: { ...desktop.capabilities
 assert.equal(normalizePlatform({ ...ios, capabilities: { sourceRecovery: true } }).capabilities.sourceRecovery, true);
 assert.equal(normalizePlatform({ ...desktop, capabilities: { sourceRecovery: true } }).capabilities.sourceRecovery, false);
 assert.ok(!simulatedPlatform('?shell=mobile').capabilities.sourceRecovery, 'layout preview has no native source store');
+// The generative repair model is there unless the shell says otherwise (the China mainland App
+// Store, storefront.rs), and not in a shell that gave no answer.
+assert.equal(WEB_PLATFORM.capabilities.aiRepair, true);
+for (const shell of ['mobile', 'desktop']) assert.equal(simulatedPlatform(`?shell=${shell}`).capabilities.aiRepair, true);
+for (const shell of [ios, desktop]) {
+  assert.equal(normalizePlatform(shell).capabilities.aiRepair, true);
+  assert.equal(normalizePlatform({ ...shell, capabilities: { ...shell.capabilities, aiRepair: true } }).capabilities.aiRepair, true);
+  assert.equal(normalizePlatform({ ...shell, capabilities: { ...shell.capabilities, aiRepair: false } }).capabilities.aiRepair, false);
+}
+assert.equal(fallbackTauriPlatform().capabilities.aiRepair, false);
 // The system's version is the shell's answer, as digits and dots, or nothing.
 const mac = { shell: 'tauri', os: 'macos', mobile: false, capabilities: {} };
 assert.equal(normalizePlatform({ ...mac, osVersion: '27.2' }).osVersion, '27.2');

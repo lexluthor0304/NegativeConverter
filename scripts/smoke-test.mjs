@@ -71,6 +71,7 @@ import { runRollFrameSmoke } from './roll-frame-smoke.mjs';
 import { runRawDecodeGateSmoke } from './raw-decode-gate-smoke.mjs';
 import { runExportOwnershipSmoke } from './export-ownership-smoke.mjs';
 import { runRepairReleaseSmoke } from './repair-release-smoke.mjs';
+import { runPlainRepairSmoke } from './plain-repair-smoke.mjs';
 import { runDustUndoSmoke } from './dust-undo-smoke.mjs';
 import { runFocusRecoverySmoke } from './focus-recovery-smoke.mjs';
 import { runDynamicRangeSmoke } from './dynamic-range-smoke.mjs';
@@ -788,6 +789,12 @@ if (process.argv.includes('--folder-only')) {
 }
 if (process.argv.includes('--export-ownership-only')) {
   await runExportOwnershipSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT, root: ROOT });
+  if (pageErrors.filter(e => !/ResizeObserver loop/.test(e)).length) fail(pageErrors.join('\n'));
+  console.log('SMOKE PASS');
+  process.exit(0);
+}
+if (process.argv.includes('--plain-repair-only')) {
+  await runPlainRepairSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT, root: ROOT });
   if (pageErrors.filter(e => !/ResizeObserver loop/.test(e)).length) fail(pageErrors.join('\n'));
   console.log('SMOKE PASS');
   process.exit(0);
@@ -1537,6 +1544,7 @@ if (!process.argv.some(arg => arg.endsWith('-only'))) unit('export gain map', 0.
 if (!process.argv.some(arg => arg.endsWith('-only'))) unit('png16 bands', 0.4, () => runPng16BandSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT, root: ROOT }));
 if (!process.argv.some(arg => arg.endsWith('-only'))) unit('export ownership', 0.3, () => runExportOwnershipSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT, root: ROOT }));
 if (!process.argv.some(arg => arg.endsWith('-only'))) unit('repair release', 1.4, () => runRepairReleaseSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT, root: ROOT }));
+if (!process.argv.some(arg => arg.endsWith('-only'))) unit('plain repair', 0.4, () => runPlainRepairSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT, root: ROOT }));
 if (!process.argv.some(arg => arg.endsWith('-only'))) unit('dust undo', 1.2, () => runDustUndoSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT, root: ROOT }));
 if (!process.argv.some(arg => arg.endsWith('-only'))) unit('focus recovery', 0.8, () => runFocusRecoverySmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT, root: ROOT }));
 if (!process.argv.some(arg => arg.endsWith('-only'))) unit('dynamic range', 0.6, () => runDynamicRangeSmoke({ send, evaluate, waitFor, wait, fail, installDialogAutoAccept, port: PORT, root: ROOT }));

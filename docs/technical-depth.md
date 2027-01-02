@@ -281,6 +281,9 @@ WASM 上の MI-GAN で、アイドル解放の後のゴミブラシ一筆の MI-
 書き出した PNG 8-bit と TIFF 16-bit が、モデルを解放しなかったセッションの書き出しと
 バイト単位で同じこと、解放後も確定済みの修復を読み込みも推論もせずに書き出すこと、
 解放後に構えた AI 修復ブラシが進行中カーソルを出さず最初のストロークを受け付けて修復することを確認する。
+中国本土の App Store から入れたアプリは MI-GAN を使わない（`docs/mas-release.md`「China mainland」）。
+`plain-repair-smoke.mjs`（全体実行に含む。単独では `--plain-repair-only`、約 30 秒）は、その状態で
+除塵・修復ブラシ・書き出しが動き、モデルを読まず、画面にも検索にもモデルの語が出ないことを確認する。
 `first-photo-smoke.mjs` は既定の読み込みで `aiInpaintWorker` も `nc_ai_models`
 も開かないことを確認する。
 

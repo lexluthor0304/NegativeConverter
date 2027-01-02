@@ -20,8 +20,12 @@ async function take(name) {
 }
 const press = selector => page.evaluate(which => document.querySelector(which).click(), selector);
 
-// The app does not offer its own download.
-await page.evaluate(() => { document.getElementById('offlineDownloadLink').style.display = 'none'; });
+// The app does not offer its own download. And every country's store shows these pictures, so they
+// do not name what copies from China mainland do without (docs/mas-release.md, "China mainland").
+await page.evaluate(() => {
+  document.getElementById('offlineDownloadLink').style.display = 'none';
+  document.querySelector('.studio-discovery a[href$="ai-film-photo-repair.html"]').hidden = true;
+});
 await take('04-start.png');
 
 await studio.openRoll(page);

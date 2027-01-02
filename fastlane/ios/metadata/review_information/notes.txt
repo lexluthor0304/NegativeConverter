@@ -5,4 +5,6 @@ https://raw.githubusercontent.com/lexluthor0304/NegativeConverter/main/negative2
 
 The app finds the picture, converts it and shows the positive within a few seconds. "Export" saves the result into the app's Documents folder (Files app > On My iPhone / On My iPad > Negative Converter). Any photo of a film negative on a light source works the same way.
 
+China mainland: the AI fill for dust and scratches ("Fill in with AI") is disabled in copies installed from the App Store in China mainland. They repair with an ordinary fill that uses no AI model. Copies from every other storefront keep the feature, so you may see it in yours.
+
 This iPhone/iPad version shares the application record with the Mac app that is already on the App Store (same bundle identifier).
