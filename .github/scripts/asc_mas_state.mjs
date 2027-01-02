@@ -9,12 +9,14 @@
 // version cannot be created and fastlane deliver dies on "You cannot create a
 // new version of the App in the current state" (2026-10-09, 2026-10-27). The
 // lanes ask here first and defer instead of failing; their scheduled runs ask
-// again every two hours and submit the latest release once Apple is done.
+// again every two hours and submit the latest release once Apple is done. A
+// version that was withdrawn or refused is not theirs to send again.
 //
-// Environment: ASC_API_KEY_ID, ASC_API_ISSUER_ID, ASC_API_KEY_P8 (base64 .p8)
+// Environment: ASC_API_KEY_ID, ASC_API_ISSUER_ID, ASC_API_KEY_P8 (base64 .p8),
+//              GITHUB_EVENT_NAME (set by Actions, also in a called workflow)
 // Arguments:   --bundle-id <identifier> --version <x.y.z> [--platform MAC_OS]
 // Outputs (GITHUB_OUTPUT when set, always printed):
-//   decision=publish|blocked|done   reason=<one line>
+//   decision=publish|blocked|held|done   reason=<one line>
 //   min_build=<CFBundleVersion above every build already uploaded for the version, or empty>
 //   store_version=<the newest version already submitted, other than --version, or empty>
 import { appendFileSync } from 'node:fs';
@@ -38,10 +40,25 @@ export const BLOCKING_STATES = new Set([
   'PROCESSING_FOR_APP_STORE', 'ACCEPTED', 'PREORDER_READY_FOR_SALE',
 ]);
 
+// Out of review: withdrawn by hand, or refused by Apple. deliver would send
+// the same version again unchanged, and only a person knows whether that is
+// wanted. On 2027-01-03 2.0.1 was withdrawn to make room for 2.0.2, and the
+// scheduled run queued 2.0.1 again within minutes.
+export const OUT_OF_REVIEW = new Map([
+  ['DEVELOPER_REJECTED', 'withdrawn from review'],
+  ['REJECTED', 'refused by Apple'],
+  ['METADATA_REJECTED', 'refused by Apple'],
+  ['INVALID_BINARY', 'refused by Apple'],
+]);
+
 // versions: [{ versionString, state }] for one platform. Every other state
 // (READY_FOR_DISTRIBUTION, REPLACED_WITH_NEW_VERSION, REMOVED_FROM_SALE, …)
 // is history and never stops a new version. platformLabel only words the reason.
-export function decideStorePublish(versions, version, platformLabel = 'macOS') {
+// unattended: nobody started this run, so a version out of review is held.
+// uploaded: App Store Connect has a build of `version`. Without one the state
+// is the previous version's: deliver renames that record before it uploads,
+// and a submission that failed on the way is tried again.
+export function decideStorePublish(versions, version, platformLabel = 'macOS', { unattended = false, uploaded = false } = {}) {
   const same = versions.find((item) => item.versionString === version);
   if (same && !EDITABLE_STATES.has(same.state)) {
     return { decision: 'done', reason: `${version} is already on App Store Connect (${same.state})` };
@@ -50,6 +67,10 @@ export function decideStorePublish(versions, version, platformLabel = 'macOS') {
   if (blocking.length) {
     const held = blocking.map((item) => `${item.versionString} is ${item.state}`).join(', ');
     return { decision: 'blocked', reason: `${held}; App Store Connect allows one ${platformLabel} version in flight` };
+  }
+  if (same && unattended && uploaded && OUT_OF_REVIEW.has(same.state)) {
+    return { decision: 'held', reason: `${version} is ${same.state} (${OUT_OF_REVIEW.get(same.state)}); `
+      + 'a newer release replaces it, and only a person sends it again: gh workflow run mas-catchup.yml --ref main' };
   }
   if (same) return { decision: 'publish', reason: `${version} is ${same.state}; deliver re-submits it` };
   return { decision: 'publish', reason: `no ${platformLabel} version is in flight; deliver creates ${version}` };
@@ -136,7 +157,9 @@ async function main() {
   }
 
   const label = platform === 'IOS' ? 'iOS' : 'macOS';
-  const result = decideStorePublish(versions, version, label);
+  // A pull request's check reports what the next scheduled run would do.
+  const unattended = ['schedule', 'pull_request'].includes(process.env.GITHUB_EVENT_NAME);
+  const result = decideStorePublish(versions, version, label, { unattended, uploaded: builds.length > 0 });
   const minBuild = nextBuildNumber(builds);
   const storeVersion = previousStoreVersion(versions, version);
 
