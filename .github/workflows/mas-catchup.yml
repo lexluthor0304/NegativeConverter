@@ -4,8 +4,9 @@ name: Mac App Store catch-up
 # version is deferred by mas-publish.yml (App Store Connect allows one macOS
 # version in flight). Every two hours this compares the latest v* release
 # with App Store Connect and submits that release once the review is over.
-# On a pull request that changes the lane it only reports the state. See
-# docs/mas-release.md.
+# A version that was withdrawn or that Apple refused is only sent again when
+# somebody starts this workflow by hand. On a pull request that changes the
+# lane it only reports the state. See docs/mas-release.md.
 on:
   schedule:
     - cron: '23 */2 * * *'
@@ -89,6 +90,7 @@ jobs:
               fi
               ;;
             blocked) echo "::notice::$VERSION waits: $REASON." ;;
+            held) echo "::notice::Not sent again: $REASON." ;;
             done) echo "$VERSION: $REASON." ;;
             *) echo "No decision ($DECISION); nothing to do." ;;
           esac

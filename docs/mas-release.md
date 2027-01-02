@@ -25,8 +25,9 @@ decides:
 
 | decision | meaning | lane |
 | --- | --- | --- |
-| `publish` | no version is in flight, or the release's own version is editable (`PREPARE_FOR_SUBMISSION`, rejected states) | build, upload, submit |
+| `publish` | no version is in flight, or the release's own version is editable (`PREPARE_FOR_SUBMISSION`, and the states of `held` when a person started the run) | build, upload, submit |
 | `blocked` | another version is `WAITING_FOR_REVIEW`, `IN_REVIEW`, `PENDING_*`, `PROCESSING_*` … | warning "deferred", job ends green |
+| `held` | scheduled runs only: the release's own version was withdrawn (`DEVELOPER_REJECTED`) or refused by Apple (`REJECTED`, `METADATA_REJECTED`, `INVALID_BINARY`) | notice, nothing is sent |
 | `done` | the release's version is already there and not editable | notice, nothing to do |
 
 `.github/workflows/mas-catchup.yml` runs every two hours (and on
@@ -38,9 +39,23 @@ two callers share the `mas-publish` concurrency group, so a catch-up never
 builds beside a release. On a pull request that touches the lane the catch-up
 workflow runs its check only and reports what it would do.
 
+A version that left review is a person's business. The schedule used to send
+it again unchanged: on 2027-01-03 Mac 2.0.1 was withdrawn to make room for
+2.0.2 and was queued again within minutes, and a version Apple had refused
+would have gone back the same way. Now it stays out (`held`) until a newer
+release replaces it, which happens by itself, or until somebody sends it
+again on purpose with `gh workflow run mas-catchup.yml --ref main`. The
+exception is a version without an uploaded build: deliver renames the
+withdrawn or refused record to the new version before it uploads, so that
+state belongs to the version before, and a submission that failed on the way
+is tried again. If a release that replaces such a record fails only after its
+upload, it needs the command above.
+
 The iOS lane takes the same decision for the `IOS` platform through this
 script's `decideStorePublish` (`.github/scripts/prepare_ios_release.mjs`;
-`docs/ios-release.md`); its scheduled run is the iOS catch-up.
+`docs/ios-release.md`); its scheduled run is the iOS catch-up. It has no
+`held`: once a submission is tagged `ios/v*`, the lane asks for an app change
+before it submits again.
 
 Build numbers stay unique: the state script also lists the builds already
 uploaded for the version, and `set_mas_bundle_version.mjs` takes the larger of
