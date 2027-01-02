@@ -300,6 +300,14 @@ frame detection and flat fields off it; the project records it, and the
 roll's curves, and cuts the pictures again from the scans
 (`restoreScanCells`). See `docs/scan-cells.md`.
 
+### China mainland App Store
+Copies from that store (Mac, iPhone, iPad) run without the generative repair
+model: the company declares to Apple that the app offers no AI-generated content
+there. The shell asks StoreKit (`src-tauri/src/storefront.rs`) and reports
+`capabilities.aiRepair`; `app/plainRepair.js` then repairs with OpenCV. A new
+feature that generates content must ask `aiRepair` too. See
+`docs/mas-release.md`, "China mainland".
+
 ### Focus Recovery
 A slider on the Retouch tab for photos shot slightly out of focus: a
 deconvolution of the luminance (damped Richardson-Lucy with a Gaussian of the

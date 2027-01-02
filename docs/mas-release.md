@@ -72,6 +72,62 @@ New" and the screenshots); it should name LibRaw and the CDDL-1.0, say where
 LibRaw's source is (https://github.com/LibRaw/LibRaw) and carry the same
 §3.5 statement.
 
+## China mainland
+
+For the App Store in China mainland, and only there, Apple asks for two
+declarations (App Store Connect, App Compliance; one answer per app record, so
+Mac, iPhone and iPad together): **Security Assessment** and **AI-Generated or
+Synthetic Content**. An existing app needs both completed and verified by
+2027-01-31 to stay in that store. Saved answers are "Pending Verification" and
+are read when the next version is reviewed. A "Yes" needs a filing number;
+"No" is the answer when the app does not offer such a feature "or if they are
+disabled or geoblocked in China mainland"
+([Apple](https://developer.apple.com/help/app-store-connect/manage-compliance-information/view-china-mainland-compliance-information/)).
+
+The one feature in question is the repair model (MI-GAN): it draws pixels that
+were not in the photo, and the form names "AI image or video generation or
+processing" among its examples. A "Yes" is out of reach for now: a company
+without an entity in China mainland cannot file there itself, as two
+consultancies describe it
+([ChinaReady](https://chinaready.co/insights/apple-china-app-compliance-declarations/),
+[AppInChina](https://appinchina.co/tools/china-ai-compliance-checker/)). The
+owner decided on 2027-01-02 to switch the model off in copies from that store
+and to answer "No". In those copies:
+
+- Dust removal and the repair brush work, with the ordinary fill (OpenCV
+  TELEA). No model is fetched, loaded or named anywhere on the page.
+- Every other store, the website and the direct downloads keep the model.
+- The five networks that only read the picture stay everywhere: the kind of film
+  (`filmTypeNetwork.js`), the greys of a negative (`printBalance.js`,
+  `greyNegative.js`), the exposure and cast of a slide (`slideTones.js`) and the
+  scene for the white balance (EfficientViT-B1, `semanticModel.js`). Each answers
+  with a class or a few numbers; the picture is then computed, and no pixel is
+  made up.
+
+Every country's store shows the same description and the same pictures, so
+neither names the AI fill. `scripts/appstore-screenshots.mjs` leaves the start
+page's link to it out.
+
+How a copy knows: `src-tauri/src/storefront.rs` asks StoreKit for the country
+of the account's store on a thread of its own. The order is StoreKit's answer,
+the one of an earlier start (a file `china-mainland-store` that holds "yes" or
+"no", never the country), then the region the device is set to. The shell
+reports the result as `capabilities.aiRepair`; a shell that does not answer
+counts as withheld (`platform.js`). The page side is `plainRepair.js`:
+the one place that loads a model opens a session without one instead, so the
+brush, the export and a job taken up again go the way they always go. Two gaps
+are known, and each ends with the next start: a first start without a network,
+with a mainland account on a device set to another region; and the first start
+after an account moved to the mainland, when StoreKit needs longer than the page
+waits (0.3 s beside a kept "no"; it usually answers in a tenth of a second).
+
+**A new feature that generates picture, sound or text content has to ask
+`aiRepair` too, or the declaration is no longer true.**
+
+To see it: `?shell=` has no such switch on purpose; a debug build started with
+`NC_STOREFRONT=CHN` is a copy from that store, and
+`npm run test:smoke -- --plain-repair-only` runs one in a browser.
+
 ## Required GitHub secrets
 
 | Secret | Content |

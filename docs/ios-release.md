@@ -14,7 +14,9 @@ cache keys in both workflows move with it.
 This is the same application record as the Mac app: Apple ID `6797694070`,
 bundle ID `com.neoanaloglab.negativeconverter`, team `X93Y44J36C`. Both
 platforms on one record form a universal purchase once both are approved.
-Pricing and shared app information are not modified by this lane.
+Pricing and shared app information are not modified by this lane. Copies from
+the App Store in China mainland run without the repair model, on both platforms
+(`docs/mas-release.md`, "China mainland").
 
 ## How a release happens
 
