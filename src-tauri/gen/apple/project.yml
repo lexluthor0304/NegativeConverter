@@ -83,6 +83,8 @@ targets:
       - sdk: MetalKit.framework
       - sdk: QuartzCore.framework
       - sdk: Security.framework
+      # The store the app came from (src/storefront.rs).
+      - sdk: StoreKit.framework
       - sdk: UIKit.framework
       - sdk: WebKit.framework
     preBuildScripts:

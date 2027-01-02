@@ -12,6 +12,7 @@
 		2C286CE79EE3E30FF05C2565 /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4CA70E37C3D06E1EC9B43B1D /* Metal.framework */; };
 		2E783F3C354FA679973199FB /* libapp.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 29A392F2F44789CE56D21873 /* libapp.a */; };
 		41299E9BE49DD986AA2D1E5B /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 102D58F8D1A666B8757C1587 /* CoreGraphics.framework */; };
+		6EE5DF51D2D2DC682DAF9C54 /* StoreKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7EDA1BF7661C6AD6B05FFCD9 /* StoreKit.framework */; };
 		6FB4B4C5F2E2083DB1817E67 /* MetalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 60A04D4C69BF4B3F757ED9B5 /* MetalKit.framework */; };
 		72D9D1406AE4DD7E4B0BD514 /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D470809E087FC54D3BE70AB8 /* WebKit.framework */; };
 		9BFD6C4EC0B2E291D9109757 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 692D5530C09885459E20C35E /* Assets.xcassets */; };
@@ -38,6 +39,7 @@
 		60A04D4C69BF4B3F757ED9B5 /* MetalKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MetalKit.framework; path = System/Library/Frameworks/MetalKit.framework; sourceTree = SDKROOT; };
 		692D5530C09885459E20C35E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		71A309538A850D84B6B82618 /* parity_tests.rs */ = {isa = PBXFileReference; path = parity_tests.rs; sourceTree = "<group>"; };
+		7EDA1BF7661C6AD6B05FFCD9 /* StoreKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = StoreKit.framework; path = System/Library/Frameworks/StoreKit.framework; sourceTree = SDKROOT; };
 		9AB5688D8C1A9F17946505F6 /* bindings.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bindings.h; sourceTree = "<group>"; };
 		A94613EA4277B67269773558 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		B6203EBF5B33372798C56557 /* export_stream.rs */ = {isa = PBXFileReference; path = export_stream.rs; sourceTree = "<group>"; };
@@ -60,6 +62,7 @@
 				6FB4B4C5F2E2083DB1817E67 /* MetalKit.framework in Frameworks */,
 				1790BE950F658D88AC657842 /* QuartzCore.framework in Frameworks */,
 				B1B4476E4936F54FFE39A77B /* Security.framework in Frameworks */,
+				6EE5DF51D2D2DC682DAF9C54 /* StoreKit.framework in Frameworks */,
 				BC2536E2D4A15F2FFBEBA0B2 /* UIKit.framework in Frameworks */,
 				72D9D1406AE4DD7E4B0BD514 /* WebKit.framework in Frameworks */,
 			);
@@ -120,6 +123,7 @@
 				60A04D4C69BF4B3F757ED9B5 /* MetalKit.framework */,
 				3E3A0ED6D3C9C76EDB9D9A49 /* QuartzCore.framework */,
 				0D35C7563F8CCE2E26BA2B79 /* Security.framework */,
+				7EDA1BF7661C6AD6B05FFCD9 /* StoreKit.framework */,
 				B692AEF59BDB54EF05970D0C /* UIKit.framework */,
 				D470809E087FC54D3BE70AB8 /* WebKit.framework */,
 			);

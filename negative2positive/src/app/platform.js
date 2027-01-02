@@ -1,15 +1,15 @@
 // Native capabilities come from the shell, never from a device's user agent
 // or touchscreen. Browser-only ?shell=mobile|desktop previews the same UI.
 export const WEB_CAPABILITIES = Object.freeze({
-  nativeDialogs: false, watchFolder: false, tether: false, updater: false, externalLinks: true, documentsExport: false, sourceRecovery: false
+  nativeDialogs: false, watchFolder: false, tether: false, updater: false, externalLinks: true, documentsExport: false, sourceRecovery: false, aiRepair: true
 });
 export const WEB_PLATFORM = Object.freeze({ shell: 'web', os: null, arch: null, mobile: false, capabilities: WEB_CAPABILITIES });
 const MOBILE_OS = new Set(['ios', 'android']);
 const DESKTOP_OS = new Set(['macos', 'windows', 'linux']);
 
 const SHELL_SIMULATIONS = Object.freeze({
-  mobile: { shell: 'tauri', os: 'ios', arch: 'aarch64', mobile: true, capabilities: { nativeDialogs: false, watchFolder: false, tether: false, updater: false, externalLinks: true, documentsExport: true } },
-  desktop: { shell: 'tauri', os: 'macos', arch: 'aarch64', mobile: false, capabilities: { nativeDialogs: true, watchFolder: true, tether: false, updater: true, externalLinks: true, documentsExport: false } },
+  mobile: { shell: 'tauri', os: 'ios', arch: 'aarch64', mobile: true, capabilities: { nativeDialogs: false, watchFolder: false, tether: false, updater: false, externalLinks: true, documentsExport: true, aiRepair: true } },
+  desktop: { shell: 'tauri', os: 'macos', arch: 'aarch64', mobile: false, capabilities: { nativeDialogs: true, watchFolder: true, tether: false, updater: true, externalLinks: true, documentsExport: false, aiRepair: true } },
   web: WEB_PLATFORM
 });
 
@@ -21,10 +21,11 @@ export function simulatedPlatform(search = '') {
 
 // An unanswered command must not enable desktop-only operations. Shared
 // native I/O still uses the bridge; platform-specific controls stay hidden.
+// Which store the app came from is unknown then, so its repairs need no model.
 export function fallbackTauriPlatform() {
   return {
     shell: 'tauri', os: null, arch: null, mobile: false,
-    capabilities: { ...WEB_CAPABILITIES }, fallback: true
+    capabilities: { ...WEB_CAPABILITIES, aiRepair: false }, fallback: true
   };
 }
 
@@ -46,7 +47,9 @@ export function normalizePlatform(info) {
       updater: !mobile && capabilities.updater === true,
       externalLinks: capabilities.externalLinks === true,
       documentsExport: mobile && capabilities.documentsExport === true,
-      sourceRecovery: mobile && capabilities.sourceRecovery === true
+      sourceRecovery: mobile && capabilities.sourceRecovery === true,
+      // The generative repair model. The China mainland App Store offers none (storefront.rs).
+      aiRepair: capabilities.aiRepair !== false
     }
   };
 }

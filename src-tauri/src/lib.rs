@@ -25,6 +25,7 @@ mod memory_info;
 mod mobile_recovery;
 mod native_raw;
 mod screen_tone;
+mod storefront;
 // Tethered capture: a camera on USB (docs/tethered-capture.md).
 mod tether;
 #[cfg(any(target_os = "macos", target_os = "ios", test))]
@@ -423,9 +424,11 @@ struct PlatformCapabilities {
     documents_export: bool,
     /// App-owned source copies and atomic recovery checkpoints.
     source_recovery: bool,
+    /// The generative repair model: not from the China mainland App Store (storefront.rs).
+    ai_repair: bool,
 }
 
-fn platform_info() -> PlatformInfo {
+fn platform_info(ai_repair: bool) -> PlatformInfo {
     let mobile = cfg!(mobile);
     PlatformInfo {
         shell: "tauri",
@@ -441,13 +444,16 @@ fn platform_info() -> PlatformInfo {
             external_links: true,
             documents_export: mobile,
             source_recovery: mobile,
+            ai_repair,
         },
     }
 }
 
+/// Off the main thread: the store's answer may have to be waited for (storefront.rs).
 #[tauri::command]
-fn get_platform_info() -> PlatformInfo {
-    platform_info()
+async fn get_platform_info(app: tauri::AppHandle) -> PlatformInfo {
+    let ai_repair = tauri::async_runtime::spawn_blocking(move || storefront::offers_ai_repair(&app)).await;
+    platform_info(ai_repair.unwrap_or(false))
 }
 
 #[tauri::command]
@@ -1487,6 +1493,7 @@ pub fn run() {
         .manage(WebContentTerminations::default())
         .manage(NativeRawDecodes::default())
         .manage(mobile_recovery::MobileRecovery::default())
+        .manage(storefront::Storefront::default())
         // Decoded RAW planes for the page's workers (#264). The copy of a
         // part runs off the main thread, which WKWebView calls this from.
         .register_asynchronous_uri_scheme_protocol(native_raw::PIXEL_SCHEME, |ctx, request, responder| {
@@ -1551,6 +1558,7 @@ pub fn run() {
         // Display proxies (#249): the cache directory is prepared once, and an
         // earlier run's spill removed.
         .setup(|app| {
+            storefront::look_up(app.handle());
             #[cfg(desktop)]
             {
                 use tauri::Manager;
@@ -1678,7 +1686,8 @@ mod tests {
 
     #[test]
     fn platform_capabilities_match_the_compiled_shell() {
-        let info = super::platform_info();
+        assert!(!super::platform_info(false).capabilities.ai_repair);
+        let info = super::platform_info(true);
         assert_eq!(info.mobile, cfg!(mobile));
         assert_eq!(info.capabilities.native_dialogs, cfg!(desktop));
         assert_eq!(info.capabilities.watch_folder, cfg!(desktop));
@@ -1688,6 +1697,7 @@ mod tests {
         let json = serde_json::to_value(info).expect("serializes");
         assert_eq!(json["shell"], "tauri");
         assert!(json["capabilities"]["watchFolder"].is_boolean());
+        assert_eq!(json["capabilities"]["aiRepair"], true);
         // Apple systems report their version; the others report none.
         if cfg!(any(target_os = "macos", target_os = "ios")) {
             let version = json["osVersion"].as_str().expect("an Apple system has a version");

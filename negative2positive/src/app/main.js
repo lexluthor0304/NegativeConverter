@@ -256,6 +256,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     import { markLiveMutableBuffer, markOwnedPlanes, planeBuffersOf, releaseOwnedPlanes, setLiveReferenceProbe } from '../runtime/planeRelease.js';
     import { registerEvictablePlane, evictPlane } from './evictablePlanes.js';
     import { resolvePlatform, applyPlatformClasses } from './platform.js';
+    import { createPlainRepairSession, withholdAiRepair } from './plainRepair.js';
     import { followScreenTone } from './screenTone.js';
 
     const DEBUG_UI = new URLSearchParams(window.location.search).get('debug') === '1';
@@ -264,6 +265,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // the stylesheet shows; `isTauriMobile()` below decides what runs.
     const platformInfo = await resolvePlatform();
     applyPlatformClasses(platformInfo);
+    if (!platformInfo.capabilities.aiRepair) withholdAiRepair();
     followScreenTone({ document, tell: platformInfo.shell === 'tauri' && !platformInfo.simulated
       ? dark => { window.__TAURI__.core.invoke('set_screen_tone', { dark }).catch(() => {}); } : null });
     let desktopUsage = null;
@@ -620,6 +622,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     const { state, DEFAULT_FILM_BASE } = createStudioState({
       mobileRecovery, safeStorageGet, createSprocketEdgeSettings
     });
+    if (!platformInfo.capabilities.aiRepair) state.dustRemoval.ai = false;
     // A RAW's decode colour is decided with the roll it is in (rawColour.js).
     setRawColourPeers(() => state.fileQueue.map(item => item.file));
     const { usesSilverCoreConversion, sanitizeSettings, buildCoreConversionSettings, dustRemovalOfItem,
@@ -15365,6 +15368,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // export that cannot get it (offline without a cached model) fails here
     // rather than shipping TELEA in its place.
     async function loadAiRepairForExport(onModelLoad, { load = true } = {}) {
+      if (aiRepair.withheld) onModelLoad = null;
       aiRepairLoadWatcher = () => onModelLoad?.(aiRepair.status === 'loading' ? aiRepair.percent : 0);
       aiRepairLoadWatcher();
       try {
@@ -21125,7 +21129,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // ===========================================
     // AI repair: learned inpainting on the commit and export paths
     // ===========================================
-    const aiRepair = { release: null, trim: null, resident: null, status: 'idle', provider: '', run: null, source: '', sourceRef: null, prefer: '', released: false, error: '', percent: 0, tiles: 0, ms: 0, revision: 0 };
+    // `withheld`: this copy may run no generative model (plainRepair.js). The brush goes the same
+    // way, through a session without one, and nothing on the page speaks of a model.
+    const aiRepair = { withheld: !platformInfo.capabilities.aiRepair, release: null, trim: null, resident: null, status: 'idle', provider: '', run: null, source: '', sourceRef: null, prefer: '', released: false, error: '', percent: 0, tiles: 0, ms: 0, revision: 0 };
     // The session's provider and ONNX Runtime threads, for the isolation checks (#264).
     window.__ncIsolation = Object.assign(window.__ncIsolation || {}, {
       aiRepair: () => ({ provider: aiRepair.provider, threads: aiRepair.threads || 1, status: aiRepair.status, tiles: aiRepair.tiles })
@@ -21300,9 +21306,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // loads one that is not there (never loaded, or released by #236 or #241)
     // and waits for one on its way (inpaintManualBrush), and the stroke stays
     // marked on the photo until then. After a load that failed it is refused
-    // with the reason instead of being dropped silently.
+    // with the reason instead of being dropped silently; without a model
+    // there is no file to give, and the next stroke tries again.
     function aiBrushTakesStroke() {
-      if (aiRepair.status !== 'error') {
+      if (aiRepair.status !== 'error' || aiRepair.withheld) {
         ensureAiRepairPreload();
         return true;
       }
@@ -21471,7 +21478,9 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
       if (!status) return;
       const providerName = aiRepair.provider === 'webgpu' ? 'WebGPU' : 'WASM';
       let text;
-      if (aiRepair.status === 'loading') {
+      if (aiRepair.withheld) {
+        text = aiRepair.status === 'error' ? getLocalizedText('repairToolsMissing', 'The repair tools could not be loaded. Please reload and try again.') : '';
+      } else if (aiRepair.status === 'loading') {
         text = getInterpolatedText('dustAiStatusLoading', { percent: String(aiRepair.percent) }, `Loading model… ${aiRepair.percent}%`);
       } else if (aiRepair.status === 'ready') {
         text = getInterpolatedText('dustAiStatusReady', { source: aiRepair.source, provider: providerName }, `Model ready: ${aiRepair.source} on ${providerName}.`);
@@ -21522,7 +21531,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         await aiRepair.release?.();
         aiRepair.release = null;
         aiRepair.resident = null;
-        const bytes = await fetchModelBytes(source, {
+        const bytes = aiRepair.withheld ? null : await fetchModelBytes(source, {
           onProgress: (received, total) => {
             aiRepair.percent = total ? Math.round((received / total) * 100) : 0;
             updateAiRepairUI();
@@ -21530,7 +21539,8 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         });
         // The bundled model's URL carries Vite's content hash; show its plain name.
         const label = source instanceof File ? source.name : String(source).split('/').pop().replace(/-[\w-]{8}(\.onnx)$/, '$1');
-        const session = await createInpaintSessionInWorker(bytes, { prefer, webKitGpu: prefer === 'webgpu' && webKitGpuInferenceAllowed() });
+        const session = aiRepair.withheld ? createPlainRepairSession()
+          : await createInpaintSessionInWorker(bytes, { prefer, webKitGpu: prefer === 'webgpu' && webKitGpuInferenceAllowed() });
         aiRepair.run = session.run;
         aiRepair.release = session.release;
         // Shrinks the session's tile memo (#258); resolves to its size.
@@ -21563,8 +21573,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     // TELEA otherwise (and always for brush strokes, which stay interactive).
     // `report`, when given, learns which inpainter ran (`usedAi`), the model
     // revision it ran with and, for MI-GAN, the blocks it wrote. `ai` is the
-    // AI switch: a batch job passes the one it started with (#241).
+    // AI switch: a batch job passes the one it started with (#241), which
+    // means nothing in a copy without the model.
     async function inpaintForCommit(source, mask, isCurrent = () => true, worker = null, { memoInsert = true, report = null, ai = state.dustRemoval.ai, requireAi = false } = {}) {
+      if (aiRepair.withheld) ai = false;
       const requireModel = () => {
         if (requireAi && ai && !aiRepairReady(ai)) {
           const message = aiRepair.error || aiRepair.status;
@@ -21834,9 +21846,10 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
     }
     // The model a repair waits for, loaded the way inpaintForCommit loads it:
     // the bundled one, or the one #236 or #241 released, on its provider.
-    // Waits out a load in flight; `load: false` only waits.
+    // Waits out a load in flight; `load: false` only waits. A copy without a
+    // model has none to load by hand, so a fill that failed is tried again.
     async function settleAiRepairModel({ load = true, isCurrent = () => true } = {}) {
-      if (load && aiRepair.status === 'idle') await loadAiRepairModel(...aiRepairLoadArgs({ refresh: false }));
+      if (load && (aiRepair.status === 'idle' || (aiRepair.withheld && aiRepair.status === 'error'))) await loadAiRepairModel(...aiRepairLoadArgs({ refresh: false }));
       while (aiRepair.status === 'loading') {
         await new Promise(resolve => setTimeout(resolve, 50));
         assertRepairCurrent(isCurrent);
@@ -24324,7 +24337,7 @@ import { describeRealmIsolation, planeGuardReport, sharedPlanesAvailable, isShar
         getLanguage: () => currentLang,
         isExportLocked: () => singleExportActive || isDesktopBatchExportLocked(),
         isCropAreaDetecting: cropAreaDetecting,
-        aiModelFailed: () => aiRepair.status === 'error',
+        aiModelFailed: () => aiRepair.status === 'error' && !aiRepair.withheld,
         // Opening the Repair tab is the usual intent to repair: load MI-GAN
         // then, so the first stroke rarely waits for it.
         onTabSelect: key => {
